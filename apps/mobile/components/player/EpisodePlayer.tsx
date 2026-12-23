@@ -1,6 +1,6 @@
 import { type CommentThread, commentCount, commentThreads, type EpisodeComment, momentIn, sectionAt, wholeMinutes } from '@ghostaff/shared';
 import { router } from 'expo-router';
-import { setStatusBarStyle, StatusBar } from 'expo-status-bar';
+import { StatusBar } from 'expo-status-bar';
 import { type ComponentRef, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, Image, type LayoutChangeEvent, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -137,7 +137,17 @@ export function EpisodePlayer({ open, track, episode: ep, comment, onClose }: { 
   const insets = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
   const still = useReducedMotion();
-  const { y, dismiss, drag } = useRise(open, onClose);
+  // The clock is light on the player, dark whatever the phone's setting. Android's modal is a window of its own that
+  // copies the app's clock as it comes up and never again (react-native-keyboard-controller's StatusBarManager leaves
+  // it out), so there it waits for the app's to change.
+  const [lit, setLit] = useState(false);
+  useEffect(() => {
+    if (!open) return setLit(false);
+    const t = setTimeout(() => setLit(true), 50);
+    return () => clearTimeout(t);
+  }, [open]);
+  const up = open && (lit || Platform.OS !== 'android');
+  const { y, dismiss, drag } = useRise(up, onClose);
 
   const { session } = useAuth();
   const orgId = useActiveOrg().active?.id ?? null;
@@ -246,138 +256,138 @@ export function EpisodePlayer({ open, track, episode: ep, comment, onClose }: { 
   const cover = Math.round(Math.min(width - 64, height * 0.42, 420));
 
   return (
-    // The clock is light on the player, dark whatever the phone's setting. Android's modal is a window of its own,
-    // which takes the colour only once it is up: said again then.
-    <Modal visible={open} onShow={() => setStatusBarStyle('light')} transparent animationType="none" onRequestClose={answering ? () => setAnswering(null) : dismiss} statusBarTranslucent navigationBarTranslucent>
-      <StatusBar style="light" />
-      <ModalTouch>
-        <Animated.View accessibilityViewIsModal testID="full-player" style={{ flex: 1, transform: [{ translateY: y }] }}>
-          <FocusTheme>
-            <Backdrop path={track.coverPath} colour={track.coverColour} />
-            <KeyboardColumn padsSafeArea>
-              <View style={{ flex: 1 }}>
-                <ScrollView
-                  ref={scroll}
-                  testID="full-player-scroll"
-                  style={{ marginTop: top }}
-                  keyboardShouldPersistTaps="handled"
-                  scrollEventThrottle={32}
-                  onScroll={(e) => setPast(e.nativeEvent.contentOffset.y > controlsEnd.current)}
-                  contentContainerStyle={{ width: '100%', maxWidth: MAX_WIDTH, alignSelf: 'center', paddingHorizontal: 20, paddingBottom: insets.bottom + 24, gap: 14 }}
-                >
-                  <View testID="player-controls" onLayout={(e: LayoutChangeEvent) => (controlsEnd.current = e.nativeEvent.layout.height - 40)}>
-                    <View style={{ alignSelf: 'center', marginTop: 8, borderRadius: Math.round(cover * 0.06), boxShadow: '0 12px 40px rgba(0,0,0,0.45)' }}>
-                      <Cover path={track.coverPath} colour={track.coverColour} size={cover} />
-                    </View>
-                    <View className="mt-6 flex-row items-center gap-3">
-                      <View className="flex-1">
-                        <Text accessibilityRole="header" numberOfLines={2} className="font-display" style={{ color: P.ink, fontSize: 22, lineHeight: 27 }}>
-                          {ep.title}
-                        </Text>
-                        <Text numberOfLines={1} style={{ color: SOFT, fontSize: 15, lineHeight: 20, marginTop: 3 }}>
-                          {`Episodio ${ep.number} · ${shortDate(ep.publishedOn)}`}
-                        </Text>
+    <>
+      {open ? <StatusBar style="light" /> : null}
+      <Modal visible={up} transparent animationType="none" onRequestClose={answering ? () => setAnswering(null) : dismiss} statusBarTranslucent navigationBarTranslucent>
+        <ModalTouch>
+          <Animated.View accessibilityViewIsModal testID="full-player" style={{ flex: 1, transform: [{ translateY: y }] }}>
+            <FocusTheme>
+              <Backdrop path={track.coverPath} colour={track.coverColour} />
+              <KeyboardColumn padsSafeArea>
+                <View style={{ flex: 1 }}>
+                  <ScrollView
+                    ref={scroll}
+                    testID="full-player-scroll"
+                    style={{ marginTop: top }}
+                    keyboardShouldPersistTaps="handled"
+                    scrollEventThrottle={32}
+                    onScroll={(e) => setPast(e.nativeEvent.contentOffset.y > controlsEnd.current)}
+                    contentContainerStyle={{ width: '100%', maxWidth: MAX_WIDTH, alignSelf: 'center', paddingHorizontal: 20, paddingBottom: insets.bottom + 24, gap: 14 }}
+                  >
+                    <View testID="player-controls" onLayout={(e: LayoutChangeEvent) => (controlsEnd.current = e.nativeEvent.layout.height - 40)}>
+                      <View style={{ alignSelf: 'center', marginTop: 8, borderRadius: Math.round(cover * 0.06), boxShadow: '0 12px 40px rgba(0,0,0,0.45)' }}>
+                        <Cover path={track.coverPath} colour={track.coverColour} size={cover} />
                       </View>
-                      <Pressable
-                        testID="to-comments"
-                        accessibilityRole="button"
-                        accessibilityLabel={count === 0 ? 'Ir a los comentarios' : count === 1 ? 'Ir a los comentarios, hay 1' : `Ir a los comentarios, hay ${count}`}
-                        onPress={() => toComments()}
-                        className="min-h-11 min-w-11 flex-row items-center justify-end gap-1.5 active:opacity-70"
-                      >
-                        <Icon icon={ChatCircleDots} size={24} color={P.ink} />
-                        {count ? <Text style={{ color: P.ink, fontSize: 14, fontWeight: '600' }}>{count}</Text> : null}
-                      </Pressable>
-                    </View>
-                    <View className="mt-5">
-                      <Scrubber left over={<Marks comments={marks} />} />
-                    </View>
-                    <View className="mt-1 flex-row items-center justify-between">
-                      <Speed />
-                      <Skip delta={-15} />
-                      <PlayPause size={68} track={track} />
-                      <Skip delta={30} />
-                      {ep.audios.length > 1 ? <LangPill track={track} plain /> : <View style={{ minWidth: 44 }} />}
-                    </View>
-                  </View>
-                  <SectionsCard />
-                  {ep.decisionRecordId ? <EpisodeAsks recordId={ep.decisionRecordId} onOpen={onClose} /> : null}
-                  <View onLayout={(e: LayoutChangeEvent) => (commentsAt.current = e.nativeEvent.layout.y)}>
-                    <Comments
-                      threads={threads}
-                      count={count}
-                      loading={loading}
-                      error={error}
-                      onRetry={() => void reload()}
-                      me={me}
-                      names={names}
-                      ghosts={ghosts}
-                      marked={comment}
-                      momentOf={momentOf}
-                      sending={sending}
-                      onResend={resend}
-                      at={at}
-                      onWrite={() => write()}
-                      onAnswer={write}
-                      onDelete={(id) => void remove(id)}
-                      onPlaced={place}
-                    />
-                  </View>
-                </ScrollView>
-                {/* Fixed at the top: how to go back down, or the strip. Dragged down, the player goes. */}
-                <View {...drag} style={{ position: 'absolute', top: 0, left: 0, right: 0, height: top, overflow: 'hidden' }}>
-                  <Animated.View
-                    pointerEvents={past ? 'none' : 'auto'}
-                    aria-hidden={past}
-                    style={{ ...outOfReach(past), position: 'absolute', left: 0, right: 0, bottom: 0, height: BAR, opacity: strip.interpolate({ inputRange: [0, 1], outputRange: [1, 0] }) }}
-                    className="flex-row items-center justify-between px-3"
-                  >
-                    <Pressable testID="full-player-handle" accessibilityRole="button" accessibilityLabel="Bajar el reproductor" onPress={dismiss} className="h-11 w-11 items-center justify-center active:opacity-70">
-                      <Icon icon={CaretDown} size={24} color={P.ink} weight="bold" />
-                    </Pressable>
-                    <Text numberOfLines={1} className="flex-1 text-center" style={{ color: P.ink, fontSize: 13, fontWeight: '600' }}>
-                      {ep.programName}
-                    </Text>
-                    <ChatMenu items={menu} />
-                  </Animated.View>
-                  <Animated.View
-                    testID="player-strip"
-                    pointerEvents={past ? 'auto' : 'none'}
-                    aria-hidden={!past}
-                    style={{ ...outOfReach(!past), position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, paddingTop: insets.top, opacity: strip }}
-                  >
-                    <Backdrop path={track.coverPath} colour={track.coverColour} />
-                    <View style={{ flex: 1, width: '100%', maxWidth: MAX_WIDTH, alignSelf: 'center', paddingHorizontal: 20 }}>
-                      <View className="flex-1 flex-row items-center gap-3">
-                        <Pressable accessibilityRole="button" accessibilityLabel="Volver arriba" onPress={() => scroll.current?.scrollTo({ y: 0, animated: !still })} className="min-h-11 flex-1 flex-row items-center gap-3 active:opacity-80">
-                          <Cover path={track.coverPath} colour={track.coverColour} size={40} />
-                          <View className="flex-1">
-                            <Text numberOfLines={1} style={{ color: P.ink, fontSize: 15, lineHeight: 20, fontWeight: '700' }}>
-                              {ep.title}
-                            </Text>
-                            <Left number={ep.number} />
-                          </View>
+                      <View className="mt-6 flex-row items-center gap-3">
+                        <View className="flex-1">
+                          <Text accessibilityRole="header" numberOfLines={2} className="font-display" style={{ color: P.ink, fontSize: 22, lineHeight: 27 }}>
+                            {ep.title}
+                          </Text>
+                          <Text numberOfLines={1} style={{ color: SOFT, fontSize: 15, lineHeight: 20, marginTop: 3 }}>
+                            {`Episodio ${ep.number} · ${shortDate(ep.publishedOn)}`}
+                          </Text>
+                        </View>
+                        <Pressable
+                          testID="to-comments"
+                          accessibilityRole="button"
+                          accessibilityLabel={count === 0 ? 'Ir a los comentarios' : count === 1 ? 'Ir a los comentarios, hay 1' : `Ir a los comentarios, hay ${count}`}
+                          onPress={() => toComments()}
+                          className="min-h-11 min-w-11 flex-row items-center justify-end gap-1.5 active:opacity-70"
+                        >
+                          <Icon icon={ChatCircleDots} size={24} color={P.ink} />
+                          {count ? <Text style={{ color: P.ink, fontSize: 14, fontWeight: '600' }}>{count}</Text> : null}
                         </Pressable>
-                        <PlayPause size={40} track={track} />
                       </View>
-                      {past ? <StripLine /> : null}
+                      <View className="mt-5">
+                        <Scrubber left over={<Marks comments={marks} />} />
+                      </View>
+                      <View className="mt-1 flex-row items-center justify-between">
+                        <Speed />
+                        <Skip delta={-15} />
+                        <PlayPause size={68} track={track} />
+                        <Skip delta={30} />
+                        {ep.audios.length > 1 ? <LangPill track={track} plain /> : <View style={{ minWidth: 44 }} />}
+                      </View>
                     </View>
-                  </Animated.View>
+                    <SectionsCard />
+                    {ep.decisionRecordId ? <EpisodeAsks recordId={ep.decisionRecordId} onOpen={onClose} /> : null}
+                    <View onLayout={(e: LayoutChangeEvent) => (commentsAt.current = e.nativeEvent.layout.y)}>
+                      <Comments
+                        threads={threads}
+                        count={count}
+                        loading={loading}
+                        error={error}
+                        onRetry={() => void reload()}
+                        me={me}
+                        names={names}
+                        ghosts={ghosts}
+                        marked={comment}
+                        momentOf={momentOf}
+                        sending={sending}
+                        onResend={resend}
+                        at={at}
+                        onWrite={() => write()}
+                        onAnswer={write}
+                        onDelete={(id) => void remove(id)}
+                        onPlaced={place}
+                      />
+                    </View>
+                  </ScrollView>
+                  {/* Fixed at the top: how to go back down, or the strip. Dragged down, the player goes. */}
+                  <View {...drag} style={{ position: 'absolute', top: 0, left: 0, right: 0, height: top, overflow: 'hidden' }}>
+                    <Animated.View
+                      pointerEvents={past ? 'none' : 'auto'}
+                      aria-hidden={past}
+                      style={{ ...outOfReach(past), position: 'absolute', left: 0, right: 0, bottom: 0, height: BAR, opacity: strip.interpolate({ inputRange: [0, 1], outputRange: [1, 0] }) }}
+                      className="flex-row items-center justify-between px-3"
+                    >
+                      <Pressable testID="full-player-handle" accessibilityRole="button" accessibilityLabel="Bajar el reproductor" onPress={dismiss} className="h-11 w-11 items-center justify-center active:opacity-70">
+                        <Icon icon={CaretDown} size={24} color={P.ink} weight="bold" />
+                      </Pressable>
+                      <Text numberOfLines={1} className="flex-1 text-center" style={{ color: P.ink, fontSize: 13, fontWeight: '600' }}>
+                        {ep.programName}
+                      </Text>
+                      <ChatMenu items={menu} />
+                    </Animated.View>
+                    <Animated.View
+                      testID="player-strip"
+                      pointerEvents={past ? 'auto' : 'none'}
+                      aria-hidden={!past}
+                      style={{ ...outOfReach(!past), position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, paddingTop: insets.top, opacity: strip }}
+                    >
+                      <Backdrop path={track.coverPath} colour={track.coverColour} />
+                      <View style={{ flex: 1, width: '100%', maxWidth: MAX_WIDTH, alignSelf: 'center', paddingHorizontal: 20 }}>
+                        <View className="flex-1 flex-row items-center gap-3">
+                          <Pressable accessibilityRole="button" accessibilityLabel="Volver arriba" onPress={() => scroll.current?.scrollTo({ y: 0, animated: !still })} className="min-h-11 flex-1 flex-row items-center gap-3 active:opacity-80">
+                            <Cover path={track.coverPath} colour={track.coverColour} size={40} />
+                            <View className="flex-1">
+                              <Text numberOfLines={1} style={{ color: P.ink, fontSize: 15, lineHeight: 20, fontWeight: '700' }}>
+                                {ep.title}
+                              </Text>
+                              <Left number={ep.number} />
+                            </View>
+                          </Pressable>
+                          <PlayPause size={40} track={track} />
+                        </View>
+                        {past ? <StripLine /> : null}
+                      </View>
+                    </Animated.View>
+                  </View>
                 </View>
-              </View>
-              {answering ? (
-                <CommentBox
-                  answering={answering}
-                  tags={tags}
-                  onClose={() => setAnswering(null)}
-                  onDropMoment={() => setAnswering({ ...answering, atMs: null })}
-                  onSend={(body) => send(answering, body)}
-                />
-              ) : null}
-            </KeyboardColumn>
-          </FocusTheme>
-        </Animated.View>
-      </ModalTouch>
-    </Modal>
+                {answering ? (
+                  <CommentBox
+                    answering={answering}
+                    tags={tags}
+                    onClose={() => setAnswering(null)}
+                    onDropMoment={() => setAnswering({ ...answering, atMs: null })}
+                    onSend={(body) => send(answering, body)}
+                  />
+                ) : null}
+              </KeyboardColumn>
+            </FocusTheme>
+          </Animated.View>
+        </ModalTouch>
+      </Modal>
+    </>
   );
 }

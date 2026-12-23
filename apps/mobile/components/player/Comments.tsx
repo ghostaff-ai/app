@@ -107,7 +107,8 @@ function CommentRow({
             <Text style={{ color: SOFT, fontSize: 15, lineHeight: 20 }}>Contestando…</Text>
           </View>
         ) : (
-          <Text selectable style={{ color: c.state === 'failed' ? SOFT : P.ink, fontSize: 15, lineHeight: 20 }}>
+          // Not on Android: a new window there focuses its first selectable text, and the player would open scrolled to it.
+          <Text selectable={Platform.OS !== 'android'} style={{ color: c.state === 'failed' ? SOFT : P.ink, fontSize: 15, lineHeight: 20 }}>
             {splitMentions(c.body, names).map((s, i) => (
               <Text key={i} style={s.mention ? { fontWeight: '700' } : undefined}>
                 {s.text}
