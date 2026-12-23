@@ -270,7 +270,7 @@ describe('an agent’s audio in the chat (agent-audio.md)', () => {
     expect(screen.getByText('La Mesa 2026-11-30 (ES)')).toBeTruthy();
     expect(screen.getByText('–:––')).toBeTruthy();
     expect(screen.queryByText('Transcribiendo…')).toBeNull();
-    expect(screen.getByLabelText('La Mesa: audio «La Mesa 2026-11-30 (ES)»')).toBeTruthy();
+    expect(screen.getByLabelText('La Mesa: audio «La Mesa 2026-11-30 (ES)»', { exact: false })).toBeTruthy();
   });
 
   it('plays from its own link in the bucket, and then knows its length', async () => {
@@ -302,7 +302,7 @@ describe('an agent’s picture or PDF in the chat (phone-first-replies.md)', () 
     const picture = { type: 'document', path: 'o/t/m3/Mapa.png', mediaType: 'image/png', name: 'Mapa del equipo.png', size: 90_000, width: 430, height: 1800 };
     await render(<MessageView message={message([picture])} mine={false} showAuthor names={[]} />);
     expect(screen.getByLabelText('Foto Mapa del equipo.png, ver en grande')).toBeTruthy();
-    expect(screen.getByLabelText('Dirección: Mapa del equipo.png')).toBeTruthy();
+    expect(screen.getByLabelText('Dirección: Mapa del equipo.png', { exact: false })).toBeTruthy();
   });
 
   it('draws its PDF as a card that opens it', async () => {

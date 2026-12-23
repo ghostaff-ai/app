@@ -115,10 +115,10 @@ function GoalView({ b }: { b: GoalBlock }) {
             <Circle cx={x(b.by)} cy={y(b.target)} r={4} fill="none" stroke={c.ink} strokeWidth={1.6} />
             <Polyline points={b.points.map((p) => `${x(p[0])},${y(p[1])}`).join(' ')} fill="none" stroke={line} strokeWidth={2.6} strokeLinejoin="round" />
             <Circle cx={x(now[0])} cy={y(now[1])} r={4} fill={line} />
-            <SvgText x={pad} y={h - 2} fontSize={10} fill={c.muted}>
+            <SvgText x={pad} y={h - 2} fontSize={12} fill={c.muted}>
               {shortDate(b.from)}
             </SvgText>
-            <SvgText x={w - pad} y={h - 2} fontSize={10} fill={c.muted} textAnchor="end">
+            <SvgText x={w - pad} y={h - 2} fontSize={12} fill={c.muted} textAnchor="end">
               {shortDate(b.by)}
             </SvgText>
           </Svg>
@@ -181,10 +181,10 @@ function SeriesView({ b }: { b: SeriesBlock }) {
                   <Polyline key="l" points={b.points.map((p, i) => `${pad + i * step},${y(p[1])}`).join(' ')} fill="none" stroke={c.ink} strokeWidth={2.2} strokeLinejoin="round" />,
                   <Circle key="c" cx={pad + (n - 1) * step} cy={y(last[1])} r={3.5} fill={c.ink} />,
                 ]}
-            <SvgText x={pad} y={h - 2} fontSize={10} fill={c.muted}>
+            <SvgText x={pad} y={h - 2} fontSize={12} fill={c.muted}>
               {pointLabel(b.points[0]!)}
             </SvgText>
-            <SvgText x={w - pad} y={h - 2} fontSize={10} fill={c.muted} textAnchor="end">
+            <SvgText x={w - pad} y={h - 2} fontSize={12} fill={c.muted} textAnchor="end">
               {pointLabel(last)}
             </SvgText>
           </Svg>
@@ -382,7 +382,7 @@ function CohortsView({ b }: { b: CohortsBlock }) {
   const [w, onLayout] = useWidth();
   const h = 132;
   const pad = 4;
-  const room = 72; // for the labels at the lines' ends
+  const room = 84; // for the labels at the lines' ends
   const top = highlightedCohort(b);
   const oldest = b.cohorts[0]!;
   const steps = Math.max(...b.cohorts.map((x) => x.values.length));
@@ -394,10 +394,10 @@ function CohortsView({ b }: { b: CohortsBlock }) {
   const end = (v: number[]) => ({ x: x(v.length - 1), y: y(v[v.length - 1]!) });
   const labelled = top === oldest ? [top] : [oldest, top];
   // Two labels on top of each other (ends close in both x and y): the highlighted one moves a line away, inside the drawing.
-  const ys = labelled.map((k) => end(k.values).y + 3.5);
+  const ys = labelled.map((k) => end(k.values).y + 4);
   const ends = labelled.map((k) => end(k.values).x);
-  if (ys.length === 2 && Math.abs(ends[0]! - ends[1]!) < 60 && Math.abs(ys[0]! - ys[1]!) < 12) ys[1] = ys[0]! + (ys[1]! >= ys[0]! && ys[0]! + 12 <= h - 16 ? 12 : -12);
-  const inside = (v: number) => Math.min(h - 16, Math.max(10, v));
+  if (ys.length === 2 && Math.abs(ends[0]! - ends[1]!) < 60 && Math.abs(ys[0]! - ys[1]!) < 14) ys[1] = ys[0]! + (ys[1]! >= ys[0]! && ys[0]! + 14 <= h - 18 ? 14 : -14);
+  const inside = (v: number) => Math.min(h - 18, Math.max(12, v));
   const now = top.values[top.values.length - 1]!;
   const said = b.cohorts.map((k) => `${k.label}, ${step(b, k.values.length - 1)}: ${withUnit(k.values[k.values.length - 1]!, b.unit)}`).join('; ');
   const line = (k: CohortsBlock['cohorts'][number], i: number) => (
@@ -429,15 +429,15 @@ function CohortsView({ b }: { b: CohortsBlock }) {
             {line(top, -1)}
             <Circle cx={end(top.values).x} cy={end(top.values).y} r={3.5} fill={c.accent} />
             {labelled.map((k, i) => (
-              <SvgText key={k.label} x={end(k.values).x + 6} y={inside(ys[i]!)} fontSize={10} fill={k === top ? c.ink : c.muted} fontWeight={k === top ? '600' : '400'}>
+              <SvgText key={k.label} x={end(k.values).x + 6} y={inside(ys[i]!)} fontSize={12} fill={k === top ? c.ink : c.muted} fontWeight={k === top ? '600' : '400'}>
                 {k.label}
               </SvgText>
             ))}
-            <SvgText x={pad} y={h - 2} fontSize={10} fill={c.muted}>
+            <SvgText x={pad} y={h - 2} fontSize={12} fill={c.muted}>
               {step(b, 0)}
             </SvgText>
             {steps > 1 ? (
-              <SvgText x={x(steps - 1)} y={h - 2} fontSize={10} fill={c.muted} textAnchor="end">
+              <SvgText x={x(steps - 1)} y={h - 2} fontSize={12} fill={c.muted} textAnchor="end">
                 {step(b, steps - 1)}
               </SvgText>
             ) : null}

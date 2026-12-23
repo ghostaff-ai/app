@@ -268,7 +268,7 @@ export function Chips({
 export function Badge({ count }: { count: number }) {
   if (count <= 0) return null;
   return (
-    <View className="h-5 min-w-5 items-center justify-center rounded-full bg-waiting px-1.5">
+    <View className="min-h-5 min-w-5 items-center justify-center rounded-full bg-waiting px-1.5">
       <Text className="text-caption font-semibold text-on-waiting">{count}</Text>
     </View>
   );

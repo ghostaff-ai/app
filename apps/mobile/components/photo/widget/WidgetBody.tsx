@@ -13,7 +13,7 @@ import {
   type Widget,
 } from '@ghostaff/shared';
 import { useId } from 'react';
-import { Text, View } from 'react-native';
+import { Text, type TextProps, View } from 'react-native';
 import Svg, { Circle, Defs, Line, LinearGradient, Path, Polyline, Stop } from 'react-native-svg';
 import { formatNumber, highlightedCohort } from '@/components/photo/PhotoView';
 import { shortDate } from '@/lib/format';
@@ -40,23 +40,33 @@ export interface Ink {
   pill?: string;
 }
 
+/**
+ * A tile is as big as its cell whatever the phone's text size, as on iOS: its words grow a little and stop before they
+ * push each other out. The whole widget, a tap away, grows with the rest of the app.
+ */
+export const TILE_TEXT_GROWTH = 1.15;
+
+function Words(props: TextProps) {
+  return <Text maxFontSizeMultiplier={TILE_TEXT_GROWTH} {...props} />;
+}
+
 const withUnit = (n: number, unit: string | null) => (unit ? `${formatNumber(n)} ${unit}` : formatNumber(n));
 const label = (p: PhotoPoint) => (/^\d{4}-\d{2}-\d{2}$/.test(p[0]) ? shortDate(p[0]) : p[0]);
 const VERDICT: Record<GoalVerdict, string> = { ahead: 'Por delante', on: 'En la línea', behind: 'Por detrás' };
 
 function Big({ children, ink, size }: { children: string; ink: Ink; size: number }) {
   return (
-    <Text className="font-display" style={{ color: ink.ink, fontSize: size, lineHeight: size * 1.1, letterSpacing: -0.5 }} numberOfLines={1} adjustsFontSizeToFit>
+    <Words className="font-display" style={{ color: ink.ink, fontSize: size, lineHeight: size * 1.1, letterSpacing: -0.5 }} numberOfLines={1} adjustsFontSizeToFit>
       {children}
-    </Text>
+    </Words>
   );
 }
 
 function Caption({ children, ink, strong }: { children: string; ink: Ink; strong?: boolean }) {
   return (
-    <Text className={`text-caption ${strong ? 'font-semibold' : ''}`} style={{ color: strong ? ink.accentText : ink.muted }} numberOfLines={1}>
+    <Words className={`text-caption ${strong ? 'font-semibold' : ''}`} style={{ color: strong ? ink.accentText : ink.muted }} numberOfLines={1}>
       {children}
-    </Text>
+    </Words>
   );
 }
 
@@ -64,9 +74,9 @@ function VerdictPill({ verdict, ink }: { verdict: GoalVerdict; ink: Ink }) {
   const tones = verdict === 'on' ? { mark: ink.muted, text: ink.ink } : ink[verdict];
   return (
     <View className="self-start rounded-full px-2 py-0.5" style={{ backgroundColor: ink.pill ?? `${tones.mark}22` }}>
-      <Text className="text-caption font-semibold" style={{ color: ink.filled ? '#FFFFFF' : tones.text }}>
+      <Words className="text-caption font-semibold" style={{ color: ink.filled ? '#FFFFFF' : tones.text }}>
         {VERDICT[verdict]}
-      </Text>
+      </Words>
     </View>
   );
 }
@@ -102,16 +112,16 @@ function LineChart({ values, width, height, ink, area, dot = true }: { values: n
 /** Columns, the last (or the marked) one solid and the rest faint. */
 function Columns({ values, labels, marked, width, height, ink }: { values: number[]; labels: string[] | null; marked: number[]; width: number; height: number; ink: Ink }) {
   const hi = Math.max(1e-9, ...values);
-  const room = labels ? height - 16 : height;
+  const room = labels ? height - 18 : height;
   return (
     <View style={{ width, height }} className="flex-row items-end gap-1.5">
       {values.map((v, i) => (
         <View key={i} className="flex-1 items-center">
           <View testID="widget-column" style={{ width: '100%', height: Math.max(3, (v / hi) * room), borderRadius: 5, backgroundColor: ink.accent, opacity: marked.includes(i) ? 1 : 0.28 }} />
           {labels ? (
-            <Text className="mt-0.5 text-[10px]" style={{ color: marked.includes(i) ? ink.accentText : ink.muted, fontWeight: marked.includes(i) ? '700' : '400' }} numberOfLines={1}>
+            <Words className="mt-0.5 text-caption" style={{ color: marked.includes(i) ? ink.accentText : ink.muted, fontWeight: marked.includes(i) ? '700' : '400' }} numberOfLines={1}>
               {labels[i]}
-            </Text>
+            </Words>
           ) : null}
         </View>
       ))}
@@ -138,9 +148,9 @@ function GoalBody({ b, chart, width, height, ink, small }: { b: GoalBlock; chart
           <Circle cx={size / 2} cy={size / 2} r={r} stroke={ink.accent} strokeWidth={stroke} fill="none" strokeLinecap="round" strokeDasharray={`${circ * done} ${circ}`} transform={`rotate(-90 ${size / 2} ${size / 2})`} />
         </Svg>
         <View className="absolute items-center justify-center" style={{ width: size, height: size }}>
-          <Text className="font-display" style={{ color: ink.ink, fontSize: size * 0.22 }}>
+          <Words className="font-display" style={{ color: ink.ink, fontSize: size * 0.22 }}>
             {`${Math.round(done * 100)}%`}
-          </Text>
+          </Words>
         </View>
         {small ? null : (
           <View className="flex-1 gap-1">
@@ -267,15 +277,15 @@ function BarsBody({ b, chart, width, height, ink }: { b: BarsBlock; chart: Widge
       <View className="flex-1 justify-center gap-1.5">
         {b.bars.slice(0, rows).map((x, i) => (
           <View key={i} className="flex-row items-center gap-2" style={{ height: 18 }}>
-            <Text className="text-caption" style={{ width: width * 0.3, color: x.marked ? ink.accentText : ink.muted, fontWeight: x.marked ? '700' : '400' }} numberOfLines={1}>
+            <Words className="text-caption" style={{ width: width * 0.3, color: x.marked ? ink.accentText : ink.muted, fontWeight: x.marked ? '700' : '400' }} numberOfLines={1}>
               {x.label}
-            </Text>
+            </Words>
             <View className="h-3 flex-1 overflow-hidden rounded-full" style={{ backgroundColor: ink.track }}>
               <View className="h-full rounded-full" style={{ width: `${(x.value / hi) * 100}%`, backgroundColor: ink.accent, opacity: x.marked || !marked.length ? 1 : 0.45 }} />
             </View>
-            <Text className="text-caption font-semibold" style={{ color: ink.ink, minWidth: 34, textAlign: 'right' }} numberOfLines={1}>
+            <Words className="text-caption font-semibold" style={{ color: ink.ink, minWidth: 34, textAlign: 'right' }} numberOfLines={1}>
               {formatNumber(x.value)}
-            </Text>
+            </Words>
           </View>
         ))}
       </View>
@@ -298,9 +308,9 @@ function CohortsBody({ b, chart, width, height, ink }: { b: CohortsBlock; chart:
       <View className="flex-1 justify-center gap-0.5">
         {b.cohorts.slice(-rows).map((c) => (
           <View key={c.label} className="flex-row items-center gap-0.5">
-            <Text className="text-[10px]" style={{ width: labelW, color: c === top ? ink.accentText : ink.muted, fontWeight: c === top ? '700' : '400' }} numberOfLines={1}>
+            <Words className="text-caption" style={{ width: labelW, color: c === top ? ink.accentText : ink.muted, fontWeight: c === top ? '700' : '400' }} numberOfLines={1}>
               {c.label}
-            </Text>
+            </Words>
             {Array.from({ length: cols }, (_, i) => (
               <View key={i} style={{ width: cell, height: 16, borderRadius: 4, backgroundColor: ink.accent, opacity: c.values[i] === undefined ? 0.06 : 0.12 + 0.88 * (c.values[i]! / hi) }} />
             ))}
@@ -341,9 +351,9 @@ function TableBody({ b, width, height, ink }: { b: TableBlock; width: number; he
   const line = (cells: string[], head: boolean, key: number) => (
     <View key={key} className="flex-row gap-2" style={{ height: head ? 20 : 22, alignItems: 'center', borderTopWidth: head || key === 0 ? 0 : 0.5, borderColor: ink.track }}>
       {cells.slice(0, cols).map((c, i) => (
-        <Text key={i} className={head ? 'text-caption font-semibold' : 'text-footnote'} style={{ flex: i === 0 ? 1.4 : 1, color: head ? ink.muted : ink.ink, textAlign: i === 0 ? 'left' : 'right' }} numberOfLines={1}>
+        <Words key={i} className={head ? 'text-caption font-semibold' : 'text-footnote'} style={{ flex: i === 0 ? 1.4 : 1, color: head ? ink.muted : ink.ink, textAlign: i === 0 ? 'left' : 'right' }} numberOfLines={1}>
           {c}
-        </Text>
+        </Words>
       ))}
     </View>
   );
@@ -367,13 +377,13 @@ function ListBody({ b, height, ink }: { b: ListBlock; height: number; ink: Ink }
         return (
           <View key={i} className="flex-row items-center gap-2.5" style={{ height: 20 }}>
             <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: dot === 'ring' ? 'transparent' : ink.accent, borderWidth: dot === 'ring' ? 1.6 : 0, borderColor: ink.accent, opacity: it.state === 'done' ? 0.45 : 1 }} />
-            <Text className="flex-1 text-[15px]" style={{ color: ink.ink, opacity: it.state === 'done' && !ink.filled ? 0.7 : 1, textDecorationLine: it.state === 'done' ? 'line-through' : 'none' }} numberOfLines={1}>
+            <Words className="flex-1 text-[15px]" style={{ color: ink.ink, opacity: it.state === 'done' && !ink.filled ? 0.7 : 1, textDecorationLine: it.state === 'done' ? 'line-through' : 'none' }} numberOfLines={1}>
               {it.title}
-            </Text>
+            </Words>
             {it.detail ? (
-              <Text className="max-w-[40%] text-caption" style={{ color: ink.muted }} numberOfLines={1}>
+              <Words className="max-w-[40%] text-caption" style={{ color: ink.muted }} numberOfLines={1}>
                 {it.detail}
-              </Text>
+              </Words>
             ) : null}
           </View>
         );
@@ -396,12 +406,12 @@ function HeadlinesBody({ b, height, ink }: { b: HeadlinesBlock; height: number; 
     <View className="flex-1 justify-center gap-2">
       {rows.map(([k, v]) => (
         <View key={k}>
-          <Text className="text-caption font-semibold" style={{ color: ink.accentText }}>
+          <Words className="text-caption font-semibold" style={{ color: ink.accentText }}>
             {k}
-          </Text>
-          <Text className="text-footnote" style={{ color: ink.ink }} numberOfLines={lines}>
+          </Words>
+          <Words className="text-footnote" style={{ color: ink.ink }} numberOfLines={lines}>
             {v}
-          </Text>
+          </Words>
         </View>
       ))}
     </View>

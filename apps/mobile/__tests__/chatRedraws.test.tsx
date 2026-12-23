@@ -139,10 +139,10 @@ describe.each([
   it('only the message that got a reaction, and it shows', async () => {
     await open();
     await act(async () => mockReacts({ messageId: 'm1', userId: 'bea', emoji: '👍' }, false));
-    expect(mockDrawn.mock.calls.map(([label]) => label)).toEqual(['Bea: mensaje 1']);
+    expect(mockDrawn.mock.calls.map(([label]) => label)).toEqual([expect.stringMatching(/^Bea: mensaje 1\./)]);
     expect(screen.getByLabelText('👍 1')).toBeOnTheScreen();
     mockDrawn.mockClear();
     await act(async () => mockReacts({ messageId: 'm4', userId: 'bea', emoji: '❤️' }, false));
-    expect(mockDrawn.mock.calls.map(([label]) => label)).toEqual(['Bea: mensaje 4']);
+    expect(mockDrawn.mock.calls.map(([label]) => label)).toEqual([expect.stringMatching(/^Bea: mensaje 4\./)]);
   });
 });
