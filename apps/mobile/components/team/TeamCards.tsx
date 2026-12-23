@@ -6,6 +6,7 @@ import Svg, { Defs, RadialGradient, Rect, Stop } from 'react-native-svg';
 import { Avatar } from '@/components/chat/Avatar';
 import { BellSlash, Icon, Plus, PushPin } from '@/components/icons';
 import { formatNumber } from '@/components/photo/PhotoView';
+import { verdictTones } from '@/components/photo/verdict';
 import { StageTag } from '@/components/team/StageTag';
 import { generalLastLine, shortTime } from '@/lib/chat';
 import { GHOSTS } from '@/lib/team';
@@ -177,12 +178,12 @@ function goalWords(goal: GoalBlock): string {
 function GoalLine({ goal }: { goal: GoalBlock }) {
   const c = usePalette();
   const verdict = goalVerdict(goal);
-  const colour = verdict === 'ahead' ? c.ok : verdict === 'behind' ? c.waiting : c.ink;
+  const tones = verdictTones(c, verdict);
   const { done, due } = goalProgress(goal);
   return (
     <View testID="card-goal">
       <View className="h-1.5 rounded-full bg-sunk">
-        <View className="h-full rounded-full" style={{ width: `${done * 100}%`, backgroundColor: colour }} />
+        <View className="h-full rounded-full" style={{ width: `${done * 100}%`, backgroundColor: tones.mark }} />
         <View style={{ position: 'absolute', left: `${due * 100}%`, top: -3, width: 2, height: 12, marginLeft: -1, backgroundColor: c.ink }} />
       </View>
       <View className="mt-2 flex-row justify-between">
@@ -190,7 +191,7 @@ function GoalLine({ goal }: { goal: GoalBlock }) {
           {goal.title}: {goalWords(goal)}
         </Text>
         {verdict ? (
-          <Text className="text-footnote font-medium" style={{ color: verdict === 'on' ? c.muted : colour }}>
+          <Text className="text-footnote font-medium" style={{ color: tones.text }}>
             {VERDICTS[verdict]}
           </Text>
         ) : null}

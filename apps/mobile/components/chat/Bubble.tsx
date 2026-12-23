@@ -150,7 +150,7 @@ export type Ticks = 'sending' | 'failed' | 'sent' | 'read';
 /** The time and your ticks, as they sit in the bubble's corner. */
 export function Stamp({ time, ticks, mine, edited, from }: { time: string; ticks?: Ticks | null; mine: boolean; edited?: boolean; /** The app it was imported from (importedFrom). */ from?: string | null }) {
   const c = usePalette();
-  const tone = mine ? 'text-mine-muted' : 'text-muted opacity-70';
+  const tone = mine ? 'text-mine-muted' : 'text-muted';
   return (
     <View className="flex-row items-center" accessibilityLabel={`${from ? `De ${from}, ` : ''}${edited ? 'Editado, ' : ''}${time}${ticks === 'read' ? ', leído' : ticks === 'sent' ? ', enviado' : ticks === 'sending' ? ', enviando' : ticks === 'failed' ? ', sin enviar' : ''}`}>
       {from ? <Text className={`mr-1 text-[11px] ${tone}`}>{from}</Text> : null}
@@ -160,7 +160,7 @@ export function Stamp({ time, ticks, mine, edited, from }: { time: string; ticks
       </Text>
       {mine && ticks ? (
         <View className="ml-1">
-          <Icon icon={ticks === 'read' ? Checks : ticks === 'sending' ? Clock : ticks === 'failed' ? WarningCircle : Check} size={14} color={ticks === 'read' ? c.read : ticks === 'failed' ? c.no : c.mineMuted} weight="bold" />
+          <Icon icon={ticks === 'read' ? Checks : ticks === 'sending' ? Clock : ticks === 'failed' ? WarningCircle : Check} size={14} color={ticks === 'read' ? c.read : ticks === 'failed' ? c.noText : c.mineMuted} weight="bold" />
         </View>
       ) : null}
     </View>

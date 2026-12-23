@@ -195,7 +195,7 @@ export function AudioClip({
       {started ? (
         <Pressable accessibilityRole="button" accessibilityLabel={`Velocidad ${rateLabel(rate)}, cambiar`} onPress={player.nextRate} hitSlop={8} className="min-w-9 items-center overflow-hidden rounded-full px-2 py-0.5 active:opacity-70">
           <View style={[StyleSheet.absoluteFill, { backgroundColor: c.chatAccent, opacity: 0.15 }]} />
-          <Text className={`text-[12px] font-semibold text-chat-accent`}>{rateLabel(rate)}</Text>
+          <Text className={"text-[12px] font-semibold text-ink"}>{rateLabel(rate)}</Text>
         </Pressable>
       ) : null}
     </View>

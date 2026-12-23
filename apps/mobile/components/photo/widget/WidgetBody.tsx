@@ -21,6 +21,8 @@ import { shortDate } from '@/lib/format';
 // What a widget shows inside its tile (widget-look.md): each kind drawn as the chart chosen for it, in the room its
 // size gives, in the tile's own colours. What doesn't fit is cut, never squeezed: a tap opens the whole widget.
 
+type VerdictTone = { mark: string; text: string };
+
 /** The colours a tile draws its content in: ink and muted text, its accent, and the track under a chart. */
 export interface Ink {
   ink: string;
@@ -30,8 +32,8 @@ export interface Ink {
   /** On a filled tile everything is white: a verdict's own colours would vanish. */
   filled: boolean;
   /** The app's colours for a goal's verdict on a card: green ahead, orange behind. */
-  ahead: string;
-  behind: string;
+  ahead: VerdictTone;
+  behind: VerdictTone;
 }
 
 const withUnit = (n: number, unit: string | null) => (unit ? `${formatNumber(n)} ${unit}` : formatNumber(n));
@@ -55,10 +57,10 @@ function Caption({ children, ink, strong }: { children: string; ink: Ink; strong
 }
 
 function VerdictPill({ verdict, ink }: { verdict: GoalVerdict; ink: Ink }) {
-  const colour = ink.filled ? '#FFFFFF' : verdict === 'ahead' ? ink.ahead : verdict === 'behind' ? ink.behind : ink.muted;
+  const tones = verdict === 'on' ? { mark: ink.muted, text: ink.ink } : ink[verdict];
   return (
-    <View className="self-start rounded-full px-2 py-0.5" style={{ backgroundColor: ink.filled ? 'rgba(255,255,255,0.22)' : `${colour}22` }}>
-      <Text className="text-caption font-semibold" style={{ color: colour }}>
+    <View className="self-start rounded-full px-2 py-0.5" style={{ backgroundColor: ink.filled ? 'rgba(255,255,255,0.22)' : `${tones.mark}22` }}>
+      <Text className="text-caption font-semibold" style={{ color: ink.filled ? '#FFFFFF' : tones.text }}>
         {VERDICT[verdict]}
       </Text>
     </View>

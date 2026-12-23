@@ -225,7 +225,7 @@ function MoveSheet({
         <Pressable accessibilityLabel="Cerrar" onPress={onClose} className="flex-1 items-center justify-end bg-black/40 px-4 pb-8 md:justify-center">
           {item ? (
             <Pressable testID="collection-move-sheet" onPress={() => {}} className="w-full max-w-sm rounded-3xl bg-raised p-2">
-              <Text className="px-3 pb-1 pt-2 text-footnote text-muted" numberOfLines={2}>
+              <Text className="px-3 pb-1 pt-2 text-footnote text-ink" numberOfLines={2}>
                 {item.content.title}
               </Text>
               {canMove ? (

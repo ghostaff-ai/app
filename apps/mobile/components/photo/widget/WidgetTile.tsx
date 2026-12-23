@@ -3,6 +3,7 @@ import { useId } from 'react';
 import { Text, View } from 'react-native';
 import Svg, { Circle, Defs, LinearGradient, RadialGradient, Rect, Stop } from 'react-native-svg';
 import { ChartBar, ChartLine, Hash, Icon, type IconComponent, ListBullets, Newspaper, PushPin, Table, Target, UsersThree } from '@/components/icons';
+import { verdictTones } from '@/components/photo/verdict';
 import { type Ink, WidgetBody } from '@/components/photo/widget/WidgetBody';
 import { PALETTES, usePalette, WIDGET_TONES } from '@/lib/theme';
 
@@ -25,11 +26,11 @@ export function useWidgetInk(widget: Pick<Widget, 'style' | 'color'>): Ink & { b
   const c = usePalette();
   const tones = WIDGET_TONES[c === PALETTES.dark ? 'dark' : 'light'][widget.color];
   if (widget.style === 'fill') {
-    return { ink: '#FFFFFF', muted: 'rgba(255,255,255,0.78)', accent: '#FFFFFF', track: 'rgba(255,255,255,0.26)', filled: true, ahead: c.ok, behind: c.waiting, background: 'fill', from: tones.fill[0], to: tones.fill[1], shadow: tones.shadow, onAccent: '#FFFFFF' };
+    return { ink: '#FFFFFF', muted: 'rgba(255,255,255,0.78)', accent: '#FFFFFF', track: 'rgba(255,255,255,0.26)', filled: true, ahead: verdictTones(c, 'ahead'), behind: verdictTones(c, 'behind'), background: 'fill', from: tones.fill[0], to: tones.fill[1], shadow: tones.shadow, onAccent: '#FFFFFF' };
   }
   // Ink in the dark is near white: what sits on it is the page's colour, not white.
   const onAccent = widget.color === 'ink' && c === PALETTES.dark ? c.surface : '#FFFFFF';
-  const common = { onAccent, ink: c.ink, muted: c.muted, accent: tones.accent, track: c.sunk, filled: false, ahead: c.ok, behind: c.waiting, shadow: c === PALETTES.dark ? '#000000' : '#16151E' };
+  const common = { onAccent, ink: c.ink, muted: c.muted, accent: tones.accent, track: c.sunk, filled: false, ahead: verdictTones(c, 'ahead'), behind: verdictTones(c, 'behind'), shadow: c === PALETTES.dark ? '#000000' : '#16151E' };
   if (widget.style === 'tint') return { ...common, track: `${tones.accent}26`, background: 'wash', from: tones.wash[0], to: tones.wash[1] };
   return { ...common, background: 'card', from: c.card, to: c.card };
 }

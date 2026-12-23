@@ -10,7 +10,7 @@ It follows [chat-like-whatsapp.md](chat-like-whatsapp.md), whose behaviour stays
 
 ## What changes, and why
 
-1. **Your bubbles: lavender with ink text**, not the accent (ink-black in light, near-white in dark). Black read as a warning block and drowned everything else; WhatsApp and Telegram both use a light tint with dark text. Light `#E4DFFB`, dark `#352F63`; the time and ticks on it in a muted violet (`#6B6390` / `#A9A3D6`).
+1. **Your bubbles: lavender with ink text**, not the accent (ink-black in light, near-white in dark). Black read as a warning block and drowned everything else; WhatsApp and Telegram both use a light tint with dark text. Light `#E4DFFB`, dark `#352F63`; the time and ticks on it in a muted violet (`#5D5581` / `#A9A3D6`).
 2. **A wallpaper**: a faint tile of ghost outlines and sparkles over a lavender-grey ground (light `#ECEAF3` with strokes `#D6D2E6`; dark `#0E0F16` with `#1C1E29`). It gives the depth the flat `surface` grey lacks. This reverses «wallpapers left out» of chat-like-whatsapp.md only for one fixed pattern of ours; choosing a wallpaper stays out.
 3. **Everyone else's bubbles: white (dark: `#1C1E29`), no border, a 1 px shadow.** The grey border made them look like form fields.
 4. **A real tail** on the first bubble of a run, drawn beside the bubble's sharp top corner, instead of only the sharper corner.

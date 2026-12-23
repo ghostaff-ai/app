@@ -269,7 +269,7 @@ export function Badge({ count }: { count: number }) {
   if (count <= 0) return null;
   return (
     <View className="h-5 min-w-5 items-center justify-center rounded-full bg-waiting px-1.5">
-      <Text className="text-caption font-semibold text-white">{count}</Text>
+      <Text className="text-caption font-semibold text-on-waiting">{count}</Text>
     </View>
   );
 }
@@ -332,7 +332,7 @@ export function Segmented<T extends string>({
             {/* On the narrowest phones (360 points) two-digit counts may not fit: the words shrink a little first. */}
             <Text className={`text-[14px] ${on ? 'font-semibold text-ink' : 'text-muted'}`} numberOfLines={1} adjustsFontSizeToFit={stretch} minimumFontScale={0.85}>
               {o.label}
-              {o.count !== undefined ? <Text className="font-normal text-muted">{` ${o.count}`}</Text> : null}
+              {o.count !== undefined ? <Text className={`font-normal ${on ? '' : 'text-muted'}`}>{` ${o.count}`}</Text> : null}
             </Text>
             {o.dot ? <View testID={o.testID ? `${o.testID}-dot` : undefined} className="ml-1.5 h-2 w-2 rounded-full bg-waiting" /> : null}
             {o.badge ? (
