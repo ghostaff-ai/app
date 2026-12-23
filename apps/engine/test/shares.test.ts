@@ -30,6 +30,7 @@ function setup(levels: Record<string, Level> = { ana: 'talk', bea: 'read' }) {
       return msg;
     },
     quotePart: async () => null,
+    message: async (id) => messages.find((m) => m.id === id) ?? null,
   };
   let working: string | null = null;
   const chat = {

@@ -1598,6 +1598,8 @@ export interface OutgoingNote {
   quote?: string | null;
   /** The message's id, a uuid made here: sent again with the same one, it is stored once. */
   id?: string;
+  /** Whose it is, by their account: refused (`other_account`) when somebody else is signed in by the time it goes. */
+  sender?: string;
 }
 
 function noteQuery(note: OutgoingNote): string {
@@ -1607,6 +1609,7 @@ function noteQuery(note: OutgoingNote): string {
   if (note.waveform?.length) q.set('waveform', waveformToDigits(note.waveform));
   if (note.quote) q.set('quote', note.quote);
   if (note.id) q.set('id', note.id);
+  if (note.sender) q.set('sender', note.sender);
   const s = q.toString();
   return s ? `?${s}` : '';
 }
@@ -1638,18 +1641,35 @@ export interface OutgoingFile {
   /** A photo's size in pixels, for its bubble's shape before it loads. */
   width?: number;
   height?: number;
+  /**
+   * The message's id, a uuid made here: sent again with the same one, it is stored once, and the agent's reply is
+   * asked for apart (askAgent), as for words. Without it, the engine answers once the agent has replied.
+   */
+  id?: string;
+  /** Whose it is, by their account: refused (`other_account`) when somebody else is signed in by the time it goes. */
+  sender?: string;
 }
 
-/** Sends a file to a chat by its id; the agent answers it as a message. */
+/** Sends a file to a chat by its id. */
 export async function sendFileToThread(engine: EngineAccess, threadId: string, file: OutgoingFile): Promise<ChatMessage> {
+  return postFile(engine, `/threads/${encodeURIComponent(threadId)}/files`, file);
+}
+
+/** The same to an agent, opening its chat if nobody has written there yet; always with an id. */
+export async function sendFileToAgent(engine: EngineAccess, agentId: string, file: OutgoingFile & { id: string }): Promise<ChatMessage> {
+  return postFile(engine, `/agents/${encodeURIComponent(agentId)}/files`, file);
+}
+
+async function postFile(engine: EngineAccess, path: string, file: OutgoingFile): Promise<ChatMessage> {
   const q = new URLSearchParams();
+  if (file.id) q.set('id', file.id);
+  if (file.sender) q.set('sender', file.sender);
   if (file.quote) q.set('quote', file.quote);
   if (file.width && file.height) {
     q.set('width', String(Math.round(file.width)));
     q.set('height', String(Math.round(file.height)));
   }
-  const query = q.toString();
-  const { message } = await sendToEngine<{ message: ChatMessage }>(engine, 'POST', `/threads/${encodeURIComponent(threadId)}/files${query ? `?${query}` : ''}`, {
+  const { message } = await sendToEngine<{ message: ChatMessage }>(engine, 'POST', `${path}${q.size ? `?${q}` : ''}`, {
     type: file.mediaType,
     data: file.data,
     headers: { 'X-File-Name': encodeURIComponent(file.name), ...(file.caption ? { 'X-Caption': encodeURIComponent(file.caption) } : {}) },
@@ -2304,6 +2324,53 @@ export async function listMessagesBackTo(client: SupabaseClient, threadId: strin
     rows.push(...(data ?? []));
     if ((data ?? []).length < PAGE) return rows.map(messageFromRow);
   }
+}
+
+/** Words to send: where, whose, and what they answer or are about (at most one of the last four). */
+export interface OutgoingWords {
+  /** The message's id, a uuid made here: sent again with the same one, it is stored once. */
+  id: string;
+  body: string;
+  /** The chat, or the agent whose chat it opens. */
+  to: { threadId: string } | { agentId: string };
+  /** Whose it is, by their account: refused (28000) when somebody else is signed in by the time it goes. */
+  sender: string;
+  quote?: string | null;
+  decisionId?: string;
+  /** The title of the agent's photo proposal. */
+  proposal?: string;
+  actionId?: string;
+}
+
+/** A database call that failed, with the HTTP status it came with (0: nothing answered): whether to try again depends on it. */
+export class DatabaseCallError extends Error {
+  constructor(
+    readonly code: string,
+    readonly status: number,
+    message: string,
+  ) {
+    super(message);
+    this.name = 'DatabaseCallError';
+  }
+}
+
+/** Writes a message once, however many times it is sent (send_message). The agent's reply is asked for apart (askAgent). */
+export async function sendWords(client: SupabaseClient, words: OutgoingWords): Promise<ChatMessage> {
+  const { data, error, status } = await client
+    .rpc('send_message', {
+      message_id: words.id,
+      body: words.body,
+      target_thread: 'threadId' in words.to ? words.to.threadId : null,
+      target_agent: 'agentId' in words.to ? words.to.agentId : null,
+      sender: words.sender,
+      quoted: words.quote ?? null,
+      about_decision: words.decisionId ?? null,
+      about_proposal: words.proposal ?? null,
+      about_action: words.actionId ?? null,
+    })
+    .single<MessageRow>();
+  if (error) throw new DatabaseCallError(error.code ?? '', status, error.message);
+  return messageFromRow(data);
 }
 
 /** Writes to an agent in its chat, opening the chat with the first message. */

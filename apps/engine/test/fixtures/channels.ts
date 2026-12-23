@@ -100,6 +100,7 @@ export function setup(o: Setup = {}) {
       return msg;
     },
     quotePart: async () => null,
+    message: async (id) => messages.find((m) => m.id === id) ?? null,
   };
   const voice: VoiceNoteStore = {
     putAudio: async (path, bytes) => void audio.set(path, bytes),

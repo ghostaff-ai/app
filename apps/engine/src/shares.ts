@@ -11,7 +11,7 @@ import { randomUUID } from 'node:crypto';
 import type { ChatMessage, DocumentPart, MessagePart } from '@ghostaff/shared';
 import { type ChatAgent, replyInThread } from './chat';
 import { Refusal } from './connections';
-import { ACCEPTED, type FileDeps, isUuid, keyName, MAX_FILE_BYTES, safeName, sizeOf } from './files';
+import { ACCEPTED, type FileDeps, keyName, MAX_FILE_BYTES, safeName, sizeOf, talkableAgent } from './files';
 import { readAtMost } from './transcribe';
 
 /** At most ten files in one share. */
@@ -87,17 +87,6 @@ async function readShare(share: IncomingShare): Promise<Delivery> {
   }
   if (!files.length && !text) throw new Refusal(400, 'bad_request', 'nothing was shared');
   return { text, files };
-}
-
-/** The agent, when the person may talk to it; a 404 when they can't see it, a 403 when they may only read. */
-export async function talkableAgent(deps: FileDeps, userId: string, agentId: unknown): Promise<ChatAgent> {
-  if (!isUuid(agentId)) throw new Refusal(400, 'bad_request', 'agent must be a uuid');
-  const agent = await deps.chat.chat.agent(agentId);
-  // An agent the person can't see is as unknown as a missing one.
-  const level = agent ? await deps.chat.chat.levelFor(agent.id, userId) : 'none';
-  if (!agent || level === 'none') throw new Refusal(404, 'not_found', 'agent not found');
-  if (level !== 'talk') throw new Refusal(403, 'not_allowed', 'you may not talk to this agent');
-  return agent;
 }
 
 /** What arrives for an agent's chat from outside it: a comment and files, already read and checked. */

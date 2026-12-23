@@ -4,6 +4,7 @@ import { createApp } from '../src/app';
 import type { ChatAgent, ChatStore, ChatThreadHead, Level, ModelTurn, Writer } from '../src/chat';
 import { type FileStore, keyName, safeName } from '../src/files';
 import { NO_TOOLS } from '../src/tools';
+import { NoteLimiter } from '../src/transcribe';
 import { MemoryVault } from '../src/vault';
 
 // Files in the chat (chat-like-whatsapp.md, phase 3).
@@ -14,7 +15,7 @@ const CHAT = '30000000-0000-0000-0000-000000000009';
 const GENERAL = '30000000-0000-0000-0000-000000000001';
 const secretaria: ChatAgent = { id: AGENT, orgId: ORG, name: 'Secretaría', ghost: 'secretaria', department: 'direccion' };
 
-function setup(levels: Record<string, Level> = { ana: 'talk', bea: 'read' }) {
+function setup(levels: Record<string, Level> = { ana: 'talk', bea: 'read' }, broken: { put?: number; insert?: 'lost' | 'failed' } = {}, limiter?: NoteLimiter) {
   const messages: ChatMessage[] = [];
   const stored = new Map<string, Uint8Array>();
   const asked: ModelTurn[][] = [];
@@ -24,16 +25,26 @@ function setup(levels: Record<string, Level> = { ana: 'talk', bea: 'read' }) {
     { id: CHAT, orgId: ORG, agentId: AGENT, title: 'Secretaría' },
   ];
   const files: FileStore = {
-    put: async (path, bytes) => void stored.set(path, bytes),
+    put: async (path, bytes) => {
+      if (broken.put) {
+        broken.put--;
+        throw new Error('storage is down');
+      }
+      stored.set(path, bytes);
+    },
     get: async (path) => stored.get(path) ?? Promise.reject(new Error('missing')),
     remove: async (path) => void stored.delete(path),
     addMessage: async (m) => {
+      if (broken.insert === 'failed') throw new Error('the database is down');
+      if (messages.some((x) => x.id === m.id)) throw Object.assign(new Error('duplicate key'), { code: '23505' });
       const msg: ChatMessage = { id: m.id, threadId: m.threadId, authorKind: 'person', authorUserId: m.userId, authorAgentId: null, authorName: 'Ana', parts: m.parts, state: 'done', steps: [], createdAt: new Date(2026, 10, 26, 10, messages.length).toISOString() };
       messages.push(msg);
       passedOn.push(m.passedOn);
+      if (broken.insert === 'lost') throw new Error('the answer was lost');
       return msg;
     },
     quotePart: async () => null,
+    message: async (id) => messages.find((m) => m.id === id) ?? null,
   };
   let working: string | null = null;
   const chat = {
@@ -79,12 +90,13 @@ function setup(levels: Record<string, Level> = { ana: 'talk', bea: 'read' }) {
     checks: {} as never,
     userFromToken: async (t) => (t.startsWith('token-') ? t.slice(6) : null),
     chat: { chat, flushMs: 0, writerFor: async () => write, toolsFor: async () => NO_TOOLS, fileOf: (p) => files.get(p) },
+    filesLimiter: limiter,
     accounts: {} as never,
     actions: {} as never,
     files,
   });
-  const send = (thread: string, o: { user?: string; type?: string; name?: string; caption?: string; body?: Uint8Array<ArrayBuffer> } = {}) =>
-    app.request(`/threads/${thread}/files`, {
+  const send = (thread: string, o: { user?: string; type?: string; name?: string; caption?: string; body?: Uint8Array<ArrayBuffer>; query?: string; to?: 'threads' | 'agents' } = {}) =>
+    app.request(`/${o.to ?? 'threads'}/${thread}/files${o.query ?? ''}`, {
       method: 'POST',
       headers: {
         Authorization: `Bearer token-${o.user ?? 'ana'}`,
@@ -142,5 +154,81 @@ describe('POST /threads/:id/files', () => {
     expect(safeName('')).toBe('archivo');
     expect(safeName(`${'a'.repeat(200)}.pdf`)).toHaveLength(120);
     expect(safeName(`${'a'.repeat(200)}.pdf`).endsWith('.pdf')).toBe(true);
+  });
+});
+
+describe('a file the phone sends again, with the id it gave it', () => {
+  const FILE = '50000000-0000-4000-8000-000000000001';
+  const query = `?id=${FILE}`;
+  const one = () => new NoteLimiter({ max: 1, now: () => 0 });
+
+  it('is stored under that id, once however many times it arrives, and counts once', async () => {
+    const h = setup(undefined, {}, one());
+    for (let i = 0; i < 2; i++) {
+      const res = await h.send(GENERAL, { query });
+      expect(res.status).toBe(201);
+      expect(((await res.json()) as { message: ChatMessage }).message.id).toBe(FILE);
+    }
+    expect(h.messages).toHaveLength(1);
+    expect(h.stored.size).toBe(1);
+  });
+
+  it('is answered as stored without waiting for the agent: the app asks for the reply, as for words', async () => {
+    const h = setup();
+    const res = await h.send(CHAT, { query });
+    expect(((await res.json()) as { replied: boolean }).replied).toBe(false);
+    expect(h.asked).toEqual([]);
+  });
+
+  it('goes to an agent, in its chat', async () => {
+    const h = setup();
+    const res = await h.send(AGENT, { to: 'agents', query, caption: 'Mira' });
+    expect(res.status).toBe(201);
+    const { message } = (await res.json()) as { message: ChatMessage };
+    expect(message).toMatchObject({ id: FILE, threadId: CHAT });
+    expect(doc(message).path).toBe(`${ORG}/${CHAT}/${FILE}/presupuesto-feria.pdf`);
+    expect((await h.send(AGENT, { to: 'agents', query })).status).toBe(201);
+    expect(h.messages).toHaveLength(1);
+    expect((await h.send(AGENT, { to: 'agents' })).status).toBe(400);
+    expect((await h.send(AGENT, { to: 'agents', query, user: 'bea' })).status).toBe(403);
+    expect((await h.send(AGENT, { to: 'agents', query, user: 'zoe' })).status).toBe(404);
+  });
+
+  it('that was written though the database’s answer was lost keeps its file and answers with it', async () => {
+    const h = setup(undefined, { insert: 'lost' });
+    expect((await h.send(GENERAL, { query })).status).toBe(201);
+    expect(h.messages).toHaveLength(1);
+    expect(h.stored.size).toBe(1);
+  });
+
+  it('that wasn’t written leaves no file behind, and doesn’t count towards the hour’s limit', async () => {
+    const broken: { put?: number; insert?: 'failed' } = { put: 1, insert: 'failed' };
+    const h = setup(undefined, broken, one());
+    expect((await h.send(GENERAL, { query })).status).toBe(500);
+    expect((await h.send(GENERAL, { query })).status).toBe(500);
+    expect(h.stored.size).toBe(0);
+    broken.insert = undefined;
+    expect((await h.send(GENERAL, { query })).status).toBe(201);
+  });
+
+  it('is refused when the id is someone else’s message, another chat’s, or no id at all', async () => {
+    const h = setup({ ana: 'talk', leo: 'talk' });
+    expect((await h.send(GENERAL, { query })).status).toBe(201);
+    const leo = await h.send(GENERAL, { query, user: 'leo' });
+    expect(leo.status).toBe(409);
+    expect(await leo.json()).toMatchObject({ error: 'id_taken' });
+    expect((await h.send(CHAT, { query })).status).toBe(409);
+    expect((await h.send(GENERAL, { query: '?id=nope' })).status).toBe(400);
+    expect(h.messages).toHaveLength(1);
+    expect(h.stored.size).toBe(1);
+  });
+
+  it('is refused when somebody else is signed in by the time it arrives', async () => {
+    const h = setup({ ana: 'talk', leo: 'talk' });
+    const res = await h.send(GENERAL, { query: `${query}&sender=leo` });
+    expect(res.status).toBe(409);
+    expect(await res.json()).toMatchObject({ error: 'other_account' });
+    expect(h.messages).toEqual([]);
+    expect((await h.send(GENERAL, { query: `${query}&sender=ana` })).status).toBe(201);
   });
 });

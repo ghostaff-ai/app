@@ -2386,6 +2386,7 @@ export const DATABASE_FUNCTIONS: Record<string, FunctionReach> = {
   my_threads: { reach: 'not_a_setting' },
   plain_text: { reach: 'not_a_setting' },
   post_message: { reach: 'not_a_setting' },
+  send_message: { reach: 'not_a_setting' },
   save_conversation_summary: { reach: 'not_a_setting' },
   search_thread_messages: { reach: 'not_a_setting' },
   post_to_agent_chat: { reach: 'not_a_setting' },
