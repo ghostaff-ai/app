@@ -492,6 +492,10 @@ export async function updateTask(deps: PlanDeps, repo: RecordRepo, author: Perso
     if (task.source && patch.state !== undefined) {
       throw new PlanRefusal(409, 'moves_with_code', `«${task.title}» se mueve con el código: su estado cambia con lo que llega a develop y a beta.`);
     }
+    // The mirror would write the plan's title back.
+    if (task.source && patch.title !== undefined) {
+      throw new PlanRefusal(409, 'moves_with_code', `«${task.title}» se mueve con el código: su título es el de su plan.`);
+    }
     if (patch.milestone) await milestoneAt(at, patch.milestone);
     const change: PlanTaskFileChange = {
       title: patch.title === undefined ? undefined : oneLine(patch.title),

@@ -581,6 +581,13 @@ describe('a mirrored task', () => {
     expect(file(s)).toMatchObject({ state: 'todo', milestone: 'android-en-la-tienda', owner: null, due: '2026-12-24', notes: 'Con Álvaro.', source: { repo: 'ghostaff-ai/app', plan: 'plan-tab-v2' } });
   });
 
+  it('refuses a person’s change of its title, whole: it is its plan’s', async () => {
+    const s = mirrored();
+    const refused = { status: 409, code: 'moves_with_code', message: '«Plan tab v2» se mueve con el código: su título es el de su plan.' };
+    await expect(updateTask(s.deps, s.repo, ANA, 'plan-tab-v2', { title: 'Otro', notes: 'No.' })).rejects.toMatchObject(refused);
+    expect(s.state.commits).toEqual([]);
+  });
+
   it('is not deleted: it would come back', async () => {
     const s = mirrored();
     await expect(deleteTask(s.deps, s.repo, ANA, 'plan-tab-v2')).rejects.toMatchObject({ status: 409, code: 'moves_with_code', message: expect.stringMatching(/^«Plan tab v2» se mueve con el código/) });
