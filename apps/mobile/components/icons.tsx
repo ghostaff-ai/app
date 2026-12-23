@@ -49,6 +49,7 @@ export { FlagIcon as Flag } from 'phosphor-react-native/src/icons/Flag';
 export { FolderSimpleIcon as FolderSimple } from 'phosphor-react-native/src/icons/FolderSimple';
 export { FunnelSimpleIcon as FunnelSimple } from 'phosphor-react-native/src/icons/FunnelSimple';
 export { GearSixIcon as GearSix } from 'phosphor-react-native/src/icons/GearSix';
+export { GitBranchIcon as GitBranch } from 'phosphor-react-native/src/icons/GitBranch';
 export { GlobeIcon as Globe } from 'phosphor-react-native/src/icons/Globe';
 export { HandshakeIcon as Handshake } from 'phosphor-react-native/src/icons/Handshake';
 export { HashIcon as Hash } from 'phosphor-react-native/src/icons/Hash';

@@ -1,0 +1,159 @@
+// A code repo's plans mirrored as tasks of the organisation's plan (plan «Plan sees the work», slice 1): the I/O
+// around codePlans.ts. On every tick each source's code repo is read at its head, once the head moved: every plan of
+// its plans folder, the ready and ongoing ones' text for their titles (an idea is never read). The record's tasks
+// that mirror that repo are found in the record itself, and what changed goes in one commit signed by Ghostaff
+// (commitPlan, which projects it). A source that fails commits nothing and keeps its head, so the next tick tries
+// it again; the others go on.
+
+import { PLAN_ID, PLAN_DIR, readPlanTask, type ReadPlanTask, TASKS_DIR, writePlanTask } from '@ghostaff/shared/record';
+import { type CodePlan, codePlanOf, codePlanTitle, type MirroredTask, mirrorChanges } from './codePlans';
+import type { FreshRepoToken } from './githubApp';
+import { log } from './log';
+import { commitPlan, type PlanAt, type PlanDeps, today } from './plan';
+import { githubRepo, type RecordRepo, recordRepoOf, type RecordSyncDeps } from './recordSync';
+
+/** A code repo whose plans an organisation's plan mirrors (`plan_sources`). */
+export interface PlanSourceRow {
+  orgId: string;
+  repo: string;
+  /** Its folder of plans, with `ideas/`, `ready/` and `ongoing/` in it. */
+  plansDir: string;
+  shown: boolean;
+  /** The last commit mirrored; null until the first. */
+  headSha: string | null;
+}
+
+/** The database as the mirror needs it (service role). */
+export interface PlanSourceStore {
+  /** Every source of an organisation that is not closing. */
+  sources(): Promise<PlanSourceRow[]>;
+  /** The source's head mirrored, now. */
+  mirrored(orgId: string, repo: string, headSha: string): Promise<void>;
+}
+
+/** The organisation's record, and the code repo to read with a token that can only read it. */
+export type SourceReach = (orgId: string, repo: string) => Promise<{ record: RecordRepo; code: RecordRepo } | null>;
+
+/**
+ * Every plan of the repo at `head`. Throws when the folder is missing or anything can't be read: a plan left out
+ * would be taken as gone and its task retired.
+ */
+async function codePlansAt(code: RecordRepo, source: PlanSourceRow, head: string): Promise<CodePlan[]> {
+  const files = await code.tree(source.plansDir, head);
+  // git keeps no empty folder: no files is no folder.
+  if (!files.length) throw new Error(`${source.repo} has no ${source.plansDir} at ${head}`);
+  const plans: CodePlan[] = [];
+  for (const f of files) {
+    const what = codePlanOf(f.path);
+    if (!what) continue;
+    if (!PLAN_ID.test(what.plan)) {
+      log.warn('engine.plan.mirror.skipped', { orgId: source.orgId, repo: source.repo, path: f.path, reason: 'its name is no id: lower case, digits and dashes' });
+      continue;
+    }
+    const raw = what.stage === 'ideas' ? '' : await code.blob(f.sha);
+    plans.push({ ...what, title: codePlanTitle(raw, what.plan), path: f.path, sha: f.sha });
+  }
+  return plans;
+}
+
+/**
+ * The record's tasks at this head that mirror `repo`, with their files' text. A row whose blob is the file's says
+ * whether it mirrors; any other file is read. One that can't be read and mirrored a plan, as far as its row knows,
+ * holds that plan back (`held`): mirroring it could give the plan a second task.
+ */
+async function mirroredAt(deps: PlanDeps, record: RecordRepo, at: PlanAt, source: PlanSourceRow) {
+  const rows = new Map((await deps.store.planFiles(source.orgId)).tasks.map((t) => [t.recordId, t]));
+  const tasks: MirroredTask[] = [];
+  const raws = new Map<string, string>();
+  const held = new Set<string>();
+  for (const [id, sha] of await at.blobs('task')) {
+    const row = rows.get(id);
+    if (row?.sha === sha && row.source?.repo !== source.repo) continue;
+    const raw = await record.blob(sha);
+    let task: ReadPlanTask;
+    try {
+      task = readPlanTask(raw);
+    } catch (e) {
+      if (row?.source?.repo === source.repo) held.add(row.source.plan);
+      log.warn('engine.plan.mirror.unreadable', { orgId: source.orgId, repo: source.repo, path: `${TASKS_DIR}/${id}.yaml`, error: e });
+      continue;
+    }
+    if (task.source?.repo !== source.repo) continue;
+    tasks.push({ id, source: task.source, state: task.state, title: task.title });
+    raws.set(id, raw);
+  }
+  return { tasks, raws, held };
+}
+
+/**
+ * Mirrors one source's code repo into the record: nothing when its head was mirrored already, else one commit with
+ * every task to create or update, none when nothing changed. Returns how many tasks changed and the head mirrored.
+ */
+export async function mirrorSource(deps: PlanDeps, record: RecordRepo, code: RecordRepo, source: PlanSourceRow): Promise<{ changed: number; headSha: string }> {
+  const headSha = (await code.head()).sha;
+  if (headSha === source.headSha) return { changed: 0, headSha };
+  const plans = await codePlansAt(code, source, headSha);
+  const changed = await commitPlan(deps, record, source.orgId, async (at) => {
+    const { tasks, raws, held } = await mirroredAt(deps, record, at, source);
+    const changes = mirrorChanges(
+      plans.filter((p) => !held.has(p.plan)),
+      tasks,
+      await at.ids('task'),
+      today(deps),
+      source.repo,
+    );
+    for (const c of changes) {
+      const raw = c.kind === 'create' ? null : raws.get(c.id);
+      if (raw === undefined) throw new Error(`${PLAN_DIR}: the task ${c.id} to update was not read`);
+      at.put('task', c.id, writePlanTask(raw, c.file));
+    }
+    const count = changes.length === 1 ? '1 plan' : `${changes.length} planes`;
+    return { message: `plan: Ghostaff refleja ${count} de ${source.repo}`, result: changes.length };
+  });
+  return { changed, headSha };
+}
+
+/**
+ * Every source, one at a time: a source that fails is logged and the rest go on; its head is written only once
+ * mirrored, so the next tick tries it again. An organisation that can't be reached is said once. Returns how many
+ * tasks changed.
+ */
+export async function mirrorAll(deps: PlanDeps, sources: PlanSourceStore, reach: SourceReach): Promise<number> {
+  let changed = 0;
+  const unreached = new Set<string>();
+  for (const source of await sources.sources()) {
+    try {
+      const repos = await reach(source.orgId, source.repo);
+      if (!repos) {
+        if (!unreached.has(source.orgId)) log.warn('engine.plan.mirror.unreachable', { orgId: source.orgId, reason: 'no record this engine reaches, or no GitHub installation' });
+        unreached.add(source.orgId);
+        continue;
+      }
+      const done = await mirrorSource(deps, repos.record, repos.code, source);
+      if (done.headSha === source.headSha) continue;
+      await sources.mirrored(source.orgId, source.repo, done.headSha);
+      changed += done.changed;
+      log.info('engine.plan.mirror.succeeded', { orgId: source.orgId, repo: source.repo, headSha: done.headSha, changed: done.changed });
+    } catch (e) {
+      log.error('engine.plan.mirror.failed', { orgId: source.orgId, repo: source.repo, error: e });
+    }
+  }
+  return changed;
+}
+
+/**
+ * How the tick reaches a source: the organisation's record wherever it is, and its code repo on GitHub through
+ * the organisation's installation, with a token that can only read. Null without the GitHub App, a record this
+ * engine reaches or an installation.
+ */
+export function codeReach(sync: RecordSyncDeps, token: FreshRepoToken | null): SourceReach {
+  return async (orgId, repo) => {
+    if (!token) return null;
+    const org = await sync.store.orgWithRecord(orgId);
+    if (!org?.installation) return null;
+    const record = await recordRepoOf(sync, orgId);
+    if (!record) return null;
+    const minted = await token(org.installation, repo, 'read');
+    return { record, code: githubRepo(repo, minted.token, sync.fetch) };
+  };
+}

@@ -23,7 +23,7 @@ import { supabaseEpisodeCommentStore } from '../src/episodeComments';
 import { supabaseEventWakeStore } from '../src/outsideEvents';
 import { supabasePlanWakeStore } from '../src/planWakes';
 import { type PurgeDeps, purgeClosed, supabasePurgeStore } from '../src/purge';
-import { supabaseRecordStore } from '../src/recordStore';
+import { supabasePlanSourceStore, supabaseRecordStore } from '../src/recordStore';
 import { supabaseRoutineStore } from '../src/routines';
 import { agentSecretName, aiSecretName, MemoryVault } from '../src/vault';
 import { supabaseVoiceNoteStore } from '../src/voiceNotes';
@@ -36,7 +36,7 @@ const forgejo = process.env.FORGEJO_TEST_URL;
 const forgejoToken = process.env.FORGEJO_TEST_TOKEN;
 
 // Every step of the tick: one that takes work of organisations is walked below; the rest say why they can't start any.
-const WALKED = ['records', 'pushHooks', 'synced', 'started', 'filled', 'routines', 'interviews', 'decisionsWoken', 'tasksWoken', 'bossesWoken', 'answerRuns', 'approvedWork', 'wakeRuns', 'eventRuns', 'voiceNotes', 'digests', 'generalPlan', 'bankConsents', 'lessons', 'episodeComments'];
+const WALKED = ['records', 'pushHooks', 'synced', 'started', 'filled', 'routines', 'interviews', 'decisionsWoken', 'tasksWoken', 'bossesWoken', 'answerRuns', 'approvedWork', 'wakeRuns', 'eventRuns', 'voiceNotes', 'digests', 'generalPlan', 'codePlans', 'bankConsents', 'lessons', 'episodeComments'];
 const STARTS_NOTHING: Record<string, string> = {
   runTokensSwept: 'only deletes tokens',
   expired: 'closing ended every run',
@@ -102,6 +102,7 @@ describe.skipIf(!url || !key)('an organisation that is closing, on Postgres', ()
     ]));
     await must(admin.from('agent_mandates').insert({ decision_id: decided, agent_id: runner, org_id: org, brief: `haz ${org}`, source_path: 'x.md', source_quote: 'x' }));
     await must(admin.from('answers').insert({ org_id: org, agent_id: runner, source: 'decision', decision_id: decided, action: 'ok', answer: 'ok', answered_at: new Date().toISOString(), answered_by: owner, answered_by_name: 'Ana', note: 'mejor en rojo' }));
+    await must(admin.from('plan_sources').insert({ org_id: org, repo: 'ghostaff-ai/app' }));
     await must(admin.from('plan_tasks').insert({ org_id: org, record_id: 't-1', title: 't', state: 'todo', sha: 's', owner_kind: 'agent', owner_name: 'Trabaja', agent_id: runner, updated_at: LONG_AGO }));
     await must(admin.from('outside_events').insert({ org_id: org, agent_id: runner, event: 'e-1', words: 'x', sender: 'x', created_at: minutesAgo(60) }));
     await must(admin.from('answer_keys').insert({ org_id: org, name: 'k', scope: ['decisions'], key_hash: keyHash(`gak_${org}`) }));
@@ -161,6 +162,7 @@ describe.skipIf(!url || !key)('an organisation that is closing, on Postgres', ()
       voiceNotes: async () => orgsOf('messages', (await supabaseVoiceNoteStore(admin).leftBehind(new Date(now.getTime() - day), now, 1000)).map((m) => m.id)),
       digests: async () => (await must(admin.rpc('general_digests_due', { since: new Date(now.getTime() - day).toISOString(), until: new Date(now.getTime() + day).toISOString() })) as { org_id: string }[]).map((r) => r.org_id),
       generalPlan: async () => (await supabaseGeneralPlanStore(admin).due('2026-11-01', 1000)).map((d) => d.orgId),
+      codePlans: async () => (await supabasePlanSourceStore(admin).sources()).map((s) => s.orgId),
       bankConsents: async () => (await supabaseBankStore(admin).expiring(now.toISOString())).map((b) => b.orgId),
       records: async () => (await supabaseRecordStore(admin).orgsWithoutRecord()).map((o) => o.id),
       lessons: async () => {

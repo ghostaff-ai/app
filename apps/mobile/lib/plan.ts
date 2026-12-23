@@ -11,6 +11,7 @@ import {
   type PlanProposalAnswer,
   type PlanState,
   type PlanTask,
+  type PlanTaskSource,
   PLAN_LIMITS,
   planProposals,
   stripMilestones,
@@ -287,6 +288,9 @@ export function proposalGroups(plan: Plan, today: string): ProposalGroup[] {
   for (const t of tasks) groupOf(t.origin).tasks.push(t);
   return [...groups.values()].sort((a, b) => b.date.localeCompare(a.date)).map(({ date: _date, ...g }) => g);
 }
+
+/** The plan a task mirrors, as its repo and the plan's name: where its file is depends on the source's plans folder. */
+export const planSourceLine = ({ repo, plan }: PlanTaskSource): string => `${repo} · ${plan}`;
 
 /** A key for a proposal in «Revisar»'s ticks: tasks and milestones may share an id. */
 export const proposalKey = (kind: 'task' | 'milestone', id: string) => `${kind}:${id}`;

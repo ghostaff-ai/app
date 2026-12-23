@@ -15,15 +15,20 @@ export function fakePlanStore(agents: SyncAgent[], members: PlanMember[]) {
     planMembers: async () => members,
     planFiles: async () => ({
       milestones: [...milestones.values()].map((m) => ({ recordId: m.recordId, sha: m.sha })),
-      tasks: [...tasks.values()].map((t) => ({ recordId: t.recordId, sha: t.sha, owner: t.owner, agentId: t.agentId, personId: t.personId, milestone: t.milestone, card: t.origin?.card ?? null })),
+      tasks: [...tasks.values()].map((t) => ({ recordId: t.recordId, sha: t.sha, owner: t.owner, agentId: t.agentId, personId: t.personId, milestone: t.milestone, card: t.origin?.card ?? null, source: t.source })),
     }),
     applyPlan: async (_org: string, p: PlanProjection) => {
       applied.push(p);
-      for (const m of p.milestones) milestones.set(m.recordId, m);
-      for (const t of p.tasks) tasks.set(t.recordId, t);
-      for (const o of p.owners) Object.assign(tasks.get(o.recordId)!, { agentId: o.agentId, personId: o.personId });
       for (const id of p.goneMilestones) milestones.delete(id);
       for (const id of p.goneTasks) tasks.delete(id);
+      for (const m of p.milestones) milestones.set(m.recordId, m);
+      for (const t of p.tasks) {
+        // `plan_tasks_source_plan_once`, checked row by row as Postgres checks a constraint that isn't deferrable.
+        const twin = t.source && [...tasks.values()].find((o) => o.recordId !== t.recordId && o.source?.repo === t.source!.repo && o.source.plan === t.source!.plan);
+        if (twin) throw Object.assign(new Error(`duplicate key value violates unique constraint "plan_tasks_source_plan_once" (${twin.recordId})`), { code: '23505' });
+        tasks.set(t.recordId, t);
+      }
+      for (const o of p.owners) Object.assign(tasks.get(o.recordId)!, { agentId: o.agentId, personId: o.personId });
     },
   };
   /** The rows as the app reads them (listPlan). */

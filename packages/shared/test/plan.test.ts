@@ -26,6 +26,7 @@ const task = (id: string, more: Partial<PlanTask> = {}): PlanTask => ({
   created: '2026-12-01',
   done: null,
   agentToldAt: null,
+  source: null,
   proposal: false,
   proposedBy: null,
   doubt: null,

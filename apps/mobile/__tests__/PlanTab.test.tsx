@@ -299,6 +299,27 @@ describe('Plan, moving a card', () => {
   });
 });
 
+describe('Plan, a task that mirrors a plan of the code', () => {
+  const mirrored: Plan = {
+    ...board,
+    tasks: board.tasks.map((t) => (t.id === 'llamar' ? { ...t, source: { repo: 'ghostaff-ai/app', plan: 'llamadas', stage: 'ongoing' as const } } : t)),
+  };
+
+  it.each([
+    ['a phone’s list', false, 'state'],
+    ['a desktop column', true, 'state'],
+    ['a row of «Por hito» on a phone', false, 'milestone'],
+  ])('carries the code’s mark, and says it, on %s', async (_, desktop, view) => {
+    mockPlan = mirrored;
+    mockDesktop = desktop;
+    await render(<PlanTab />);
+    if (view === 'milestone') await fireEvent.press(await screen.findByTestId('plan-view'));
+    const card = await screen.findByTestId('plan-task-llamar');
+    expect(card.props.accessibilityLabel).toContain('Se mueve con el código');
+    expect(screen.getAllByTestId('plan-code-mark', { includeHiddenElements: true })).toHaveLength(1);
+  });
+});
+
 describe('Plan, a date that has passed', () => {
   it('shows in red with a clock on a task not done', async () => {
     mockPlan = { ...board, tasks: [...board.tasks, task('tarde', { title: 'Ficha de Google Play', due: '2026-12-15' })] };

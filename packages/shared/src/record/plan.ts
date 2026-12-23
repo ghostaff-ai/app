@@ -1,5 +1,16 @@
 import { Document, isMap as isYamlMap, parse, parseDocument } from 'yaml';
-import { isPlanDay, isPlanMonth, PLAN_LIMITS, PLAN_ORIGIN_KINDS, type PlanOrigin, type PlanOriginKind, type PlanState } from '../plan';
+import {
+  isPlanDay,
+  isPlanMonth,
+  isPlanSourceStage,
+  PLAN_LIMITS,
+  PLAN_ORIGIN_KINDS,
+  PLAN_SOURCE_STAGES,
+  type PlanOrigin,
+  type PlanOriginKind,
+  type PlanState,
+  type PlanTaskSource,
+} from '../plan';
 import { bytes, isMap, itemId, ITEM_ID, message, optText, text, type YamlMap } from './fields';
 import { kebab } from './porDecidir';
 
@@ -57,6 +68,8 @@ const KIND_OF = new Map(PLAN_ORIGIN_KINDS.map((k) => [TIPOS[k], k]));
 const AGENT_SLUG = /^[a-z][a-z0-9_-]{0,40}$/;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const CARD = /^[A-Za-z0-9]{1,40}$/;
+/** `owner/name` in lower case, as `plan_sources.repo` checks it: a task names its source as the source is written. */
+const REPO = /^[a-z0-9_.-]+\/[a-z0-9_.-]+$/;
 
 /** Who a task is for, as the file names them: an agent by its folder, a person by their name. */
 export type PlanFileOwner = { kind: 'agent'; slug: string } | { kind: 'person'; name: string };
@@ -72,6 +85,7 @@ export interface ReadPlanTask {
   proposedBy: string | null;
   doubt: string | null;
   origin: PlanOrigin | null;
+  source: PlanTaskSource | null;
   created: string | null;
   done: string | null;
 }
@@ -132,6 +146,16 @@ function origin(v: unknown): PlanOrigin | null {
   return { kind, messageId, by: optText(v.por, 'origen.por', PLAN_LIMITS.name), date: day(v.fecha, 'origen.fecha'), card };
 }
 
+function source(v: unknown): PlanTaskSource | null {
+  if (v === undefined || v === null) return null;
+  if (!isMap(v)) throw new Error('fuente debe ser { repo: <dueño/nombre>, plan: <fichero>, etapa: <carpeta> }');
+  const { repo, plan, etapa } = v;
+  if (typeof repo !== 'string' || !REPO.test(repo)) throw new Error('fuente.repo debe ser un repositorio en minúsculas, como ghostaff-ai/app');
+  if (typeof plan !== 'string' || !PLAN_ID.test(plan)) throw new Error('fuente.plan debe ser el nombre del fichero del plan, sin .md (minúsculas, números y guiones)');
+  if (!isPlanSourceStage(etapa)) throw new Error(`fuente.etapa debe ser ${PLAN_SOURCE_STAGES.join(', ')}`);
+  return { repo, plan, stage: etapa };
+}
+
 function readMap(raw: string): YamlMap {
   if (bytes(raw) > PLAN_LIMITS.fileBytes) throw new Error(`el fichero pasa de ${PLAN_LIMITS.fileBytes / 1000} KB`);
   let doc: unknown;
@@ -165,6 +189,7 @@ export function readPlanTask(raw: string): ReadPlanTask {
     due: day(d.fecha, 'fecha'),
     notes: optText(d.notas, 'notas', PLAN_LIMITS.notes),
     ...proposalOf(d),
+    source: source(d.fuente),
     created: day(d.creada, 'creada'),
     done: day(d.hecha, 'hecha'),
   };
@@ -197,6 +222,7 @@ const originYaml = (o: PlanOrigin) => {
   if (o.card) out.tarjeta = o.card;
   return out;
 };
+const sourceYaml = (s: PlanTaskSource) => ({ repo: s.repo, plan: s.plan, etapa: s.stage });
 const same = <T>(v: T) => v;
 /** `false` takes the key away: a file says only what is true of it. */
 const onlyTrue = (v: boolean) => (v ? true : null);
@@ -213,6 +239,7 @@ const TASK_FIELDS: { [K in keyof ReadPlanTask]-?: Field<ReadPlanTask[K]> } = {
   proposedBy: { key: 'propone', yaml: same },
   doubt: { key: 'duda', yaml: same },
   origin: { key: 'origen', yaml: originYaml, flow: true },
+  source: { key: 'fuente', yaml: sourceYaml, flow: true },
   created: { key: 'creada', yaml: same },
   done: { key: 'hecha', yaml: same },
 };

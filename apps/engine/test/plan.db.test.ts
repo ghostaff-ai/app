@@ -9,7 +9,7 @@ import { listPlan } from '@ghostaff/shared/services';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createTask, type PersonAuthor, projectPlan } from '../src/plan';
-import { supabaseRecordStore } from '../src/recordStore';
+import { supabasePlanSourceStore, supabaseRecordStore } from '../src/recordStore';
 import { asPersonFactory } from '../src/settings';
 import { fakeRepo } from './fakeMemory';
 import { accessToken, signIn } from './signIn';
@@ -97,8 +97,8 @@ describe.skipIf(!url || !key)('the plan, on Postgres', () => {
     // What the next projection compares: the blobs, the owners as written and resolved, the Trello card.
     const files = await store.planFiles(orgId);
     expect(files.tasks).toEqual([
-      { recordId: 'build', sha: expect.any(String), owner: { kind: 'agent', slug: 'desarrollo' }, agentId: dev, personId: null, milestone: 'android', card: null },
-      { recordId: 'ficha', sha: expect.any(String), owner: { kind: 'person', name: 'ana lopez' }, agentId: null, personId: ana, milestone: null, card: 'abc123' },
+      { recordId: 'build', sha: expect.any(String), owner: { kind: 'agent', slug: 'desarrollo' }, agentId: dev, personId: null, milestone: 'android', card: null, source: null },
+      { recordId: 'ficha', sha: expect.any(String), owner: { kind: 'person', name: 'ana lopez' }, agentId: null, personId: ana, milestone: null, card: 'abc123', source: null },
     ]);
     expect(await projectPlan(store, r.repo, orgId, 'x')).toEqual([]);
   });
@@ -131,5 +131,82 @@ describe.skipIf(!url || !key)('the plan, on Postgres', () => {
     const { id } = await createTask({ store }, r.repo, author, { title: 'Ficha de Google Play', owner: { kind: 'agent', agentId: dev } });
     expect((await listPlan(person, orgId)).tasks).toEqual([expect.objectContaining({ id, title: 'Ficha de Google Play', owner: { kind: 'agent', agentId: dev, slug: 'desarrollo' } })]);
     expect(await store.planMembers(orgId)).toEqual([{ userId: ana, name: 'Ana López' }]);
+  });
+
+  it('projects a mirrored task’s source, and a member sees it only once its source is shown, or once it is done', async () => {
+    const store = supabaseRecordStore(admin);
+    const fuente = (repo: string, plan: string, etapa: string) => `fuente: { repo: ${repo}, plan: ${plan}, etapa: ${etapa} }\n`;
+    const r = fakeRepo({
+      'plan/tareas/oculta.yaml': `titulo: Oculta\nestado: en-marcha\n${fuente('ghostaff-ai/app', 'oculta', 'ongoing')}`,
+      'plan/tareas/en-marcha.yaml': `titulo: En marcha\nestado: en-marcha\n${fuente('ghostaff-ai/web', 'en-marcha', 'ongoing')}`,
+      'plan/tareas/retirada.yaml': `titulo: Retirada\nestado: por-hacer\n${fuente('ghostaff-ai/web', 'retirada', 'retirado')}`,
+      'plan/tareas/hecha.yaml': `titulo: Hecha\nestado: hecha\nhecha: 2026-12-20\n${fuente('ghostaff-ai/web', 'hecha', 'retirado')}`,
+      'plan/tareas/a-mano.yaml': 'titulo: A mano\nestado: por-hacer\n',
+    });
+    const { error } = await admin.from('plan_sources').insert([
+      { org_id: orgId, repo: 'ghostaff-ai/app', shown: false },
+      { org_id: orgId, repo: 'ghostaff-ai/web', shown: true },
+    ]);
+    if (error) throw error;
+    await projectPlan(store, r.repo, orgId, 'x');
+
+    const files = (await store.planFiles(orgId)).tasks;
+    expect(files.find((t) => t.recordId === 'oculta')!.source).toEqual({ repo: 'ghostaff-ai/app', plan: 'oculta', stage: 'ongoing' });
+    expect(files.find((t) => t.recordId === 'a-mano')!.source).toBeNull();
+    const seen = [
+      ['a-mano', null],
+      ['en-marcha', 'ongoing'],
+      ['hecha', 'retirado'],
+    ];
+    // The member, the engine (service role, the agents' plan) and a member's own query all read the same.
+    expect((await listPlan(person, orgId)).tasks.map((t) => [t.id, t.source?.stage ?? null])).toEqual(seen);
+    expect((await listPlan(admin, orgId)).tasks.map((t) => [t.id, t.source?.stage ?? null])).toEqual(seen);
+    const own = await person.from('plan_tasks').select('record_id').eq('org_id', orgId).order('record_id').returns<Array<{ record_id: string }>>();
+    expect(own.error).toBeNull();
+    expect(own.data!.map((t) => t.record_id)).toEqual(['a-mano', 'en-marcha', 'hecha']);
+
+    // The tick's sources, and the head it mirrored.
+    const sources = supabasePlanSourceStore(admin);
+    const ours = async () => (await sources.sources()).filter((s) => s.orgId === orgId);
+    expect(await ours()).toEqual([
+      { orgId, repo: 'ghostaff-ai/app', plansDir: 'docs/plans', shown: false, headSha: null },
+      { orgId, repo: 'ghostaff-ai/web', plansDir: 'docs/plans', shown: true, headSha: null },
+    ]);
+    await sources.mirrored(orgId, 'ghostaff-ai/web', 'abc123');
+    expect((await ours()).map((s) => s.headSha)).toEqual([null, 'abc123']);
+    const { data } = await admin.from('plan_sources').select('mirrored_at').eq('org_id', orgId).eq('repo', 'ghostaff-ai/web').single<{ mirrored_at: string | null }>();
+    expect(data!.mirrored_at).not.toBeNull();
+  });
+
+  describe('one task per plan of a repo (plan_tasks_source_plan_once)', () => {
+    const mirroring = (title: string) => `titulo: ${title}\nestado: en-marcha\nfuente: { repo: ghostaff-ai/app, plan: tablero, etapa: ongoing }\n`;
+    const rows = async () =>
+      (await admin.from('plan_tasks').select('record_id, title, source_plan').eq('org_id', orgId).order('record_id').returns<Array<{ record_id: string; title: string; source_plan: string | null }>>()).data;
+
+    it('moves a mirrored task to the file it was renamed to', async () => {
+      const store = supabaseRecordStore(admin);
+      const r = fakeRepo({ 'plan/tareas/tablero.yaml': mirroring('Tablero') });
+      await projectPlan(store, r.repo, orgId, 'x');
+      r.state.files['plan/tareas/el-tablero.yaml'] = r.state.files['plan/tareas/tablero.yaml']!;
+      delete r.state.files['plan/tareas/tablero.yaml'];
+      expect(await projectPlan(store, r.repo, orgId, 'x')).toEqual(['plan: 0 milestones and 1 tasks read, 1 gone']);
+      expect(await rows()).toEqual([{ record_id: 'el-tablero', title: 'Tablero', source_plan: 'tablero' }]);
+    });
+
+    it('reads one of two files that mirror the same plan, names the other, and goes on with the rest', async () => {
+      const store = supabaseRecordStore(admin);
+      const r = fakeRepo({ 'plan/tareas/tablero.yaml': mirroring('Tablero') });
+      await projectPlan(store, r.repo, orgId, 'x');
+      r.state.files['plan/tareas/a-tablero.yaml'] = mirroring('Otro tablero');
+      r.state.files['plan/tareas/ficha.yaml'] = 'titulo: Ficha\nestado: por-hacer\n';
+      expect(await projectPlan(store, r.repo, orgId, 'x')).toEqual([
+        'plan: 0 milestones and 1 tasks read, 0 gone',
+        'plan/tareas/a-tablero.yaml: not read (another task mirrors ghostaff-ai/app tablero)',
+      ]);
+      expect(await rows()).toEqual([
+        { record_id: 'ficha', title: 'Ficha', source_plan: null },
+        { record_id: 'tablero', title: 'Tablero', source_plan: 'tablero' },
+      ]);
+    });
   });
 });

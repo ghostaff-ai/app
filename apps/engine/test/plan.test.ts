@@ -135,6 +135,68 @@ describe('projectPlan', () => {
     }
   });
 
+  describe('a task that mirrors a plan of the code, held once per repo and plan', () => {
+    const mirroring = (title: string, plan = 'tablero') => `titulo: ${title}\nestado: en-marcha\nfuente: { repo: ghostaff-ai/app, plan: ${plan}, etapa: ongoing }\n`;
+
+    it('moves its row to the file it was renamed to', async () => {
+      const s = setup({ [`${TASKS}/tablero.yaml`]: mirroring('Tablero') });
+      await projectPlan(s.store, s.repo, ORG, 'x');
+      s.state.files[`${TASKS}/el-tablero.yaml`] = s.state.files[`${TASKS}/tablero.yaml`]!;
+      delete s.state.files[`${TASKS}/tablero.yaml`];
+      expect(await projectPlan(s.store, s.repo, ORG, 'x')).toEqual(['plan: 0 milestones and 1 tasks read, 1 gone']);
+      expect([...s.tasks.keys()]).toEqual(['el-tablero']);
+      expect(s.tasks.get('el-tablero')!.source).toEqual({ repo: 'ghostaff-ai/app', plan: 'tablero', stage: 'ongoing' });
+    });
+
+    it('keeps the file whose row mirrors the plan already, and names a second one it does not read', async () => {
+      const s = setup({ [`${TASKS}/tablero.yaml`]: mirroring('Tablero') });
+      await projectPlan(s.store, s.repo, ORG, 'x');
+      s.state.files[`${TASKS}/a-tablero.yaml`] = mirroring('Otro tablero');
+      s.state.files[`${TASKS}/ficha.yaml`] = FICHA;
+      expect(await projectPlan(s.store, s.repo, ORG, 'x')).toEqual([
+        'plan: 0 milestones and 1 tasks read, 0 gone',
+        'plan/tareas/a-tablero.yaml: not read (another task mirrors ghostaff-ai/app tablero)',
+      ]);
+      expect(s.tasks.get('tablero')!.title).toBe('Tablero');
+      expect(s.tasks.has('a-tablero')).toBe(false);
+      expect(s.tasks.has('ficha')).toBe(true);
+    });
+
+    it('keeps the plan with its row while that row’s file can’t be read, and frees it once that file names another', async () => {
+      const s = setup({ [`${TASKS}/tablero.yaml`]: mirroring('Tablero') });
+      await projectPlan(s.store, s.repo, ORG, 'x');
+      s.state.files[`${TASKS}/tablero.yaml`] = 'titulo: Tablero\nestado: atascada\n';
+      s.state.files[`${TASKS}/a-tablero.yaml`] = mirroring('Otro tablero');
+      expect(await projectPlan(s.store, s.repo, ORG, 'x')).toEqual([
+        expect.stringMatching(/^plan\/tareas\/tablero\.yaml: not read \(estado debe ser/),
+        'plan/tareas/a-tablero.yaml: not read (another task mirrors ghostaff-ai/app tablero)',
+      ]);
+      expect([...s.tasks.keys()]).toEqual(['tablero']);
+      // The row lets the plan go when its file does; the other file takes it from the next projection.
+      s.state.files[`${TASKS}/tablero.yaml`] = mirroring('Tablero', 'otro');
+      expect(await projectPlan(s.store, s.repo, ORG, 'x')).toEqual(['plan: 0 milestones and 1 tasks read, 0 gone', 'plan/tareas/a-tablero.yaml: not read (another task mirrors ghostaff-ai/app tablero)']);
+      expect(await projectPlan(s.store, s.repo, ORG, 'x')).toEqual(['plan: 0 milestones and 1 tasks read, 0 gone']);
+      expect([...s.tasks.values()].map((t) => [t.recordId, t.source!.plan])).toEqual([
+        ['tablero', 'otro'],
+        ['a-tablero', 'tablero'],
+      ]);
+    });
+
+    it('keeps the lowest id of two new files that mirror one plan, and still reads a changed one that holds it', async () => {
+      const s = setup({ [`${TASKS}/b-tablero.yaml`]: mirroring('B'), [`${TASKS}/a-tablero.yaml`]: mirroring('A') });
+      expect(await projectPlan(s.store, s.repo, ORG, 'x')).toEqual(['plan: 0 milestones and 1 tasks read, 0 gone', 'plan/tareas/b-tablero.yaml: not read (another task mirrors ghostaff-ai/app tablero)']);
+      expect([...s.tasks.keys()]).toEqual(['a-tablero']);
+      // The one holding the plan changes; the other still waits.
+      s.state.files[`${TASKS}/a-tablero.yaml`] = mirroring('A de nuevo');
+      expect(await projectPlan(s.store, s.repo, ORG, 'x')).toEqual(['plan: 0 milestones and 1 tasks read, 0 gone', 'plan/tareas/b-tablero.yaml: not read (another task mirrors ghostaff-ai/app tablero)']);
+      expect(s.tasks.get('a-tablero')!.title).toBe('A de nuevo');
+      // Once it is gone, the other file takes the plan.
+      delete s.state.files[`${TASKS}/a-tablero.yaml`];
+      expect(await projectPlan(s.store, s.repo, ORG, 'x')).toEqual(['plan: 0 milestones and 1 tasks read, 1 gone']);
+      expect([...s.tasks.values()].map((t) => [t.recordId, t.title])).toEqual([['b-tablero', 'B']]);
+    });
+  });
+
   it('does nothing with no plan at all', async () => {
     const s = setup({ 'por-decidir/x.yaml': 'x' });
     expect(await projectPlan(s.store, s.repo, ORG, 'x')).toEqual([]);
@@ -561,6 +623,55 @@ describe('an agent’s changes', () => {
     await expect(updateOwnTask(s.deps, s.repo, DIRECCION, 'build', { state: 'todo' })).rejects.toMatchObject({ code: 'not_yours' });
     await expect(updateOwnTask(s.deps, s.repo, DESARROLLO, 'p', { state: 'doing' })).rejects.toMatchObject({ code: 'proposal' });
     expect(s.state.commits).toHaveLength(2);
+  });
+});
+
+// The plan sees the work, slice 1: a task that mirrors a plan of the code is moved by the code, not by hand.
+describe('a mirrored task', () => {
+  const FUENTE = 'fuente: { repo: ghostaff-ai/app, plan: plan-tab-v2, etapa: ongoing }\n';
+  const MIRRORED = `titulo: Plan tab v2\nestado: por-hacer\nquien: { agente: desarrollo }\n${FUENTE}`;
+  const mirrored = () => setup({ [`${MILESTONES}/android-en-la-tienda.yaml`]: ANDROID, [`${TASKS}/plan-tab-v2.yaml`]: MIRRORED });
+  const file = (s: ReturnType<typeof mirrored>) => readPlanTask(s.state.files[`${TASKS}/plan-tab-v2.yaml`]!);
+
+  it('refuses a person’s change of its state, whole, and takes its milestone, owner, date and notes', async () => {
+    const s = mirrored();
+    const refused = { status: 409, code: 'moves_with_code', message: '«Plan tab v2» se mueve con el código: su estado cambia con lo que llega a develop y a beta.' };
+    await expect(updateTask(s.deps, s.repo, ANA, 'plan-tab-v2', { state: 'done' })).rejects.toMatchObject(refused);
+    await expect(updateTask(s.deps, s.repo, ANA, 'plan-tab-v2', { state: 'todo', notes: 'No.' })).rejects.toMatchObject(refused);
+    expect(s.state.commits).toEqual([]);
+    await updateTask(s.deps, s.repo, ANA, 'plan-tab-v2', { milestone: 'android-en-la-tienda', owner: null, due: '2026-12-24', notes: 'Con Álvaro.' });
+    expect(file(s)).toMatchObject({ state: 'todo', milestone: 'android-en-la-tienda', owner: null, due: '2026-12-24', notes: 'Con Álvaro.', source: { repo: 'ghostaff-ai/app', plan: 'plan-tab-v2' } });
+  });
+
+  it('refuses a person’s change of its title, whole: it is its plan’s', async () => {
+    const s = mirrored();
+    const refused = { status: 409, code: 'moves_with_code', message: '«Plan tab v2» se mueve con el código: su título es el de su plan.' };
+    await expect(updateTask(s.deps, s.repo, ANA, 'plan-tab-v2', { title: 'Otro', notes: 'No.' })).rejects.toMatchObject(refused);
+    expect(s.state.commits).toEqual([]);
+  });
+
+  it('is not deleted: it would come back', async () => {
+    const s = mirrored();
+    await expect(deleteTask(s.deps, s.repo, ANA, 'plan-tab-v2')).rejects.toMatchObject({ status: 409, code: 'moves_with_code', message: expect.stringMatching(/^«Plan tab v2» se mueve con el código/) });
+    expect(s.state.commits).toEqual([]);
+  });
+
+  it('refuses its agent’s change of its state, in the agent’s words, and takes its notes', async () => {
+    const s = mirrored();
+    await expect(updateOwnTask(s.deps, s.repo, DESARROLLO, 'plan-tab-v2', { state: 'done', addNote: 'Hecho.' })).rejects.toMatchObject({
+      status: 409,
+      code: 'moves_with_code',
+      message: 'Esta tarea se mueve con el código: se cerrará sola cuando su código llegue a beta. Apunta en notas lo que hiciste.',
+    });
+    expect(s.state.commits).toEqual([]);
+    await updateOwnTask(s.deps, s.repo, DESARROLLO, 'plan-tab-v2', { addNote: 'Abierta la PR.' });
+    expect(file(s)).toMatchObject({ state: 'todo', notes: '2026-12-19: Abierta la PR.' });
+  });
+
+  it('is still put in progress when the engine wakes its agent: the run is evidence', async () => {
+    const s = mirrored();
+    expect(await startTasks(s.deps, s.repo, DESARROLLO, ['plan-tab-v2'])).toEqual(['plan-tab-v2']);
+    expect(file(s).state).toBe('doing');
   });
 });
 

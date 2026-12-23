@@ -1,7 +1,7 @@
 import type { PlanTask } from '@ghostaff/shared';
 import { type ComponentRef, createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { Platform, View } from 'react-native';
-import { type DropZoneRect, type MoveTarget, zoneAt } from '@/lib/planBoard';
+import { type DropZoneRect, landingZone, type MoveTarget } from '@/lib/planBoard';
 
 // Dragging a card on a desktop (plan-tab-v2.md, «Drag on the web without a new library»): pointer events, which
 // react-native-web passes through, on the card; the places it can land (the columns, the strip's milestones, the
@@ -102,7 +102,7 @@ export function BoardDrag({
       let moving = false;
       let lastOver: string | null = null;
       let bodyStyle: { cursor: string; userSelect: string } | null = null;
-      const landing = (x: number, y: number) => zoneAt(measured(), { x, y });
+      const landing = (x: number, y: number) => landingZone(task, measured(), { x, y });
 
       const onMove = (e: PointerEvent) => {
         if (!moving) {

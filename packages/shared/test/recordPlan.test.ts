@@ -37,6 +37,7 @@ describe('readPlanTask', () => {
       proposedBy: 'Dirección',
       doubt: null,
       origin: { kind: 'audio', messageId: '0b7c3a52-1b2a-4c1e-9d55-3f0f8e2a6b11', by: 'Álvaro', date: '2026-12-17', card: null },
+      source: null,
       created: '2026-12-18',
       done: null,
     });
@@ -64,6 +65,14 @@ describe('readPlanTask', () => {
       ['titulo: X\nestado: hecha\nnotas: [a, b]\n', /notas debe ser texto/],
       ['- a\n- b\n', /un mapa/],
       ['titulo: [\n', /no es YAML válido/],
+      ['titulo: X\nestado: hecha\nfuente: ghostaff-ai/app\n', /fuente debe ser \{ repo/],
+      ['titulo: X\nestado: hecha\nfuente: { plan: a, etapa: ready }\n', /fuente\.repo debe ser/],
+      ['titulo: X\nestado: hecha\nfuente: { repo: app, plan: a, etapa: ready }\n', /fuente\.repo debe ser/],
+      ['titulo: X\nestado: hecha\nfuente: { repo: Ghostaff-AI/app, plan: a, etapa: ready }\n', /fuente\.repo debe ser un repositorio en minúsculas/],
+      ['titulo: X\nestado: hecha\nfuente: { repo: a/b, plan: Mi Plan, etapa: ready }\n', /fuente\.plan debe ser/],
+      ['titulo: X\nestado: hecha\nfuente: { repo: a/b, etapa: ready }\n', /fuente\.plan debe ser/],
+      ['titulo: X\nestado: hecha\nfuente: { repo: a/b, plan: a, etapa: hecha }\n', /fuente\.etapa debe ser ideas, ready, ongoing, retirado/],
+      ['titulo: X\nestado: hecha\nfuente: { repo: a/b, plan: a }\n', /fuente\.etapa debe ser/],
       [`titulo: X\nestado: hecha\nnotas: ${'x'.repeat(20_001)}\n`, /pasa de 20 KB/],
     ];
     for (const [raw, why] of bad) expect(() => readPlanTask(raw), raw.slice(0, 60)).toThrow(why);
@@ -133,6 +142,20 @@ describe('writePlanTask', () => {
     expect(() => writePlanTask(TASK, { title: 'x'.repeat(201) })).toThrow(/titulo pasa de 200/);
     expect(() => writePlanTask(null, { title: 'Sin estado' })).toThrow(/estado debe ser/);
     expect(() => writePlanTask('- a\n', { title: 'X' })).toThrow(/un mapa/);
+  });
+});
+
+describe('a mirrored task’s `fuente`', () => {
+  const source = { repo: 'ghostaff-ai/app', plan: 'plan-tab-v2', stage: 'ongoing' } as const;
+  const line = 'fuente: { repo: ghostaff-ai/app, plan: plan-tab-v2, etapa: ongoing }\n';
+
+  it('is written on one line and read back, and taken away with null', () => {
+    const raw = writePlanTask(null, { title: 'Plan tab v2', state: 'doing', source });
+    expect(raw).toBe(`titulo: Plan tab v2\nestado: en-marcha\n${line}`);
+    expect(readPlanTask(raw).source).toEqual(source);
+    expect(writePlanTask(raw, { state: 'done' })).toContain(line);
+    expect(writePlanTask(raw, { source: { ...source, stage: 'retirado' } })).toContain('etapa: retirado }');
+    expect(writePlanTask(raw, { source: null })).not.toContain('fuente');
   });
 });
 

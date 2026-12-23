@@ -1,8 +1,9 @@
 import type { PlanTask } from '@ghostaff/shared';
 import { router } from 'expo-router';
 import { Platform, Pressable, Text, View } from 'react-native';
-import { Clock, DotsThree, Flag, Icon } from '@/components/icons';
+import { Clock, DotsThree, Flag, GitBranch, Icon } from '@/components/icons';
 import { type OwnerLook, SIGNAL_WORDS, STATE_ONE, type TaskSignal } from '@/lib/plan';
+import { stateLock } from '@/lib/planBoard';
 import { usePalette } from '@/lib/theme';
 import { useDraggableCard } from './BoardDrag';
 import { OwnerFace } from './OwnerFace';
@@ -15,9 +16,24 @@ import { StateIcon } from './StateIcon';
 //
 // And it moves (plan-tab-v2.md, «A — the board»). On a desktop it is dragged, and its «…» opens «Mover» for the
 // keyboard; on a phone its state icon is the button, and a long press does the same. A card whose agent the
-// person can't talk to doesn't drag: its «Mover» says why.
+// person can't talk to doesn't drag: its «Mover» says why. One that mirrors a plan of the code carries the
+// code's mark: it drags to a milestone, never to another state.
 
 const open = (task: PlanTask) => router.push(`/plan/tarea/${encodeURIComponent(task.id)}`);
+
+/** What the code's mark says to a screen reader, in the card's label. */
+const codeWords = (task: PlanTask) => (task.source ? 'Se mueve con el código' : null);
+
+/** The mark of a task that mirrors a plan of the code, before who does it. */
+function CodeMark({ task }: { task: PlanTask }) {
+  const c = usePalette();
+  if (!task.source) return null;
+  return (
+    <View testID="plan-code-mark">
+      <Icon icon={GitBranch} size={14} color={c.muted} />
+    </View>
+  );
+}
 
 /** What a card's right says to a screen reader. */
 const signalWords = (signal: TaskSignal) =>
@@ -46,8 +62,8 @@ export function BoardCard({ task, owner, milestone, signal, lock, onMove, small 
       <Pressable
         testID={`plan-task-${task.id}`}
         accessibilityRole="link"
-        accessibilityLabel={[task.title, milestone, who, signalWords(signal)].filter(Boolean).join('. ')}
-        accessibilityHint={drag.draggable ? 'Arrástrala a otra columna o a un hito para moverla.' : undefined}
+        accessibilityLabel={[task.title, milestone, who, signalWords(signal), codeWords(task)].filter(Boolean).join('. ')}
+        accessibilityHint={drag.draggable ? `Arrástrala ${stateLock(task) ? 'a un hito' : 'a otra columna o a un hito'} para moverla.` : undefined}
         onPress={() => {
           if (drag.opens()) open(task);
         }}
@@ -65,6 +81,7 @@ export function BoardCard({ task, owner, milestone, signal, lock, onMove, small 
           </View>
         ) : null}
         <View className="-mr-6 min-w-0 flex-row items-center gap-1.5">
+          <CodeMark task={task} />
           {owner ? <OwnerFace look={owner} size={small ? 18 : 20} /> : null}
           <Text className="min-w-0 flex-1 text-caption text-muted" numberOfLines={1}>
             {who}
@@ -132,7 +149,7 @@ export function ListCard({ task, owner, milestone, signal, onMove }: CardProps) 
       <Pressable
         testID={`plan-task-${task.id}`}
         accessibilityRole="link"
-        accessibilityLabel={[task.title, meta, signalWords(signal)].filter(Boolean).join('. ')}
+        accessibilityLabel={[task.title, meta, signalWords(signal), codeWords(task)].filter(Boolean).join('. ')}
         accessibilityHint="Mantén pulsado para moverla."
         onPress={() => open(task)}
         onLongPress={onMove}
@@ -140,6 +157,7 @@ export function ListCard({ task, owner, milestone, signal, onMove }: CardProps) 
       >
         <Text className={`text-[15px] font-medium leading-5 ${done ? 'text-muted line-through' : 'text-ink'}`}>{task.title}</Text>
         <View className="min-w-0 flex-row items-center gap-2">
+          <CodeMark task={task} />
           {owner ? <OwnerFace look={owner} size={20} /> : null}
           <Text className="min-w-0 flex-1 text-footnote text-muted" numberOfLines={1}>
             {meta}
@@ -160,7 +178,7 @@ export function TaskRow({ task, owner, onMove, first }: { task: PlanTask; owner:
       <Pressable
         testID={`plan-task-${task.id}`}
         accessibilityRole="link"
-        accessibilityLabel={[task.title, owner?.name ?? 'Sin asignar'].join('. ')}
+        accessibilityLabel={[task.title, owner?.name ?? 'Sin asignar', codeWords(task)].filter(Boolean).join('. ')}
         accessibilityHint="Mantén pulsado para moverla."
         onPress={() => open(task)}
         onLongPress={onMove}
@@ -169,6 +187,7 @@ export function TaskRow({ task, owner, onMove, first }: { task: PlanTask; owner:
         <Text className={`min-w-0 flex-1 text-[14px] ${done ? 'text-muted line-through' : 'text-ink'}`} numberOfLines={1}>
           {task.title}
         </Text>
+        <CodeMark task={task} />
         {owner ? <OwnerFace look={owner} size={20} /> : null}
       </Pressable>
     </View>

@@ -3,8 +3,9 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { applySync, type ExternalSyncRow, markWrittenBack, setDecisionProblems, type SyncAgent } from '@ghostaff/shared/record';
 import type { DecisionRow } from '@ghostaff/shared/services';
-import { memoryPath, photoForOlderApps, type WidgetSettings } from '@ghostaff/shared';
+import { memoryPath, photoForOlderApps, type PlanSourceStage, type WidgetSettings } from '@ghostaff/shared';
 import { type MemoryPlace, type MemoryStore, placeDir } from './memory';
+import type { PlanSourceRow, PlanSourceStore } from './codePlanMirror';
 import type { RecordFilesStore } from './recordFiles';
 import type { RecordReader } from './recordTools';
 import type { RecordAgent } from './recordProvision';
@@ -58,6 +59,9 @@ type PlanTaskFileRow = {
   person_id: string | null;
   milestone: string | null;
   card: string | null;
+  source_repo: string | null;
+  source_plan: string | null;
+  source_stage: PlanSourceStage | null;
 };
 
 /** Every row a ranged query gives, a page at a time; the query orders by a unique column, so no page skips or repeats one. */
@@ -460,7 +464,7 @@ export function supabaseRecordStore(db: SupabaseClient): RecordSyncStore & Pick<
       const tasks = await allRows<PlanTaskFileRow>((from, to) =>
         db
           .from('plan_tasks')
-          .select('record_id, sha, owner_kind, owner_name, agent_id, person_id, milestone, card:origin->>card')
+          .select('record_id, sha, owner_kind, owner_name, agent_id, person_id, milestone, card:origin->>card, source_repo, source_plan, source_stage')
           .eq('org_id', orgId)
           .order('record_id')
           .range(from, to),
@@ -475,6 +479,8 @@ export function supabaseRecordStore(db: SupabaseClient): RecordSyncStore & Pick<
           personId: t.person_id,
           milestone: t.milestone,
           card: t.card,
+          // The database holds all three or none (`plan_tasks_source`).
+          source: t.source_repo !== null && t.source_plan !== null && t.source_stage !== null ? { repo: t.source_repo, plan: t.source_plan, stage: t.source_stage } : null,
         })),
       };
     },
@@ -485,6 +491,13 @@ export function supabaseRecordStore(db: SupabaseClient): RecordSyncStore & Pick<
     },
     async applyPlan(orgId, p) {
       const now = new Date().toISOString();
+      // The rows whose file went first: a task renamed (`git mv`) still holds its plan of the code until then.
+      for (const [table, gone] of [['plan_milestones', p.goneMilestones], ['plan_tasks', p.goneTasks]] as const) {
+        for (let i = 0; i < gone.length; i += 100) {
+          const { error } = await db.from(table).delete().eq('org_id', orgId).in('record_id', gone.slice(i, i + 100));
+          if (error) throw error;
+        }
+      }
       for (let i = 0; i < p.milestones.length; i += 100) {
         const rows = p.milestones.slice(i, i + 100).map((m) => ({
           org_id: orgId,
@@ -525,6 +538,9 @@ export function supabaseRecordStore(db: SupabaseClient): RecordSyncStore & Pick<
           origin: t.origin,
           created: t.created,
           done: t.done,
+          source_repo: t.source?.repo ?? null,
+          source_plan: t.source?.plan ?? null,
+          source_stage: t.source?.stage ?? null,
           sha: t.sha,
           updated_at: now,
         }));
@@ -534,12 +550,6 @@ export function supabaseRecordStore(db: SupabaseClient): RecordSyncStore & Pick<
       for (const o of p.owners) {
         const { error } = await db.from('plan_tasks').update({ agent_id: o.agentId, person_id: o.personId, updated_at: now }).eq('org_id', orgId).eq('record_id', o.recordId);
         if (error) throw error;
-      }
-      for (const [table, gone] of [['plan_milestones', p.goneMilestones], ['plan_tasks', p.goneTasks]] as const) {
-        for (let i = 0; i < gone.length; i += 100) {
-          const { error } = await db.from(table).delete().eq('org_id', orgId).in('record_id', gone.slice(i, i + 100));
-          if (error) throw error;
-        }
       }
     },
     async externalParties(orgId) {
@@ -776,6 +786,30 @@ export function supabaseRecordReader(db: SupabaseClient): RecordReader {
       const { data, error } = await db.from('record_files').select('path').eq('org_id', orgId).in('path', paths);
       if (error) throw error;
       return ((data ?? []) as Array<{ path: string }>).map((r) => r.path);
+    },
+  };
+}
+
+type PlanSourceDbRow = { org_id: string; repo: string; plans_dir: string; shown: boolean; head_sha: string | null };
+
+/** The code repos whose plans the organisations' plans mirror (codePlanMirror.ts); a closing organisation's are left out. */
+export function supabasePlanSourceStore(db: SupabaseClient): PlanSourceStore {
+  return {
+    async sources() {
+      const rows = await allRows<PlanSourceDbRow>((from, to) =>
+        db
+          .from('plan_sources')
+          .select('org_id, repo, plans_dir, shown, head_sha, organizations!inner(closes_on)')
+          .is('organizations.closes_on', null)
+          .order('org_id')
+          .order('repo')
+          .range(from, to),
+      );
+      return rows.map((r): PlanSourceRow => ({ orgId: r.org_id, repo: r.repo, plansDir: r.plans_dir, shown: r.shown, headSha: r.head_sha }));
+    },
+    async mirrored(orgId, repo, headSha) {
+      const { error } = await db.from('plan_sources').update({ head_sha: headSha, mirrored_at: new Date().toISOString() }).eq('org_id', orgId).eq('repo', repo);
+      if (error) throw error;
     },
   };
 }

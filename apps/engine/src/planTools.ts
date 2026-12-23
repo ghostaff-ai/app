@@ -254,7 +254,8 @@ export function updateToolSpec(): ToolSpec {
     description:
       'Cambia una tarea tuya del plan (las ves arriba con su id entre corchetes): su estado, y sus notas. ' +
       `Ponla en \`en-marcha\` al empezarla y en \`hecha\` al acabarla, y apunta en \`apunta\` una línea con lo que hiciste o lo que falta. ` +
-      'Solo las tuyas, y no las que aún son propuesta.',
+      'Solo las tuyas, y no las que aún son propuesta. ' +
+      'Las tareas que vienen del código se cierran solas cuando su código llega a beta: en ellas solo apuntas.',
     input_schema: {
       type: 'object',
       properties: {

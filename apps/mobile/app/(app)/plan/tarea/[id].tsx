@@ -13,14 +13,16 @@ import { shortDate, todayIso } from '@/lib/format';
 import { useAgentsNow, usePlan, usePlanPeople, usePlanWrite } from '@/lib/hooks/usePlan';
 import { DESKTOP_PAGE } from '@/lib/layout';
 import { useActiveOrg } from '@/lib/org/ActiveOrgContext';
-import { ownerKey, ownerLook, originLine, STATE_ONE, takenUpBy, taskSignal, UNREACHABLE } from '@/lib/plan';
+import { ownerKey, ownerLook, originLine, planSourceLine, STATE_ONE, takenUpBy, taskSignal, UNREACHABLE } from '@/lib/plan';
+import { stateLock } from '@/lib/planBoard';
 import { usePalette } from '@/lib/theme';
 import { KeyboardScroll } from '@/components/KeyboardScroll';
 
 // A task, open (roadmap.md, design 7): its state, who does it, its milestone, its day and its notes, each
 // changed where it is shown; where it came from; for an agent's task, the decisions it waits on for you, in
 // place, and its chat, where it works. Every change goes through the engine and the plan is read again after
-// it; a task that went meanwhile says so.
+// it; a task that went meanwhile says so. A task that mirrors a plan of the code names its repo and plan; its
+// title is the plan's, and it neither changes state nor is deleted by hand.
 
 export default function TaskScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -67,10 +69,13 @@ export default function TaskScreen() {
   const asks = askedBy ? now.decisions.filter((d) => !d.answer && d.agent?.id === askedBy) : [];
   const ask = asks[0] ?? null;
   const from = originLine(task.origin, today);
+  const codeLock = stateLock(task);
   const written = [task.created ? `Apuntada el ${shortDate(task.created)}` : null, task.due ? `para el ${shortDate(task.due)}` : null].filter(Boolean).join(' · ');
-  const edited = title.trim() !== task.title || notes.trim() !== (task.notes ?? '');
+  // A mirrored task's title is its plan's: never edited here, never sent.
+  const renamed = !task.source && title.trim() !== task.title;
+  const edited = renamed || notes.trim() !== (task.notes ?? '');
   const change = (patch: PlanTaskPatch) => write.run((engine, org) => updatePlanTask(engine, org, task.id, patch));
-  const saveText = () => change({ ...(title.trim() !== task.title ? { title: title.trim() } : {}), ...(notes.trim() !== (task.notes ?? '') ? { notes: notes.trim() || null } : {}) });
+  const saveText = () => change({ ...(renamed ? { title: title.trim() } : {}), ...(notes.trim() !== (task.notes ?? '') ? { notes: notes.trim() || null } : {}) });
   const remove = async () => {
     if (await write.run((engine, org) => deletePlanTask(engine, org, task.id))) router.back();
   };
@@ -83,6 +88,7 @@ export default function TaskScreen() {
         testID="plan-task-title"
         accessibilityLabel="Título de la tarea"
         value={title}
+        editable={!task.source}
         onChangeText={setTitle}
         maxLength={PLAN_LIMITS.taskTitle}
         multiline
@@ -94,6 +100,7 @@ export default function TaskScreen() {
         className="font-display text-title2 text-ink"
         style={{ padding: 0 }}
       />
+      {task.source ? <Text className="mt-1 text-footnote text-muted">El título es el del plan: cámbialo en el repo.</Text> : null}
 
       {task.proposal ? (
         <View className="mt-4 gap-3 rounded-2xl bg-card p-4">
@@ -132,10 +139,11 @@ export default function TaskScreen() {
               stretch
               label="Estado"
               value={task.state}
-              disabled={write.busy}
+              disabled={write.busy || codeLock !== null}
               onChange={(state: PlanState) => void change({ state })}
               options={(['todo', 'doing', 'done'] as const).map((s) => ({ value: s, label: STATE_ONE[s], testID: `plan-task-state-${s}` }))}
             />
+            {codeLock ? <Text className="mt-2 text-footnote text-muted">{codeLock}</Text> : null}
           </View>
           <View className="mt-4 overflow-hidden rounded-[14px] border border-line bg-card">
             <FoldRow testID="plan-task-owner" first disabled={write.busy} label="Quién la hace" value={owner?.name ?? 'Sin asignar'} open={open === 'owner'} onToggle={() => setOpen(open === 'owner' ? null : 'owner')}>
@@ -182,6 +190,7 @@ export default function TaskScreen() {
       <ErrorText>{write.error}</ErrorText>
 
       {from ? <Text className="mt-5 text-footnote text-muted">{`Viene de: ${from}`}</Text> : null}
+      {task.source ? <Text className="mt-5 text-footnote text-muted">{planSourceLine(task.source)}</Text> : null}
 
       {agentId && owner ? (
         <View className="mt-6">
@@ -189,16 +198,18 @@ export default function TaskScreen() {
         </View>
       ) : null}
 
-      <View className="mt-6 items-start">
-        {confirming ? (
-          <View className="w-full gap-2">
-            <Button testID="plan-task-delete-confirm" label="Sí, borrar la tarea" variant="danger" onPress={() => void remove()} busy={write.busy} />
-            <Button label="Cancelar" variant="plain" onPress={() => setConfirming(false)} />
-          </View>
-        ) : (
-          <Button testID="plan-task-delete" label="Borrar la tarea" variant="plain" size="small" onPress={() => setConfirming(true)} />
-        )}
-      </View>
+      {task.source ? null : (
+        <View className="mt-6 items-start">
+          {confirming ? (
+            <View className="w-full gap-2">
+              <Button testID="plan-task-delete-confirm" label="Sí, borrar la tarea" variant="danger" onPress={() => void remove()} busy={write.busy} />
+              <Button label="Cancelar" variant="plain" onPress={() => setConfirming(false)} />
+            </View>
+          ) : (
+            <Button testID="plan-task-delete" label="Borrar la tarea" variant="plain" size="small" onPress={() => setConfirming(true)} />
+          )}
+        </View>
+      )}
     </KeyboardScroll>
   );
 }

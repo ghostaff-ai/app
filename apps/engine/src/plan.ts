@@ -20,6 +20,7 @@ import {
   type PlanProposalAnswer,
   type PlanState,
   type PlanTaskPatch,
+  type PlanTaskSource,
   type TrelloImportResult,
 } from '@ghostaff/shared';
 import {
@@ -64,6 +65,8 @@ export interface StoredPlanTask extends StoredPlanFile {
   milestone: string | null;
   /** The Trello card it was imported from. */
   card: string | null;
+  /** The code repo's plan it mirrors (codePlanMirror.ts). */
+  source: PlanTaskSource | null;
 }
 
 /** A member as a task names them: by their display name. */
@@ -98,7 +101,7 @@ export interface PlanProjection {
 export interface PlanStore {
   planFiles(orgId: string): Promise<{ milestones: StoredPlanFile[]; tasks: StoredPlanTask[] }>;
   planMembers(orgId: string): Promise<PlanMember[]>;
-  /** Upserts by record id, keeping `agent_told_at` (the database clears it when a task's agent changes). */
+  /** Deletes the rows whose file went, then upserts by record id, keeping `agent_told_at` (the database clears it when a task's agent changes). */
   applyPlan(orgId: string, projection: PlanProjection): Promise<void>;
 }
 
@@ -129,11 +132,42 @@ function ownerResolver(agents: SyncAgent[], members: PlanMember[]) {
 
 const why = (e: unknown) => (e instanceof Error ? e.message : String(e)).slice(0, 300);
 
+/** A task file read in this projection, before `oncePerPlan` keeps one per plan of a repo. */
+interface ReadTaskFile {
+  path: string;
+  row: PlanTaskRow;
+}
+
+const sourceKey = (s: PlanTaskSource) => `${s.repo}\n${s.plan}`;
+
+/**
+ * One task per plan of a repo, as `plan_tasks_source_plan_once` holds it, so that no write of the projection is
+ * refused (a rename, `git mv`, or a second file naming the same `fuente`). A row that mirrors a plan keeps it while
+ * its file is there, until its own file says otherwise (a plan it lets go is free from the next projection on); of
+ * files new to a plan, the lowest id takes it. The others are named and not read, like any file that can't be:
+ * whatever row they had stays as it was. Returns the tasks to write, in the order they were read.
+ */
+function oncePerPlan(read: ReadTaskFile[], stored: StoredPlanTask[], kept: ReadonlySet<string>, notes: string[]): PlanTaskRow[] {
+  const holder = new Map<string, string>();
+  for (const t of stored) if (t.source && kept.has(t.recordId)) holder.set(sourceKey(t.source), t.recordId);
+  const taker = new Map<string, string>();
+  for (const { row } of [...read].sort((a, b) => (a.row.recordId < b.row.recordId ? -1 : 1))) {
+    if (!row.source) continue;
+    const key = sourceKey(row.source);
+    if (!taker.has(key) && (holder.get(key) ?? row.recordId) === row.recordId) taker.set(key, row.recordId);
+  }
+  return read.flatMap(({ path, row }) => {
+    if (!row.source || taker.get(sourceKey(row.source)) === row.recordId) return [row];
+    notes.push(`${PLAN_DIR}/${path}: not read (another task mirrors ${row.source.repo} ${row.source.plan})`);
+    return [];
+  });
+}
+
 /**
  * Projects the plan's files at `ref` into the database: a file read again only when its blob changed, a
  * file that can't be read skipped and named (its row, if it had one, stays as it was), a row whose file
- * went removed. Returns what it did, for the sync's summary. Throws when the record or the database
- * fails: syncOrg records that as a line, and a write logs it.
+ * went removed, and one task per plan of a repo (`oncePerPlan`). Returns what it did, for the sync's summary.
+ * Throws when the record or the database fails: syncOrg records that as a line, and a write logs it.
  */
 export async function projectPlan(store: Store, repo: RecordRepo, orgId: string, ref: string): Promise<string[]> {
   const files = await repo.tree(PLAN_DIR, ref);
@@ -149,6 +183,7 @@ export async function projectPlan(store: Store, repo: RecordRepo, orgId: string,
   const seen = { milestone: new Set<string>(), task: new Set<string>() };
   const p: PlanProjection = { milestones: [], tasks: [], owners: [], goneMilestones: [], goneTasks: [] };
   const notes: string[] = [];
+  const read: ReadTaskFile[] = [];
   for (const f of files) {
     const what = planFileOf(f.path);
     if (!what) continue;
@@ -171,12 +206,13 @@ export async function projectPlan(store: Store, repo: RecordRepo, orgId: string,
       if (what.kind === 'milestone') p.milestones.push({ recordId: id, sha: f.sha, ...readPlanMilestone(raw) });
       else {
         const t = readPlanTask(raw);
-        p.tasks.push({ recordId: id, sha: f.sha, ...t, ...resolve(t.owner) });
+        read.push({ path: f.path, row: { recordId: id, sha: f.sha, ...t, ...resolve(t.owner) } });
       }
     } catch (e) {
       notes.push(`${PLAN_DIR}/${f.path}: not read (${why(e)})`);
     }
   }
+  p.tasks = oncePerPlan(read, stored.tasks, seen.task, notes);
   p.goneMilestones = [...known.milestone.keys()].filter((id) => !seen.milestone.has(id));
   p.goneTasks = [...known.task.keys()].filter((id) => !seen.task.has(id));
   const gone = p.goneMilestones.length + p.goneTasks.length;
@@ -233,8 +269,8 @@ export class PlanRefusal extends Error {
 const MOVED = 'El registro ha cambiado mientras guardaba; inténtalo otra vez.';
 
 /** The plan's files at one head, and the changes made to them in this write. */
-class PlanAt {
-  private listed: Promise<Record<PlanFileKind, Set<string>>> | null = null;
+export class PlanAt {
+  private listed: Promise<Record<PlanFileKind, Map<string, string>>> | null = null;
   private readonly changed = new Map<string, string | null>();
 
   constructor(
@@ -242,17 +278,22 @@ class PlanAt {
     readonly sha: string,
   ) {}
 
-  /** The ids there are now, with this write's changes. */
-  async ids(kind: PlanFileKind): Promise<Set<string>> {
+  /** Each file's blob at this head, by id, before this write's changes. */
+  async blobs(kind: PlanFileKind): Promise<ReadonlyMap<string, string>> {
     this.listed ??= this.repo.tree(PLAN_DIR, this.sha).then((files) => {
-      const out: Record<PlanFileKind, Set<string>> = { milestone: new Set(), task: new Set() };
+      const out: Record<PlanFileKind, Map<string, string>> = { milestone: new Map(), task: new Map() };
       for (const f of files) {
         const what = planFileOf(f.path);
-        if (what?.id) out[what.kind].add(what.id);
+        if (what?.id) out[what.kind].set(what.id, f.sha);
       }
       return out;
     });
-    const ids = new Set((await this.listed)[kind]);
+    return (await this.listed)[kind];
+  }
+
+  /** The ids there are now, with this write's changes. */
+  async ids(kind: PlanFileKind): Promise<Set<string>> {
+    const ids = new Set((await this.blobs(kind)).keys());
     for (const [path, content] of this.changed) {
       const what = planFileOf(path.slice(PLAN_DIR.length + 1));
       if (what?.kind !== kind || !what.id) continue;
@@ -313,7 +354,7 @@ async function reproject(deps: PlanDeps, repo: RecordRepo, orgId: string): Promi
  * refuses a commit only when a file it writes changed meanwhile, so what `work` checked in other files
  * (that a milestone exists) can be stale by then: harmless, since a milestone that is gone reads as none.
  */
-async function commitPlan<T>(deps: PlanDeps, repo: RecordRepo, orgId: string, work: (at: PlanAt) => Promise<{ message: string; result: T }>): Promise<T> {
+export async function commitPlan<T>(deps: PlanDeps, repo: RecordRepo, orgId: string, work: (at: PlanAt) => Promise<{ message: string; result: T }>): Promise<T> {
   for (let attempt = 0; attempt < 3; attempt++) {
     const head = await repo.head();
     const at = new PlanAt(repo, head.sha);
@@ -329,7 +370,8 @@ async function commitPlan<T>(deps: PlanDeps, repo: RecordRepo, orgId: string, wo
   throw new PlanRefusal(409, 'record_moved', MOVED);
 }
 
-const today = (deps: PlanDeps) => madridMinute(deps.now?.() ?? new Date()).slice(0, 10);
+/** Today in Madrid, the day a task is created or done. */
+export const today = (deps: PlanDeps) => madridMinute(deps.now?.() ?? new Date()).slice(0, 10);
 
 /** A file's text with this change, or the reason it can't be written, as a refusal. */
 function written(what: string, write: () => string): string {
@@ -480,6 +522,13 @@ export async function updateTask(deps: PlanDeps, repo: RecordRepo, author: Perso
     const { raw, task } = await taskAt(at, id);
     await mayTouch(author, agents, task);
     if (owner !== undefined) await mayGive(author, task.owner, owner);
+    if (task.source && patch.state !== undefined) {
+      throw new PlanRefusal(409, 'moves_with_code', `«${task.title}» se mueve con el código: su estado cambia con lo que llega a develop y a beta.`);
+    }
+    // The mirror would write the plan's title back.
+    if (task.source && patch.title !== undefined) {
+      throw new PlanRefusal(409, 'moves_with_code', `«${task.title}» se mueve con el código: su título es el de su plan.`);
+    }
     if (patch.milestone) await milestoneAt(at, patch.milestone);
     const change: PlanTaskFileChange = {
       title: patch.title === undefined ? undefined : oneLine(patch.title),
@@ -515,6 +564,7 @@ export async function deleteTask(deps: PlanDeps, repo: RecordRepo, author: Perso
       // A file that can't be read goes all the same, named by its id: it names no agent the app shows.
     }
     if (task) await mayTouch(author, agents, task);
+    if (task?.source) throw new PlanRefusal(409, 'moves_with_code', `«${title}» se mueve con el código: si la borras, volvería con su plan.`);
     at.put('task', id, null);
     return { message: `plan: ${author.name} borra «${title}»`, result: undefined };
   });
@@ -874,6 +924,9 @@ export async function updateOwnTask(
     const { raw, task } = await taskAt(at, id);
     if (task.owner?.kind !== 'agent' || task.owner.slug !== author.slug) throw new PlanRefusal(403, 'not_yours', `«${task.title}» no es una tarea tuya.`);
     if (task.proposal) throw new PlanRefusal(409, 'proposal', `«${task.title}» aún es una propuesta: espera a que una persona la acepte.`);
+    if (task.source && change.state !== undefined) {
+      throw new PlanRefusal(409, 'moves_with_code', 'Esta tarea se mueve con el código: se cerrará sola cuando su código llegue a beta. Apunta en notas lo que hiciste.');
+    }
     const day = today(deps);
     let notes = change.notes;
     const added = change.addNote ? oneLine(change.addNote) : '';

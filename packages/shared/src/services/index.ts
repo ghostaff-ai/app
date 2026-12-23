@@ -57,6 +57,7 @@ import type { Tray, TrayAction, TrayItem, TrayItemContent } from '../trays';
 import type { Episode, EpisodeAudio, EpisodeComment, EpisodeProgress, EpisodeSection, Program } from '../programs';
 import type { Collection, CollectionItem, CollectionItemContent, CollectionStage } from '../collections';
 import {
+  isPlanSourceStage,
   isPlanState,
   type NewPlanMilestone,
   type NewPlanTask,
@@ -65,6 +66,7 @@ import {
   type PlanMilestone,
   type PlanMilestonePatch,
   type PlanOrigin,
+  type PlanTaskSource,
   type PlanOwner,
   type PlanProposalAnswer,
   type PlanTask,
@@ -3407,10 +3409,13 @@ type PlanTaskRow = {
   done: string | null;
   agent_told_at: string | null;
   updated_at: string;
+  source_repo: string | null;
+  source_plan: string | null;
+  source_stage: string | null;
 };
 const PLAN_MILESTONE_COLUMNS = 'record_id, title, month, due, explanation, closed, note, proposal, proposed_by, doubt, origin, updated_at';
 const PLAN_TASK_COLUMNS =
-  'record_id, title, state, owner_kind, owner_name, agent_id, person_id, milestone, due, notes, proposal, proposed_by, doubt, origin, created, done, agent_told_at, updated_at';
+  'record_id, title, state, owner_kind, owner_name, agent_id, person_id, milestone, due, notes, proposal, proposed_by, doubt, origin, created, done, agent_told_at, updated_at, source_repo, source_plan, source_stage';
 /** PostgREST answers at most this many rows at once (supabase/config.toml, `max_rows`). */
 const PLAN_PAGE = 1000;
 
@@ -3440,9 +3445,15 @@ export function planMilestoneFromRow(r: PlanMilestoneRow): PlanMilestone {
   };
 }
 
-/** A task's row in the app's words; null for a state this build doesn't know (left out, never a crash). */
+/** A task's row in the app's words; null for a state or a source stage this build doesn't know (left out, never a crash). */
 export function planTaskFromRow(r: PlanTaskRow): PlanTask | null {
   if (!isPlanState(r.state)) return null;
+  let source: PlanTaskSource | null = null;
+  // The database holds all three or none (`plan_tasks_source`).
+  if (r.source_repo !== null) {
+    if (!isPlanSourceStage(r.source_stage)) return null;
+    source = { repo: r.source_repo, plan: r.source_plan!, stage: r.source_stage };
+  }
   const owner: PlanOwner | null =
     r.owner_kind === 'agent' && r.owner_name
       ? { kind: 'agent', agentId: r.agent_id, slug: r.owner_name }
@@ -3464,19 +3475,24 @@ export function planTaskFromRow(r: PlanTaskRow): PlanTask | null {
     created: r.created,
     done: r.done,
     agentToldAt: r.agent_told_at,
+    source,
     updatedAt: r.updated_at,
   };
 }
 
-/** The organisation's milestones and tasks, proposals included, ordered by id; the board's helpers (plan.ts) arrange them. */
+/**
+ * The organisation's milestones and tasks, proposals included, ordered by id; the board's helpers (plan.ts) arrange
+ * them. Only the tasks that are seen, by the database's rule (`mirror_shown`, 20261224200000_plan_sources.sql): a
+ * member is held to it by row-level security, the engine's service role by this filter, so people and agents read
+ * the same plan.
+ */
 export async function listPlan(client: SupabaseClient, orgId: string): Promise<Plan> {
-  const all = async <T>(table: string, columns: string): Promise<T[]> => {
+  const all = async <T>(table: 'plan_milestones' | 'plan_tasks', columns: string): Promise<T[]> => {
     const out: T[] = [];
     for (;;) {
-      const { data, error } = await client
-        .from(table)
-        .select(columns)
-        .eq('org_id', orgId)
+      let query = client.from(table).select(columns).eq('org_id', orgId);
+      if (table === 'plan_tasks') query = query.eq('mirror_shown', true);
+      const { data, error } = await query
         .order('record_id')
         .range(out.length, out.length + PLAN_PAGE - 1)
         .returns<T[]>();

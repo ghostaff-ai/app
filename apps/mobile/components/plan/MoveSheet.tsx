@@ -4,7 +4,7 @@ import { Modal, Pressable, ScrollView, Text, View } from 'react-native';
 import { CaretLeft, CaretRight, Check, Flag, Icon, LockSimple } from '@/components/icons';
 import { selection } from '@/lib/haptics';
 import { STATE_TABS } from '@/lib/plan';
-import type { MoveTarget } from '@/lib/planBoard';
+import { type MoveTarget, stateLock } from '@/lib/planBoard';
 import { useColorVars, usePalette } from '@/lib/theme';
 import { MilestoneChoices } from './fields';
 import { StateIcon } from './StateIcon';
@@ -12,7 +12,7 @@ import { StateIcon } from './StateIcon';
 // «Mover» (plan-tab-v2.md, «On a phone»): a task's title, its three states with the one it is in ticked, and
 // «Cambiar de hito» with the milestone it is in now, which opens the milestones to pick one. A sheet from the
 // bottom on a phone; on a desktop a dialog, the «Mover a…» of a card for the keyboard. A card the person can't
-// move says why instead.
+// move says why instead; one whose state the code moves says that in place of the states.
 
 export function MoveSheet({
   task,
@@ -44,15 +44,10 @@ export function MoveSheet({
     onClose();
   };
   const current = task?.milestone ? milestones.find((m) => m.id === task.milestone) : undefined;
+  const codeLock = task ? stateLock(task) : null;
 
   let body = null;
-  if (task && lock)
-    body = (
-      <View testID="plan-move-locked" className="flex-row items-start gap-3 px-2 py-3">
-        <Icon icon={LockSimple} size={20} color={c.muted} />
-        <Text className="flex-1 text-[15px] leading-[21px] text-ink">{lock}</Text>
-      </View>
-    );
+  if (task && lock) body = <LockLine testID="plan-move-locked" reason={lock} />;
   else if (task && picking)
     body = (
       <ScrollView style={{ maxHeight: 360 }}>
@@ -62,11 +57,15 @@ export function MoveSheet({
   else if (task)
     body = (
       <>
-        <View accessibilityRole="radiogroup" accessibilityLabel="Estado">
-          {STATE_TABS.map(({ state, label }) => (
-            <StateRow key={state} state={state} label={label} on={task.state === state} onPress={() => pick({ state })} />
-          ))}
-        </View>
+        {codeLock ? (
+          <LockLine testID="plan-move-code" reason={codeLock} />
+        ) : (
+          <View accessibilityRole="radiogroup" accessibilityLabel="Estado">
+            {STATE_TABS.map(({ state, label }) => (
+              <StateRow key={state} state={state} label={label} on={task.state === state} onPress={() => pick({ state })} />
+            ))}
+          </View>
+        )}
         <View className="mx-2 my-1.5 h-px bg-line" />
         <Pressable
           testID="plan-move-milestone"
@@ -118,6 +117,17 @@ export function MoveSheet({
         </View>
       </View>
     </Modal>
+  );
+}
+
+/** Why something here can't be moved. */
+function LockLine({ testID, reason }: { testID: string; reason: string }) {
+  const c = usePalette();
+  return (
+    <View testID={testID} className="flex-row items-start gap-3 px-2 py-3">
+      <Icon icon={LockSimple} size={20} color={c.muted} />
+      <Text className="flex-1 text-[15px] leading-[21px] text-ink">{reason}</Text>
+    </View>
   );
 }
 
