@@ -25,7 +25,7 @@ const mockItems = [
 ];
 
 jest.mock('@/lib/supabase', () => ({ supabase: {} }));
-jest.mock('expo-router', () => ({ router: { push: jest.fn() }, Stack: { Screen: () => null }, useLocalSearchParams: () => ({ id: 'a1' }) }));
+jest.mock('expo-router', () => ({ Link: jest.requireActual('../test/routerLink').Link, router: { push: jest.fn() }, Stack: { Screen: () => null }, useLocalSearchParams: () => ({ id: 'a1' }) }));
 jest.mock('@/lib/hooks/useConnections', () => ({
   useConnections: () => ({ items: mockItems, loading: false }),
   useEngine: () => mockEngine,

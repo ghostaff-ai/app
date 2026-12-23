@@ -176,7 +176,7 @@ export default function AjustesDelAgente() {
           title="Responde ante"
           subtitle={members === null || (agent.reportsToAgent && !agents) ? (error || team === 'failed' ? unknown : null) : (reportsTo ?? 'Nadie todavía')}
           chevron={owner}
-          onPress={owner ? () => router.push(`/responsable/${agent.id}`) : undefined}
+          href={owner ? `/responsable/${agent.id}` : undefined}
         />
         <ListRow
           testID="agent-routines"
@@ -185,7 +185,7 @@ export default function AjustesDelAgente() {
           subtitle={routines === null ? (error ? unknown : null) : whenLine(agent, routines)}
           chevron={canTalk}
           // An owner of an agent with its own timetable changes it first; its scheduled tasks are a row there.
-          onPress={canTalk ? () => router.push(owner && onRunner ? `/horario/${agent.id}` : `/tareas-programadas/${agent.id}`) : undefined}
+          href={canTalk ? (owner && onRunner ? `/horario/${agent.id}` : `/tareas-programadas/${agent.id}`) : undefined}
         />
         {owner ? (
           <ListRow
@@ -194,7 +194,7 @@ export default function AjustesDelAgente() {
             title="Quién lo ve"
             subtitle={access === 'failed' ? unknown : access ? seenLine(access) : null}
             chevron
-            onPress={() => router.push(`/acceso/${agent.id}`)}
+            href={`/acceso/${agent.id}`}
           />
         ) : null}
         <ListRow
@@ -203,7 +203,7 @@ export default function AjustesDelAgente() {
           title="Herramientas"
           subtitle={toolsLine(agent)}
           chevron={owner}
-          onPress={owner ? () => router.push(`/herramientas/${agent.id}`) : undefined}
+          href={owner ? `/herramientas/${agent.id}` : undefined}
         />
         <ListRow
           testID="agent-autonomy"
@@ -211,7 +211,7 @@ export default function AjustesDelAgente() {
           title="Qué decide solo"
           subtitle={autonomy === 'failed' ? unknown : autonomy ? autonomyLine(autonomy.kinds, autonomy.rules) : null}
           chevron
-          onPress={() => router.push(`/autonomia/${agent.id}`)}
+          href={`/autonomia/${agent.id}`}
         />
         <ListRow leading={<RowIcon icon={Lightning} />} title="Cómo trabaja" subtitle={agent.isMain ? `${RUNS.chat}; para lo que pide más, en su propio ordenador` : RUNS[agent.runner]} />
       </ListSection>
@@ -235,7 +235,7 @@ export default function AjustesDelAgente() {
               title={h.name}
               subtitle={agentJob(h)}
               chevron
-              onPress={() => router.push(`/chat/${h.id}`)}
+              href={`/chat/${h.id}`}
             />
           ))}
           {canLead ? (
@@ -244,7 +244,7 @@ export default function AjustesDelAgente() {
               leading={<RowIcon icon={Plus} />}
               title="Poner a alguien a su cargo"
               chevron
-              onPress={() => router.push(`/a-su-cargo/${agent.id}`)}
+              href={`/a-su-cargo/${agent.id}`}
             />
           ) : null}
         </ListSection>
@@ -270,7 +270,7 @@ export default function AjustesDelAgente() {
             title="Memoria"
             subtitle={`Lo que ${agent.name} recuerda para hacer su trabajo`}
             chevron
-            onPress={() => router.push(`/agente/${agent.id}/memoria`)}
+            href={`/agente/${agent.id}/memoria`}
           />
         ) : null}
         {thread ? (
@@ -280,7 +280,7 @@ export default function AjustesDelAgente() {
             title="Archivos"
             subtitle="Fotos y documentos de su chat"
             chevron
-            onPress={() => router.push(`/archivos?thread=${thread}`)}
+            href={`/archivos?thread=${thread}`}
           />
         ) : null}
         {/* The person's own pushes from this agent (decision-notifications.md, «Settings»), for whoever sees it:
@@ -298,7 +298,7 @@ export default function AjustesDelAgente() {
                 ? `De todo lo que ${agent.name} dice en su chat`
                 : `Solo de lo que ${agent.name} te contesta a ti`
           }
-          onPress={() => router.push(`/agente/${agent.id}/notificaciones`)}
+          href={`/agente/${agent.id}/notificaciones`}
           accessibilityHint="Abre qué avisos te llegan de este agente"
           controls={
             push.settings ? (

@@ -25,7 +25,7 @@ jest.mock('@/lib/supabase', () => ({ supabase: {} }));
 jest.mock('@/lib/haptics', () => ({ success: jest.fn() }));
 jest.mock('expo-web-browser', () => ({ openBrowserAsync: jest.fn() }));
 jest.mock('expo-router', () => ({
-  router: { push: (...a: unknown[]) => mockPush(...a), back: () => mockBack(), canGoBack: () => mockCanGoBack, replace: (...a: unknown[]) => mockReplace(...a) },
+  Link: jest.requireActual('../test/routerLink').Link, router: { push: (...a: unknown[]) => mockPush(...a), back: () => mockBack(), canGoBack: () => mockCanGoBack, replace: (...a: unknown[]) => mockReplace(...a) },
   useLocalSearchParams: () => mockParams,
   Stack: { Screen: () => null },
 }));

@@ -60,7 +60,7 @@ export default function Externos() {
               title={p.name}
               subtitle={partyLine(p)}
               chevron
-              onPress={() => router.push(`/empresa/externos/${p.id}`)}
+              href={`/empresa/externos/${p.id}`}
             />
           ))}
           {owner ? <ListRow testID="external-add" leading={<RowIcon icon={Plus} />} title="Añadir" onPress={add} /> : null}

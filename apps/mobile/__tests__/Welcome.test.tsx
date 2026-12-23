@@ -3,7 +3,7 @@ import { KeyboardController } from 'react-native-keyboard-controller';
 import Welcome from '@/app/(app)/bienvenida';
 
 const mockPush = jest.fn();
-jest.mock('expo-router', () => ({ router: { push: (p: string) => mockPush(p) } }));
+jest.mock('expo-router', () => ({ Link: jest.requireActual('../test/routerLink').Link, router: { push: (p: string) => mockPush(p) } }));
 const calls: string[] = [];
 const mockSave = jest.fn(async () => {
   calls.push('save');

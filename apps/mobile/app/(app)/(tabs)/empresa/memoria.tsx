@@ -1,6 +1,6 @@
 import { agentMemoryLink, MAIN_AGENT_NAME, memoryTitle } from '@ghostaff/shared';
 import type { LearnedEntry } from '@ghostaff/shared/services';
-import { router, useFocusEffect } from 'expo-router';
+import { type Href, router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { RefreshControl, Text, View } from 'react-native';
 import { Brain, FolderSimple, WarningCircle } from '@/components/icons';
@@ -125,7 +125,7 @@ export default function Cerebro() {
               title={memoryTitle(e.path)}
               subtitle={['agentId' in e.store ? e.store.agentName : 'Empresa', memoryDay(e.updatedAt), e.updatedBy].filter(Boolean).join(' · ')}
               chevron
-              onPress={() => router.push(hrefOf(e) as never)}
+              href={hrefOf(e) as Href}
             />
           ))
         )}
@@ -138,7 +138,7 @@ export default function Cerebro() {
           title="Notas de la empresa"
           subtitle={`Lo que ${MAIN_AGENT_NAME} ha guardado`}
           chevron
-          onPress={() => router.push('/cerebro/notas')}
+          href="/cerebro/notas"
         />
         <ListRow
           testID="cerebro-files"
@@ -147,7 +147,7 @@ export default function Cerebro() {
           subtitle="Lo que leen los agentes, carpeta a carpeta"
           value={summary.files.toLocaleString('es-ES')}
           chevron
-          onPress={() => router.push('/cerebro/archivos')}
+          href="/cerebro/archivos"
         />
       </ListSection>
     </KeyboardScroll>

@@ -10,7 +10,7 @@ const mockGetAgentPhoto = jest.fn();
 const mockListAgentRuns = jest.fn();
 const mockPush = jest.fn();
 jest.mock('@/lib/supabase', () => ({ supabase: { the: 'client' } }));
-jest.mock('expo-router', () => ({ router: { push: (...a: unknown[]) => mockPush(...a) } }));
+jest.mock('expo-router', () => ({ Link: jest.requireActual('../test/routerLink').Link, router: { push: (...a: unknown[]) => mockPush(...a) } }));
 jest.mock('@ghostaff/shared/services', () =>
   require('@/test/fakeServices').fakeServices({
     cardOrigin: (...a: unknown[]) => mockCardOrigin(...a),

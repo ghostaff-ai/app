@@ -24,7 +24,7 @@ jest.mock('expo-router', () => {
         mockParams.listeners.forEach((l) => l());
       },
     },
-    Link: ({ children }: { children: unknown }) => children,
+    Link: jest.requireActual('../test/routerLink').Link,
     useFocusEffect: jest.fn(),
     useLocalSearchParams: () => ({ seccion: useSyncExternalStore(subscribe, () => mockParams.seccion) }),
   };
@@ -105,7 +105,7 @@ describe('Empresa', () => {
     mockActive = { id: 'c1', slug: 'ordago', name: 'Órdago', kind: 'company', role: 'owner', displayName: 'Jaime' };
     await render(<Empresa />);
     await open('people');
-    expect(screen.getByRole('button', { name: /Invitar a alguien/ })).toBeOnTheScreen();
+    expect(screen.getByRole('link', { name: /Invitar a alguien/ })).toBeOnTheScreen();
   });
 
   it('does not offer it in your personal space, where nobody can be invited', async () => {

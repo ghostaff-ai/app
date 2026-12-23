@@ -1,5 +1,5 @@
 import { agentPushSummary, pushSwitchOn, PUSH_KIND_NAMES } from '@ghostaff/shared';
-import { router, useLocalSearchParams } from 'expo-router';
+import { useLocalSearchParams } from 'expo-router';
 import { useAuth } from '@/lib/auth/AuthContext';
 import { ErrorText, ListRow, ListSection, Loading, Notice, ScreenTitle } from '@/components/ui';
 import { PushPage, PushSwitchRow } from '@/components/push/PushPage';
@@ -68,7 +68,7 @@ export default function NotificacionesDeUnEspacio() {
                   title={a.name}
                   value={agentPushSummary(settings, a, session?.user.id ?? null)}
                   chevron
-                  onPress={() => router.push(`/agente/${a.id}/notificaciones`)}
+                  href={`/agente/${a.id}/notificaciones`}
                 />
               ))}
             </ListSection>

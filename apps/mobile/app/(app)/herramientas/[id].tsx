@@ -207,7 +207,7 @@ export default function Herramientas() {
           <ListRow
             title="Añadir clave"
             leading={<Icon icon={Plus} size={20} color={palette.accent} weight="bold" />}
-            onPress={() => router.push('/empresa/conexiones/clave')}
+            href="/empresa/conexiones/clave"
           />
         </ListSection>
       ) : null}

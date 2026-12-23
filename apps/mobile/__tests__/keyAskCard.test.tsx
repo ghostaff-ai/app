@@ -8,7 +8,7 @@ import { EngineError } from '@ghostaff/shared/services';
 // A key an agent lacked, under its report (secrets-from-the-app.md, slice 3): it reads Claves live.
 
 let mockKeys: OrgSecret[] = [];
-jest.mock('expo-router', () => ({ router: { push: jest.fn() } }));
+jest.mock('expo-router', () => ({ Link: jest.requireActual('../test/routerLink').Link, router: { push: jest.fn() } }));
 jest.mock('@/lib/org/ActiveOrgContext', () => ({ useActiveOrg: () => ({ active: { id: 'o1' } }) }));
 jest.mock('@/lib/hooks/useOrgSecrets', () => ({ useOrgSecrets: () => ({ items: mockKeys, loaded: true, error: null, reload: jest.fn() }) }));
 

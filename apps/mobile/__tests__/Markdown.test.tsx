@@ -3,7 +3,7 @@ import { Linking } from 'react-native';
 import { router } from 'expo-router';
 import { Markdown } from '@/components/chat/Markdown';
 
-jest.mock('expo-router', () => ({ router: { push: jest.fn() } }));
+jest.mock('expo-router', () => ({ Link: jest.requireActual('../test/routerLink').Link, router: { push: jest.fn() } }));
 const mockOpenFile = jest.fn(async () => {});
 jest.mock('@/lib/openFile', () => ({ openFile: (...a: unknown[]) => mockOpenFile(...(a as [])) }));
 

@@ -33,7 +33,7 @@ jest.mock('expo-router', () => ({
     canGoBack: () => true,
     setParams: (p: unknown) => mockSetParams(p),
   },
-  Link: ({ children }: { children: unknown }) => children,
+  Link: jest.requireActual('../test/routerLink').Link,
   Stack: { Screen: () => null },
   usePathname: () => '/empresa/conexiones',
   useGlobalSearchParams: () => ({}),

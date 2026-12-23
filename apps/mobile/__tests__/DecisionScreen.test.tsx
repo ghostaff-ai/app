@@ -41,7 +41,7 @@ let mockRole = 'owner';
 jest.mock('expo-router', () => ({
   useLocalSearchParams: () => ({ id: 'd1', ...mockParams }),
   useFocusEffect: () => {},
-  router: { push: (...a: unknown[]) => mockPush(...a), canGoBack: () => true, back: () => mockBack() },
+  Link: jest.requireActual('../test/routerLink').Link, router: { push: (...a: unknown[]) => mockPush(...a), canGoBack: () => true, back: () => mockBack() },
 }));
 jest.mock('expo-status-bar', () => ({ StatusBar: () => null }));
 jest.mock('@/lib/auth/AuthContext', () => ({ useAuth: () => ({ session: { user: { id: 'me' } } }) }));

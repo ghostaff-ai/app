@@ -115,7 +115,7 @@ const mockPush = jest.fn();
 // The screen open: the bar stays off the one its audio was started on.
 const mockRoute = { at: '/chat/a1', listeners: new Set<() => void>() };
 jest.mock('expo-router', () => ({
-  router: { push: (p: string) => mockPush(p) },
+  Link: jest.requireActual('../test/routerLink').Link, router: { push: (p: string) => mockPush(p) },
   usePathname: () =>
     require('react').useSyncExternalStore(
       (l: () => void) => {

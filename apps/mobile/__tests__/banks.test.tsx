@@ -26,7 +26,7 @@ jest.mock('expo-linking', () => ({
   createURL: (path: string) => `ghostaff://${path.replace(/^\/+/, '')}`,
   parse: (url: string) => ({ queryParams: Object.fromEntries(new URL(url).searchParams) }),
 }));
-jest.mock('expo-router', () => ({ router: { push: (...a: unknown[]) => mockPush(...a) }, Stack: { Screen: () => null } }));
+jest.mock('expo-router', () => ({ Link: jest.requireActual('../test/routerLink').Link, router: { push: (...a: unknown[]) => mockPush(...a) }, Stack: { Screen: () => null } }));
 jest.mock('@/lib/org/ActiveOrgContext', () => ({ useActiveOrg: () => ({ active: { id: 'o1', role: mockRole, previewConnectors: ['banco'] } }) }));
 jest.mock('@/lib/hooks/useConnections', () => ({
   useConnections: () => ({ items: mockItems, reload: mockReload }),

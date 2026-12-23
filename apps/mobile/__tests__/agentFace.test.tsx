@@ -5,7 +5,7 @@ import { MessageView } from '@/components/chat/Message';
 import { ChatAgentContext } from '@/lib/chatAgent';
 
 let mockDesktop = false;
-jest.mock('expo-router', () => ({ router: { push: jest.fn(), replace: jest.fn() } }));
+jest.mock('expo-router', () => ({ Link: jest.requireActual('../test/routerLink').Link, router: { push: jest.fn(), replace: jest.fn() } }));
 jest.mock('@/lib/layout', () => ({ ...jest.requireActual('@/lib/layout'), useIsDesktop: () => mockDesktop }));
 jest.mock('@/components/chat/DecisionInChat', () => ({ DecisionInChat: () => null, DecisionQuote: () => null }));
 jest.mock('@/lib/hooks/useConnections', () => ({ useEngine: () => ({}) }));

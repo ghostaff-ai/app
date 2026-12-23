@@ -1,5 +1,4 @@
 import { pushHourName, pushSwitchOn } from '@ghostaff/shared';
-import { router } from 'expo-router';
 import { Button, ErrorText, ListRow, ListSection, Loading, Notice, ScreenTitle } from '@/components/ui';
 import { PushPage, PushSwitchRow } from '@/components/push/PushPage';
 import { usePushSettings } from '@/lib/hooks/usePushSettings';
@@ -23,7 +22,7 @@ export default function Notificaciones() {
   const aDay =
     typeof questions.aDay === 'number' ? (
       <ListSection footer="Las decisiones que te piden los agentes. Las demás esperan a la mañana siguiente.">
-        <ListRow testID="questions-a-day" title="Preguntas al día" value={String(questions.aDay)} chevron onPress={() => router.push('/empresa/notificaciones/preguntas')} />
+        <ListRow testID="questions-a-day" title="Preguntas al día" value={String(questions.aDay)} chevron href="/empresa/notificaciones/preguntas" />
       </ListSection>
     ) : null;
 
@@ -43,7 +42,7 @@ export default function Notificaciones() {
               title="Resumen diario"
               value={pushHourName(settings.dailyHour)}
               chevron
-              onPress={() => router.push('/empresa/notificaciones/hora')}
+              href="/empresa/notificaciones/hora"
             />
           </ListSection>
           {aDay}
@@ -55,7 +54,7 @@ export default function Notificaciones() {
                 title={o.name}
                 value={pushSwitchOn(settings, o.id, null, 'all') ? undefined : 'Apagados'}
                 chevron
-                onPress={() => router.push(`/empresa/notificaciones/${o.id}`)}
+                href={`/empresa/notificaciones/${o.id}`}
               />
             ))}
           </ListSection>

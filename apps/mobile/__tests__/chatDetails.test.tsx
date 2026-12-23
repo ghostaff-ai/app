@@ -26,7 +26,7 @@ jest.mock('expo-haptics', () => ({
 jest.mock('@/components/chat/DecisionInChat', () => ({ DecisionInChat: () => null, DecisionQuote: () => null }));
 jest.mock('@/lib/hooks/useConnections', () => ({ useEngine: () => null }));
 jest.mock('react-native-safe-area-context', () => ({ useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }) }));
-jest.mock('expo-router', () => ({ useFocusEffect: () => {}, router: { push: jest.fn(), back: jest.fn(), canGoBack: () => true } }));
+jest.mock('expo-router', () => ({ useFocusEffect: () => {}, Link: jest.requireActual('../test/routerLink').Link, router: { push: jest.fn(), back: jest.fn(), canGoBack: () => true } }));
 
 // The list stands in as its rows, drawn, with the props the test needs to drive it.
 let mockListProps: Record<string, any> = {};

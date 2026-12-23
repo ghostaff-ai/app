@@ -5,7 +5,7 @@ import { MessageView } from '@/components/chat/Message';
 // An agent's message with blocks under its text (sede-and-trays.md, decision 7), drawn by the photo's pieces.
 jest.mock('@/components/chat/DecisionInChat', () => ({ DecisionInChat: () => null, DecisionQuote: () => null }));
 jest.mock('@/lib/hooks/useConnections', () => ({ useEngine: () => ({}) }));
-jest.mock('expo-router', () => ({ router: { push: jest.fn() } }));
+jest.mock('expo-router', () => ({ Link: jest.requireActual('../test/routerLink').Link, router: { push: jest.fn() } }));
 
 const cohorts: Block = {
   kind: 'cohorts',

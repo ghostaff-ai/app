@@ -20,7 +20,7 @@ jest.mock('@/lib/tabs', () => ({ useTabStackScreenTop: () => 0 }));
 jest.mock('@/lib/supabase', () => ({ supabase: {} }));
 jest.mock('expo-router', () => {
   const React = require('react');
-  return { router: { navigate: (p: string) => mockNavigate(p), back: jest.fn() }, useFocusEffect: (f: () => void) => React.useEffect(f, [f]) };
+  return { Link: jest.requireActual('../test/routerLink').Link, router: { navigate: (p: string) => mockNavigate(p), back: jest.fn() }, useFocusEffect: (f: () => void) => React.useEffect(f, [f]) };
 });
 const mockOrgs: object[] = [{ id: 't' }];
 const mockNow = [{ id: 'made-elsewhere' }];

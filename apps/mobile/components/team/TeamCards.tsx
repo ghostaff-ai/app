@@ -1,13 +1,13 @@
 import { type Agent, type ChatThread, type GoalBlock, goalVerdict, type GoalVerdict, type OrgMember } from '@ghostaff/shared';
-import { router } from 'expo-router';
 import { useId } from 'react';
-import { type GestureResponderEvent, Image, Platform, Pressable, Text, View } from 'react-native';
+import { type GestureResponderEvent, Image, Platform, Text, View } from 'react-native';
 import Svg, { Defs, RadialGradient, Rect, Stop } from 'react-native-svg';
 import { Avatar } from '@/components/chat/Avatar';
 import { BellSlash, Icon, Plus, PushPin } from '@/components/icons';
 import { formatNumber } from '@/components/photo/PhotoView';
 import { verdictTones } from '@/components/photo/verdict';
 import { StageTag } from '@/components/team/StageTag';
+import { PressableLink } from '@/components/ui';
 import { generalLastLine, shortTime } from '@/lib/chat';
 import { GHOSTS } from '@/lib/team';
 import { agoLabel, goalProgress, type TeamCard } from '@/lib/team/card';
@@ -97,12 +97,11 @@ export function GeneralCard({
   const line = generalLastLine(thread);
   const faces = members.slice(0, 3);
   return (
-    <Pressable
+    <PressableLink
       testID="general"
-      accessibilityRole="button"
       accessibilityLabel={`General${muted ? ', silenciado' : ''}${unread ? ', mensajes sin leer' : ''}`}
       {...a11yMenu(onMenu)}
-      onPress={() => router.push('/general')}
+      href="/general"
       {...holdProps(onMenu)}
       className="flex-row items-center rounded-3xl bg-card px-4 py-3.5 active:opacity-80"
     >
@@ -136,7 +135,7 @@ export function GeneralCard({
           ) : null}
         </View>
       ) : null}
-    </Pressable>
+    </PressableLink>
   );
 }
 
@@ -237,12 +236,11 @@ export function AgentCard({
     goal ? `${goal.title}: ${goalWords(goal)}${verdict ? `, ${VERDICTS[verdict].toLowerCase()}` : ''}` : null,
   ];
   return (
-    <Pressable
+    <PressableLink
       testID={`agent-${agent.ghost}`}
-      accessibilityRole="button"
       accessibilityLabel={label.filter(Boolean).join('. ')}
       {...a11yMenu(onMenu)}
-      onPress={() => router.push(`/chat/${agent.id}`)}
+      href={`/chat/${agent.id}`}
       {...holdProps(onMenu)}
       className="gap-3 rounded-3xl bg-card p-4 active:opacity-80"
     >
@@ -268,7 +266,7 @@ export function AgentCard({
         </View>
       </View>
       {goal ? <GoalLine goal={goal} /> : null}
-    </Pressable>
+    </PressableLink>
   );
 }
 
@@ -276,15 +274,14 @@ export function AgentCard({
 export function HireCard() {
   const c = usePalette();
   return (
-    <Pressable
+    <PressableLink
       testID="add-agent"
-      accessibilityRole="button"
       accessibilityLabel="Contratar un agente"
-      onPress={() => router.push('/nuevo-agente')}
+      href="/nuevo-agente"
       className="min-h-14 flex-row items-center justify-center rounded-3xl border-[1.5px] border-dashed border-line active:opacity-80"
     >
       <Icon icon={Plus} size={18} color={c.ink} weight="bold" />
       <Text className="ml-2 text-base font-semibold text-ink">Contratar</Text>
-    </Pressable>
+    </PressableLink>
   );
 }

@@ -1,6 +1,5 @@
 import { MAIN_AGENT_NAME } from '@ghostaff/shared';
 import { useState } from 'react';
-import { router } from 'expo-router';
 import { ScrollView } from 'react-native';
 import { Avatar } from '@/components/chat/Avatar';
 import { Bell, Camera, ImageSquare, InstagramLogo, SignOut, Trash, WhatsappLogo } from '@/components/icons';
@@ -101,7 +100,7 @@ export default function Cuenta() {
           title="Notificaciones"
           subtitle="Qué te avisa y cuándo, espacio a espacio y agente a agente"
           chevron
-          onPress={() => router.push('/empresa/notificaciones')}
+          href="/empresa/notificaciones"
         />
       </ListSection>
 
@@ -111,7 +110,7 @@ export default function Cuenta() {
 
       <ListSection>
         <ListRow testID="sign-out" leading={<RowIcon icon={SignOut} tone="danger" />} title="Cerrar sesión" tone="danger" onPress={() => void signOut()} />
-        <ListRow testID="delete-account" leading={<RowIcon icon={Trash} tone="danger" />} title="Borrar mi cuenta" tone="danger" chevron onPress={() => router.push('/empresa/borrar-cuenta')} />
+        <ListRow testID="delete-account" leading={<RowIcon icon={Trash} tone="danger" />} title="Borrar mi cuenta" tone="danger" chevron href="/empresa/borrar-cuenta" />
       </ListSection>
     </ScrollView>
   );

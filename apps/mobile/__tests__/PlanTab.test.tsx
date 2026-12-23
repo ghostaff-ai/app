@@ -55,7 +55,7 @@ jest.mock('expo-router', () => {
     useFocusEffect: (f: () => void | (() => void)) => useEffect(f, [f]),
     useLocalSearchParams: () => ({}),
     router: { push: (...a: unknown[]) => mockPush(...a), navigate: jest.fn() },
-    Link: ({ children }: { children: unknown }) => children,
+    Link: jest.requireActual('../test/routerLink').Link,
   };
 });
 jest.mock('@/components/SpacesMenu', () => ({ SpaceButton: () => null }));

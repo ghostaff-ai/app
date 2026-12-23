@@ -29,7 +29,7 @@ jest.mock('@/lib/env', () =>
   Object.defineProperty({ ...jest.requireActual('@/lib/env'), engineUrl: 'https://engine.test' }, 'exportsReady', { get: () => mockReady }),
 );
 const mockPush = jest.fn();
-jest.mock('expo-router', () => ({ router: { push: (p: string) => mockPush(p), replace: (p: string) => mockReplace(p), setParams: (p: object) => mockSetParams(p) }, useLocalSearchParams: () => mockParams }));
+jest.mock('expo-router', () => ({ Link: jest.requireActual('../test/routerLink').Link, router: { push: (p: string) => mockPush(p), replace: (p: string) => mockReplace(p), setParams: (p: object) => mockSetParams(p) }, useLocalSearchParams: () => mockParams }));
 jest.mock('@/components/ghost/GhostViewer', () => ({ GhostViewer: () => null }));
 jest.mock('@/lib/org/ActiveOrgContext', () => ({ useActiveOrg: () => ({ active: mockActive === 'o1' ? { id: 'o1', name: 'Panadería Sol', kind: 'company', role: mockRole } : mockActive ? { id: mockActive } : null, organizations: mockOrgs, enter: mockEnter }) }));
 jest.mock('@/lib/auth/AuthContext', () => ({ useAuth: () => ({ signOut: jest.fn() }) }));

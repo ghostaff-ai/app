@@ -28,7 +28,7 @@ const redes = { id: 'a2', orgId: 'o1', name: 'Redes', ghost: 'redes', department
 jest.mock('@/lib/tabs', () => ({ useTabStackScreenTop: () => 0 }));
 jest.mock('@/lib/haptics', () => ({ selection: jest.fn() }));
 jest.mock('expo-router', () => ({
-  router: { push: jest.fn(), back: jest.fn() },
+  Link: jest.requireActual('../test/routerLink').Link, router: { push: jest.fn(), back: jest.fn() },
   Stack: { Screen: () => null },
   useFocusEffect: (f: () => void) => require('react').useEffect(f, [f]),
   useLocalSearchParams: () => mockParams,

@@ -35,7 +35,7 @@ const base: Decision = {
 let mockDecision: Decision | null = base;
 const mockAnswer = jest.fn(async () => {});
 const mockTakeBack = jest.fn(async () => {});
-jest.mock('expo-router', () => ({ router: { push: jest.fn(), navigate: jest.fn() } }));
+jest.mock('expo-router', () => ({ Link: jest.requireActual('../test/routerLink').Link, router: { push: jest.fn(), navigate: jest.fn() } }));
 jest.mock('@/lib/org/ActiveOrgContext', () => ({ useActiveOrg: () => ({ active: { displayName: 'Ana' } }) }));
 jest.mock('@/components/card/CardMedia', () => ({ CardMediaView: () => null }));
 jest.mock('expo-haptics', () => ({ notificationAsync: jest.fn(), NotificationFeedbackType: { Success: 'success' } }));

@@ -4,7 +4,7 @@ import { EngineError } from '@ghostaff/shared/services';
 import { ActionCard, changedTexts } from '@/components/chat/Message';
 
 const mockPush = jest.fn();
-jest.mock('expo-router', () => ({ router: { push: (...a: unknown[]) => mockPush(...a) } }));
+jest.mock('expo-router', () => ({ Link: jest.requireActual('../test/routerLink').Link, router: { push: (...a: unknown[]) => mockPush(...a) } }));
 // The decision card reads the database; these tests are about other parts.
 jest.mock('@/components/chat/DecisionInChat', () => ({ DecisionInChat: () => null, DecisionQuote: () => null }));
 

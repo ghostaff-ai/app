@@ -8,7 +8,7 @@ import { type Shared, shareIntent } from '@/modules/share-intent';
 // «Compartir» → Ghostaff on Android (share-sheet.md, Android): what arrives is turned into files a
 // chat sends, and «Enviar a» opens once per share, only past the way in.
 
-jest.mock('expo-router', () => ({ router: { navigate: jest.fn() } }));
+jest.mock('expo-router', () => ({ Link: jest.requireActual('../test/routerLink').Link, router: { navigate: jest.fn() } }));
 jest.mock('@/lib/attach', () => ({
   readyPhoto: jest.fn(async (uri: string, n: number) => ({ data: new Blob(['jpg']), mediaType: 'image/jpeg', name: `foto-${n}.jpg`, uri: `${uri}.jpg`, width: 2, height: 1 })),
 }));

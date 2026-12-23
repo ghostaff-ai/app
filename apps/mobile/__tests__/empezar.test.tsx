@@ -6,7 +6,7 @@ const mockEnter = jest.fn(() => Promise.resolve());
 const mockCreatePersonalSpace = jest.fn();
 let mockInvitations: { id: string; orgName: string }[] = [];
 
-jest.mock('expo-router', () => ({ router: { push: (p: string) => mockPush(p), replace: jest.fn() } }));
+jest.mock('expo-router', () => ({ Link: jest.requireActual('../test/routerLink').Link, router: { push: (p: string) => mockPush(p), replace: jest.fn() } }));
 jest.mock('@/components/ghost/GhostViewer', () => ({ GhostViewer: () => null }));
 jest.mock('@/lib/supabase', () => ({ supabase: {} }));
 jest.mock('@ghostaff/shared/services', () => require('@/test/fakeServices').fakeServices({ createPersonalSpace: () => mockCreatePersonalSpace() }));

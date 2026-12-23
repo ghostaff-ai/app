@@ -60,7 +60,7 @@ jest.mock('@ghostaff/shared/services', () =>
 );
 jest.mock('expo-router', () => {
   const { useEffect } = require('react');
-  return { useFocusEffect: (f: () => void | (() => void)) => useEffect(f, [f]), router: { push: jest.fn(), navigate: jest.fn() }, Link: ({ children }: { children: unknown }) => children };
+  return { useFocusEffect: (f: () => void | (() => void)) => useEffect(f, [f]), router: { push: jest.fn(), navigate: jest.fn() }, Link: jest.requireActual('../test/routerLink').Link };
 });
 const mockSetOnScreen = jest.fn();
 jest.mock('@/lib/push/PushProvider', () => ({ usePush: () => ({ setOnScreen: mockSetOnScreen, leaveScreen: () => {} }) }));

@@ -28,7 +28,7 @@ const draft = (id: string, name: string | null, task: string | null = null): Age
 const mockList = jest.fn();
 const mockAbandon = jest.fn();
 jest.mock('@/lib/supabase', () => ({ supabase: {} }));
-jest.mock('expo-router', () => ({ router: { push: jest.fn() }, useFocusEffect: (f: () => void) => require('react').useEffect(f, [f]) }));
+jest.mock('expo-router', () => ({ Link: jest.requireActual('../test/routerLink').Link, router: { push: jest.fn() }, useFocusEffect: (f: () => void) => require('react').useEffect(f, [f]) }));
 jest.mock('@ghostaff/shared/services', () =>
   require('@/test/fakeServices').fakeServices({
     listOpenAgentDrafts: (...a: unknown[]) => mockList(...a),

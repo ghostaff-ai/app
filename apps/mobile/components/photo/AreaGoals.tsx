@@ -1,11 +1,11 @@
 import { type Agent, type AgentPhoto, type GoalBlock, goalVerdict, type GoalVerdict } from '@ghostaff/shared';
 import { listAgentPhotos } from '@ghostaff/shared/services';
-import { router } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { Image, Pressable, Text, View } from 'react-native';
+import { Image, Text, View } from 'react-native';
 import { GoalSpark } from '@/components/photo/GoalSpark';
 import { formatNumber } from '@/components/photo/PhotoView';
 import { verdictTones } from '@/components/photo/verdict';
+import { PressableLink } from '@/components/ui';
 import { supabase } from '@/lib/supabase';
 import { cardGoal } from '@/lib/team/card';
 import { GHOSTS } from '@/lib/team';
@@ -52,12 +52,11 @@ export function AreaGoals({ agents, photos }: { agents: Agent[]; photos: AgentPh
           const tones = verdictTones(c, verdict);
           const now = goal.points[goal.points.length - 1]!;
           return (
-            <Pressable
+            <PressableLink
               key={agent.id}
               testID={`area-${agent.id}`}
-              accessibilityRole="button"
               accessibilityLabel={`${agent.name}: ${goal.title}, ${formatNumber(now[1])}${goal.unit ? ` ${goal.unit}` : ''}${verdict ? `, ${SHORT[verdict].toLowerCase()} del camino` : ''}`}
-              onPress={() => router.push(`/chat/${agent.id}?ver=widgets`)}
+              href={`/chat/${agent.id}?ver=widgets`}
               className={`min-h-16 flex-row items-center py-3 active:opacity-70 ${i > 0 ? 'border-t border-line' : ''}`}
             >
               <Image source={GHOSTS[agent.ghost].picture} style={{ width: 36, height: 36 }} resizeMode="contain" />
@@ -81,7 +80,7 @@ export function AreaGoals({ agents, photos }: { agents: Agent[]; photos: AgentPh
                   </Text>
                 ) : null}
               </View>
-            </Pressable>
+            </PressableLink>
           );
         })}
       </View>

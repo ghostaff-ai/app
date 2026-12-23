@@ -17,7 +17,7 @@ const mockVoice = jest.fn(async (_e: unknown, _o: string, v: { key: string; auth
   mockIn.set(v.key, { author: v.author, transcription: 'done' });
 });
 
-jest.mock('expo-router', () => ({ router: { dismissTo: jest.fn() } }));
+jest.mock('expo-router', () => ({ Link: jest.requireActual('../test/routerLink').Link, router: { dismissTo: jest.fn() } }));
 jest.mock('@/lib/supabase', () => ({ supabase: {} }));
 jest.mock('@/lib/pickExport', () => ({ pickExport: (...a: unknown[]) => mockPick(...a) }));
 jest.mock('@/lib/org/ActiveOrgContext', () => ({ useActiveOrg: () => ({ active: { id: 'o1', role: mockRole, name: 'Panadería' } }) }));

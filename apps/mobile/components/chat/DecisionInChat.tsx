@@ -5,7 +5,7 @@ import { ActivityIndicator, Pressable, Text, View } from 'react-native';
 import { CardMediaView } from '@/components/card/CardMedia';
 import { ArrowsOutSimple, CheckCircle, Icon, Play } from '@/components/icons';
 import { BlockView } from '@/components/photo/PhotoView';
-import { Button, ErrorText } from '@/components/ui';
+import { Button, ErrorText, PressableLink } from '@/components/ui';
 import { answersInChat, canTakeBack, type Choice, choicesOf } from '@/lib/deck';
 import { answerSummary, dueLabel } from '@/lib/format';
 import { success } from '@/lib/haptics';
@@ -204,33 +204,31 @@ function Drawn({ decision, onOpen }: { decision: Decision; onOpen: () => void })
 /** The decision a person asked their agent about, above their words. */
 export function DecisionQuote({ part, mine }: { part: DecisionQuotePart; mine?: boolean }) {
   return (
-    <Pressable
-      accessibilityRole="button"
+    <PressableLink
       accessibilityLabel={`Sobre la decisión: ${part.question}`}
-      onPress={() => router.push(`/decision/${part.decisionId}`)}
+      href={`/decision/${part.decisionId}`}
       className={`mb-1.5 border-l-2 pl-2 ${mine ? 'border-mine-muted' : 'border-line'}`}
     >
       <Text className={`text-caption ${mine ? 'text-mine-muted' : 'text-muted'}`}>Sobre la decisión</Text>
       <Text className="text-footnote font-semibold text-ink" numberOfLines={2}>
         {part.question}
       </Text>
-    </Pressable>
+    </PressableLink>
   );
 }
 
 /** The block an agent proposes for its photo, asked about above the person's words (card-screen.md, PR 2). */
 export function ProposalQuote({ part, mine }: { part: ProposalQuotePart; mine?: boolean }) {
   return (
-    <Pressable
-      accessibilityRole="button"
+    <PressableLink
       accessibilityLabel={`Sobre su propuesta para la foto: ${part.title}`}
-      onPress={() => router.push(`/decision/foto/${part.agentId}`)}
+      href={`/decision/foto/${part.agentId}`}
       className={`mb-1.5 border-l-2 pl-2 ${mine ? 'border-mine-muted' : 'border-line'}`}
     >
       <Text className={`text-caption ${mine ? 'text-mine-muted' : 'text-muted'}`}>Sobre su propuesta para la foto</Text>
       <Text className="text-footnote font-semibold text-ink" numberOfLines={2}>
         {part.title}
       </Text>
-    </Pressable>
+    </PressableLink>
   );
 }

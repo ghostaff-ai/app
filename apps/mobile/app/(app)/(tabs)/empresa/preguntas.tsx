@@ -1,6 +1,5 @@
 import { MAIN_AGENT_NAME } from '@ghostaff/shared';
 import { createCheckIn, isMainAgent, setRoutinePaused } from '@ghostaff/shared/services';
-import { router } from 'expo-router';
 import { useState } from 'react';
 import { ScrollView, Switch, Text, View } from 'react-native';
 import { Button, ErrorText, ListRow, ListSection, Loading, Notice, ScreenTitle } from '@/components/ui';
@@ -85,7 +84,7 @@ export default function Preguntas() {
             title={row.check.question}
             subtitle={shown(row) ? row.when : `Apagada · ${row.when}`}
             chevron={row.on}
-            onPress={row.on && row.routine ? () => router.push({ pathname: '/tarea-programada', params: { agent: main.id, id: row.routine!.id } }) : undefined}
+            href={row.on && row.routine ? { pathname: '/tarea-programada', params: { agent: main.id, id: row.routine!.id } } : undefined}
             controls={
               <Switch
                 testID={`check-in-${row.check.key}-switch`}

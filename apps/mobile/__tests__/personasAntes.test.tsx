@@ -5,7 +5,7 @@ import Personas from '@/app/(app)/personas';
 
 const mockPush = jest.fn();
 let mockMembers: { members: object[]; loading: boolean; error: string | null };
-jest.mock('expo-router', () => ({ router: { push: (p: string) => mockPush(p) } }));
+jest.mock('expo-router', () => ({ Link: jest.requireActual('../test/routerLink').Link, router: { push: (p: string) => mockPush(p) } }));
 jest.mock('@/lib/org/ActiveOrgContext', () => ({ useActiveOrg: () => ({ active: { id: 'o1', name: 'Panadería', kind: 'company', role: 'owner', displayName: 'Ana' } }) }));
 jest.mock('@/lib/auth/AuthContext', () => ({ useAuth: () => ({ session: { user: { id: 'ana' } } }) }));
 jest.mock('@/lib/hooks/useChat', () => ({ useMembers: () => mockMembers }));

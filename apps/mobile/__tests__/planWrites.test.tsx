@@ -64,7 +64,7 @@ jest.mock('expo-router', () => {
     useLocalSearchParams: () => mockParams,
     router: { push: jest.fn(), navigate: jest.fn(), back: () => mockBack(), replace: jest.fn() },
     Stack: { Screen: () => null },
-    Link: ({ children }: { children: unknown }) => children,
+    Link: jest.requireActual('../test/routerLink').Link,
   };
 });
 jest.mock('@/lib/org/ActiveOrgContext', () => ({ useActiveOrg: () => ({ active: { id: 'o', name: 'Ghostaff', kind: 'company' } }) }));

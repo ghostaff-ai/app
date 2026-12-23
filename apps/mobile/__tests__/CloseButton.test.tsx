@@ -5,7 +5,7 @@ const mockBack = jest.fn();
 const mockReplace = jest.fn();
 let mockCanGoBack = true;
 jest.mock('expo-router', () => ({
-  router: { back: () => mockBack(), replace: (p: string) => mockReplace(p), canGoBack: () => mockCanGoBack },
+  Link: jest.requireActual('../test/routerLink').Link, router: { back: () => mockBack(), replace: (p: string) => mockReplace(p), canGoBack: () => mockCanGoBack },
 }));
 
 beforeEach(() => {

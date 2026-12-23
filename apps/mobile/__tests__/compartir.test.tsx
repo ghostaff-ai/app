@@ -6,7 +6,7 @@ import type { IncomingShare } from '@/lib/share/incoming';
 // «Enviar a» (share-sheet.md, Android): each space's Dirección, personal first; picking one opens
 // its chat with what was shared, switching space when it is another.
 
-jest.mock('expo-router', () => ({ router: { replace: jest.fn(), dismissTo: jest.fn(), back: jest.fn(), canGoBack: () => true } }));
+jest.mock('expo-router', () => ({ Link: jest.requireActual('../test/routerLink').Link, router: { replace: jest.fn(), dismissTo: jest.fn(), back: jest.fn(), canGoBack: () => true } }));
 jest.mock('@/lib/supabase', () => ({ supabase: {} }));
 jest.mock('@/components/SpaceAvatar', () => ({ SpaceAvatar: () => null }));
 const mockList = jest.fn();

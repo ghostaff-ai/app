@@ -6,7 +6,7 @@ import Horario from '@/app/(app)/horario/[id]';
 const mockSet = jest.fn();
 let mockRole: 'owner' | 'member' = 'owner';
 let mockAgent: Record<string, unknown> = { id: 'a1', orgId: 'o1', name: 'Desarrollo', runner: 'ghostaff', isMain: false, schedule: '0 2-5 * * *' };
-jest.mock('expo-router', () => ({ router: { back: jest.fn(), push: jest.fn() }, Stack: { Screen: () => null }, useLocalSearchParams: () => ({ id: 'a1' }) }));
+jest.mock('expo-router', () => ({ Link: jest.requireActual('../test/routerLink').Link, router: { back: jest.fn(), push: jest.fn() }, Stack: { Screen: () => null }, useLocalSearchParams: () => ({ id: 'a1' }) }));
 jest.mock('@/lib/supabase', () => ({ supabase: {} }));
 jest.mock('@/lib/org/ActiveOrgContext', () => ({ useActiveOrg: () => ({ active: { id: 'o1', role: mockRole } }) }));
 jest.mock('@ghostaff/shared/services', () =>

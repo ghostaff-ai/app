@@ -22,7 +22,7 @@ const GESTORIA_SHA = 'a'.repeat(40);
 
 jest.mock('@/lib/tabs', () => ({ useTabStackScreenTop: () => 0 }));
 jest.mock('@/lib/supabase', () => ({ supabase: {} }));
-jest.mock('expo-router', () => ({ router: { push: jest.fn(), replace: jest.fn() }, useFocusEffect: jest.fn(), useLocalSearchParams: () => ({ id: AGENT, path: mockPath }) }));
+jest.mock('expo-router', () => ({ Link: jest.requireActual('../test/routerLink').Link, router: { push: jest.fn(), replace: jest.fn() }, useFocusEffect: jest.fn(), useLocalSearchParams: () => ({ id: AGENT, path: mockPath }) }));
 jest.mock('@/lib/org/ActiveOrgContext', () => ({
   useActiveOrg: () => ({ active: { id: 'org-1', role: mockRole }, organizations: [{ id: 'org-1', role: mockRole }] }),
 }));

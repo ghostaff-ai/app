@@ -1,6 +1,6 @@
 import { Link, type Href } from 'expo-router';
 import { Children, createContext, isValidElement, useContext, useEffect, useState, type ReactNode } from 'react';
-import { AccessibilityInfo, ActivityIndicator, Platform, Pressable, StyleSheet, Text, TextInput, View, type TextInputProps, type TextProps } from 'react-native';
+import { AccessibilityInfo, ActivityIndicator, Platform, Pressable, type PressableProps, StyleSheet, Text, TextInput, View, type TextInputProps, type TextProps } from 'react-native';
 import { CaretRight, Check, Icon, type IconComponent, MagnifyingGlass, XCircle } from '@/components/icons';
 import { selection } from '@/lib/haptics';
 import { useWaitTiming } from '@/lib/waits';
@@ -567,7 +567,7 @@ export function ListRow({
   // The row's press: around what it shows, or, with controls, a layer under it.
   const press = (inside: ReactNode) =>
     href ? (
-      <Link href={href} replace={replace} asChild>
+      <Link href={href} push={!replace} replace={replace} asChild>
         <Pressable
           testID={testID}
           accessibilityRole="link"
@@ -601,6 +601,18 @@ export function ListRow({
       {press(null)}
       {body}
     </View>
+  );
+}
+
+/**
+ * A card or a line that opens a screen: a link on the web (a new tab with a modifier click), a push on a phone. For a
+ * settings row, `ListRow` with `href`.
+ */
+export function PressableLink({ href, ...pressable }: PressableProps & { href: Href }) {
+  return (
+    <Link href={href} push asChild>
+      <Pressable accessibilityRole="link" {...pressable} />
+    </Link>
   );
 }
 

@@ -8,7 +8,7 @@ const mockSignOut = jest.fn();
 // «Tu cuenta», from the space's logo: who you are, your photo, notifications, WhatsApp and Instagram, and signing out.
 
 jest.mock('@/lib/tabs', () => ({ useTabStackScreenTop: () => 0 }));
-jest.mock('expo-router', () => ({ router: { push: jest.fn() }, useFocusEffect: jest.fn() }));
+jest.mock('expo-router', () => ({ Link: jest.requireActual('../test/routerLink').Link, router: { push: jest.fn() }, useFocusEffect: jest.fn() }));
 jest.mock('@/lib/org/ActiveOrgContext', () => ({ useActiveOrg: () => ({ active: mockActive, organizations: [mockActive] }) }));
 jest.mock('@/lib/auth/AuthContext', () => ({ useAuth: () => ({ session: { user: { id: 'u1', email: 'ana@example.com' } }, signOut: mockSignOut }) }));
 jest.mock('@/lib/hooks/useConnections', () => ({ useEngine: () => null }));

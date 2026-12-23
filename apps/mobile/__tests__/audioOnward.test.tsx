@@ -73,7 +73,7 @@ jest.mock('expo-audio', () => {
 jest.mock('@/lib/hooks/useChat', () => ({ voiceNoteLink: async (path: string) => `https://storage.test/${path}` }));
 jest.mock('@/components/chat/DecisionInChat', () => ({ DecisionInChat: () => null, DecisionQuote: () => null }));
 jest.mock('@/lib/hooks/useConnections', () => ({ useEngine: () => null }));
-jest.mock('expo-router', () => ({ useFocusEffect: () => {}, router: { push: jest.fn() } }));
+jest.mock('expo-router', () => ({ useFocusEffect: () => {}, Link: jest.requireActual('../test/routerLink').Link, router: { push: jest.fn() } }));
 jest.mock('@legendapp/list/react-native', () => {
   const React = require('react');
   const { View } = require('react-native');
