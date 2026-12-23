@@ -1,4 +1,4 @@
-// People sign in with the emailed code, never a password (20261223550000_no_password_sessions.sql), against the
+// People sign in with the emailed code, never a password (20261223650000_no_password_sessions.sql), against the
 // real Supabase Auth: the code opens a session that renews, and a password opens none.
 
 import { randomUUID } from 'node:crypto';
