@@ -58,6 +58,8 @@ const MILESTONE = {
 /** A client whose tables answer these rows, a page at a time, and that records what it was asked. */
 function client(tables: Record<string, unknown[]>) {
   const asked: Array<{ table: string; org: unknown; range: [number, number] }> = [];
+  /** The organisation each unpaged read filtered by. */
+  const askedUnpaged: Array<{ table: string; org: unknown }> = [];
   const c = {
     from(table: string) {
       const q = {
@@ -65,7 +67,10 @@ function client(tables: Record<string, unknown[]>) {
         select: () => q,
         eq: (_col: string, v: unknown) => ((q.org = v), q),
         order: () => q,
-        returns: async () => ({ data: tables[table] ?? [], error: null }),
+        returns: async () => {
+          askedUnpaged.push({ table, org: q.org });
+          return { data: tables[table] ?? [], error: null };
+        },
         range: (from: number, to: number) => {
           asked.push({ table, org: q.org, range: [from, to] });
           const rows = (tables[table] ?? []).slice(from, to + 1);
@@ -75,14 +80,16 @@ function client(tables: Record<string, unknown[]>) {
       return q;
     },
   };
-  return { c: c as unknown as SupabaseClient, asked };
+  return { c: c as unknown as SupabaseClient, asked, askedUnpaged };
 }
 
 describe('listPlan', () => {
   it('reads both tables of the organisation into the app’s words', async () => {
-    const { c, asked } = client({ plan_milestones: [MILESTONE], plan_tasks: [TASK, { ...TASK, record_id: 'ficha', owner_kind: 'person', owner_name: 'Beto', agent_id: null, person_id: 'u-2', origin: null }] });
+    const { c, asked, askedUnpaged } = client({ plan_milestones: [MILESTONE], plan_tasks: [TASK, { ...TASK, record_id: 'ficha', owner_kind: 'person', owner_name: 'Beto', agent_id: null, person_id: 'u-2', origin: null }] });
     const plan = await listPlan(c, 'org-1');
     expect(asked.every((a) => a.org === 'org-1')).toBe(true);
+    // The engine reads with the service role: only this filter keeps another organisation’s `shown` out.
+    expect(askedUnpaged).toEqual([{ table: 'plan_sources', org: 'org-1' }]);
     expect(plan.milestones).toEqual([
       { id: 'android', title: 'Android en la tienda', month: '2026-12', due: null, explanation: null, closed: false, note: 'Va bien.', proposal: false, proposedBy: null, doubt: null, origin: null, updatedAt: '2026-12-18T10:00:00Z' },
     ]);
