@@ -280,6 +280,8 @@ export function useThread(threadId: string | null, reachBack?: string, hidden = 
   const catchUpPending = useRef(false);
   const messagesNow = useRef(messages);
   messagesNow.current = messages;
+  const threadNow = useRef(threadId);
+  threadNow.current = threadId;
   const [hasOlder, setHasOlder] = useState(false);
   /** The chat the database has answered for: only then is what is on screen kept on the phone. */
   const [fresh, setFresh] = useState<string | null>(null);
@@ -394,24 +396,34 @@ export function useThread(threadId: string | null, reachBack?: string, hidden = 
     };
   }, [threadId, markRead]);
 
-  // Back to `reachBack` once the latest messages are in, if it isn't among them: everything from it to the oldest
-  // loaded, so the chat has no gap. Later loads of the latest merge in and keep these.
+  /**
+   * Loads back to a message older than the ones loaded: everything from it to the oldest, so the chat has no gap.
+   * Later loads of the latest merge in and keep these. False when it isn't there to reach; rejects when it can't be read.
+   */
+  const reach = useCallback(
+    async (messageId: string): Promise<boolean> => {
+      const have = messagesNow.current;
+      if (have.some((m) => m.id === messageId)) return true;
+      if (!threadId) return false;
+      const older = await listMessagesBackTo(supabase, threadId, messageId, have[0]?.createdAt ?? null);
+      // Another chat opened meanwhile: these aren't its messages.
+      if (threadNow.current !== threadId || !older?.some((m) => m.id === messageId)) return false;
+      setMessages((live) => merge(older, live));
+      return true;
+    },
+    [threadId],
+  );
+
+  // Back to `reachBack` once the latest messages are in.
   const loaded = head !== undefined;
   useEffect(() => {
-    if (!threadId || !reachBack || !loaded) return;
-    const have = messagesNow.current;
-    if (have.some((m) => m.id === reachBack)) return;
+    if (!reachBack || !loaded) return;
     let alive = true;
-    listMessagesBackTo(supabase, threadId, reachBack, have[0]?.createdAt ?? null)
-      .then((older) => {
-        if (!alive || !older) return;
-        setMessages((live) => merge(older, live));
-      })
-      .catch((e: unknown) => alive && setError(describeError(e).text));
+    reach(reachBack).catch((e: unknown) => alive && setError(describeError(e).text));
     return () => {
       alive = false;
     };
-  }, [threadId, reachBack, loaded]);
+  }, [reach, reachBack, loaded]);
 
   const loadingOlder = useRef(false);
   const loadOlder = useCallback(() => {
@@ -462,8 +474,6 @@ export function useThread(threadId: string | null, reachBack?: string, hidden = 
 
   const engine = useEngine();
   const me = useAuth().session?.user.id ?? null;
-  const threadNow = useRef(threadId);
-  threadNow.current = threadId;
   /** What is being sent, one after another, so they arrive in the order they were written. */
   const sending = useRef<Promise<unknown>>(Promise.resolve());
   /**
@@ -623,7 +633,7 @@ export function useThread(threadId: string | null, reachBack?: string, hidden = 
 
   const shown = useMemo(() => withOutgoing(messages, outgoing), [messages, outgoing]);
 
-  return { head, messages: shown, error, send, add, expectReply, openedAt, readByAll, reactions, actions, sendFile, stop, loadOlder: hasOlder ? loadOlder : undefined };
+  return { head, messages: shown, error, send, add, expectReply, openedAt, readByAll, reactions, actions, sendFile, stop, loadOlder: hasOlder ? loadOlder : undefined, reach };
 }
 
 /**
@@ -831,6 +841,7 @@ export function useAgentChat(orgId: string | null, agentId: string | null, reach
     sendFile: chat.sendFile,
     stop: chat.stop,
     loadOlder: chat.loadOlder,
+    reach: chat.reach,
     error: error ?? chat.error,
     send,
     sendVoice,
@@ -885,6 +896,7 @@ export function useGeneralChat(orgId: string | null) {
     sendFile: chat.sendFile,
     stop: chat.stop,
     loadOlder: chat.loadOlder,
+    reach: chat.reach,
     error: chat.error,
     send: chat.send,
     sendVoice,

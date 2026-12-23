@@ -34,6 +34,7 @@ export function ChatList({
   renderMessage,
   jumpRef,
   startAt,
+  onStarted,
   onReachStart,
   bottomInset = 0,
 }: {
@@ -47,8 +48,10 @@ export function ChatList({
   renderMessage: RenderMessage;
   /** Filled with a way to go to a message (a quote, the pinned one), which then flashes. */
   jumpRef?: { current: ((messageId: string) => void) | null };
-  /** A message to go to once it is among the rows: a card's «Ver en el chat» (card-screen.md, PR 4). */
+  /** A message to go to once it is among the rows: a card's «Ver en el chat» (card-screen.md, PR 4), or one found in the search. */
   startAt?: string;
+  /** It has gone to `startAt`. */
+  onStarted?: () => void;
   /** The person scrolled up to the oldest message loaded: load the ones before. */
   onReachStart?: () => void;
   /** How much of the list's end is covered by what floats over it (ChatDock): the newest message stays above it. */
@@ -83,9 +86,10 @@ export function ChatList({
     const t = setTimeout(() => {
       startedAt.current = startAt;
       jumpTo(startAt);
+      onStarted?.();
     }, 300);
     return () => clearTimeout(t);
-    // jumpTo is this render's, over these rows.
+    // jumpTo and onStarted are this render's, over these rows.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [startAt, rows]);
   // Which audio follows which, kept by the player for when the chat is left (lib/playback.ts).

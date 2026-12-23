@@ -23,6 +23,7 @@ import { useCountWidgets } from '@/lib/hooks/useCountWidgets';
 import { useAccountAsks } from '@/lib/hooks/useAccountAsks';
 import { ChatAgentContext } from '@/lib/chatAgent';
 import { useAgents } from '@/lib/hooks/useAgents';
+import { useGoToMessage } from '@/lib/hooks/useGoToMessage';
 import { useGuideCards } from '@/lib/hooks/useGuideCards';
 import { ChatError } from '@/components/chat/ChatError';
 import { useMessageActions } from '@/lib/hooks/useMessageActions';
@@ -114,9 +115,9 @@ export default function Chat() {
   const { items: agents, loading: agentsLoading, reload: reloadAgents } = useAgents(orgId);
   const { members } = useMembers(orgId);
   const { levels, loading: levelsLoading } = useMyLevels(orgId);
-  const { chatId, messages, openedAt, readByAll, reactions, actions, pinned, sendFile, stop, loadOlder, loading, error, send, sendVoice, retryTranscript } = useAgentChat(orgId, agentId ?? null, openAt, onWidgets);
+  const { chatId, messages, openedAt, readByAll, reactions, actions, pinned, sendFile, stop, loadOlder, reach, loading, error, send, sendVoice, retryTranscript } = useAgentChat(orgId, agentId ?? null, openAt, onWidgets);
   const [actionError, setActionError] = useState<string | null>(null);
-  const [searching, setSearching] = useState(false);
+  const { searching, setSearching, startAt, onStarted, pick } = useGoToMessage(reach, openAt);
   // How tall the composer and what floats with it is, for the messages to end above it.
   const [dock, setDock] = useState(0);
   const jump = useRef<((id: string) => void) | null>(null);
@@ -349,14 +350,7 @@ export default function Chat() {
         <View style={{ flex: 1 }}>
           <View style={{ flex: 1, paddingBottom: !searching && !loading && messages.length > 0 ? 0 : dock }}>
             {searching ? (
-              <ChatSearch
-                messages={messages}
-                onClose={() => setSearching(false)}
-                onPick={(id) => {
-                  setSearching(false);
-                  setTimeout(() => jump.current?.(id), 300);
-                }}
-              />
+              <ChatSearch threadId={chatId} messages={messages} onClose={() => setSearching(false)} onPick={pick} />
             ) : loading ? (
               <Loading />
             ) : messages.length === 0 ? (
@@ -374,7 +368,8 @@ export default function Chat() {
                 openedAt={openedAt}
                 readByAll={readByAll}
                 jumpRef={jump}
-                startAt={openAt}
+                startAt={startAt}
+                onStarted={onStarted}
                 onReachStart={loadOlder}
                 renderMessage={renderMessage}
               />
