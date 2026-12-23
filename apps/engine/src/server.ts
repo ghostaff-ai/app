@@ -74,15 +74,17 @@ import { supabaseTranscriptStore, sweepTranscripts } from './transcripts';
 import { drainSoon, pushFromEnv, pushTick, supabaseNoticeOutbox, supabaseOutboxStore } from './notify';
 import { startRoutines, supabaseRoutineStore } from './routines';
 import { supabaseAutonomyStore } from './autonomy';
+import { supabaseMandateStore } from './workProposals';
+import { holdQuestions } from './questionsADay';
 import { supabaseInterviewStore } from './interview';
 import { supabaseWaysInStore } from './waysIn';
 import { nudgeInterviews } from './interviewTurns';
-import { RECORD_STORE_TOKEN_HOURS, type RunnerDeps, startAnswered, startFills, startOnEvents, startScheduled, startWaited } from './runner';
+import { RECORD_STORE_TOKEN_HOURS, type RunnerDeps, startAnswered, startApproved, startFills, startOnEvents, startScheduled, startWaited } from './runner';
 import { supabaseWaitStore } from './waits';
 import { bigQueryWarehouse, exportUsageDue, supabaseUsageStore } from './usageExport';
 import { DEFAULT_TRANSCRIBE_MODEL, type GoogleRequest, liveFirst, vertexTranscriber } from './transcribe';
 import { supabaseImportStore } from './importNotes';
-import { supabaseVoiceNoteStore } from './voiceNotes';
+import { supabaseVoiceNoteStore, transcribeLeftBehind } from './voiceNotes';
 import { supabaseRunOutboxStore } from './runOutbox';
 import { supabaseEpisodeStore } from './episodes';
 import { ownImageLinks, supabaseCoverStore } from './covers';
@@ -405,6 +407,7 @@ const logoStore = supabaseLogoStore(admin);
 const interviewStore = supabaseInterviewStore(admin);
 // The plan (planTools.ts, roadmap.md PR 3): every agent reads it, and proposes to it and moves its own tasks in the record.
 const planDeps: AgentPlanDeps = { store: recordSync.store, read: (orgId) => listPlan(admin, orgId) };
+const mandateStore = supabaseMandateStore(admin);
 const chatDeps: ChatDeps = {
   logos: logoStore,
   interviews: interviewStore,
@@ -461,6 +464,7 @@ const chatDeps: ChatDeps = {
   },
   links: linkTools(),
   autonomy: supabaseAutonomyStore(admin),
+  mandates: mandateStore,
   general: generalStore,
   plan: planDeps,
 };
@@ -496,6 +500,7 @@ const recordPush: RecordPushDeps = {
   callers: { fromToken: caller, audience: publicUrl, allowed: engineAccount ? [engineAccount.toLowerCase()] : [] },
 };
 const githubRecordToken = githubAppId && githubAppKey ? freshRepoToken(async () => ({ appId: githubAppId, privateKey: githubAppKey })) : null;
+const voiceStore = supabaseVoiceNoteStore(admin);
 const routineStore = supabaseRoutineStore(admin);
 const wakeStore = supabaseWakeStore(admin);
 const bossWakeStore = supabaseBossWakeStore(admin);
@@ -576,10 +581,14 @@ const cron = {
       bossesWoken: { run: () => wakeBosses(chatDeps, bossWakeStore), fallback: 0 },
       // The same for agents on our runner that opened theirs in the record: a run with the answers (agent-wake-ups.md).
       answerRuns: { run: () => startAnswered(chatDeps, jobs, runWakeStore), fallback: 0 },
+      // Work the weekly review proposed for an agent and a person approved (workProposals.ts).
+      approvedWork: { run: () => startApproved(chatDeps, jobs, mandateStore), fallback: 0 },
       // Agents on our runner whose own wait is due (`esperar`, waits.ts): a run with the note they left.
       wakeRuns: { run: () => startWaited(chatDeps, jobs), fallback: 0 },
       // What systems outside sent an agent (POST /events): a run with it, or people told when none could look (outsideEvents.ts).
       eventRuns: { run: () => startOnEvents(chatDeps, jobs, eventWakeStore), fallback: 0 },
+      // Voice notes the app never asked to transcribe; before the day's summary, which reads their words (voiceNotes.ts).
+      voiceNotes: { run: () => transcribeLeftBehind({ chat: chatDeps, voice: voiceStore, transcriber }), fallback: 0 },
       // Yesterday's General, summarised for the agents once the day is over (general-chat.md).
       digests: { run: () => digestDue({ chat: chatStore, writerFor: chatDeps.writerFor, costOf, general: generalStore }), fallback: 0 },
       // Then what people agreed in those days, as Dirección's proposals for the plan (generalPlan.ts).
@@ -609,6 +618,8 @@ const cron = {
       },
       // ghostaff.ai's leads, 180 days after they came (leads.ts).
       leadsForgotten: { run: () => forgetOldLeads(admin), fallback: 0 },
+      // Before the pushes: what fits in each person's questions of the day, and the rest held (questionsADay.ts).
+      questionsHeld: { run: () => holdQuestions(admin), fallback: 0 },
       // After the runs and routines, so what they just posted goes out in this tick.
       pushes: { run: () => pushTick(outbox, pushTransport), fallback: null },
       // Last: the days that ended, to BigQuery for Ghostaff's own Producto (usage-data.md).
@@ -713,7 +724,7 @@ const app = createApp({
   },
   claudeSignIn: { spawn: spawnSetupToken },
   claudeLimits: claudeLimits({ store: supabaseLimitsStore(admin), vault, run: runClaudePrint }),
-  voice: supabaseVoiceNoteStore(admin),
+  voice: voiceStore,
   imports: supabaseImportStore(admin),
   files: fileStore,
   cardMedia: { asPerson, cloud, ownImage: ownImageLinks(covers) },

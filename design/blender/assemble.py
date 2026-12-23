@@ -110,13 +110,13 @@ AGENTS = {
         'props': [
             # perched as on Secretaría, then moved by hand by Álvaro on the creator
             # page (2026-12-19)
-            ('perch', 'bun', {'size': 0.19, 'toward': (0.35, 0.45, 0.85), 'sink': 0.3,
+            ('perch', 'bun', {'size': 0.19, 'toward': (0.35, 0.45, 0.85), 'sink': 0.3, 'placed_tilted': True,
                               'place': [0.79301, 0.56461, 0.22881, 0, -0.56273, 0.53499, 0.63017, 0, 0.2334, -0.62849, 0.74198, 0, 0.53739, 0.34012, -0.58898, 1]}),
             # drooping to one side, its band hugging the crown above the eyes
-            ('cap', 'beret', {'size': 0.5, 'at': (0.03, 0.04), 'bottom': 0.80, 'turn': (0, -8, 0), 'spin': 90}),
+            ('cap', 'beret', {'size': 0.5, 'at': (0.011, 0.04), 'bottom': 0.80, 'turn': (0, -8, 0), 'spin': 90}),
             # each cup then placed by hand by Álvaro on the creator page (2026-12-19;
             # he moved the one on the ghost's left); the band follows (`cups`)
-            ('ears', 'headphones', {'size': 0.55, 'at': 0.70, 'shrink': 0.85, 'band_gap': 0.006, 'cups': {'L': [0.95300, 0.30291, -0.00572, 0, -0.30296, 0.95270, -0.02385, 0, -0.00177, 0.02446, 0.99970, 0, 0.19093, -0.02400, 0.01923, 1],
+            ('ears', 'headphones', {'size': 0.55, 'at': 0.70, 'shrink': 0.85, 'band_gap': 0.006, 'placed_tilted': True, 'cups': {'L': [0.95300, 0.30291, -0.00572, 0, -0.30296, 0.95270, -0.02385, 0, -0.00177, 0.02446, 0.99970, 0, 0.19093, -0.02400, 0.01923, 1],
                 # Álvaro placed the left cup; the right is its mirror (2026-12-19)
                 'R': [0.95300, -0.30291, 0.00572, 0, 0.30296, 0.95270, -0.02385, 0, 0.00177, 0.02446, 0.99970, 0, -0.19093, -0.02400, 0.01923, 1]}}),
             ('wear', 'collar-tie', {'top': 0.6, 'fit': 1.0, 'sz': 0.6, 'hug': 0.006, 'smooth': 8, 'tie': 'drape', 'tie_len': 1.25}),
@@ -147,21 +147,21 @@ AGENTS = {
             ('put', 'camera', {'size': 0.16, 'at': (-0.02, None, 0.44), 'turn': (0, 0, 0), 'keep_below': 0.5, 'keep_within': 0.82, 'gap': 0.025, 'strap': 0.6, 'strap_width': 0.016, 'lug': 0.008, 'strap_reach': 0.8}),
             # 2026-12-21, the head's second batch, so the head has as many parts as the body.
             # The crown rests on the head keeping its shape, upright on the head's axis
-            # (x 0.027, y 0.037): hugged, its rim spread out where it met the head
+            # (x 0.008, y 0.037 since the base was straightened; 0.027 before): hugged, its rim spread out where it met the head
             # (Álvaro, 2026-12-22: «crown is weird, specially the part touching the head»)
-            ('cap', 'crown', {'size': 0.46, 'at': (0.027, 0.037), 'bottom': 1.3, 'turn': (0, 0, 0), 'spin': 0, 'rest': 0.0, 'open': True}),
+            ('cap', 'crown', {'size': 0.46, 'at': (0.008, 0.037), 'bottom': 1.3, 'turn': (0, 0, 0), 'spin': 0, 'rest': 0.0, 'open': True}),
             # all of it in its band's blue, resting over the head so none of the head
             # shows through it (Álvaro, 2026-12-22), centred by its band
-            ('cap', 'visor', {'size': 0.6, 'at': (0.027, 0.039), 'bottom': 1.3, 'turn': (0, 0, 0), 'spin': 0, 'rest': 0.004,
+            ('cap', 'visor', {'size': 0.6, 'at': (0.008, 0.039), 'bottom': 1.3, 'turn': (0, 0, 0), 'spin': 0, 'rest': 0.004,
                               'centre': (0.6, 1.0), 'recolour': (0.2, 0.55)}),
             # rigid hats keep their shape and come down onto the head (`rest`): hugged,
             # their brims rippled and the head showed through the hard hat
-            ('cap', 'hard-hat', {'size': 0.56, 'at': (0.025, 0.01), 'bottom': 1.3, 'turn': (0, 0, 0), 'spin': 0, 'rest': 0.004}),
+            ('cap', 'hard-hat', {'size': 0.56, 'at': (0.006, 0.01), 'bottom': 1.3, 'turn': (0, 0, 0), 'spin': 0, 'rest': 0.004}),
             # upright on the head's axis and bigger: tilted and off it, it looked unbalanced (2026-12-22)
-            ('cap', 'top-hat', {'size': 0.52, 'at': (0.027, 0.039), 'bottom': 1.3, 'turn': (0, 0, 0), 'spin': 0, 'rest': 0.004}),
-            ('cap', 'propeller-cap', {'size': 0.50, 'at': (0.025, 0.02), 'bottom': 1.3, 'turn': (0, 0, 0), 'spin': 0, 'rest': 0.004}),
+            ('cap', 'top-hat', {'size': 0.52, 'at': (0.008, 0.039), 'bottom': 1.3, 'turn': (0, 0, 0), 'spin': 0, 'rest': 0.004}),
+            ('cap', 'propeller-cap', {'size': 0.50, 'at': (0.006, 0.02), 'bottom': 1.3, 'turn': (0, 0, 0), 'spin': 0, 'rest': 0.004}),
             # centred by its board on the head's axis, not with its tassel (2026-12-22)
-            ('cap', 'mortarboard', {'size': 0.56, 'at': (0.027, 0.039), 'bottom': 1.3, 'turn': (0, 0, 0), 'spin': 0, 'rest': 0.004, 'centre': (0.75, 1.0)}),
+            ('cap', 'mortarboard', {'size': 0.56, 'at': (0.008, 0.039), 'bottom': 1.3, 'turn': (0, 0, 0), 'spin': 0, 'rest': 0.004, 'centre': (0.75, 1.0)}),
             # a small idea above the head, straight up (its own lean undone in FIX) and not touching it (2026-12-22)
             ('perch', 'lightbulb', {'size': 0.22, 'toward': (0.0, 0.0, 1.0), 'sink': -0.12, 'lean': 0.0}),
             ('perch', 'sprout', {'size': 0.26, 'toward': (0.05, 0.0, 1.0), 'sink': 0.12, 'lean': 0.2}),
@@ -177,22 +177,22 @@ AGENTS = {
             # leaves open is centred on the eyes, seen from the front: the eyes sit 1.3 cm to the
             # ghost's right of the head's middle, the face turned 2.6 degrees that way (Álvaro,
             # 2026-12-22: «the eyes land exactly in the middle of the hole that the hair does»)
-            ('cap', 'hair-bob', {'size': 0.56, 'at': (0.025, 0.02), 'bottom': 0.67, 'turn': (0, 0, 0), 'spin': -4, 'squash': 0.88, 'hug_to': 0.6}),
-            ('cap', 'hair-curls', {'size': 0.56, 'at': (0.025, 0.02), 'bottom': 0.68, 'turn': (0, 0, 0), 'spin': -20, 'squash': 0.88, 'hug_to': 0.6}),
-            ('cap', 'hair-quiff', {'size': 0.58, 'at': (0.025, 0.02), 'bottom': 0.64, 'turn': (0, 0, 0), 'spin': -6, 'squash': 0.88, 'hug_to': 0.6}),
-            ('cap', 'hair-spiky', {'size': 0.60, 'at': (0.025, 0.02), 'bottom': 0.64, 'turn': (0, 0, 0), 'spin': -20, 'squash': 0.88, 'hug_to': 0.6}),
+            ('cap', 'hair-bob', {'size': 0.56, 'at': (0.006, 0.02), 'bottom': 0.67, 'turn': (0, 0, 0), 'spin': -4, 'squash': 0.88, 'hug_to': 0.6}),
+            ('cap', 'hair-curls', {'size': 0.56, 'at': (0.006, 0.02), 'bottom': 0.68, 'turn': (0, 0, 0), 'spin': -20, 'squash': 0.88, 'hug_to': 0.6}),
+            ('cap', 'hair-quiff', {'size': 0.58, 'at': (0.006, 0.02), 'bottom': 0.64, 'turn': (0, 0, 0), 'spin': -6, 'squash': 0.88, 'hug_to': 0.6}),
+            ('cap', 'hair-spiky', {'size': 0.60, 'at': (0.006, 0.02), 'bottom': 0.64, 'turn': (0, 0, 0), 'spin': -20, 'squash': 0.88, 'hug_to': 0.6}),
             # Tripo's second pigtails (2026-12-22), from a new picture: a cap with strands and
             # longer tails. The first, a smooth hood with short bunches, laid on as a shell,
             # still read as «a bit bad compared to the image» (Álvaro). The cap hugs the whole
             # head keeping its strands, its fringe above the eyes; the tails are cut off and
             # hung at the sides below it, angled out so they show above the neck
-            ('cap', 'hair-pigtails', {'size': 0.68, 'at': (0.027, 0.04), 'bottom': 0.74, 'turn': (0, 0, 0), 'spin': -10, 'squash': 0.85, 'hug_to': 1.0,
+            ('cap', 'hair-pigtails', {'size': 0.68, 'at': (0.008, 0.04), 'bottom': 0.74, 'turn': (0, 0, 0), 'spin': -10, 'squash': 0.85, 'hug_to': 1.0,
                                       'pieces': [{'box': ((-1, -0.15), (-1, 1), (-1, -0.06)), 'z': 0.78, 'toward': (-1, 0.35, 0), 'hang': (-0.55, 0.2, -1), 'out': 0.015, 'size': 0.65},
                                                  {'box': ((0.15, 1), (-1, 1), (-1, -0.06)), 'z': 0.78, 'toward': (1, 0.35, 0), 'hang': (0.55, 0.2, -1), 'out': 0.015, 'size': 0.65}]}),
             # the high ponytail, left out on 2026-12-21 (a hood whose rim crossed the eyes):
             # the hood cut on a slant above the forehead and laid on as a shell, the tail
             # cut off first and put back where Tripo had it, at half its size (2026-12-22)
-            ('cap', 'hair-ponytail', {'size': 0.72, 'at': (0.027, 0.06), 'bottom': 0.64, 'turn': (0, 0, 0), 'spin': -9,
+            ('cap', 'hair-ponytail', {'size': 0.72, 'at': (0.008, 0.06), 'bottom': 0.64, 'turn': (0, 0, 0), 'spin': -9,
                                       'slice': ((0, -0.5, 0.15), (0, 0.6, 0.8)), 'shell': (0.004, 0.014),
                                       'pieces': [{'box': ((-1, 1), (0.1, 1), (-1, 1)), 'stay': True, 'out': 0.008, 'size': 0.5}]}),
             # 2026-12-22, the body's third batch, Álvaro's picks. A sash across the body,
@@ -231,7 +231,7 @@ AGENTS = {
             # chest piece down, on the front only (`front`, as the apron), and its earpieces joined
             # by a tube round the back of the neck in their colour (`neck_strap`)
             ('wear', 'stethoscope', {'top': 0.62, 'fit': 0.95, 'sz': 0.6, 'ring': 1.0, 'hug': 0.006, 'smooth': 2, 'depth': 0.12,
-                                     'front': True, 'neck_strap': 0.63}),
+                                     'front': True, 'neck_strap': 0.63, 'neck_drape': True}),
             # its opening turned to the front, thinned, hugged, then pushed out where it still dipped
             # in; turned 8 degrees further so its opening is under the eyes' middle, smoothed whole and
             # in one colour, without Tripo's marks (Álvaro, 2026-12-22)
@@ -392,15 +392,56 @@ def load_prop(src, name, tris=None):
 SQUARE = {'calculator', 'clipboard', 'phone', 'selfie-phone', 'walkie', 'notepad', 'badge'}
 
 
-def load_ghost(src):
+# Tripo's base ghost leans its head to the viewer's right, about 4.5 degrees from the
+# neck up, so a hat sat on the edge of the head (Álvaro, 2026-12-22: «the base ghost is
+# tilted a bit to the right … the crown feels like sitting in the edge of the head»). The
+# creator's base is straightened before anything is fitted on it: only what is above the
+# neck turns, round the front axis about a pivot at the neck, fully above `top` and not at
+# all below `bottom`, blended between (a smoothstep), so the body and the hem stay as Tripo
+# made them and there is no kink. (degrees, pivot height, bottom, top)
+STRAIGHTEN = {'creator': (-4.5, 0.50, 0.45, 0.68)}
+STRAIGHTEN['preview'] = STRAIGHTEN['creator']   # preview.py fits one creator part the same way
+# The head's own turn once straightened: a move Álvaro made by hand on the tilted head
+# (`placed`, `cups`, marked `placed_tilted`) is made in the head's new frame, so it lands
+# where he put it. A move saved on the straight base from now on goes in as it is.
+HEAD = Matrix()
+
+
+def head_turn(angle, pivot, bottom, top):
+    P = Matrix.Translation((0, 0, pivot))
+    return P @ Matrix.Rotation(math.radians(angle), 4, 'Y') @ P.inverted()
+
+
+def straighten(objs, angle, pivot, bottom, top):
+    """Bend the head upright: see STRAIGHTEN. Works on the meshes' own points, which
+    must be in the ghost's frame (each object at the origin, unturned)."""
+    th = math.radians(angle)
+    for o in objs:
+        n = len(o.data.vertices)
+        co = np.empty(n * 3)
+        o.data.vertices.foreach_get('co', co)
+        co = co.reshape(n, 3)
+        t = np.clip((co[:, 2] - bottom) / (top - bottom), 0, 1)
+        a = th * t * t * (3 - 2 * t)
+        x, z = co[:, 0], co[:, 2] - pivot
+        c, s = np.cos(a), np.sin(a)
+        co[:, 0], co[:, 2] = c * x + s * z, -s * x + c * z + pivot
+        o.data.vertices.foreach_set('co', co.ravel())
+        o.data.update()
+
+
+def load_ghost(src, straight=None):
     """The base ghost as body, arm_L and arm_R: 1 tall, standing on z=0, centred,
-    looking along -y, each arm's origin at its shoulder."""
+    looking along -y, each arm's origin at its shoulder; its head made upright
+    first when `straight` gives STRAIGHTEN's numbers."""
     ms = import_meshes(os.path.join(src, 'base-parts.glb'))
     lo, hi = bounds(ms)
     k = 1 / (hi.z - lo.z)
     T = Matrix.Scale(k, 4) @ Matrix.Translation(-Vector(((lo.x + hi.x) / 2, (lo.y + hi.y) / 2, lo.z)))
     for o in ms:
         o.data.transform(T)
+    if straight:
+        straighten(ms, *straight)
     ms.sort(key=lambda o: len(o.data.vertices), reverse=True)
     body, arms = ms[0], ms[1:]
     body.name = 'body'
@@ -1004,13 +1045,16 @@ def ends_inside(b, strap, ends, slack=0.002):
     print('strap ends inside what they hold:', len(ends))
 
 
-def neck_strap(p, body, ring_z, width=0.02, thick=0.006):
+def neck_strap(p, body, ring_z, width=0.02, thick=0.006, drape=False):
     """A bib apron's strap round the back of the neck: Tripo made it a loop
     standing up over the bib, which a ghost has no neck for, so `trim` cuts it
     off (`keep_below`) and this lays a strap from the tops of its two stubs up
     and round the back at `ring_z` (as a camera's, `strap_faces`), in the
     apron's own colour: every point of it takes the picture's colour at the
-    top of the stub on the ghost's right."""
+    top of the stub on the ghost's right. `drape` hangs it as a cord does, each end
+    reached in one even curve going up out of its stub (`strap_faces`): the
+    stethoscope's two ends are close together at the front, and straight in they
+    folded 39 degrees (round 17)."""
     p.data.transform(p.matrix_world)
     p.matrix_world = Matrix()
     co = np.array([v.co[:] for v in p.data.vertices])
@@ -1027,7 +1071,8 @@ def neck_strap(p, body, ring_z, width=0.02, thick=0.006):
     uv = b.loops.layers.uv.active
     b.verts.ensure_lookup_table()
     look = b.verts[tops[0]].link_loops[0][uv].uv.copy()
-    faces = strap_faces(b, uv, body, ends, ring_z, 0, width=width, thick=thick, split=True)
+    faces = strap_faces(b, uv, body, ends, ring_z, 0, width=width, thick=thick, split=True,
+                        drape=drape, leads=[Vector((0, 0, 1))] * 2 if drape else None)
     for f in faces:
         for l in f.loops:
             l[uv].uv = look
@@ -1706,17 +1751,17 @@ def perch(o, body, size, toward, sink, lean=1.0, shift=(0.0, 0.0)):
     o.data.transform(Matrix.Translation(hit) @ up.to_track_quat('Z', 'Y').to_matrix().to_4x4())
 
 
-def placed(o, m):
+def placed(o, m, head=Matrix()):
     """Move, turn and size a part as Álvaro placed it by hand on the creator
     page ("Place a part yourself"): `m` is the change he made, the 16 numbers
     the page saves (column by column, in glTF's axes, y up)."""
     G = Matrix([m[0:4], m[4:8], m[8:12], m[12:16]]).transposed()
     C = Matrix(((1, 0, 0, 0), (0, 0, -1, 0), (0, 1, 0, 0), (0, 0, 0, 1)))   # glTF to Blender
     bpy.context.view_layer.update()
-    o.matrix_world = C @ G @ C.inverted() @ o.matrix_world
+    o.matrix_world = head @ C @ G @ C.inverted() @ head.inverted() @ o.matrix_world
 
 
-def cups(o, moves, shrink=1.0, rise=0.0, hug=0.0):
+def cups(o, moves, shrink=1.0, rise=0.0, hug=0.0, head=Matrix()):
     """Headphones with each cup moved by hand (`moves`: 'L' and/or 'R', the 16
     numbers the creator page saves for that cup, as for `placed`). Each cup moves
     as one piece; the band only slides, by a mix of the two cups' moves, so it
@@ -1726,7 +1771,7 @@ def cups(o, moves, shrink=1.0, rise=0.0, hug=0.0):
     D = {}
     for s in ('L', 'R'):
         m = moves.get(s)
-        D[s] = C @ Matrix([m[0:4], m[4:8], m[8:12], m[12:16]]).transposed() @ C.inverted() if m else Matrix()
+        D[s] = head @ C @ Matrix([m[0:4], m[4:8], m[8:12], m[12:16]]).transposed() @ C.inverted() @ head.inverted() if m else Matrix()
     bpy.context.view_layer.update()
     W = o.matrix_world
     pts = [W @ v.co for v in o.data.vertices]
@@ -2056,8 +2101,10 @@ def local_bounds(o):
 
 def build(src, name):
     spec = AGENTS[name]
+    global HEAD
     reset()
-    g = load_ghost(src)
+    HEAD = head_turn(*STRAIGHTEN[name]) if name in STRAIGHTEN else Matrix()
+    g = load_ghost(src, STRAIGHTEN.get(name))
     body = g['body']
     poses = {}
     for (n, side), (r, f) in zip((('arm_L', 1), ('arm_R', -1)), spec['arms']):
@@ -2131,7 +2178,7 @@ def build(src, name):
                 if 'cut_out' in o:
                     print('cut out', pname, cut_out(p))
                 if 'neck_strap' in o:
-                    neck_strap(p, body, o['neck_strap'])
+                    neck_strap(p, body, o['neck_strap'], drape=bool(o.get('neck_drape')))
             else:
                 print('pushed', pname, push_out(p, body))
         elif kind == 'beads':
@@ -2174,7 +2221,7 @@ def build(src, name):
             if o.get('flush'):
                 flush(p, body, o.get('gap', 0.004), bool(o.get('back')))
             if 'neck_strap' in o:
-                neck_strap(p, body, o['neck_strap'])
+                neck_strap(p, body, o['neck_strap'], drape=bool(o.get('neck_drape')))
             if 'strap' in o:
                 hang(p, body, o['strap'], os.path.join(src, 'badge-look'), o.get('strap_width', 0.024), o.get('lug', 0.0), o.get('strap_reach', 0.3), o.get('strap_own', False), o.get('strap_drape', False), o.get('strap_lead'), o.get('strap_loop', False), o.get('strap_hinges', False))
             for lb in labels:
@@ -2190,9 +2237,9 @@ def build(src, name):
             p.parent = arm
             p.matrix_world = W
         if 'place' in o:
-            placed(p, o['place'])
+            placed(p, o['place'], HEAD if o.get('placed_tilted') else Matrix())
         if 'cups' in o:
-            cups(p, o['cups'], o.get('shrink', 1.0), o.get('rise', 0.0), o.get('band_gap', 0.0))
+            cups(p, o['cups'], o.get('shrink', 1.0), o.get('rise', 0.0), o.get('band_gap', 0.0), HEAD if o.get('placed_tilted') else Matrix())
         if 'as' in o:   # one of several tries of the same part, e.g. bun--b
             for q in [p] + [c for c in bpy.context.scene.objects if c.name.startswith(pname + '-sleeve')]:
                 q.name = q.name.replace(pname, o['as'], 1)

@@ -12,7 +12,7 @@
 
 import { INTERVIEW_TOPICS, interviewProgress } from '@ghostaff/shared';
 import { isMainAgent, tellsNothing } from '@ghostaff/shared/services';
-import { type ChatDeps, type ChatThreadHead, RESUMING, speakUnasked } from './chat';
+import { beforeWriting, type ChatDeps, type ChatThreadHead, RESUMING, speakUnasked } from './chat';
 import { Refusal } from './connections';
 import { INTERVIEW_TOOL, type Interview, type InterviewStore, MAX_NUDGES, QUICK_TOOL } from './interview';
 import { log, nameOnly } from './log';
@@ -59,6 +59,8 @@ export async function offerInterview(deps: ChatDeps, userId: string, agentId: un
 
   const interviews = deps.interviews;
   if (!(await interviews.begin(agent.orgId, 'offered', userId))) return { offered: false };
+  const withdraw = () =>
+    interviews.withdrawOffer(agent.orgId, userId).catch((err) => log.error('engine.interview.offer.remove.failed', { orgId: agent.orgId, error: nameOnly(err) }));
   let thread: ChatThreadHead;
   let replyId: string | null;
   try {
@@ -66,23 +68,24 @@ export async function offerInterview(deps: ChatDeps, userId: string, agentId: un
     replyId = await deps.chat.startReply(thread, agent, [GREETING]);
   } catch (e) {
     // Nothing was said: take the offer back, or it is never made again (and in a day counts as a no).
-    await interviews.remove(agent.orgId).catch((err) => log.error('engine.interview.offer.remove.failed', { orgId: agent.orgId, error: nameOnly(err) }));
+    await withdraw();
     throw e;
   }
   if (!replyId) {
     // Busy: it is offered the next time the chat is opened.
-    await deps.interviews.remove(agent.orgId);
+    await interviews.withdrawOffer(agent.orgId, userId);
     return { offered: false };
   }
-  const { kind } = await deps.chat.org(agent.orgId);
+  // Failing before Dirección's reply is written ends it failed and takes the offer back, as above.
+  const { kind } = await beforeWriting(deps, replyId, () => deps.chat.org(agent.orgId), withdraw);
   const whom = kind === 'personal' ? 'conocer mejor a la persona' : 'conocer mejor la empresa';
   const line =
     `[Ghostaff: acaban de abrir tu chat. Ofrece en dos frases, sin agobiar, ${INTERVIEW_TOPICS[kind].length} preguntas cortas para ${whom} y así hacer más cosas sin que te las pidan; ` +
     `se contestan con un audio, escribiendo o tocando una respuesta. Pon «Vale, empezamos» y «Ahora no» con ${QUICK_TOOL}. No hagas todavía ninguna pregunta de la entrevista.]`;
-  const said = await speakUnasked(deps, thread, agent, replyId, line, userId, GREETING);
+  const said = await speakUnasked(deps, thread, agent, replyId, line, userId, GREETING, withdraw);
   if (!said.ok) {
     // It could not say it (no AI account working): offered again the next time the chat is opened.
-    await deps.interviews.remove(agent.orgId);
+    await interviews.withdrawOffer(agent.orgId, userId);
     return { offered: false };
   }
   return { offered: true };

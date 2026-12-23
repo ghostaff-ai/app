@@ -1,4 +1,4 @@
-// The agents' hands in chat (docs/plans/ongoing/direccion-main-agent.md,
+// The agents' hands in chat (docs/decisions/direccion-main-agent.md,
 // every-agent-answers-in-chat.md).
 //
 // Every agent answers a message in a chat turn, in seconds. One that can run on

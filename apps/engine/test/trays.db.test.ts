@@ -140,7 +140,7 @@ describe.skipIf(!url || !key)('trays, on Postgres', () => {
   });
 });
 
-// A tray where each person answers for themselves (docs/plans/ready/tray-answers-per-person.md): the store
+// A tray where each person answers for themselves (docs/decisions/tray-answers-per-person.md): the store
 // reads each person's answer as its own row, marks each written back in its own table, and deletes the rows
 // the sync asks again or drops, as trays.test.ts's fake assumes.
 describe.skipIf(!url || !key)('a tray where each person answers, on Postgres', () => {

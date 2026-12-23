@@ -1,5 +1,5 @@
 // What an agent's reply says it does, one step at a time
-// (docs/plans/ongoing/agent-working-look.md, PR 2). The engine writes each step
+// (docs/decisions/agent-working-look.md, PR 2). The engine writes each step
 // with its kind (for the app's icon) and, where the call says it, what it looked
 // at. The kinds live here, in one place for the engine and the app.
 //

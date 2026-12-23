@@ -4,7 +4,7 @@ import { fromMadridMinute, madridMinute } from './porDecidir';
 
 // Who an organisation works with outside, as files of its record: one Markdown
 // file per party in `externos/`, the structured part as front matter and any
-// free text below it (docs/plans/ongoing/external-parties.md, «The file»). The
+// free text below it (docs/decisions/external-parties.md, «The file»). The
 // shape follows Órdago's `suppliers/<slug>.md`. The record is the master; the
 // database's `external_parties` is its projection, and a change made in
 // Ghostaff is written back on the tick. Pure, no I/O, so the sync and the tests

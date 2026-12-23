@@ -5,6 +5,7 @@ import { spaceLook } from '@ghostaff/shared';
 import { Buildings, MapTrifold, SealCheck, User, UsersThree } from '@/components/icons';
 import { SpacesMenu } from '@/components/SpacesMenu';
 import { TabBar } from '@/components/TabBar';
+import { waitingNow } from '@/lib/deck';
 import { useInbox } from '@/lib/hooks/useDecisions';
 import { useTrayCount } from '@/lib/hooks/useTrays';
 import { useIsDesktop } from '@/lib/layout';
@@ -32,7 +33,7 @@ export default function TabsLayout() {
     void reload();
     void reloadTrays();
   }, [path, reload, reloadTrays]);
-  const waiting = inbox.decisions.filter((d) => !d.answer).length + trays.count;
+  const waiting = waitingNow(inbox.decisions) + trays.count;
   const desktop = useIsDesktop();
   const look = spaceLook(active?.kind);
   const [spaces, setSpaces] = useState(false);

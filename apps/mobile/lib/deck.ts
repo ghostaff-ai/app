@@ -1,7 +1,7 @@
 import { type Answer, type Decision, RULE_KIND } from '@ghostaff/shared';
 import type { Href } from 'expo-router';
 
-// The decision deck's small rules (docs/plans/ongoing/three-tabs.md, decision
+// The decision deck's small rules (docs/decisions/three-tabs.md, decision
 // 7): which cards are in it, which may be swiped, and when «Más tarde» brings
 // a card back.
 
@@ -10,6 +10,9 @@ export function decisionHref(d: Pick<Decision, 'id' | 'action' | 'proposal'>): H
   if (d.proposal) return `/decision/foto/${d.proposal.agentId}`;
   return d.action ? `/decision/accion/${d.action.id}` : `/decision/${d.id}`;
 }
+
+/** How many decisions wait for an answer now, beside the tab's name: not those held for the next morning. */
+export const waitingNow = (decisions: Decision[]): number => decisions.filter((d) => !d.answer && !d.held).length;
 
 /** How far a card must travel, in px, for a swipe to count: sideways to answer or leave it for tomorrow, down to pass. */
 export const SWIPE_DISTANCE = 120;
@@ -36,16 +39,16 @@ export function tomorrowMorning(now = new Date()): Date {
 /**
  * The cards, in the inbox's order (sortInbox: the nearest deadline first, then
  * the newest): what waits for an answer, without what the person put aside,
- * unless they asked to see those now. `gone` are the cards answered or put
+ * or waits for their next morning (`held`), unless they asked to see those now. `gone` are the cards answered or put
  * aside on this screen, before the list reloads.
  */
 export function deckOf(decisions: Decision[], aside: Record<string, string>, opts: { showAside?: boolean; gone?: ReadonlySet<string> } = {}): Decision[] {
-  return decisions.filter((d) => !d.answer && !d.closedAt && !opts.gone?.has(d.id) && (opts.showAside || !aside[d.id]));
+  return decisions.filter((d) => !d.answer && !d.closedAt && !opts.gone?.has(d.id) && (opts.showAside || !(d.held || aside[d.id])));
 }
 
-/** How many waiting cards the person put aside. */
+/** How many waiting cards come back in the morning: put aside, or past the questions of the day. */
 export function asideCount(decisions: Decision[], aside: Record<string, string>): number {
-  return decisions.filter((d) => !d.answer && !d.closedAt && aside[d.id]).length;
+  return decisions.filter((d) => !d.answer && !d.closedAt && (d.held || aside[d.id])).length;
 }
 
 /**

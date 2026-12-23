@@ -1,5 +1,6 @@
 import type { Decision, Episode, Program, Tray } from '@ghostaff/shared';
-import { render, screen } from '@testing-library/react-native';
+import { act, render, screen } from '@testing-library/react-native';
+import { clearCache, setCacheOwner, writeCache } from '@/lib/cache';
 import Decisiones from '@/app/(app)/(tabs)/decisiones';
 
 // Decisiones with the agents' trays (sede-and-trays.md, decision 3): beside the deck, a row per tray
@@ -24,7 +25,7 @@ const tray = (name: string, n: number): Tray => ({
 const decision = { id: 'd1', orgId: 'o', recordId: 'd1', sourcePath: '', area: 'seo', kind: 'titulo', question: '¿Cambio el título?', context: '', proposedBy: 'seo', createdOn: '2026-12-09', ruleProposal: null, recommendation: 'Cambiar', ifYes: null, ifNo: null, quote: null, sources: [], dueOn: null, options: [], recommendedOption: null, highStakes: false, agent: null, answer: null, closedAt: null } as Decision;
 
 let mockDecisions: Decision[] = [];
-let mockTrays: Tray[] = [];
+let mockTrays: Tray[] | Promise<Tray[]> = [];
 let mockPrograms: Program[] = [];
 const episode = (id: string, heard: boolean | null): Episode => ({
   id,
@@ -33,7 +34,7 @@ const episode = (id: string, heard: boolean | null): Episode => ({
   title: id,
   publishedOn: '2026-12-14',
   summary: 'Resumen.',
-  audios: [{ lang: 'es', path: `o/t/${id}.mp3`, mediaType: 'audio/mpeg', sections: [] }],
+  audios: [{ lang: 'es', path: `o/t/${id}.mp3`, mediaType: 'audio/mpeg', durationMs: null, sections: [] }],
   scriptPath: null,
   decisionRecordId: null,
   progress: heard === null ? null : { positionMs: 0, heard, lang: 'es', durationMs: null },
@@ -46,6 +47,7 @@ jest.mock('@ghostaff/shared/services', () =>
       listOpenDecisions: async () => mockDecisions,
       listPendingActions: async () => [],
       listPhotoProposals: async () => [],
+      listHeldQuestions: async () => [],
       listMySnoozes: async () => ({}),
       listMyActionSnoozes: async () => ({}),
       listAskedDecisions: async () => new Set(),
@@ -87,6 +89,21 @@ describe('Decisiones with trays', () => {
     expect(screen.getByTestId('tray-row-piezas')).toBeTruthy();
     expect(screen.getAllByText('Comercial')).toHaveLength(2);
     expect(screen.queryByText('Nada que decidir')).toBeNull();
+  });
+
+  it('shows the trays it had at once, and what the read says when it lands', async () => {
+    setCacheOwner('u');
+    writeCache('trays:o', [tray('radar', 3)]);
+    let answer: (list: Tray[]) => void = () => {};
+    mockDecisions = [];
+    mockTrays = new Promise<Tray[]>((r) => (answer = r));
+    await render(<Decisiones />);
+    expect(screen.getByTestId('tray-row-radar')).toBeTruthy();
+    await act(async () => answer([tray('piezas', 1)]));
+    expect(await screen.findByTestId('tray-row-piezas')).toBeTruthy();
+    expect(screen.queryByTestId('tray-row-radar')).toBeNull();
+    setCacheOwner(null);
+    await clearCache();
   });
 
   it('says «Nada que decidir» only when there are neither decisions nor items', async () => {

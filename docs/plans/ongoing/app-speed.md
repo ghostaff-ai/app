@@ -2,7 +2,7 @@
 
 **Priority:** high — Álvaro (2026-12-18): «the app feels slow in many points … the chat messages take too much time to load»
 **Gate:** none — technical; agents decide
-**Next:** from 2026-12-21, read the first days of `screen_waited` and `app_opened` on the beta (below) and fix the slowest screen; step 5 only if the chat list is among them. PRs 1–3 (#334, #335, #338) landed on 2026-12-18; step 3 is PR 4
+**Next:** once #403 lands, keep `usePrograms` the way `useTrays` is kept (cache.ts), then read `screen_waited` for Decisiones again and retire this plan. Read on 2026-12-22: 15 of Decisiones' 67 waits since 2026-12-18 took over a second, 13 of a chat's 132 and 7 of General's 127. Decisiones waited because its trays and programmes were read from scratch on every visit; the trays are kept now
 
 ## What was measured (2026-12-18)
 

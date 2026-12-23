@@ -1,5 +1,5 @@
 // What the agents learn from General, the people's chat
-// (docs/plans/ready/general-chat.md, decision 2): once a day ends in Madrid,
+// (docs/plans/ongoing/general-chat.md, decision 2): once a day ends in Madrid,
 // the tick summarises what the organisation's people said there that day,
 // with the organisation's own AI accounts; every agent then reads the latest
 // summaries, and a chat agent can search General for the detail.

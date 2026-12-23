@@ -3,7 +3,7 @@ import { isPlanDay, isPlanMonth, PLAN_LIMITS, PLAN_ORIGIN_KINDS, type PlanOrigin
 import { bytes, isMap, itemId, ITEM_ID, message, optText, text, type YamlMap } from './fields';
 import { kebab } from './porDecidir';
 
-// The organisation's plan as files of its record (docs/plans/ongoing/roadmap.md, «The record: plan/»):
+// The organisation's plan as files of its record (docs/decisions/roadmap.md, «The record: plan/»):
 // one file per milestone, `plan/hitos/<id>.yaml`, and one per task, `plan/tareas/<id>.yaml`, with
 // Spanish keys, read into the app's words. Ghostaff writes them for people and agents alike (no agent
 // pushes into `plan/`), and a rewrite keeps what it doesn't know: comments, order and unknown keys

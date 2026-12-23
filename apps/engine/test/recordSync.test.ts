@@ -197,7 +197,7 @@ describe('syncOrg', () => {
   it('writes the trays’ answers in the decisions’ commit, then marks both (sede-and-trays.md)', async () => {
     const tray = 'titulo: Radar\nacciones: [{ id: embudo, etiqueta: Al embudo }, { id: descartar, etiqueta: Descartar }]\nelementos:\n  - id: asesmus\n    titulo: Asesmus\n';
     const gh = fakeGithub({ 'por-decidir/seo-a.yaml': decisionYaml('a'), 'agentes/comercial/bandejas/radar.yaml': tray });
-    const db = store([appAnswered('seo-a')], [{ id: 'a-com', slug: 'comercial', task: null, taskInRecord: false }]);
+    const db = store([appAnswered('seo-a')], [{ id: 'a-com', slug: 'comercial', task: null, taskInRecord: false, taskUnwritten: false }]);
     const marked: string[] = [];
     db.s.trays = async () => [
       { id: 't1', agentId: 'a-com', name: 'radar', sha: 'old', answers: [{ rowId: 'item-1', itemId: 'asesmus', action: 'descartar', note: null, byName: 'Álvaro', byId: 'u-alvaro', at: '2026-12-09T09:00:00Z', writtenBack: false, perPerson: false }] },
@@ -217,7 +217,7 @@ describe('syncOrg', () => {
     const tray = 'titulo: Radar\nacciones: [{ id: embudo, etiqueta: Al embudo }, { id: descartar, etiqueta: Descartar }]\nelementos:\n  - { id: asesmus, titulo: Asesmus }\n';
     for (const moved of [false, true]) {
       const gh = fakeGithub({ 'agentes/comercial/bandejas/radar.yaml': tray }, { moved });
-      const db = store([], [{ id: 'a-com', slug: 'comercial', task: null, taskInRecord: false }]);
+      const db = store([], [{ id: 'a-com', slug: 'comercial', task: null, taskInRecord: false, taskUnwritten: false }]);
       const marked: string[] = [];
       db.s.trays = async () => [{ id: 't1', agentId: 'a-com', name: 'radar', sha: 'old', answers: [{ rowId: 'item-1', itemId: 'asesmus', action: 'embudo', note: 'Llámale', byName: 'Ana', byId: 'u-ana', at: '2026-12-09T09:00:00Z', writtenBack: false, perPerson: false }] }];
       db.s.markTrayWrittenBack = async (w) => void marked.push(...w.map((x) => x.rowId));
@@ -237,7 +237,7 @@ describe('syncOrg', () => {
   it('writes each person’s answer to a cada_uno tray in one commit, then marks each row (tray-answers-per-person.md)', async () => {
     const tray = 'titulo: Novedades\ncada_uno: true\nacciones: [{ id: visto, etiqueta: Visto }, { id: comentar, etiqueta: Comentar }]\nelementos:\n  - id: pantalla\n    titulo: Pantalla nueva\n';
     const gh = fakeGithub({ 'agentes/comercial/bandejas/novedades.yaml': tray });
-    const db = store([], [{ id: 'a-com', slug: 'comercial', task: null, taskInRecord: false }]);
+    const db = store([], [{ id: 'a-com', slug: 'comercial', task: null, taskInRecord: false, taskUnwritten: false }]);
     const marked: Array<{ rowId: string; at: string; perPerson: boolean }> = [];
     const person = (rowId: string, byName: string, at: string) => ({ rowId, itemId: 'pantalla', action: 'visto', note: null, byName, byId: `u-${rowId}`, at, writtenBack: false, perPerson: true });
     db.s.trays = async () => [{ id: 't1', agentId: 'a-com', name: 'novedades', sha: 'old', answers: [person('ans-ana', 'Ana', '2026-12-09T09:00:00Z'), person('ans-alvaro', 'Álvaro', '2026-12-09T09:05:00Z')] }];
@@ -259,7 +259,7 @@ describe('syncOrg', () => {
     const tray = 'titulo: Radar\nacciones: [{ id: embudo, etiqueta: Al embudo }, { id: descartar, etiqueta: Descartar }]\nelementos:\n  - { id: asesmus, titulo: Asesmus }\n';
     const col = 'titulo: Organizadores\nfases: [{ id: identificado, nombre: Identificado }, { id: activo, nombre: Activo }]\nelementos:\n  - id: club\n    titulo: Club\n    fase: identificado\n';
     const gh = fakeGithub({ 'agentes/comercial/bandejas/radar.yaml': tray, 'agentes/comercial/colecciones/organizadores.yaml': col });
-    const db = store([], [{ id: 'a-com', slug: 'comercial', task: null, taskInRecord: false }]);
+    const db = store([], [{ id: 'a-com', slug: 'comercial', task: null, taskInRecord: false, taskUnwritten: false }]);
     const marked: string[] = [];
     db.s.trays = async () => [{ id: 't1', agentId: 'a-com', name: 'radar', sha: 'old', answers: [{ rowId: 'item-1', itemId: 'asesmus', action: 'embudo', note: null, byName: 'Ana', byId: 'u-ana', at: '2026-12-09T09:00:00Z', writtenBack: false, perPerson: false }] }];
     db.s.collections = async () => [
@@ -314,10 +314,10 @@ describe('syncOrg', () => {
   it("reads each agent's AGENTS.md into its task, the record winning, and lets go of one whose file went", async () => {
     const gh = fakeGithub({ 'agentes/legal/AGENTS.md': '# Legal\nRevisa la ley.\n', 'agentes/seo/AGENTS.md': 'igual' });
     const agents: InstructedAgent[] = [
-      { id: 'a-legal', slug: 'legal', task: 'del YAML', taskInRecord: false },
-      { id: 'a-seo', slug: 'seo', task: 'igual', taskInRecord: true },
-      { id: 'a-correo', slug: 'correo', task: 'antes del record', taskInRecord: true },
-      { id: 'a-finanzas', slug: 'finanzas', task: 'del YAML', taskInRecord: false },
+      { id: 'a-legal', slug: 'legal', task: 'del YAML', taskInRecord: false, taskUnwritten: false },
+      { id: 'a-seo', slug: 'seo', task: 'igual', taskInRecord: true, taskUnwritten: false },
+      { id: 'a-correo', slug: 'correo', task: 'antes del record', taskInRecord: true, taskUnwritten: false },
+      { id: 'a-finanzas', slug: 'finanzas', task: 'del YAML', taskInRecord: false, taskUnwritten: false },
     ];
     const db = store([], agents);
     const r = await syncOrg({ store: db.s, tokens: async () => 'tok', forgejo: null, fetch: gh.f }, ORG);
@@ -330,9 +330,53 @@ describe('syncOrg', () => {
     expect(gh.commits).toEqual([]);
   });
 
+  it('writes the instructions a start still owes the record, never a file a person removed, and only when the commit lands', async () => {
+    const agents: InstructedAgent[] = [
+      { id: 'a-fact', slug: 'facturas', task: 'Cada mañana lees las facturas.', taskInRecord: false, taskUnwritten: true },
+      { id: 'a-legal', slug: 'legal', task: 'su último texto', taskInRecord: false, taskUnwritten: false },
+    ];
+    for (const moved of [false, true]) {
+      const gh = fakeGithub({ 'README.md': 'x' }, { moved });
+      const db = store([], agents);
+      const r = await syncOrg({ store: db.s, tokens: async () => 'tok', forgejo: null, fetch: gh.f }, ORG);
+      expect(r.ok).toBe(true);
+      expect(db.instructions).toEqual([]);
+      if (moved) {
+        expect(gh.commits).toEqual([]);
+        expect(r.summary).toContain('write-back waits: the record moved');
+        expect(r.summary).not.toContain('instructions written');
+      } else {
+        expect(gh.commits).toEqual([
+          { message: 'agentes: instrucciones de facturas, que no llegaron al empezar', files: { 'agentes/facturas/AGENTS.md': 'Cada mañana lees las facturas.' } },
+        ]);
+        expect(r.summary).toContain('instructions written to the record: facturas');
+      }
+    }
+  });
+
+  it('writes a start’s instructions over the file a deleted agent of the same slug left', async () => {
+    const gh = fakeGithub({ 'agentes/facturas/AGENTS.md': 'las del agente borrado' });
+    const db = store([], [{ id: 'a-fact', slug: 'facturas', task: 'Cada mañana lees las facturas.', taskInRecord: false, taskUnwritten: true }]);
+    const r = await syncOrg({ store: db.s, tokens: async () => 'tok', forgejo: null, fetch: gh.f }, ORG);
+    expect(db.instructions).toEqual([]);
+    expect(gh.commits).toEqual([
+      { message: 'agentes: instrucciones de facturas, que no llegaron al empezar', files: { 'agentes/facturas/AGENTS.md': 'Cada mañana lees las facturas.' } },
+    ]);
+    expect(r.summary).toContain('instructions written to the record: facturas');
+  });
+
+  it('settles what a start owed once its file is in the record, even with the same text', async () => {
+    const gh = fakeGithub({ 'agentes/facturas/AGENTS.md': 'Cada mañana lees las facturas.' });
+    const db = store([], [{ id: 'a-fact', slug: 'facturas', task: 'Cada mañana lees las facturas.', taskInRecord: false, taskUnwritten: true }]);
+    const r = await syncOrg({ store: db.s, tokens: async () => 'tok', forgejo: null, fetch: gh.f }, ORG);
+    expect(db.instructions).toEqual([['a-fact', { task: 'Cada mañana lees las facturas.', inRecord: true }]]);
+    expect(gh.commits).toEqual([]);
+    expect(r.summary).toContain('facturas: instructions from the record');
+  });
+
   it('leaves out instructions too long for the row, and says so', async () => {
     const gh = fakeGithub({ 'agentes/legal/AGENTS.md': 'x'.repeat(40001) });
-    const db = store([], [{ id: 'a-legal', slug: 'legal', task: 'del YAML', taskInRecord: false }]);
+    const db = store([], [{ id: 'a-legal', slug: 'legal', task: 'del YAML', taskInRecord: false, taskUnwritten: false }]);
     const r = await syncOrg({ store: db.s, tokens: async () => 'tok', forgejo: null, fetch: gh.f }, ORG);
     expect(db.instructions).toEqual([]);
     expect(r.summary).toContain('legal: instructions over 40000 characters');

@@ -1,14 +1,16 @@
 // Agent drafts against a real Postgres, skipped unless one is given; CI's database lane gives one
 // (`pnpm test:db` against the local Supabase). What the engine relies on: the chat store finds the
 // draft of a draft's conversation (and none in an agent's chat), the main agent's tool writes the
-// draft as the signed-in owner, and «Que empiece» makes the agent as them. It makes its own
-// organisation and person, and removes them after.
+// draft as the signed-in owner, and «Que empiece» makes the agent as them, its instructions owed to
+// the record until the sync reads them back. It makes its own organisation and person, and removes
+// them after.
 
 import { randomUUID } from 'node:crypto';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { AGENT_DRAFT_TOOL, draftTools, startDraft } from '../src/agentDrafts';
 import { supabaseChatStore } from '../src/chatStore';
+import { supabaseRecordStore } from '../src/recordStore';
 import { asPersonFactory } from '../src/settings';
 import { accessToken } from './signIn';
 
@@ -67,6 +69,14 @@ describe.skipIf(!url || !key)('agent drafts, on Postgres', () => {
     expect(agent).toEqual({ name: 'Facturas', task: 'Cada mañana lees las facturas.', slug: 'facturas', runner: 'chat' });
     const { data: routines } = await admin.from('agent_routines').select('title, kind, month_day, hour').eq('agent_id', agentId);
     expect(routines).toEqual([{ title: 'Facturas', kind: 'monthly', month_day: 1, hour: 8 }]);
+
+    // Its instructions are owed to the record (no record here took them) until the sync reads its file back.
+    const sync = supabaseRecordStore(admin);
+    const owed = (await sync.instructedAgents(orgId)).find((a) => a.id === agentId);
+    expect(owed).toEqual({ id: agentId, slug: 'facturas', task: 'Cada mañana lees las facturas.', taskInRecord: false, taskUnwritten: true });
+    await sync.setInstructions(agentId, { task: 'Cada mañana lees las facturas.', inRecord: true });
+    const settled = (await sync.instructedAgents(orgId)).find((a) => a.id === agentId);
+    expect(settled).toMatchObject({ taskInRecord: true, taskUnwritten: false });
     await expect(startDraft({ asPerson: asPersonFactory(url!, key!) }, userId, token, draft.id)).rejects.toMatchObject({ status: 409 });
   });
 });

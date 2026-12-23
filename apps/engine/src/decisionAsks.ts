@@ -1,4 +1,4 @@
-// An agent asking a person to decide, from its chat (docs/plans/ready/decision-model.md,
+// An agent asking a person to decide, from its chat (docs/decisions/decision-model.md,
 // decision 5). The agent calls `pedir_decision`; the reply's writer (chat.ts) turns
 // the call into a decision file in the organisation's record (`por-decidir/`, the
 // same file a run would write), synced into the database at once, and a card in
@@ -237,6 +237,20 @@ function skippedBlocksNote(raw: unknown): string {
 
 const fail = (content: string): { outcome: ToolOutcome } => ({ outcome: { content, isError: true } });
 
+/** Opens a decision already checked, with an id that says who asks and what. */
+export const openAsked = (
+  opener: DecisionOpener,
+  at: { orgId: string; agentId: string; messageId: string; propone: string },
+  d: Omit<RecordDecision, 'id'>,
+): ReturnType<DecisionOpener['open']> =>
+  opener.open({
+    orgId: at.orgId,
+    agentId: at.agentId,
+    messageId: at.messageId,
+    base: `${kebab(at.propone, 20) || 'agente'}-${kebab(d.pregunta, 40) || 'decision'}`,
+    decision: (id) => writeDecision({ id, ...d }),
+  });
+
 /** Turns one `pedir_decision` call into a decision in the record and a card in the message. */
 export async function proposeDecision(
   opener: DecisionOpener,
@@ -254,13 +268,7 @@ export async function proposeDecision(
     return fail(`La decisión no es válida: ${e instanceof Error ? e.message.replace(/^por-decidir\/comprobando\.yaml: /, '') : String(e)}`);
   }
   if (already.some((p) => p.question === d.pregunta)) return fail('Ya has pedido esa decisión en este mensaje.');
-  const opened = await opener.open({
-    orgId: at.orgId,
-    agentId: at.agentId,
-    messageId: at.messageId,
-    base: `${kebab(at.propone, 20) || 'agente'}-${kebab(d.pregunta, 40) || 'decision'}`,
-    decision: (id) => writeDecision({ id, ...d }),
-  });
+  const opened = await openAsked(opener, at, d);
   if (!opened) return fail('Esta organización todavía no tiene registro donde guardar decisiones: pregunta en el texto de tu mensaje.');
   // One of high importance waits for a person at any level.
   const go = d.importancia === 'alta' ? null : dontWait(await levelFor(d.tipo));

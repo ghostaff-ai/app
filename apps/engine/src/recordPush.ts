@@ -1,4 +1,4 @@
-// Every push to a record is seen at once (docs/plans/ready/every-agent-answers-in-chat.md, decision 6): the
+// Every push to a record is seen at once (docs/plans/ongoing/every-agent-answers-in-chat.md, decision 6): the
 // record's host calls the engine on each push, and the engine syncs that organisation. The 5-minute tick stays
 // only to catch up after a missed call.
 //

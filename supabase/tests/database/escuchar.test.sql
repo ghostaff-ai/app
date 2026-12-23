@@ -1,4 +1,4 @@
--- Escuchar (20261218400000_escuchar.sql, docs/plans/ongoing/escuchar.md): whoever may see the agent reads its
+-- Escuchar (20261218400000_escuchar.sql, docs/decisions/escuchar.md): whoever may see the agent reads its
 -- programmes and episodes, another organisation never does; whoever may talk to it renames a programme and deletes
 -- an episode; each person's place in an episode is theirs alone; only the engine writes programmes and episodes.
 begin;

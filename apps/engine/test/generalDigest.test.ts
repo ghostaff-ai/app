@@ -15,7 +15,7 @@ import {
   PER_TICK,
 } from '../src/generalDigest';
 
-// General's daily summaries (docs/plans/ready/general-chat.md, decision 2).
+// General's daily summaries (docs/plans/ongoing/general-chat.md, decision 2).
 
 const ORG = '10000000-0000-0000-0000-000000000001';
 const GENERAL = '30000000-0000-0000-0000-000000000001';

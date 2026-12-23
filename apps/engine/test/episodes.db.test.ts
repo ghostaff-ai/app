@@ -54,30 +54,30 @@ describe.skipIf(!url || !key)('Escuchar, on Postgres', () => {
 
   it('finds the agent’s audios in its chat by title, newest first, and publishes them as an episode', async () => {
     const store = supabaseEpisodeStore(admin);
-    const audio = (title: string, path: string, at: string) => ({
+    const audio = (title: string, path: string, at: string, durationMs: number | null = null) => ({
       thread_id: threadId,
       org_id: orgId,
       author_kind: 'agent',
       author_agent: agentId,
       author_name: 'Productor',
-      parts: [{ type: 'audio', path, mediaType: 'audio/mpeg', durationMs: null, title }],
+      parts: [{ type: 'audio', path, mediaType: 'audio/mpeg', durationMs, title }],
       state: 'done',
       created_at: at,
     });
     const inserted = await admin.from('messages').insert([
       audio('La Mesa (ES)', `${orgId}/${threadId}/old.mp3`, '2026-12-01T09:00:00Z'),
-      audio('La Mesa (ES)', `${orgId}/${threadId}/es.mp3`, '2026-12-07T09:00:00Z'),
+      audio('La Mesa (ES)', `${orgId}/${threadId}/es.mp3`, '2026-12-07T09:00:00Z', 598_786),
       audio('La Mesa (EN)', `${orgId}/${threadId}/en.mp3`, '2026-12-07T09:00:01Z'),
     ]);
     if (inserted.error) throw inserted.error;
     const found = await store.chatAudios(agent, ['La Mesa (ES)', 'La Mesa (EN)', 'Otro']);
     expect(Object.fromEntries(found)).toEqual({
-      'La Mesa (ES)': { path: `${orgId}/${threadId}/es.mp3`, mediaType: 'audio/mpeg' },
-      'La Mesa (EN)': { path: `${orgId}/${threadId}/en.mp3`, mediaType: 'audio/mpeg' },
+      'La Mesa (ES)': { path: `${orgId}/${threadId}/es.mp3`, mediaType: 'audio/mpeg', durationMs: 598_786 },
+      'La Mesa (EN)': { path: `${orgId}/${threadId}/en.mp3`, mediaType: 'audio/mpeg', durationMs: null },
     });
 
     const audios = [
-      { lang: 'es', path: `${orgId}/${threadId}/es.mp3`, mediaType: 'audio/mpeg' },
+      { lang: 'es', path: `${orgId}/${threadId}/es.mp3`, mediaType: 'audio/mpeg', durationMs: 598_786 },
       { lang: 'en', path: `${orgId}/${threadId}/en.mp3`, mediaType: 'audio/mpeg' },
     ];
     const first = await store.publish(agent, fields(), audios);
@@ -99,6 +99,8 @@ describe.skipIf(!url || !key)('Escuchar, on Postgres', () => {
       ['Semana 1', 'Uno, corregido.', ['es', 'en'], null, null],
     ]);
     const [two, one] = program!.episodes;
+    // How long each is, null for one whose file didn't say.
+    expect(one!.audios.map((a) => a.durationMs)).toEqual([598_786, null]);
     // Numbered as released; one published again keeps its number. Each audio with its own sections.
     expect([two!.number, one!.number]).toEqual([2, 1]);
     expect(one!.audios.map((a) => a.sections)).toEqual([[{ name: 'La mesa', topic: 'Menos torneos', startMs: 0 }, { name: 'El envite', topic: null, startMs: 412_500 }], []]);

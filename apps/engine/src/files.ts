@@ -1,4 +1,4 @@
-// Files in the chat, as in WhatsApp (docs/plans/ready/chat-like-whatsapp.md,
+// Files in the chat, as in WhatsApp (docs/plans/ongoing/chat-like-whatsapp.md,
 // phase 3): a photo, the camera or a document, in General or a chat with an
 // agent. The engine stores it in the private bucket `documents`
 // (supabase/migrations/20261128140000_chat_files.sql) at

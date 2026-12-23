@@ -14,7 +14,7 @@ import { useActiveOrg } from '@/lib/org/ActiveOrgContext';
 import { usePalette } from '@/lib/theme';
 import { zoomFrom } from '@/lib/zoom';
 
-// A decision in its agent's message (docs/plans/ongoing/decision-in-chat.md): the same row as the card in
+// A decision in its agent's message (docs/decisions/decision-in-chat.md): the same row as the card in
 // Decisiones, so answering here answers there. Open, it has what it takes to answer: the question, the short
 // context, one picture and each answer with what it does. A tap on it grows it into the whole decision. A rule
 // or a high-stakes one is answered only there, where it is signed or chosen with the pick hidden. Answered, it

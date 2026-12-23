@@ -48,25 +48,27 @@ is() { # what expected got
 }
 changes=' \(create\|update\) '
 
-# A first run: one channel, two metrics, three policies that write to that channel, and nothing else.
+# A first run: one channel, two metrics, four policies that write to that channel, and nothing else.
 if ALERT_EMAIL=someone@example.com setup beta; then
-  is "first: things changed" 6 "$(count "$changes")"
+  is "first: things changed" 7 "$(count "$changes")"
   is "first: channels" 1 "$(count 'channels create .*email_address=someone@example.com')"
   is "first: metrics" 2 "$(count 'logging metrics create')"
-  is "first: policies" 3 "$(count 'policies create')"
+  is "first: policies" 4 "$(count 'policies create')"
   is "first: calls that name no project" 0 "$(grep '^gcloud' "$fakes/log" | grep -v print-access-token | grep -vc -- '--project ghostaff-beta')"
-  for p in engine-errors engine-5xx engine-no-tick; do
+  for p in engine-errors engine-failing engine-5xx engine-no-tick; do
     [ -f "$fakes/$p.json" ] || { fail "first: no policy $p"; continue; }
     is "$p: its channel" '["channels/new"]' "$(jq -c .notificationChannels "$fakes/$p.json")"
     is "$p: its name" "$p (beta)" "$(jq -r .displayName "$fakes/$p.json")"
     is "$p: conditions" 1 "$(jq '.conditions | length' "$fakes/$p.json")"
   done
-  is "policies that are on" "true true true" "$(jq -r .enabled "$fakes"/engine-{errors,5xx,no-tick}.json | xargs)"
+  is "policies that are on" "true true true true" "$(jq -r .enabled "$fakes"/engine-{errors,failing,5xx,no-tick}.json | xargs)"
   # Whole conditions: a wrong metric, comparison or reducer would make a policy that never writes.
   sum() { echo '{"alignmentPeriod":"'"$1"'","crossSeriesReducer":"REDUCE_SUM","perSeriesAligner":"ALIGN_DELTA"}'; }
   threshold() { jq -cS '.conditions[0].conditionThreshold' "$fakes/$1.json"; }
   is "errors: condition" "$(jq -ncS --argjson sum "$(sum 600s)" '{comparison: "COMPARISON_GT", thresholdValue: 10, duration: "0s", trigger: {count: 1}, aggregations: [$sum],
     filter: "resource.type=\"cloud_run_revision\" AND metric.type=\"logging.googleapis.com/user/engine_errors\""}')" "$(threshold engine-errors)"
+  is "failing: condition" "$(jq -ncS --argjson sum "$(sum 600s)" '{comparison: "COMPARISON_GT", thresholdValue: 0, duration: "1800s", trigger: {count: 1}, aggregations: [$sum],
+    filter: "resource.type=\"cloud_run_revision\" AND metric.type=\"logging.googleapis.com/user/engine_errors\""}')" "$(threshold engine-failing)"
   requests='resource.type="cloud_run_revision" AND resource.labels.service_name="engine" AND metric.type="run.googleapis.com/request_count"'
   is "5xx: condition" "$(jq -ncS --argjson sum "$(sum 300s)" --arg all "$requests" '{comparison: "COMPARISON_GT", thresholdValue: 0.2, duration: "600s", trigger: {count: 1},
     filter: ($all + " AND metric.labels.response_code_class=\"5xx\""), aggregations: [$sum], denominatorFilter: $all, denominatorAggregations: [$sum]}')" "$(threshold engine-5xx)"
@@ -84,7 +86,7 @@ fi
 # Again, all of it there: updated in place, nothing made.
 if FAKE_THERE=1 setup beta other@example.com; then
   is "again: things made" 0 "$(count ' create ')"
-  is "again: things updated" 6 "$(count ' update ')"
+  is "again: things updated" 7 "$(count ' update ')"
   is "again: the address" 1 "$(count 'channels update channels/1 .*email_address=other@example.com')"
 else
   fail "again: exited $? ($(tail -3 "$fakes/out"))"

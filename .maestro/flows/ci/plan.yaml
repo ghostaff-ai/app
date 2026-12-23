@@ -1,7 +1,7 @@
 appId: ${APP_ID}
 name: An owner finds the company's plan in its tab and opens a task
 ---
-# The Plan tab (docs/plans/ongoing/roadmap.md, pull request 2). No engine runs
+# The Plan tab (docs/decisions/roadmap.md, pull request 2). No engine runs
 # in e2e, and every change to the plan goes through it, so only reading is
 # tried here: scripts/plan-seed.js writes a milestone of this month and three
 # tasks into the seeded company the way the sync leaves them. The owner opens

@@ -21,9 +21,9 @@ import { type AgentGhost, atLimit, type ChatMessage, type MessagePart, interview
 import type { AccountAskPart, ActionPart, BlocksPart, DecisionPart, EditableField, GuidePart, KeyAskPart, QuickRepliesPart, SourcesPart, WayInPart } from '@ghostaff/shared';
 import { type ApiCredit, type CheckInKey, type StepItem, stepDetail, type TeamDuty, tookStep, WRITING_STEP } from '@ghostaff/shared';
 import { checkInLine } from './checkIns';
-import { type AgentHealth, checkProposal, dutyLine, type TeamReport, type TeamStore, unearnedRaise } from './teamReview';
+import { type AgentHealth, checkProposal, dutyLine, NO_AGAIN_DAYS, type TeamReport, type TeamStore, unearnedRaise } from './teamReview';
 import { wayTools, type WaysInStore, WAYS_LINE } from './waysIn';
-import { DECISION_TOOL, DECISION_TOOLS, type DecisionBrief, decisionIds, type DecisionOpener, proposeDecision, WITHDRAW_TOOL, withdrawDecision } from './decisionAsks';
+import { DECISION_TOOL, DECISION_TOOLS, type DecisionBrief, decisionIds, type DecisionOpener, openAsked, proposeDecision, WITHDRAW_TOOL, withdrawDecision } from './decisionAsks';
 import { ASK_TOOL, askResumable, type AskStore, askTools, proposeAsk } from './accountAsks';
 import { builderLines, draftTools } from './agentDrafts';
 import { DIGESTS_READ, type GeneralDigest, type GeneralStore, generalTools, heardBlock } from './generalDigest';
@@ -39,6 +39,7 @@ import { BRING_TOOL, type Bring, broughtWithBrief, DEEP_TOOL, deepTools, delegat
 import { agentJob, isMainAgent } from '@ghostaff/shared/services';
 import { NOTHING_NEW } from './runner';
 import { passedFromGeneral, passedParts } from './generalMentions';
+import { ASKS_LINE } from './questionsADay';
 import { avisosLine, PING_LINE, type PromptAviso, SHORT_LINE } from './ping';
 import { CHAT_REPLY_SHAPE } from './replyShape';
 import { type LogoStore, logoAccess } from './orgLogos';
@@ -51,13 +52,14 @@ import { citeSources, type QuestionStore, SOURCES_LINE, SOURCES_TOOL, SOURCES_TO
 import { KEYS_LINES, keyKnowledgeTools } from './keyKnowledge';
 import { PHOTO_WRITE, type PhotoDeps, photoLines, photoTools } from './photo';
 import { type AutonomyStore, levelOf, readAutonomy } from './autonomy';
+import { type MandateStore, WORK_TOOL, WORK_TOOLS, type WorkContext, workProposal, type WorkProposal } from './workProposals';
 import { type TrayDeps, trayLines, trayTools } from './trays';
 import { type EpisodeStore, episodeLines, episodeTools } from './episodes';
 import { type CoverStore, coverLines, coverTools } from './covers';
 import { type ImageDeps, imageLines, imageTools } from './images';
 import { type CollectionDeps, collectionLines, collectionTools } from './collections';
 import { type AgentPlanDeps, planToolLines, planTools, readPlanBlock } from './planTools';
-import { givenByPerson, READ_LINK } from './links';
+import { givenByPerson, givenIn, READ_LINK } from './links';
 import { type Interview, interviewNote, type InterviewStore, interviewTools, openingTurn, QUICK_TOOL, quickReplies } from './interview';
 import { log, nameOnly } from './log';
 import type { FilePlace } from './mailboxes';
@@ -358,6 +360,8 @@ export interface ChatDeps {
   covers?: CoverStore;
   /** How much each agent decides alone, as an owner chose (autonomy.ts): told in its chat turns and its runs. */
   autonomy?: AutonomyStore;
+  /** The work and the standing rules the weekly review proposes for an agent left without work (workProposals.ts). */
+  mandates?: MandateStore;
   /** Reading a link someone pastes (links.ts); without it agents cannot. */
   links?: AgentTools;
   /** What the people said in General, summarised by day, and its search (generalDigest.ts); without it agents don't know. */
@@ -603,6 +607,8 @@ export function systemPrompt(
     canAsk?: boolean;
     canGuide?: boolean;
     canDecide?: boolean;
+    /** Each person is asked only some questions a day (questionsADay.ts). */
+    asksLimited?: boolean;
     /** What the people said in General lately (heardBlock), last: it changes once a day. */
     heard?: string;
     /** The organisation's memory: read by every agent, written by the main agent (memory.ts). */
@@ -694,6 +700,7 @@ export function systemPrompt(
     opts.canDecide
       ? `Cuando algo sea de una persona decidirlo (dinero, algo que se publica, un cliente, un cambio de plan), pídeselo con ${DECISION_TOOL} en vez de preguntarlo en el texto, y no actúes hasta que conteste. Lo que ya respondió no lo vuelvas a preguntar. Si te escriben sobre una decisión tuya sin responder y lo que dicen la deja mal planteada o innecesaria, retírala con ${WITHDRAW_TOOL} y, si aún tienen que decidir algo, pide la nueva.`
       : 'Cuando algo necesite la decisión de una persona, dilo de forma explícita.',
+    opts.canDecide && opts.asksLimited ? ASKS_LINE : '',
     ...(opts.autonomy ?? []),
     opts.heard ?? '',
     ...(opts.memory && opts.companyMemory ? opts.companyMemory : []),
@@ -735,6 +742,9 @@ export function whoAnswers(run: ChatMessage[], threadAgent: ChatAgent | null, ag
   return out;
 }
 
+/** A turn, and what people gave in it: the only links the agent may open (links.ts). A turn without it gave none. */
+export type ChatTurn = ModelTurn & { given?: string[] };
+
 /**
  * The thread as model turns: the agent's own words as the assistant, everyone
  * else's as the user, signed with who and when; opened by the summary of what
@@ -745,8 +755,8 @@ export function toTurns(
   agentId: string,
   briefs: ReadonlyMap<string, DecisionBrief> = new Map(),
   summary: ConversationSummary | null = null,
-): ModelTurn[] {
-  const turns: ModelTurn[] = summary ? [{ role: 'user', content: summaryTurn(summary) }] : [];
+): ChatTurn[] {
+  const turns: ChatTurn[] = summary ? [{ role: 'user', content: summaryTurn(summary) }] : [];
   for (const m of messages) {
     // An agent's cards asking for an account, a guide or a decision read as a line, so it knows where it
     // stopped and what was answered; a decision a person asks about goes before their words.
@@ -758,8 +768,11 @@ export function toTurns(
     const role = mine ? 'assistant' : 'user';
     const content = mine ? text : `${personOf(m)}: ${text}`;
     const prev = turns[turns.length - 1];
-    if (prev && prev.role === role) prev.content += `\n\n${content}`;
-    else turns.push({ role, content });
+    const given = givenIn(m);
+    if (prev && prev.role === role) {
+      prev.content += `\n\n${content}`;
+      if (given.length) prev.given = [...(prev.given ?? []), ...given];
+    } else turns.push({ role, content, ...(given.length ? { given } : {}) });
   }
   // The conversation starts with a person.
   while (turns[0]?.role === 'assistant') turns.shift();
@@ -792,7 +805,7 @@ async function turnsOf(
   askedId?: string,
   /** `files`: name what reached it (filingNote); `note`: a line of the engine's for this turn (the interview's). */
   opts: { files?: boolean; note?: string | null } = {},
-): Promise<ModelTurn[]> {
+): Promise<ChatTurn[]> {
   const { summary, messages } = await deps.chat.conversation(threadId, agentId);
   const latest = windowOf(askedId ? cutAt(messages, askedId) : messages);
   const ids = decisionIds(latest.map((m) => m.parts));
@@ -803,6 +816,25 @@ async function turnsOf(
   const last = turns[turns.length - 1];
   if (notes.length && last?.role === 'user') last.content += `\n\n${notes.join('\n\n')}`;
   return turns;
+}
+
+/** Adds a line of the engine's after the conversation; `given`, what in it a person wrote. */
+function addLine(turns: ChatTurn[], line: string, given: string[] = []): void {
+  const last = turns[turns.length - 1];
+  if (last?.role !== 'user') {
+    turns.push({ role: 'user', content: line, given });
+    return;
+  }
+  last.content += `\n\n${line}`;
+  last.given = [...(last.given ?? []), ...given];
+}
+
+/** Whether a person gave this link in the conversation: in what the turn carries, or before its summary. */
+async function mayOpen(store: ContextStore, threadId: string, turns: ChatTurn[], url: unknown): Promise<boolean> {
+  if (givenByPerson(url, turns.flatMap((t) => t.given ?? []))) return true;
+  if (typeof url !== 'string' || !/^https?:\/\/\S+$/i.test(url.trim())) return false;
+  const older = await store.searchMessages(threadId, { words: [url.trim()], since: null, until: null, max: 50 });
+  return givenByPerson(url, older.filter((m) => m.authorKind === 'person').map((m) => m.text));
 }
 
 /**
@@ -902,6 +934,21 @@ async function requireTalkIn(deps: ChatDeps, threadId: string, userId: string) {
 }
 
 /**
+ * What a turn reads after `startReply` and before `writeReply`, which owns ending the reply from then on. A throw here
+ * would leave the reply «working», and while it is the chat's agent is busy for everyone: it is marked failed, `undo`
+ * hands back what the turn took (a claim, an offer), and the error goes on.
+ */
+export async function beforeWriting<T>(deps: ChatDeps, replyId: string, read: () => Promise<T>, undo?: () => Promise<unknown>): Promise<T> {
+  try {
+    return await read();
+  } catch (e) {
+    await deps.chat.updateReply(replyId, { text: FAILED, state: 'failed' }).catch((f: unknown) => log.error('engine.chat.reply.end.failed', { error: nameOnly(f) }));
+    if (undo) await undo();
+    throw e;
+  }
+}
+
+/**
  * Writes one reply into the message `replyId`, streaming. Returns when done;
  * never throws (a failure is written into the message). Someone may stop it
  * meanwhile (stop_reply): the database has already ended the message with what
@@ -912,7 +959,7 @@ async function writeReply(
   replyId: string,
   agent: ChatAgent,
   system: string,
-  turns: ModelTurn[],
+  turns: ChatTurn[],
   given: AgentTools,
   /**
    * `userId`: whoever it answers, null for nobody (one of Dirección's reviews). `unasked`: a routine's turn, which
@@ -928,6 +975,8 @@ async function writeReply(
     unasked?: boolean;
     gate?: (tool: string, input: Record<string, unknown>) => Promise<string | null>;
     review?: boolean;
+    /** The weekly review, where the organisation has it: the agents it read, for `proponer_trabajo` (workProposals.ts). */
+    workFor?: WorkContext['agents'];
   },
   first: StepItem = READING,
   /** A person's message waits for it (answerWaiting): every account at its limit pauses it instead of failing it. */
@@ -1018,6 +1067,51 @@ async function writeReply(
       return { content: 'No he podido guardar la decisión ahora. Pregúntala en el texto de tu mensaje.', isError: true };
     }
   };
+  /** Proposes work, or the rule that frees it, for an agent the weekly review found without any (workProposals.ts). */
+  const proposeWork = async (d: { opener: DecisionOpener; mandates: MandateStore; record: RecordReader; agents: WorkContext['agents'] }, input: unknown): Promise<ToolOutcome> => {
+    if (await stoppedYet()) return STOPPED_TOOL;
+    const refuse = (content: string): ToolOutcome => ({ content, isError: true });
+    const ctx = {
+      orgId: agent.orgId,
+      propone: agent.slug || agent.name,
+      area: agent.department,
+      today: new Date(now()).toLocaleString('sv-SE', { timeZone: 'Europe/Madrid' }).slice(0, 10),
+      agents: d.agents,
+    };
+    let p: WorkProposal;
+    try {
+      p = await workProposal(d.record, { ...ctx, inForce: await d.mandates.rules(agent.orgId), asked: await d.mandates.asked(agent.orgId, new Date(now() - NO_AGAIN_DAYS * 86_400_000)) }, input);
+    } catch (e) {
+      return refuse(`No se puede proponer: ${e instanceof Error ? e.message : 'no he podido leer el registro.'}`);
+    }
+    const refused = who.gate ? await who.gate(DECISION_TOOL, { tipo: p.decision.tipo, pregunta: p.decision.pregunta }) : 'Aquí no se propone trabajo.';
+    if (refused) return refuse(refused);
+    try {
+      const at = { ...ctx, agentId: agent.id, messageId: replyId };
+      const opened = await openAsked(d.opener, at, p.decision);
+      if (!opened) return refuse('Esta organización todavía no tiene registro donde guardar decisiones: cuéntalo en tu mensaje.');
+      const kept = await d.mandates
+        .keep({ decisionId: opened.decisionId, agentId: p.agentId, ...(p.kind === 'rule' ? { rule: p.rule } : { brief: p.brief, from: p.from }) })
+        .catch((e: unknown) => {
+          log.error('engine.chat.mandate.keep.failed', { error: nameOnly(e) });
+          return false;
+        });
+      if (!kept) {
+        // A yes to it would give the agent nothing: better no question than one that does nothing.
+        await d.opener.withdraw({ orgId: agent.orgId, agentId: agent.id, decisionId: opened.decisionId, why: 'no se pudo guardar qué aprueba' });
+        return refuse('No he podido guardar la propuesta ahora: cuéntalo en tu mensaje.');
+      }
+      cards.push({ type: 'decision', decisionId: opened.decisionId, question: p.decision.pregunta });
+      showCards();
+      return {
+        content: `Propuesta abierta: «${p.decision.pregunta}». ${p.kind === 'rule' ? 'Solo la firma un propietario.' : 'Si dicen que sí, Ghostaff se lo encarga solo.'} Di en una línea que espera su respuesta.`,
+        isError: false,
+      };
+    } catch (e) {
+      log.error('engine.chat.work.propose.failed', { error: e });
+      return refuse('No he podido abrir la propuesta ahora: cuéntalo en tu mensaje.');
+    }
+  };
   // A writing tool never runs here: it becomes a card for an owner to approve (actions.ts).
   // Asking for an account becomes a card too, for an owner to connect it (accountAsks.ts), and so does a guide (guides.ts).
   const gated: AgentTools = {
@@ -1027,8 +1121,7 @@ async function writeReply(
       // Only a link a person gave: never one a page or a tool's output put in the agent's mouth (links.ts).
       if (name === READ_LINK) {
         const url = typeof input === 'object' && input !== null ? (input as { url?: unknown }).url : undefined;
-        const said = turns.filter((t) => t.role === 'user').map((t) => t.content);
-        if (!givenByPerson(url, said)) return { content: 'Solo leo enlaces que una persona ha escrito en esta conversación, copiados tal cual.', isError: true };
+        if (!(await mayOpen(deps.chat, who.threadId, turns, url))) return { content: 'Solo leo enlaces que una persona ha escrito en esta conversación, copiados tal cual.', isError: true };
       }
       if (name === QUICK_TOOL) {
         const offered = quickReplies(
@@ -1105,6 +1198,10 @@ async function writeReply(
         const opener = deps.decisions;
         // A review's decision is one of its proposals: one at a time, held to the same cap and memory (teamReview.ts).
         return who.review ? proposing(() => askDecision(opener, name, input)) : askDecision(opener, name, input);
+      }
+      if (name === WORK_TOOL && deps.decisions && deps.mandates && deps.recordReader && who.workFor) {
+        const d = { opener: deps.decisions, mandates: deps.mandates, record: deps.recordReader, agents: who.workFor };
+        return proposing(() => proposeWork(d, input));
       }
       if (name === WITHDRAW_TOOL && deps.decisions) {
         try {
@@ -1201,7 +1298,7 @@ async function writeReply(
         const write = paragraphAfterTools(await deps.writerFor(agent.orgId, account, { busyFails: !last, ...(agent.model ? { model: agent.model } : {}) }));
         await write({
           system,
-          messages: turns,
+          messages: turns.map(({ given: _, ...turn }) => turn),
           tools: gated,
           signal: stop.signal,
           onUsage: (u) => {
@@ -1538,6 +1635,7 @@ async function orgReach(deps: ChatDeps, orgId: string) {
       canAsk: !!deps.asks && !!userId,
       canGuide: !!deps.guides && !!userId,
       canDecide: !!deps.decisions,
+      asksLimited: !!org.runsBetweenAnswers,
       memory,
       record: reads,
       keys,
@@ -1763,7 +1861,10 @@ export interface Resumable {
   ready(agent: ChatAgent): Promise<void>;
   /** Marks it gone on with; false when it already was, so a second call is refused. */
   claim(userId: string): Promise<boolean>;
-  /** Undoes the claim when the agent could not go on after all (another reply was being written, or none could start). */
+  /**
+   * Undoes the claim when the agent could not go on after all (another reply was being written, or it failed before
+   * writing), and what `settle` did with it.
+   */
   release(): Promise<void>;
   /** Once the agent goes on: its card says who made it possible. */
   settle(who: string): Promise<void>;
@@ -1838,12 +1939,13 @@ async function goOn(deps: ChatDeps, thread: ChatThreadHead, agent: ChatAgent, wa
   // It answers whoever let it go on, as to their latest message here, so they hear it went on (agent-pings.md).
   const asked = (await deps.chat.recentMessages(thread.id, 30)).filter((m) => m.authorKind === 'person' && m.authorUserId === actorId).at(-1);
   if (!(await waited.claim(actorId))) throw new Refusal(409, 'already_done', 'the agent already went on');
+  const release = () => waited.release().catch((err) => log.error('engine.chat.resume.release.failed', { error: nameOnly(err) }));
   let replyId: string | null;
   try {
     replyId = await deps.chat.startReply(thread, agent, [RESUMING], asked ? { replyTo: asked.id } : undefined);
   } catch (e) {
     // No reply was started: hand the claim back, or the agent could never go on.
-    await waited.release().catch((err) => log.error('engine.chat.resume.release.failed', { error: nameOnly(err) }));
+    await release();
     throw e;
   }
   if (!replyId) {
@@ -1851,16 +1953,24 @@ async function goOn(deps: ChatDeps, thread: ChatThreadHead, agent: ChatAgent, wa
     await waited.release();
     throw new Refusal(409, 'busy', 'the agent is answering; try again when it ends');
   }
-  const who = (await waited.memberName(actorId)) ?? 'Alguien';
-  await waited.settle(who);
-  const threadAgent = thread.agentId && agent.id !== thread.agentId ? await deps.chat.agent(thread.agentId) : agent;
-  const { reachOf } = await orgReach(deps, thread.orgId);
-  const mine = await reachOf(agent, placeIn(thread, agent, threadAgent), { userId: actorId, accessToken });
-  const turns = await turnsOf(deps, thread.id, agent.id);
+  const { who, mine, turns } = await beforeWriting(
+    deps,
+    replyId,
+    async () => {
+      const who = (await waited.memberName(actorId)) ?? 'Alguien';
+      // Before the conversation is read: the agent reads its card as done, not as still waiting.
+      await waited.settle(who);
+      const threadAgent = thread.agentId && agent.id !== thread.agentId ? await deps.chat.agent(thread.agentId) : agent;
+      const { reachOf } = await orgReach(deps, thread.orgId);
+      const mine = await reachOf(agent, placeIn(thread, agent, threadAgent), { userId: actorId, accessToken });
+      const turns = await turnsOf(deps, thread.id, agent.id);
+      return { who, mine, turns };
+    },
+    // Or the claim, and a card already settled, would keep the person from going on again.
+    release,
+  );
   const line = `${who}: Ya tienes acceso a ${waited.name}. Sigue con lo que se te pidió.${waited.goOnWith ? ` ${waited.goOnWith}` : ''}`;
-  const lastTurn = turns[turns.length - 1];
-  if (lastTurn?.role === 'user') lastTurn.content += `\n\n${line}`;
-  else turns.push({ role: 'user', content: line });
+  addLine(turns, line);
   await writeReply(deps, replyId, agent, mine.system, turns, mine.tools, { threadId: thread.id, userId: actorId }, RESUMING);
   await summarizeIfLong(deps, thread, agent);
   await deps.chat.touchThread(thread.id).catch(() => {});
@@ -1908,10 +2018,16 @@ export interface RoutineAsk {
  * Returns what the agent said; `SIN NOVEDAD` when it had nothing to tell.
  */
 export async function answerRoutine(deps: ChatDeps, thread: ChatThreadHead, agent: ChatAgent, replyId: string, ask: RoutineAsk): Promise<{ text: string; ok: boolean; cards?: number }> {
-  const { reachOf } = await orgReach(deps, agent.orgId);
+  const { reachOf, agents } = await orgReach(deps, agent.orgId);
   // One of Dirección's questions asks; only a task may be worked on in depth.
   const mine = await reachOf(agent, undefined, ask.userId ? { userId: ask.userId } : undefined, thread, ask.checkIn ? undefined : { id: ask.id, messageId: replyId });
   const turns = await turnsOf(deps, thread.id, agent.id);
+  // Only an agent on our runner has runs of its own to be without work, and is one the engine can hand it to.
+  const reviewed = ask.duty?.kind === 'team_weekly' ? ask.duty.report.agents : [];
+  const workFor =
+    deps.decisions && deps.mandates && deps.recordReader && deps.team && reviewed.some((a) => a.withoutWork)
+      ? reviewed.map((a) => ({ id: a.id, name: a.name, slug: agents.find((x) => x.id === a.id)?.slug ?? null, starved: !!a.withoutWork && a.runs === 'own_runner' }))
+      : undefined;
   const now = new Date(deps.now ? deps.now() : Date.now());
   const line = ask.duty
     ? dutyLine(ask.duty.kind, ask.instruction, ask.duty.report, stampOf(now.toISOString()), NOTHING_NEW)
@@ -1920,21 +2036,20 @@ export async function answerRoutine(deps: ChatDeps, thread: ChatThreadHead, agen
     : `${ask.from} (${stampOf(now.toISOString())}): ${ask.instruction}\n\n` +
       `(Es su tarea programada «${ask.title}»: te la ha lanzado su horario y nadie está esperando delante. ` +
       `Hazla y contesta para esa persona, con la forma de siempre: la conclusión primero y solo lo que importe. Si no hay nada que contarle, contesta exactamente ${NOTHING_NEW}, sin nada más, y no le llegará nada.)`;
-  const last = turns[turns.length - 1];
-  if (last?.role === 'user') last.content += `\n\n${line}`;
-  else turns.push({ role: 'user', content: line });
+  addLine(turns, line, ask.duty || ask.checkIn ? [] : [ask.instruction]);
   const said = await writeReply(
     deps,
     replyId,
     agent,
     mine.system,
     turns,
-    mine.tools,
+    workFor ? mergeTools(mine.tools, WORK_TOOLS) : mine.tools,
     {
       threadId: thread.id,
       userId: ask.userId,
       unasked: true,
       review: !!ask.duty,
+      workFor,
       // A review's proposals answer to what it read and to what the reviews proposed before (teamReview.ts), not to the prompt alone.
       // Any other routine only may not raise how much an agent decides alone.
       gate:
@@ -1961,13 +2076,19 @@ export async function speakUnasked(
   line: string,
   userId: string,
   first: StepItem,
+  /** What to hand back when the reply fails before it is written (beforeWriting). */
+  undo?: () => Promise<unknown>,
 ): Promise<{ text: string; ok: boolean }> {
-  const { reachOf } = await orgReach(deps, agent.orgId);
-  const mine = await reachOf(agent, undefined, { userId });
-  const turns = await turnsOf(deps, thread.id, agent.id);
-  const last = turns[turns.length - 1];
-  if (last?.role === 'user') last.content += `\n\n${line}`;
-  else turns.push({ role: 'user', content: line });
+  const { mine, turns } = await beforeWriting(
+    deps,
+    replyId,
+    async () => {
+      const { reachOf } = await orgReach(deps, agent.orgId);
+      return { mine: await reachOf(agent, undefined, { userId }), turns: await turnsOf(deps, thread.id, agent.id) };
+    },
+    undo,
+  );
+  addLine(turns, line);
   const said = await writeReply(deps, replyId, agent, mine.system, turns, mine.tools, { threadId: thread.id, userId }, first);
   await summarizeIfLong(deps, thread, agent);
   return said;

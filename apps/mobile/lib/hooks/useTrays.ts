@@ -1,6 +1,7 @@
 import { describeError, type Tray, type TrayAction, type TrayItem, withTimeout } from '@ghostaff/shared';
 import { answerTrayItem, countTrayItems, listTrays, unanswerTrayItem } from '@ghostaff/shared/services';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCached } from '../cache';
 import { supabase } from '../supabase';
 import { LIST_GRACE_MS } from './useDecisions';
 
@@ -32,38 +33,13 @@ export function useTrayCount(orgId: string | null) {
   return { count, reload };
 }
 
-/** The organisation's trays with items waiting for this person, with a reload. */
+/**
+ * The organisation's trays with items waiting for this person, with a reload; kept, so Decisiones shows them at
+ * once (cache.ts). What is kept can hold items answered since: a screen that answers them waits for the read.
+ */
 export function useTrays(orgId: string | null) {
-  const [trays, setTrays] = useState<Tray[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  // Only the latest read sets state: one for an organisation left behind, or overtaken, is dropped.
-  const seq = useRef(0);
-
-  const reload = useCallback(async () => {
-    const mine = ++seq.current;
-    if (!orgId) {
-      setTrays([]);
-      setLoading(false);
-      return;
-    }
-    setLoading(true);
-    try {
-      const list = await withTimeout(LIST_GRACE_MS, listTrays(supabase, orgId));
-      if (mine !== seq.current) return;
-      setTrays(list);
-      setError(null);
-    } catch (e) {
-      if (mine === seq.current) setError(describeError(e).text);
-    } finally {
-      if (mine === seq.current) setLoading(false);
-    }
-  }, [orgId]);
-
-  useEffect(() => {
-    void reload();
-  }, [reload]);
-
+  const read = useCallback(() => withTimeout(LIST_GRACE_MS, listTrays(supabase, orgId!)), [orgId]);
+  const { data: trays, loading, error, reload } = useCached<Tray[]>(orgId ? `trays:${orgId}` : null, orgId ? read : null, []);
   return { trays, loading, error, reload };
 }
 

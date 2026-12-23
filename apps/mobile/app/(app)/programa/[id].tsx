@@ -1,9 +1,9 @@
-import { type Episode, heardFraction, isHalfHeard, isNewEpisode, numberedTitle, type Program } from '@ghostaff/shared';
+import { type Episode, episodeLength, heardFraction, isHalfHeard, isNewEpisode, numberedTitle, type Program, wholeMinutes } from '@ghostaff/shared';
 import { router, Stack, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { ChatMenu } from '@/components/chat/ChatMenu';
-import { Icon, Pause, PencilSimple, Play, Trash } from '@/components/icons';
+import { Check, Icon, Pause, PencilSimple, Play, Trash } from '@/components/icons';
 import { Cover, openFullPlayer } from '@/components/player/NowPlaying';
 import { Button, ErrorText, Field, ListSection, Loading, Notice, Segmented } from '@/components/ui';
 import { personColour } from '@/lib/chat';
@@ -20,8 +20,8 @@ import { KeyboardScroll } from '@/components/KeyboardScroll';
 // its cover with its name and description beside it (Álvaro, 2026-12-19), and the episodes newest first,
 // with the language as a filter beside «Episodios» when they come in more than one (Álvaro, 2026-12-19).
 // An episode tapped starts playing and raises the full player from the bottom; the one already playing just
-// raises it. Each episode: its number and title, under it a dot while new, a line of how far you got while halfway or «Escuchado»
-// once heard, and its day at the far right. An episode plays in the app's one player, on top. Who may talk
+// raises it. Each episode (Álvaro, 2026-12-22): its number and day, its title, what it is about, and at the foot
+// where you are in it, with a small play at the right. An episode plays in the app's one player, on top. Who may talk
 // to its agent may rename it and delete an episode (decision 6), from the three dots at the top; the agent
 // never deletes one.
 
@@ -156,7 +156,7 @@ function ProgramPage({
         }
       >
         {program.episodes.map((e) => (
-          <EpisodeRow key={e.id} episode={e} onPlay={() => play(e)} onDelete={canEdit && deleting ? () => onDelete(e.id) : undefined} />
+          <EpisodeRow key={e.id} episode={e} lang={lang} onPlay={() => play(e)} onDelete={canEdit && deleting ? () => onDelete(e.id) : undefined} />
         ))}
       </ListSection>
     </KeyboardScroll>
@@ -164,21 +164,27 @@ function ProgramPage({
 }
 
 /** Where the person is in it: from the player while it is the one playing, else as it was kept. */
-function useEpisodeState(e: Episode): {
+function useEpisodeState(e: Episode, lang: string): {
   playing: boolean;
-  state: 'playing' | 'half' | 'heard' | 'new' | 'none';
+  state: 'playing' | 'half' | 'heard' | 'new';
   fraction: number | null;
+  /** What is written of its length: all of it while new, what is left while halfway. */
+  time: string | null;
 } {
   const mine = usePlayer((s) => s.track?.episode?.id === e.id);
   const playing = usePlayer((s) => s.track?.episode?.id === e.id && s.playing);
-  const fraction = usePlayer((s) => (s.track?.episode?.id === e.id && s.duration > 0 ? Math.min(1, s.at / s.duration) : null));
-  if (playing) return { playing, state: 'playing', fraction };
-  if (mine && fraction) return { playing, state: 'half', fraction };
-  if (e.progress?.heard) return { playing, state: 'heard', fraction: null };
-  if (isNewEpisode(e)) return { playing, state: 'new', fraction: null };
-  // Left halfway before: the line from its kept length; a place kept before lengths were, «A medias» in words.
-  if (isHalfHeard(e)) return { playing, state: 'half', fraction: heardFraction(e) };
-  return { playing, state: 'none', fraction: null };
+  const live = usePlayer((s) => (s.track?.episode?.id === e.id && s.duration > 0 ? Math.min(1, s.at / s.duration) : null));
+  const liveLeft = usePlayer((s) => (s.track?.episode?.id === e.id && s.duration > 0 ? wholeMinutes(Math.max(0, s.duration - s.at) * 1000) : null));
+  const left = (n: number | null) => (n === null ? null : n === 1 ? 'Queda 1 min' : `Quedan ${n} min`);
+  if (playing || (mine && live)) return { playing, state: playing ? 'playing' : 'half', fraction: live, time: left(liveLeft) };
+  if (e.progress?.heard) return { playing, state: 'heard', fraction: null, time: null };
+  const length = episodeLength(e, lang);
+  if (isHalfHeard(e)) {
+    const fraction = heardFraction(e);
+    const whole = e.progress!.durationMs ?? episodeLength(e, e.progress!.lang);
+    return { playing, state: 'half', fraction, time: whole ? left(wholeMinutes(Math.max(0, whole - e.progress!.positionMs))) : null };
+  }
+  return { playing, state: 'new', fraction: null, time: length ? `${wholeMinutes(length)} min` : null };
 }
 
 const SPOKEN = {
@@ -186,64 +192,46 @@ const SPOKEN = {
   half: 'a medias',
   heard: 'escuchado',
   new: 'nuevo',
-  none: '',
 } as const;
 
-function EpisodeRow({ episode: e, onPlay, onDelete }: { episode: Episode; onPlay: () => void; onDelete?: () => Promise<boolean> }) {
+function EpisodeRow({ episode: e, lang, onPlay, onDelete }: { episode: Episode; lang: string; onPlay: () => void; onDelete?: () => Promise<boolean> }) {
   const c = usePalette();
-  const { playing, state, fraction } = useEpisodeState(e);
+  const { playing, state, fraction, time } = useEpisodeState(e, lang);
   const [asking, setAsking] = useState(false);
   const [busy, setBusy] = useState(false);
-  const spoken = SPOKEN[state];
+  const spoken = [SPOKEN[state], time?.toLowerCase()].filter(Boolean).join(', ');
   return (
-    <View className="border-b border-line px-4 py-3.5" testID={`episode-row-${e.publishedOn}`}>
-      <View className="flex-row items-center gap-1">
+    <View className="border-b border-line p-4" testID={`episode-row-${e.publishedOn}`}>
+      <View>
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={`${playing ? 'Abrir' : 'Escuchar'} «${numberedTitle(e)}», ${shortDate(e.publishedOn)}${spoken ? `, ${spoken}` : ''}`}
+          accessibilityLabel={`${playing ? 'Abrir' : 'Escuchar'} «${numberedTitle(e)}», ${shortDate(e.publishedOn)}, ${spoken}`}
+          accessibilityHint={e.summary}
           onPress={playing ? openFullPlayer : onPlay}
-          className="flex-1 flex-row items-center gap-3.5 active:opacity-70"
+          className="active:opacity-70"
         >
-          <View className="h-11 w-11 items-center justify-center rounded-full" style={{ backgroundColor: playing ? c.ink : c.sunk }}>
-            <Icon icon={playing ? Pause : Play} size={16} color={playing ? c.surface : c.ink} weight="fill" />
-          </View>
-          <View className="flex-1">
-            <Text className={`text-[15px] font-semibold ${state === 'heard' ? 'text-muted' : 'text-ink'}`} numberOfLines={2}>
-              {numberedTitle(e)}
-            </Text>
-            {/* Where you are in it, on the left under its title; nothing while untouched. */}
-            {state === 'new' || state === 'heard' || state === 'half' || (state === 'playing' && fraction !== null) ? (
-              <View className="mt-1.5 flex-row items-center gap-2">
-                {state === 'new' ? (
-                  <View
-                    testID="episode-new"
-                    style={{
-                      width: 8,
-                      height: 8,
-                      borderRadius: 4,
-                      backgroundColor: c.accent,
-                    }}
-                  />
-                ) : null}
-                {state === 'heard' ? <Text className="text-footnote text-muted">Escuchado</Text> : null}
-                {state === 'half' && fraction === null ? <Text className="text-footnote text-muted">A medias</Text> : null}
-                {(state === 'half' || state === 'playing') && fraction !== null ? (
-                  <View testID="episode-progress" className="h-1 flex-1 overflow-hidden rounded-full bg-sunk" style={{ maxWidth: 140 }}>
-                    <View
-                      testID="episode-progress-fill"
-                      className="h-1 rounded-full bg-ink"
-                      style={{
-                        width: `${Math.max(4, Math.round(fraction * 100))}%`,
-                      }}
-                    />
-                  </View>
-                ) : null}
+          <Text testID="episode-number" className="text-footnote text-muted">
+            {`Episodio ${e.number} · ${shortDate(e.publishedOn)}`}
+          </Text>
+          <Text className={`mt-0.5 font-display text-[17px] leading-[22px] ${state === 'heard' ? 'text-muted' : 'text-ink'}`} numberOfLines={2}>
+            {e.title}
+          </Text>
+          <Text testID="episode-summary" className="mt-0.5 text-[14px] leading-[19px] text-muted" numberOfLines={3}>
+            {e.summary}
+          </Text>
+          {/* Where you are in it; the play at its right is drawn over this line's end. */}
+          <View className="mt-1.5 min-h-8 flex-row items-center gap-2 pr-12">
+            {state === 'new' ? <View testID="episode-new" style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: c.accent }} /> : null}
+            {state === 'heard' ? <Icon icon={Check} size={14} color={c.muted} weight="bold" /> : null}
+            {fraction !== null ? (
+              <View testID="episode-progress" className="h-1 overflow-hidden rounded-full bg-sunk" style={{ width: 72 }}>
+                <View testID="episode-progress-fill" className="h-1 rounded-full bg-ink" style={{ width: `${Math.max(4, Math.round(fraction * 100))}%` }} />
               </View>
             ) : null}
+            <Text testID="episode-time" className="text-footnote text-muted">
+              {state === 'heard' ? 'Escuchado' : (time ?? (state === 'half' ? 'A medias' : state === 'new' ? 'Nuevo' : 'Sonando'))}
+            </Text>
           </View>
-          <Text testID="episode-date" className="text-footnote text-muted">
-            {shortDate(e.publishedOn)}
-          </Text>
         </Pressable>
         {onDelete ? (
           <Pressable
@@ -251,12 +239,25 @@ function EpisodeRow({ episode: e, onPlay, onDelete }: { episode: Episode; onPlay
             accessibilityRole="button"
             accessibilityLabel={`Borrar «${numberedTitle(e)}»`}
             onPress={() => setAsking(true)}
-            hitSlop={6}
-            className="min-h-11 min-w-11 items-center justify-center active:opacity-60"
+            className="absolute -bottom-1.5 -right-1.5 h-11 w-11 items-center justify-center active:opacity-60"
           >
             <Icon icon={Trash} size={20} color={c.no} />
           </Pressable>
-        ) : null}
+        ) : playing ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Pausar"
+            onPress={player.pause}
+            className="absolute -bottom-1.5 -right-1.5 h-11 w-11 items-center justify-center active:opacity-60"
+          >
+            <PlayMark icon={Pause} fill={c.ink} colour={c.surface} />
+          </Pressable>
+        ) : (
+          // Only drawn: the whole row plays it, so a tap here goes through to it.
+          <View pointerEvents="none" className="absolute bottom-0 right-0">
+            <PlayMark icon={Play} fill={c.sunk} colour={c.ink} />
+          </View>
+        )}
       </View>
       {asking && onDelete ? (
         <View className="mt-3 flex-row flex-wrap items-center gap-3">
@@ -276,6 +277,14 @@ function EpisodeRow({ episode: e, onPlay, onDelete }: { episode: Episode; onPlay
           />
         </View>
       ) : null}
+    </View>
+  );
+}
+
+function PlayMark({ icon, fill, colour }: { icon: typeof Play; fill: string; colour: string }) {
+  return (
+    <View className="h-8 w-8 items-center justify-center rounded-full" style={{ backgroundColor: fill }}>
+      <Icon icon={icon} size={12} color={colour} weight="fill" />
     </View>
   );
 }

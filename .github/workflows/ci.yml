@@ -52,7 +52,14 @@ jobs:
       - run: pnpm install --frozen-lockfile
       # The engine's image has it (apps/engine/Dockerfile): test/audioConvert.test.ts converts a real note.
       # The runner's has ripgrep (apps/runner/Dockerfile): Glob and Grep of our harness run it.
-      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg ripgrep
+      # Three tries of two minutes: apt once hung for the job's whole 15 minutes and held back the beta (2026-12-22).
+      - name: Install ffmpeg and ripgrep
+        run: |
+          for try in 1 2 3; do
+            sudo timeout --kill-after=10 120 bash -c 'apt-get update && apt-get install -y --no-install-recommends ffmpeg ripgrep' && exit 0
+            echo "::warning::try $try to install ffmpeg and ripgrep failed or took over two minutes"
+          done
+          exit 1
       - run: pnpm typecheck
       - run: pnpm test
 

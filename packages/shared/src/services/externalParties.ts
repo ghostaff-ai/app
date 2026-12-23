@@ -1,4 +1,4 @@
-// Who the organisation works with outside (docs/plans/ongoing/external-parties.md):
+// Who the organisation works with outside (docs/decisions/external-parties.md):
 // the one service the Empresa screens and the agents' tools both call (rule 6).
 // Reads go through row-level security; writes through the two `security definer`
 // functions, which only an owner passes. The record's `externos/` is the master:

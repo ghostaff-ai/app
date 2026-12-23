@@ -45,6 +45,7 @@ jest.mock('@ghostaff/shared/services', () =>
       listOpenDecisions: async () => [],
       listPendingActions: async () => [],
       listPhotoProposals: async () => [],
+      listHeldQuestions: async () => [],
       createPlanTask: (...a: unknown[]) => mockCreate(...a),
       updatePlanTask: (...a: unknown[]) => mockUpdate(...a),
       deletePlanTask: (...a: unknown[]) => mockDelete(...a),

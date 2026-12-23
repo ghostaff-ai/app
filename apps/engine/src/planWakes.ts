@@ -1,4 +1,4 @@
-// Waking an agent given a task of the plan (docs/plans/ongoing/roadmap.md, PR 3; plan.ts, planTools.ts).
+// Waking an agent given a task of the plan (docs/decisions/roadmap.md, PR 3; plan.ts, planTools.ts).
 //
 // A task that is not a proposal, given to an agent (`plan_tasks.agent_id`, resolved by the sync from the file's
 // `quien: { agente }`) and not done, gives that agent one turn in its chat: what the task is, and that it says how it
@@ -182,14 +182,8 @@ async function wake(deps: ChatDeps, store: PlanWakeStore, tasks: TaskToTell[]): 
     ),
     milestones,
   );
-  let said: { text: string; ok: boolean };
-  try {
-    said = await speakUnasked(deps, thread, agent, replyId, line, who, STEP);
-  } catch (e) {
-    // Claimed: a reply left «working» would hold the chat.
-    await deps.chat.updateReply(replyId, { state: 'failed' }).catch((f: unknown) => log.warn('engine.plan.wake.release.failed', { error: nameOnly(f) }));
-    throw e;
-  }
+  // Claimed: a throw before the reply is written ends it failed (speakUnasked), or it would hold the chat.
+  const said = await speakUnasked(deps, thread, agent, replyId, line, who, STEP);
   if (said.ok && tellsNothing(said.text)) {
     await deps.chat.deleteMessage(replyId);
     return false;

@@ -33,7 +33,7 @@ import { MemoryVault } from '../src/vault';
 import { fakeRepo } from './fakeMemory';
 import { fakePlanStore } from './fixtures/fakePlan';
 
-// The organisation's plan (docs/plans/ongoing/roadmap.md, PR 1): its record's files into the database, and
+// The organisation's plan (docs/decisions/roadmap.md, PR 1): its record's files into the database, and
 // each change a person or an agent makes, committed signed and projected at once.
 
 const ORG = '10000000-0000-0000-0000-000000000001';

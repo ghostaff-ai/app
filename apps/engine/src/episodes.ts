@@ -1,4 +1,4 @@
-// Escuchar (docs/plans/ongoing/escuchar.md, decision 5): an agent publishes an episode of one of its programmes.
+// Escuchar (docs/decisions/escuchar.md, decision 5): an agent publishes an episode of one of its programmes.
 // A runner agent leaves `<nombre>.episodio.json` in ~/outbox/ beside the episode's audios; when its run reports, the
 // audios it names become the episode instead of loose audios in its chat (runOutbox.ts). A chat agent publishes
 // audios already in its chat with publicar_episodio. Either way the same fields, checked here, and the database
@@ -32,8 +32,17 @@ export interface EpisodeAudio {
   lang: string;
   path: string;
   mediaType: string;
+  /** How long it is, when its file says. */
+  durationMs?: number;
   /** Its parts, when the agent gave them. */
   sections?: EpisodeSection[];
+}
+
+/** An audio of the agent's, by its title: where its file is and how long it is, null when unknown. */
+export interface FoundAudio {
+  path: string;
+  mediaType: string;
+  durationMs: number | null;
 }
 
 /** A failure the agent hears, in words it can act on. */
@@ -129,7 +138,7 @@ export const announcement = (f: EpisodeFields, created: boolean): string =>
 export interface EpisodeStore {
   publish(agent: ChatAgent, f: EpisodeFields, audios: EpisodeAudio[]): Promise<{ programId: string; episodeId: string; created: boolean }>;
   /** The newest audio the agent posted in its own chats under each title, by its title. */
-  chatAudios(agent: ChatAgent, titles: string[]): Promise<Map<string, { path: string; mediaType: string }>>;
+  chatAudios(agent: ChatAgent, titles: string[]): Promise<Map<string, FoundAudio>>;
   /** One finished message of the agent in `threadId`. */
   announce(agent: ChatAgent, threadId: string, text: string): Promise<void>;
 }
@@ -137,13 +146,13 @@ export interface EpisodeStore {
 /** Pairs each language with its file, or names the ones missing. */
 export function matchAudios(
   f: EpisodeFields,
-  found: Map<string, { path: string; mediaType: string }>,
+  found: Map<string, FoundAudio>,
 ): { audios: EpisodeAudio[]; missing: string[] } {
   const audios: EpisodeAudio[] = [];
   const missing: string[] = [];
   for (const a of f.audios) {
     const file = found.get(a.title);
-    if (file) audios.push({ lang: a.lang, path: file.path, mediaType: file.mediaType, ...(a.sections ? { sections: a.sections } : {}) });
+    if (file) audios.push({ lang: a.lang, path: file.path, mediaType: file.mediaType, ...(file.durationMs ? { durationMs: file.durationMs } : {}), ...(a.sections ? { sections: a.sections } : {}) });
     else missing.push(a.title);
   }
   return { audios, missing };
@@ -168,7 +177,7 @@ export function supabaseEpisodeStore(admin: SupabaseClient, opts: { afterAgentWr
       return { programId: out.programId, episodeId: out.episodeId, created: out.created === true };
     },
     async chatAudios(agent, titles) {
-      const found = new Map<string, { path: string; mediaType: string }>();
+      const found = new Map<string, FoundAudio>();
       if (!titles.length) return found;
       const { data: threads, error: te } = await admin.from('threads').select('id').eq('agent_id', agent.id).eq('org_id', agent.orgId);
       if (te) throw te;
@@ -189,7 +198,9 @@ export function supabaseEpisodeStore(admin: SupabaseClient, opts: { afterAgentWr
           if (p.type !== 'audio' || typeof p.title !== 'string' || typeof p.path !== 'string') continue;
           const title = audioTitle(p.title);
           // Newest first: the first one seen under a title is the one meant.
-          if (wanted.has(title) && !found.has(title)) found.set(title, { path: p.path, mediaType: typeof p.mediaType === 'string' ? p.mediaType : 'audio/mpeg' });
+          if (wanted.has(title) && !found.has(title)) {
+            found.set(title, { path: p.path, mediaType: typeof p.mediaType === 'string' ? p.mediaType : 'audio/mpeg', durationMs: typeof p.durationMs === 'number' && p.durationMs > 0 ? p.durationMs : null });
+          }
         }
       }
       return found;
@@ -231,7 +242,7 @@ const SPEC: ToolSpec = {
       descripcion: { type: 'string', description: 'Una línea sobre el programa, si quieres ponerla o cambiarla.' },
       titulo: { type: 'string', description: 'El título del episodio.' },
       fecha: { type: 'string', description: 'El día del episodio, AAAA-MM-DD.' },
-      resumen: { type: 'string', description: 'Lo que cuenta, en una o dos frases.' },
+      resumen: { type: 'string', description: 'Lo que cuenta, en una o dos frases cortas (unos 120 caracteres): se lee debajo del título en la lista de episodios, donde más de tres líneas se cortan.' },
       audios: {
         type: 'object',
         description: 'Cada idioma y el título del audio en tu chat, el primero el principal: {"es": "La Mesa 2026-12-21 (ES)"}.',

@@ -51,8 +51,11 @@ export interface InterviewStore {
   get(orgId: string): Promise<Interview | null>;
   /** Creates the space's interview as `status`; null when it already had one (nothing changes then). */
   begin(orgId: string, status: 'open' | 'offered', startedBy: string): Promise<Interview | null>;
-  /** Removes it: an offer that could not be made. */
-  remove(orgId: string): Promise<void>;
+  /**
+   * Takes back the offer `startedBy` made, when it could not be made; in one statement, and only while it is still that
+   * offer, so an interview someone accepted meanwhile stays.
+   */
+  withdrawOffer(orgId: string, startedBy: string): Promise<void>;
   /** Marks topics answered, in one statement; the row after. */
   cover(orgId: string, topics: string[]): Promise<Interview>;
   update(orgId: string, patch: { status?: InterviewStatus; covered?: string[]; nudges?: number; lastNudgedAt?: string }): Promise<void>;
@@ -271,8 +274,8 @@ export function supabaseInterviewStore(admin: SupabaseClient): InterviewStore {
       const row = rows?.[0];
       return row ? fromRow(row) : null;
     },
-    async remove(orgId) {
-      check(await admin.from('space_interviews').delete().eq('org_id', orgId));
+    async withdrawOffer(orgId, startedBy) {
+      check(await admin.from('space_interviews').delete().eq('org_id', orgId).eq('status', 'offered').eq('started_by', startedBy));
     },
     async cover(orgId, topics) {
       const rows = check(await admin.rpc('interview_cover', { target_org: orgId, topics })) as Row[] | null;

@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -69,6 +69,32 @@ function push(pusher: string, files: Record<string, string | null>, ref = 'main'
 describe('the record’s pre-receive hook', () => {
   it('lets an agent write its own memory and anything outside memoria/', () => {
     expect(push(FINANZAS, { 'memoria/agentes/finanzas/informe.md': 'en tres líneas\n', 'informes/2026-11.md': 'x\n' })).toBeNull();
+  });
+
+  // git writes a name with a quote, a backslash or a control character between quotes, so it starts with no folder.
+  it.each(['memoria/empresa/cli"entes.md', 'memoria/empresa/cli\tentes.md', 'memoria/empresa/cli\\entes.md', 'agentes/le"gal/AGENTS.md'])(
+    'refuses a name git has to quote, whoever’s folder it is in: %j',
+    (path) => {
+      expect(push(FINANZAS, { [path]: 'x\n' })).toContain('no lleva comillas');
+    },
+  );
+  it.each(['CLAUDE.md', 'agentes/legal/CLAUDE.md', 'CLAUDE.local.md', '.claude/settings.json', 'agentes/legal/.claude/settings.local.json'])(
+    'refuses what would instruct other agents: %s',
+    (path) => {
+      expect(push(FINANZAS, { [path]: '{}\n' })).toContain('Registro:');
+    },
+  );
+  it.each(['plan', 'externos', 'agentes/legal/bandejas', 'agentes/legal/colecciones'])('refuses a link where a folder with rules goes: %s', (path) => {
+    mkdirSync(join(work, path, '..'), { recursive: true });
+    symlinkSync('/tmp', join(work, path));
+    expect(push(FINANZAS, {})).toContain('no puede ser un enlace');
+  });
+  it('takes accents and spaces in a name', () => {
+    expect(push(FINANZAS, { 'informes/año nuevo, «cuentas».md': 'x\n' })).toBeNull();
+  });
+  it('refuses a push whose changes cannot be read', () => {
+    writeFileSync(join(dir, 'record.git', 'hooks', 'pre-receive'), HOOK.replaceAll('git -c core.quotePath=false diff', 'git -c core.quotePath=false no-such-command'));
+    expect(push(FINANZAS, { 'informes/2026-11.md': 'x\n' })).toContain('no se ha podido leer');
   });
 
   it('keeps an agent’s lessons from it, even the main agent’s: a person is behind each (learning-from-finished-work.md)', () => {

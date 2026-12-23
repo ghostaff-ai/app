@@ -39,6 +39,13 @@ describe('read_link', () => {
 });
 
 describe('givenByPerson', () => {
+  it('opens the link that was checked, without the punctuation after it', async () => {
+    const opened: string[] = [];
+    const fetcher = (async (u: URL) => (opened.push(String(u)), new Response('x', { headers: { 'content-type': 'text/plain' } }))) as unknown as typeof fetch;
+    await linkTools(fetcher).run('read_link', { url: 'https://acme.example/c?!;:,.)]?!' });
+    expect(opened).toEqual(['https://acme.example/c']);
+  });
+
   it('lets the agent read only a link a person wrote, as they wrote it', () => {
     const said = ['Ana: mira esto https://acme.example/precios?x=1, es la web nueva'];
     expect(givenByPerson('https://acme.example/precios?x=1', said)).toBe(true);

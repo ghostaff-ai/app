@@ -1,4 +1,4 @@
-// A decision a work run leaves in the main agent's chat (docs/plans/ongoing/decision-in-chat.md), for
+// A decision a work run leaves in the main agent's chat (docs/decisions/decision-in-chat.md), for
 // decision-in-chat.yaml. No engine runs in e2e, so this writes what the engine leaves once the run's decisions are
 // synced (apps/engine/src/jobsStore.ts, postToAgentChat then attachDecisions): a decision with options and no origin message, and an agent
 // message that carries it as a `decision` part. With CHECK set, it instead throws unless that decision was answered

@@ -29,7 +29,7 @@ import { useActiveOrg } from '@/lib/org/ActiveOrgContext';
 import { usePush } from '@/lib/push/PushProvider';
 import { usePalette } from '@/lib/theme';
 
-// General (docs/plans/ready/general-chat.md): the people's chat, one per
+// General (docs/plans/ongoing/general-chat.md): the people's chat, one per
 // organisation, where everyone in it talks to each other, mostly by voice
 // notes, as in a WhatsApp group. The mic is the main button; with only
 // «@Secretaría» in the box the note goes to her. Agents stay out unless a

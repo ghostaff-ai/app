@@ -1,4 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { listHeldQuestions } from './questionsADay';
 import { normalizeLink } from './links';
 import { type AgentAppearance, appearanceFrom, GHOST_PARTS_BUCKET, type GhostPart, ghostPartsFrom } from '../appearance';
 import { keepSubscribed, type RealtimeTrouble } from './realtime';
@@ -510,19 +511,17 @@ export async function memoryVersion(engine: EngineAccess, source: MemorySource, 
   return content;
 }
 
-/** How many decisions wait for a person in each of these organisations (none listed: 0). */
+/** How many decisions wait for a person in each of these organisations (none listed: 0), without those held for their next morning. */
 export async function countWaiting(client: SupabaseClient, orgIds: string[]): Promise<Record<string, number>> {
   const counts: Record<string, number> = Object.fromEntries(orgIds.map((id) => [id, 0]));
   if (orgIds.length === 0) return counts;
-  const { data, error } = await client
-    .from('decisions')
-    .select('org_id')
-    .in('org_id', orgIds)
-    .is('answer', null)
-    .is('closed_at', null)
-    .returns<{ org_id: string }[]>();
+  const [{ data, error }, held] = await Promise.all([
+    client.from('decisions').select('id, org_id').in('org_id', orgIds).is('answer', null).is('closed_at', null).returns<{ id: string; org_id: string }[]>(),
+    listHeldQuestions(client, orgIds),
+  ]);
   if (error) throw error;
-  for (const r of data ?? []) counts[r.org_id] = (counts[r.org_id] ?? 0) + 1;
+  const later = new Set(held.map((h) => h.id));
+  for (const r of data ?? []) if (!later.has(r.id)) counts[r.org_id] = (counts[r.org_id] ?? 0) + 1;
   return counts;
 }
 
@@ -1482,7 +1481,7 @@ export async function decideAction(
 }
 
 /**
- * «Deshacer» on a done settings card (docs/plans/ongoing/agent-settings.md): puts back what was there
+ * «Deshacer» on a done settings card (docs/decisions/agent-settings.md): puts back what was there
  * before, as whoever decided such a change. Refused with `changed_since` when someone has changed it
  * since; `failed` with the reason when the change back did not go through.
  */
@@ -2922,7 +2921,7 @@ interface EpisodeRow {
 const audiosFrom = (raw: unknown): EpisodeAudio[] =>
   (Array.isArray(raw) ? raw : []).flatMap((a) => {
     const x = a as Partial<EpisodeAudio> | null;
-    return x && typeof x.path === 'string' && typeof x.lang === 'string' ? [{ lang: x.lang, path: x.path, mediaType: typeof x.mediaType === 'string' ? x.mediaType : 'audio/mpeg', sections: sectionsFrom(x.sections) }] : [];
+    return x && typeof x.path === 'string' && typeof x.lang === 'string' ? [{ lang: x.lang, path: x.path, mediaType: typeof x.mediaType === 'string' ? x.mediaType : 'audio/mpeg', durationMs: typeof x.durationMs === 'number' && x.durationMs > 0 ? x.durationMs : null, sections: sectionsFrom(x.sections) }] : [];
   });
 
 const sectionsFrom = (raw: unknown): EpisodeSection[] =>
@@ -3567,6 +3566,7 @@ export * from './answerKeys';
 export * from './autonomy';
 export * from './channels';
 export * from './pushSettings';
+export * from './questionsADay';
 export * from './chatMarks';
 export type { RealtimeTrouble } from './realtime';
 export * from './chatImport';

@@ -250,6 +250,7 @@ export function writeDecision(d: RecordDecision): string {
     propone: d.propone,
     creada: d.creada,
   };
+  if (d.regla) Object.assign(o, d.regla);
   if (d.opciones?.length) o.opciones = d.opciones.map((x) => (x.con ? { id: x.id, texto: x.texto, con: x.con } : { id: x.id, texto: x.texto }));
   if (d.recomienda) o.recomienda = d.recomienda;
   if (d.con_si) o.con_si = d.con_si;

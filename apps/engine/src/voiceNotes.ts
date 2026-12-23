@@ -10,7 +10,8 @@
 //      with its transcription «pending» and answers with it.
 //   2. POST /voice-notes/:id/transcribe turns it into text (transcribe.ts),
 //      puts the text in the message and lets the agent answer. The app calls it
-//      right after the first, and again as «Reintentar» when it failed.
+//      right after the first, and again as «Reintentar» when it failed. When
+//      that call never comes, the tick makes it (transcribeLeftBehind).
 // Neither the audio nor the transcript is ever logged.
 
 import { randomUUID } from 'node:crypto';
@@ -19,6 +20,7 @@ import { messageFromRow } from '@ghostaff/shared/services';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { type ChatDeps, replyInThread } from './chat';
 import { Refusal } from './connections';
+import { log } from './log';
 import { audioType, type NoteLimiter, readAudio, type Transcriber } from './transcribe';
 
 export const BUCKET = 'voice-notes';
@@ -41,6 +43,8 @@ export interface VoiceNoteStore {
   message(id: string): Promise<ChatMessage | null>;
   /** Keeps how a transcription goes; nothing on a note already transcribed (two may run at once) or deleted. */
   setParts(id: string, parts: ChatMessage['parts']): Promise<void>;
+  /** Notes recorded in the app, written from `since` to `until` and still «pending», oldest first: nobody asked for their transcript. */
+  leftBehind(since: Date, until: Date, limit: number): Promise<{ id: string; userId: string }[]>;
 }
 
 export interface VoiceNoteDeps {
@@ -200,7 +204,7 @@ export async function keepNote(
  * agent answer it. A note already transcribed is left as it is.
  */
 export async function transcribeVoiceNote(
-  deps: VoiceNoteDeps,
+  deps: Omit<VoiceNoteDeps, 'limiter'>,
   userId: string,
   messageId: unknown,
   accessToken?: string,
@@ -224,7 +228,7 @@ export async function transcribeVoiceNote(
  * caller decides when the agent answers. A note already transcribed is left as
  * it is; a failure marks it «failed» and throws.
  */
-export async function transcribeMessage(deps: VoiceNoteDeps, message: ChatMessage): Promise<VoicePart['transcription']> {
+export async function transcribeMessage(deps: Omit<VoiceNoteDeps, 'limiter'>, message: ChatMessage): Promise<VoicePart['transcription']> {
   const { voice, transcriber } = deps;
   if (!voice || !transcriber) throw off();
   const part = message.parts.find(isVoicePart);
@@ -250,6 +254,36 @@ export async function transcribeMessage(deps: VoiceNoteDeps, message: ChatMessag
   }
   await set('done', text);
   return 'done';
+}
+
+/** Past this, a note still «pending» has no call working on it: one takes up to two minutes, and a busy model's retries one more. */
+export const LEFT_BEHIND_MS = 5 * 60_000;
+/** Older than this, a late answer would only surprise; the app still offers «Reintentar». */
+const LEFT_BEHIND_MAX_MS = 48 * 3_600_000;
+/** One a tick: it can take minutes, the steps after it wait, and a tick has five before the next one starts. */
+const LEFT_BEHIND_BATCH = 1;
+
+/**
+ * The tick's net for notes whose second call never came (the phone lost its connection or locked, or storing the note
+ * answered an error after writing it): transcribed as if the app had asked, and answered if nothing written after it was
+ * already (waitingRuns); else the agent reads it with the next message. In General nothing
+ * on screen says one is missing, and the day's summary would leave it out. One that fails is marked «failed» and not
+ * taken again; one being retried from the app at that moment may be transcribed twice, and the first transcript stays.
+ */
+export async function transcribeLeftBehind(deps: Omit<VoiceNoteDeps, 'limiter'>, now = new Date()): Promise<number> {
+  if (!deps.voice || !deps.transcriber) return 0;
+  const left = await deps.voice.leftBehind(new Date(now.getTime() - LEFT_BEHIND_MAX_MS), new Date(now.getTime() - LEFT_BEHIND_MS), LEFT_BEHIND_BATCH);
+  let done = 0;
+  for (const { id, userId } of left) {
+    try {
+      const { transcription } = await transcribeVoiceNote(deps, userId, id);
+      log.info('engine.voice.leftBehind.transcribed', { messageId: id, transcription });
+      done++;
+    } catch (e) {
+      log.warn('engine.voice.leftBehind.failed', { messageId: id, error: e });
+    }
+  }
+  return done;
 }
 
 const MESSAGE_COLUMNS = 'id, thread_id, author_kind, author_user, author_agent, author_name, parts, state, steps, import_key, created_at';
@@ -321,6 +355,24 @@ export function supabaseVoiceNoteStore(admin: SupabaseClient): VoiceNoteStore {
         .is('deleted_at', null)
         .not('parts', 'cs', JSON.stringify([{ type: 'voice', transcription: 'done' }]));
       if (error) throw error;
+    },
+    async leftBehind(since, until, limit) {
+      const { data, error } = await admin
+        .from('messages')
+        .select('id, author_user')
+        .eq('author_kind', 'person')
+        .not('author_user', 'is', null)
+        // An imported note is its importer's to retry; one from WhatsApp or Instagram is its channel's (channels/inbox.ts).
+        .is('import_key', null)
+        .eq('passed_on', false)
+        .is('deleted_at', null)
+        .contains('parts', JSON.stringify([{ type: 'voice', transcription: 'pending' }]))
+        .gte('created_at', since.toISOString())
+        .lte('created_at', until.toISOString())
+        .order('created_at')
+        .limit(limit);
+      if (error) throw error;
+      return data.map((m) => ({ id: m.id as string, userId: m.author_user as string }));
     },
   };
 }

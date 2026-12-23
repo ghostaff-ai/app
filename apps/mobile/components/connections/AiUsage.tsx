@@ -5,7 +5,7 @@ import { costLabel, percent, renewed, resetText, tokensLabel } from '@/lib/conne
 import { shortDate, whenLabel } from '@/lib/format';
 import { usePalette } from '@/lib/theme';
 
-// What one AI account used (docs/plans/ready/multiple-ai-accounts.md): a Claude
+// What one AI account used (docs/decisions/multiple-ai-accounts.md): a Claude
 // subscription's 5-hour and weekly limits as Claude Code last reported them (on an
 // agent's reply, or on a tiny call the engine makes when nobody knows them, claudeLimits.ts),
 // and every account's last 30 days, per day and per agent. Costs are our

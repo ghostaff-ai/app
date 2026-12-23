@@ -44,6 +44,7 @@ jest.mock('@ghostaff/shared/services', () =>
       listOpenDecisions: async () => mockDecisions,
       listPendingActions: async () => [],
       listPhotoProposals: async () => [],
+      listHeldQuestions: async () => [],
     },
     { real: ['sortInbox'] },
   ),
