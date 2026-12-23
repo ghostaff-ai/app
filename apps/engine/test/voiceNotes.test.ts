@@ -21,8 +21,10 @@ function setup(
     transcriber?: Transcriber | null;
     voice?: 'off';
     limiter?: NoteLimiter;
-    /** Fails the message's insert, as a database error would. */
-    failInsert?: boolean;
+    /** Fails the message's insert, as a database error would. `lost`: it was written, and only the answer was lost. */
+    failInsert?: boolean | 'lost';
+    /** How many times storing the audio fails before it works. */
+    failAudio?: number;
   } = {},
 ) {
   const levels = opts.levels ?? { ana: 'talk', bea: 'talk', carla: 'read' };
@@ -35,8 +37,10 @@ function setup(
   const opened: string[] = [];
   const asked: unknown[] = [];
 
+  let audioFailures = opts.failAudio ?? 0;
   const voice: VoiceNoteStore = {
     async putAudio(path, audio, mimeType) {
+      if (audioFailures-- > 0) throw new Error('storage is down');
       stored.set(path, { audio, mimeType });
     },
     async getAudio(path) {
@@ -48,7 +52,8 @@ function setup(
       stored.delete(path);
     },
     async addVoiceNote(note) {
-      if (opts.failInsert) throw new Error('insert failed');
+      if (opts.failInsert === true) throw new Error('insert failed');
+      if (messages.some((x) => x.id === note.id)) throw new Error('duplicate key');
       const m: ChatMessage = {
         id: note.id,
         threadId: note.threadId,
@@ -63,6 +68,7 @@ function setup(
       };
       messages.push(m);
       passedOn.push(note.passedOn);
+      if (opts.failInsert === 'lost') throw new Error('connection timed out');
       return m;
     },
     async message(id) {
@@ -272,6 +278,58 @@ describe('POST /agents/:id/voice-notes', () => {
     const { send, stored } = setup({ failInsert: true });
     expect((await send()).status).toBe(500);
     expect(stored.size).toBe(0);
+  });
+});
+
+describe('a note the phone sends again, with the id it gave it', () => {
+  const NOTE = '50000000-0000-4000-8000-000000000001';
+  const again = `?durationMs=4200&id=${NOTE}`;
+
+  it('is stored under that id, and once however many times it arrives', async () => {
+    const h = setup({ limiter: new NoteLimiter({ max: 1, now: () => 0 }) });
+    const first = await h.sendTo(GENERAL, again);
+    expect(first.status).toBe(201);
+    expect(((await first.json()) as { message: ChatMessage }).message.id).toBe(NOTE);
+    // Over the limit by now: a note already stored doesn't count again.
+    const second = await h.sendTo(GENERAL, again);
+    expect(second.status).toBe(201);
+    expect(((await second.json()) as { message: ChatMessage }).message.id).toBe(NOTE);
+    expect(h.messages).toHaveLength(1);
+    expect(h.stored.size).toBe(1);
+  });
+
+  it('works in an agent’s chat too', async () => {
+    const h = setup();
+    expect((await h.sent({ duration: again })).id).toBe(NOTE);
+    expect((await h.sent({ duration: again })).id).toBe(NOTE);
+    expect(h.messages).toHaveLength(1);
+  });
+
+  it('that was written though the database’s answer was lost keeps its audio and answers with it', async () => {
+    const h = setup({ failInsert: 'lost' });
+    const res = await h.sendTo(GENERAL, again);
+    expect(res.status).toBe(201);
+    expect(h.messages).toHaveLength(1);
+    expect(h.stored.size).toBe(1);
+  });
+
+  it('that failed doesn’t count towards the hour’s limit', async () => {
+    const h = setup({ failAudio: 2, limiter: new NoteLimiter({ max: 1, now: () => 0 }) });
+    expect((await h.sendTo(GENERAL, again)).status).toBe(500);
+    expect((await h.sendTo(GENERAL, again)).status).toBe(500);
+    expect((await h.sendTo(GENERAL, again)).status).toBe(201);
+  });
+
+  it('is refused when the id is someone else’s message, another chat’s, or no id at all', async () => {
+    const h = setup();
+    expect((await h.sendTo(GENERAL, again)).status).toBe(201);
+    const bea = await h.sendTo(GENERAL, again, 'bea');
+    expect(bea.status).toBe(409);
+    expect(await bea.json()).toMatchObject({ error: 'id_taken' });
+    expect((await h.send({ duration: again })).status).toBe(409);
+    expect((await h.sendTo(GENERAL, '?id=nope')).status).toBe(400);
+    expect(h.messages).toHaveLength(1);
+    expect(h.stored.size).toBe(1);
   });
 });
 

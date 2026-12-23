@@ -1582,6 +1582,8 @@ export interface OutgoingNote {
   waveform?: number[];
   /** The message of the same chat it replies to. */
   quote?: string | null;
+  /** The message's id, a uuid made here: sent again with the same one, it is stored once. */
+  id?: string;
 }
 
 function noteQuery(note: OutgoingNote): string {
@@ -1590,6 +1592,7 @@ function noteQuery(note: OutgoingNote): string {
   for (const id of note.mentions ?? []) q.append('mention', id);
   if (note.waveform?.length) q.set('waveform', waveformToDigits(note.waveform));
   if (note.quote) q.set('quote', note.quote);
+  if (note.id) q.set('id', note.id);
   const s = q.toString();
   return s ? `?${s}` : '';
 }

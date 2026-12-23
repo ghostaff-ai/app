@@ -1,6 +1,7 @@
 import { deleteMyAccount, keepMyAccount, myAccountClosing } from '@ghostaff/shared/services';
 import { clearCache, useCached, writeCache } from './cache';
 import { forgetDrafts } from './drafts';
+import { forgetQueue } from './sendQueue';
 import { supabase } from './supabase';
 import { forgetUnsentNotes } from './unsentNotes';
 
@@ -30,7 +31,7 @@ export async function closeAccount(userId: string): Promise<string> {
     return already;
   });
   // It is done: what fails to be forgotten here must not look like a refusal.
-  await Promise.all([clearCache(), forgetDrafts(userId), forgetUnsentNotes(userId)]).catch(() => undefined);
+  await Promise.all([clearCache(), forgetDrafts(userId), forgetUnsentNotes(userId), forgetQueue(userId)]).catch(() => undefined);
   writeCache(KEY, day);
   return day;
 }

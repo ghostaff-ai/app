@@ -1,5 +1,5 @@
 import { AGENT_EXAMPLES, canStartDraft, describeError } from '@ghostaff/shared';
-import { agentHello, createAgentDraft, decideAction, isMainAgent, sendVoiceNoteToThread, startAgentDraft, transcribeVoiceNote, tryAgentDraft } from '@ghostaff/shared/services';
+import { agentHello, createAgentDraft, decideAction, isMainAgent, startAgentDraft, tryAgentDraft } from '@ghostaff/shared/services';
 import { router, Stack, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useHeaderHeight } from 'expo-router/react-navigation';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -13,6 +13,7 @@ import { DraftCard } from '@/components/team/DraftCard';
 import { Button, Chip, ErrorText, Loading, Notice } from '@/components/ui';
 import { useAuth } from '@/lib/auth/AuthContext';
 import { draftKey } from '@/lib/drafts';
+import { enqueueNote } from '@/lib/sendQueue';
 import { useAccountAsks } from '@/lib/hooks/useAccountAsks';
 import { useAgentDraft } from '@/lib/hooks/useAgentDraft';
 import { useAgents } from '@/lib/hooks/useAgents';
@@ -72,12 +73,11 @@ function FirstStep({ orgId }: { orgId: string }) {
   };
 
   const sendVoice = async (note: RecordedNote) => {
-    if (!engine) throw new Error('not signed in');
+    if (!me) throw new Error('not signed in');
     const d = await begin(VOICE_START);
     try {
-      const m = await sendVoiceNoteToThread(engine, d.threadId, { ...note, mentions: [] });
-      // Once transcribed, the main agent answers the note (voiceNotes.ts).
-      void transcribeVoiceNote(engine, m.id).catch(() => {});
+      // It shows on its way in the draft's conversation; once transcribed, the main agent answers it (voiceNotes.ts).
+      await enqueueNote(me, `thread:${d.threadId}`, note);
     } finally {
       router.setParams({ draft: d.id });
     }

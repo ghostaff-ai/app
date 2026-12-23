@@ -59,6 +59,11 @@ export class NoteLimiter {
     this.sent.set(userId, recent);
     return true;
   }
+
+  /** Takes back the last one counted for `userId`: it came to nothing through no fault of theirs, and will come again. */
+  giveBack(userId: string): void {
+    this.sent.get(userId)?.pop();
+  }
 }
 
 /** Gemini 3.5 Transcribe as Vertex AI names it for prerecorded files (not `-live`, which streams). */

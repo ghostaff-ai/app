@@ -101,6 +101,7 @@ export interface CronDeps {
 
 export interface AppDeps extends Deps {
   /** The signed-in person behind a Supabase access token, or null. */
+  /** Whose token it is; null when it is refused. Throws when that can't be told now (signedIn.ts). */
   userFromToken(token: string): Promise<string | null>;
   /**
    * The organisation's own Google Cloud account, created the first time
@@ -739,7 +740,14 @@ export function createApp(deps: AppDeps) {
 
   app.use('*', async (c, next) => {
     const token = c.req.header('Authorization')?.match(/^Bearer (.+)$/)?.[1];
-    const userId = token ? await appUser(token).catch(() => null) : null;
+    let userId: string | null;
+    try {
+      userId = token ? await appUser(token) : null;
+    } catch (e) {
+      // Not «sign in first»: whoever is asking may well be signed in, and can ask again in a moment.
+      log.warn('engine.auth.check.failed', { error: e });
+      return c.json({ error: 'unavailable', message: 'sign-in could not be checked' }, 503);
+    }
     if (!userId) return c.json({ error: 'unauthorized', message: 'sign in first' }, 401);
     c.set('userId', userId);
     c.set('accessToken', token!);
@@ -1044,6 +1052,7 @@ export function createApp(deps: AppDeps) {
     mentions: c.req.queries('mention') ?? [],
     waveform: c.req.query('waveform'),
     quote: c.req.query('quote'),
+    id: c.req.query('id'),
   });
   app.post('/agents/:id/voice-notes', async (c) =>
     c.json({ message: await sendVoiceNote(voice, c.get('userId'), c.req.param('id'), incoming(c)) }, 201),

@@ -96,6 +96,8 @@ export interface IncomingNote {
   waveform?: unknown;
   /** The message of the same chat it replies to (`?quote=<id>`), quoted before it. */
   quote?: unknown;
+  /** The message's id, made by the phone (`?id=<uuid>`): the same note sent again is stored once. Older apps send none. */
+  id?: unknown;
 }
 
 /**
@@ -139,8 +141,25 @@ async function storeNote(deps: VoiceNoteDeps, userId: string, orgId: string, thr
   const { voice, transcriber } = deps;
   if (!voice || !transcriber) throw off();
   const mimeType = audioType(note.contentType);
+  if (note.id !== undefined && !isUuid(note.id)) throw new Refusal(400, 'bad_request', 'id must be a uuid');
+  const already = note.id ? await voice.message(note.id) : null;
+  if (already) {
+    // Sent again because the first answer never reached the phone.
+    if (already.authorUserId !== userId || already.threadId !== (await threadOf())) throw new Refusal(409, 'id_taken', 'that id is another message');
+    return already;
+  }
   // After access and the type, before the body is read: a runaway client costs nothing.
   if (!deps.limiter.take(userId)) throw new Refusal(429, 'too_many', 'too many voice notes in the last hour');
+  try {
+    return await storeNew(deps, voice, userId, orgId, threadOf, note, mimeType);
+  } catch (e) {
+    // A database that is down must not use up the hour's notes while the phone tries again.
+    if (!(e instanceof Refusal)) deps.limiter.giveBack(userId);
+    throw e;
+  }
+}
+
+async function storeNew(deps: VoiceNoteDeps, voice: VoiceNoteStore, userId: string, orgId: string, threadOf: () => Promise<string>, note: IncomingNote, mimeType: string): Promise<ChatMessage> {
   const audio = await readAudio(note);
   const tagged = await mentionText(deps, orgId, note.mentions);
 
@@ -155,6 +174,7 @@ async function storeNote(deps: VoiceNoteDeps, userId: string, orgId: string, thr
     mimeType,
     durationMs: durationOf(note.durationMs),
     passedOn: false,
+    ...(isUuid(note.id) ? { id: note.id } : {}),
     ...(waveform ? { waveform } : {}),
     ...(tagged ? { mentions: tagged } : {}),
     ...(quote ? { quote } : {}),
@@ -166,13 +186,13 @@ async function storeNote(deps: VoiceNoteDeps, userId: string, orgId: string, thr
 /**
  * Stores the audio and writes the person's message holding it, still to be
  * transcribed: a note recorded in the app, or one that came by WhatsApp
- * (channels/inbox.ts). The audio goes if the message can't be written.
+ * (channels/inbox.ts). The audio goes if the message wasn't written.
  */
 export async function keepNote(
   voice: VoiceNoteStore,
-  n: { userId: string; orgId: string; threadId: string; audio: Uint8Array; mimeType: string; durationMs: number | null; passedOn: boolean; waveform?: number[]; mentions?: string; quote?: MessagePart },
+  n: { id?: string; userId: string; orgId: string; threadId: string; audio: Uint8Array; mimeType: string; durationMs: number | null; passedOn: boolean; waveform?: number[]; mentions?: string; quote?: MessagePart },
 ): Promise<ChatMessage> {
-  const id = randomUUID();
+  const id = n.id ?? randomUUID();
   const path = `${n.orgId}/${n.threadId}/${id}.${EXTENSIONS[n.mimeType] ?? 'audio'}`;
   await voice.putAudio(path, n.audio, n.mimeType);
   try {
@@ -194,8 +214,11 @@ export async function keepNote(
       ...(n.quote ? { quote: n.quote } : {}),
     });
   } catch (e) {
-    // No message points to it: don't keep the audio.
-    await voice.removeAudio(path).catch(() => {});
+    // The error may be only of the answer, or of a second copy of the same note: then the message is there, and its
+    // audio with it. If that can't be told, the audio stays: one nobody points to does less harm than a silent note.
+    const written = await voice.message(id).catch(() => undefined);
+    if (written && written.authorUserId === n.userId) return written;
+    if (written === null) await voice.removeAudio(path).catch(() => {});
     throw e;
   }
 }
@@ -293,7 +316,8 @@ export function supabaseVoiceNoteStore(admin: SupabaseClient): VoiceNoteStore {
   const bucket = () => admin.storage.from(BUCKET);
   return {
     async putAudio(path, audio, mimeType) {
-      const { error } = await bucket().upload(path, audio, { contentType: mimeType, upsert: false });
+      // Over an earlier try's own audio: the path ends in the note's id, and an id already used never gets here.
+      const { error } = await bucket().upload(path, audio, { contentType: mimeType, upsert: true });
       if (error) throw error;
     },
     async getAudio(path) {

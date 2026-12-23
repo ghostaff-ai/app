@@ -179,7 +179,7 @@ export function ChatList({
 
   const ticksOf = (m: ChatMessage): Ticks | null => {
     if (m.authorKind !== 'person' || m.authorUserId !== me) return null;
-    if (isSending(m)) return 'sending';
+    if (isSending(m)) return m.state === 'failed' ? 'failed' : 'sending';
     // Nobody else reads this chat (an agent's, with you alone): sent is all there is.
     if (readByAll === null) return 'sent';
     return Date.parse(readByAll) >= Date.parse(m.createdAt) ? 'read' : 'sent';
