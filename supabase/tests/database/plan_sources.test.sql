@@ -1,4 +1,4 @@
--- The code repos an organisation's plan reads (20261223980000_plan_sources.sql,
+-- The code repos an organisation's plan reads (20261224200000_plan_sources.sql,
 -- docs/plans/ongoing/plan-sees-the-work.md, slice 1): every member reads their organisation's sources,
 -- another organisation never does; nobody but the engine writes them; a source starts hidden; and a
 -- task mirrored from a repo names its repo, its plan file and its stage, all three or none.
