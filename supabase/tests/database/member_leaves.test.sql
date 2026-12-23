@@ -75,7 +75,8 @@ insert into kept values
   ('tray_item_answers', 'an answer they gave, signed'),
   ('lesson_reviews', 'what the agent learns from their words'),
   ('outside_tool_calls', 'what was done with the organisation''s accounts from outside'),
-  ('browser_handoffs', 'what a run asked for; an open one is cancelled');
+  ('browser_handoffs', 'what a run asked for; an open one is cancelled'),
+  ('export_links', 'opens only while they are an owner (open_export_link)');
 select is(
   array(select t from pg_temp.a_persons_here() t
         where t not in (select k.tbl from kept k)

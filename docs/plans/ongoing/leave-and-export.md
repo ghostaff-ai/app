@@ -94,11 +94,12 @@ The two tests above, checked by a second agent on 2026-12-23. Red when a table, 
 
 ### 2. Export
 
-- **An engine job**, not a request: an organisation can hold gigabytes. A Cloud Run job of its own reads with the service role and writes one ZIP in a private bucket `exports` (`<org>/<id>.zip`), deleted after 7 days by the tick. An owner gets a notice and a link that lasts an hour each time it is opened.
-- **Inside:** `LEEME.md` saying what each folder is; `registro/` (the files as they are) and `registro.bundle` (with its history, for git); `chats/<agente>.md` to read and `.json` whole; `archivos/` with documents, images and voice notes under readable names; `decisiones.csv`, `tareas.csv`, `contactos.csv`, `personas.csv`; `datos/<table>.json` with every other table of the organisation.
+- **Written as it is downloaded** (`GET /exports/:token`, `apps/engine/src/export.ts`), not made beforehand and stored, as this plan first said: there is no second copy of everything to look after or to delete, no new bucket or job, and each download is of that moment. It holds a few pieces in memory at a time, whatever the size. `create_export_link` gives an owner a link that lasts 7 days, works only while they are an owner, and opens once at a time; asking again replaces it. A download has 15 minutes, the engine's own limit: enough for several gigabytes on a normal line, to raise when an organisation needs more.
+- **Inside:** `LEEME.md` saying what each folder is; `registro/` (the files as they are) and `registro.bundle` (with its history, for git); `chats/<agente>.md` to read; `archivos/` with documents, images and voice notes under readable names; `decisiones.csv`, `tareas.csv`, `contactos.csv`, `personas.csv`; `datos/<table>.json` with every other table of the organisation.
 - **Never inside:** passwords, tokens, keys' hashes, device tokens, runs' transcripts (internal, 90 days).
 - **From the inventory:** the job walks the catalog's tables; one neither exported nor listed as left out, with its reason, fails a test. So the export doesn't fall behind.
-- **One at a time per organisation**, at most one a day. When the organisation is deleted its exports go too, so the last download ends that day even if its 7 days haven't.
+- **What can't be read is named** in `FALTA.txt`; the database failing breaks the download, so a cut ZIP never looks whole.
+- **The link is the key**, for 7 days: `setup-env.sh` keeps `/exports/` out of Cloud Run's request log, and must have run on an environment before its app offers the export.
 - **Proof:** an organisation with one of everything is exported, and the ZIP is opened and compared with the database: the same count of messages, files and commits. Another organisation's ids appear nowhere in it. Beta: Álvaro opens one of organisation Ghostaff.
 
 ### 3. Close an organisation, and delete it after the grace period
@@ -106,10 +107,10 @@ The two tests above, checked by a second agent on 2026-12-23. Red when a table, 
 - **`close_organization(target_org, typed_name)`**: an owner; the name typed must match. Writes `organizations.closing_at` and tells the other owners. **`reopen_organization`**: any of its owners, until the day.
 - **While it closes nothing runs and nobody gets in.** One check for all, `organisation_open(org)`, in every function that reads `memberships` to decide (`is_member`, but also `is_owner`, `agent_level`, `thread_level_for`, `readable_threads`, `accept_invitation`: the chats don't go through `is_member`), and in every engine function that takes work on the clock or from outside: scheduled runs, routines, wakes, spare credit, pushes, the record's sync, read keys, WhatsApp, health readings, people's own tools. Owners read the date through a function of its own, as `organizations` closes to them too. A test signs in as an owner and walks every table of a closing organisation, finding nothing; another walks the tick's steps and fails on one that starts work for a closing organisation. Runs under way are stopped. Owners keep three things: see the date, export, reopen.
 - **Accounts stay connected but unused** in those days, so that reopening gives everything back; an owner who wants them out now disconnects first.
-- **On the day, `purgeOrganisation`**, a step of the tick. It can be repeated at any point: each part checks what is left and deletes it, and the database row goes last, so a failure half way never leaves something nobody can find. It starts by writing its slip and stopping any export under way.
+- **On the day, `purgeOrganisation`**, a step of the tick. It can be repeated at any point: each part checks what is left and deletes it, and the database row goes last, so a failure half way never leaves something nobody can find. It starts by writing its slip.
   1. Outside grants revoked (failures noted, not blocking: the token is deleted next).
   2. Vault: every secret labelled `org_id=<org>` or named `org-<org>-`.
-  3. Its folders in every bucket, `exports` included, through the Storage API.
+  3. Its folders in every bucket (`organisation_objects`), through the Storage API.
   4. Its agents' users in Forgejo, found as the repo's collaborators, so those of agents removed long ago go too; then the repo. A record on the customer's GitHub is left alone.
   5. Its service accounts in the tenants project, found by the organisation's id in their description, for the same reason.
   6. Its rows in BigQuery `usage`.
@@ -160,3 +161,4 @@ Only existing pieces: `ListSection`, `ListRow` with the red tone, `Field`, `Butt
 - The privacy and terms reviewed by someone who knows the law, then published; the web page published. The review also answers: may a name stay on what a person decided once their account is deleted, or does it become «Antiguo miembro» there too?
 - Play Console: the deletion link and the data safety form.
 - Production's database on the Pro plan (backups), already on the release list.
+- Before the app offers the export, per environment: `bash scripts/setup-env.sh beta|prod`, which keeps the export's links out of the request log.

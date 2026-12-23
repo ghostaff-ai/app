@@ -30,6 +30,7 @@ import { listPlan } from '@ghostaff/shared/services';
 import { googleOAuth, googleTools } from './google';
 import { guidedToolsFor, supabaseGuidedStore } from './guidedAccounts';
 import { supabaseGuidedSecretOrphans, supabaseGuideStore, sweepGuidedSecrets } from './guides';
+import { supabaseExportStore } from './export';
 import { endLeftConnections, supabaseConnectionExits } from './connectionExits';
 import { supabaseConnectionSecretOrphans, sweepConnectionSecrets } from './connectionSecretOrphans';
 import { googleBusinessTools } from './googleBusiness';
@@ -689,6 +690,14 @@ const app = createApp({
   store: supabaseStore(admin),
   ...(leadsOrg ? { leads: { store: supabaseLeadsStore(admin, leadsOrg, afterAgentWrite) } } : {}),
   answers: { store: supabaseAnswersStore(admin) },
+  exports: {
+    store: supabaseExportStore(admin),
+    recordFor: (orgId) => recordRepoOf(recordSync, orgId),
+    async recordBundle(orgId) {
+      const org = await recordStore.orgWithRecord(orgId);
+      return org?.host === 'ghostaff' && forgejoAdminClient ? forgejoAdminClient.bundle(org.repo) : null;
+    },
+  },
   outsideEvents: { store: supabaseOutsideEventsStore(admin, supabaseAnswersStore(admin)) },
   handoffs: {
     store: handoffStore,
