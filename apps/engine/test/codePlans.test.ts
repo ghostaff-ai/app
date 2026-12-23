@@ -72,14 +72,19 @@ describe('mirrorChanges', () => {
     expect(mirror([plan('x', 'ready')], [task('x', { state: 'doing' })])).toEqual([]);
   });
 
-  it('updates the stage, and the state follows it', () => {
+  it('puts a task en marcha when its plan moves to ongoing', () => {
     expect(mirror([plan('x', 'ongoing')], [task('x')])).toEqual([{ kind: 'update', id: 'x', file: { source: { repo: REPO, plan: 'x', stage: 'ongoing' }, state: 'doing' } }]);
-    expect(mirror([plan('x', 'ready')], [task('x', { stage: 'ongoing', state: 'doing' })])).toEqual([{ kind: 'update', id: 'x', file: { source: { repo: REPO, plan: 'x', stage: 'ready' }, state: 'todo' } }]);
   });
 
-  it('updates the title, with the state following the stage', () => {
-    expect(mirror([plan('x', 'ready', 'Nuevo')], [task('x')])).toEqual([{ kind: 'update', id: 'x', file: { title: 'Nuevo' } }]);
-    expect(mirror([plan('x', 'ready', 'Nuevo')], [task('x', { state: 'doing' })])).toEqual([{ kind: 'update', id: 'x', file: { title: 'Nuevo', state: 'todo' } }]);
+  it('never demotes a task en marcha whose plan moves to ready', () => {
+    for (const stage of ['ongoing', 'ideas', 'retirado'] as const) {
+      expect(mirror([plan('x', 'ready')], [task('x', { stage, state: 'doing' })])).toEqual([{ kind: 'update', id: 'x', file: { source: { repo: REPO, plan: 'x', stage: 'ready' } } }]);
+    }
+  });
+
+  it('writes only the title when only the title changed, keeping what the wake set', () => {
+    expect(mirror([plan('x', 'ready', 'Nuevo')], [task('x', { state: 'doing' })])).toEqual([{ kind: 'update', id: 'x', file: { title: 'Nuevo' } }]);
+    expect(mirror([plan('x', 'ongoing', 'Nuevo')], [task('x', { stage: 'ongoing' })])).toEqual([{ kind: 'update', id: 'x', file: { title: 'Nuevo' } }]);
   });
 
   it('keeps the state of an idea the plan went back to', () => {

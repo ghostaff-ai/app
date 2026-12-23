@@ -41,7 +41,7 @@ export function codePlanTitle(raw: string, plan: string): string {
 }
 
 const FURTHEST: Record<CodePlan['stage'], number> = { ideas: 0, ready: 1, ongoing: 2 };
-/** A plan's task's state by its folder; an idea says nothing of it. */
+/** A new task's state by its plan's folder; an idea makes no task. */
 const STATE_IN: Partial<Record<PlanSourceStage, PlanState>> = { ready: 'todo', ongoing: 'doing' };
 
 const compare = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
@@ -67,12 +67,13 @@ function update(task: MirroredTask, found: CodePlan | undefined): PlanTaskFileCh
   // An idea is never read, so what it is called is not known: its task keeps its title.
   const renamed = found !== undefined && found.stage !== 'ideas' && found.title !== task.title;
   if (!moved && !renamed) return null;
-  const state = STATE_IN[stage];
+  // Evidence wins over the folder (the wake puts a task en marcha while its plan is still in ready/): only a move
+  // to ongoing/ changes a state, and never a done task's.
+  const starts = moved && stage === 'ongoing' && task.state === 'todo';
   return {
     ...(renamed && { title: found.title }),
     ...(moved && { source: { ...task.source, stage } }),
-    // A done task stays done: only evidence reopens it.
-    ...(state && task.state !== 'done' && state !== task.state && { state }),
+    ...(starts && { state: 'doing' as const }),
   };
 }
 
