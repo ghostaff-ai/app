@@ -23,6 +23,8 @@ add() { # files..., committed on the current branch
   g add -A && g commit -qm "add $*"
 }
 on() { g checkout -q "$1"; }
+# --fix commits: give it an identity, as CI's runner has none.
+export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
 run() { (cd "$repo" && bash "$script" "$@") >"$work/out" 2>&1; }
 
 # Passes: a branch adding a migration after develop's newest.
