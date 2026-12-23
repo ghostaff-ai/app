@@ -6,7 +6,7 @@
 
 ## What happened (2026-11-28)
 
-Álvaro appeared twice in Órdago's Personas, both owners: one account from signing in with the email code (alvaro.francisco.gil@gmail.com, which created Órdago on 2026-11-12) and one from Google (xxpowervaroxx@gmail.com, from 2026-11-17, with his photo and his chats). Supabase links sign-ins only when the email matches, so two addresses make two people. The app had no way to remove either, so the old account was deleted by hand with `scripts/db-admin.sh beta DELETE /auth/v1/admin/users/<id>`, at Álvaro's word, after checking it held nothing but `created_by` references (set to null on delete) and the test organisation Panaderia, deleted with it.
+Álvaro appeared twice in Órdago's Personas, both owners: one account from signing in with the email code (his personal Gmail, which created Órdago on 2026-11-12) and one from Google (another Gmail, from 2026-11-17, with his photo and his chats). Supabase links sign-ins only when the email matches, so two addresses make two people. The app had no way to remove either, so the old account was deleted by hand with `scripts/db-admin.sh beta DELETE /auth/v1/admin/users/<id>`, at Álvaro's word, after checking it held nothing but `created_by` references (set to null on delete) and the test organisation Panaderia, deleted with it.
 
 ## What the product lacks
 
