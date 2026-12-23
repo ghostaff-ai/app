@@ -2,6 +2,7 @@ import { describeError } from '@ghostaff/shared';
 import { createPersonalSpace } from '@ghostaff/shared/services';
 import { router } from 'expo-router';
 import { useState } from 'react';
+import { View } from 'react-native';
 import { Buildings, EnvelopeSimple, User } from '@/components/icons';
 import { DeleteAccountLink } from '@/components/onboarding/DeleteAccountLink';
 import { OnboardingStep } from '@/components/onboarding/OnboardingStep';
@@ -70,14 +71,16 @@ export default function Start() {
           onPress={() => router.push('/unirme')}
         />
       ) : null}
-      <OptionCard title="Para mí" body="Tu asistente personal" icon={User} selected={purpose === 'personal'} onPress={() => setPurpose('personal')} />
-      <OptionCard
-        title="Para mi empresa"
-        body="Un equipo de agentes"
-        icon={Buildings}
-        selected={purpose === 'company'}
-        onPress={() => setPurpose('company')}
-      />
+      <View accessibilityRole="radiogroup" accessibilityLabel="Para quién es">
+        <OptionCard title="Para mí" body="Tu asistente personal" icon={User} selected={purpose === 'personal'} onPress={() => setPurpose('personal')} />
+        <OptionCard
+          title="Para mi empresa"
+          body="Un equipo de agentes"
+          icon={Buildings}
+          selected={purpose === 'company'}
+          onPress={() => setPurpose('company')}
+        />
+      </View>
     </OnboardingStep>
   );
 }

@@ -214,6 +214,7 @@ export default function Herramientas() {
       {onRunner ? (
         <ListSection
           header="Google Cloud"
+          choice={googleOpen ? 'Google Cloud' : undefined}
           footer={
             googleOpen && agent.googleAccess === 'own' ? (
               <>

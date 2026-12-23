@@ -20,7 +20,7 @@ export default function PreguntasAlDia() {
   return (
     <PushPage>
       <ScreenTitle subtitle="Primero las que liberan más trabajo. Las demás esperan a la mañana siguiente; una con fecha te llega siempre.">Preguntas al día</ScreenTitle>
-      <ListSection>
+      <ListSection choice="Preguntas al día">
         {NUMBERS.map((n) => (
           <ListRow
             key={n}

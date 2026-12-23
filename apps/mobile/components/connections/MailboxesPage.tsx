@@ -151,7 +151,7 @@ function AllMailboxes() {
       </View>
 
       {mailboxes.length ? (
-        <ListSection header={mailboxes.length === 1 ? 'Buzón' : 'Buzones'} footer={note ?? undefined}>
+        <ListSection header={mailboxes.length === 1 ? 'Buzón' : 'Buzones'} choice={owner ? 'Buzón' : undefined} footer={note ?? undefined}>
           {mailboxes.map((m) => (
             <MailboxRow key={m.id} mailbox={m} selected={m.id === chosen} onPress={owner ? () => setChosen(m.id === chosen ? null : m.id) : undefined} />
           ))}

@@ -3,7 +3,7 @@ import type { Agent, AgentAccess } from '@ghostaff/shared';
 import { getAgent, listAgentAccess, listAgents, setAgentReportsTo, setAgentReportsToAgent } from '@ghostaff/shared/services';
 import { Stack, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ScrollView } from 'react-native';
+import { ScrollView, View } from 'react-native';
 import { ErrorText, ListRow, ListSection, Loading, Notice } from '@/components/ui';
 import { supabase } from '@/lib/supabase';
 import { possibleBosses } from '@/lib/team/filters';
@@ -65,32 +65,34 @@ export default function Responsable() {
   return (
     <ScrollView className="flex-1 bg-surface" contentContainerClassName="px-5 pb-16">
       <Stack.Screen options={{ title: 'Responde ante' }} />
-      <ListSection
-        footer={`Le llega todo lo que ${agent.name} dice en su chat: lo que cuenta, lo que pregunta y lo que falla, aunque no lo abra. Los demás lo siguen leyendo y contestando.${
-          hidden.length ? ` Para elegir a ${hidden.map((p) => p.displayName).join(', ')}, primero dale acceso en «Quién lo ve».` : ''
-        }`}
-      >
-        {seeing.map((p) => (
-          <ListRow
-            key={p.userId}
-            testID={`reports-to-${p.userId}`}
-            title={p.displayName}
-            subtitle={p.role === 'owner' ? 'Propietario' : null}
-            checked={agent.reportsTo === p.userId}
-            onPress={() => void pick({ person: p.userId })}
-          />
-        ))}
-      </ListSection>
-      {bosses.length ? (
+      <View accessibilityRole="radiogroup" accessibilityLabel="Responde ante">
         <ListSection
-          header="O bajo otro agente"
-          footer={`Lo que ${agent.name} necesite le llega primero a ese agente, que lo resuelve o se lo pasa a su persona. No sale en Equipo: está en la ficha de su agente, en «A su cargo». Las decisiones siguen llegando a una persona.`}
+          footer={`Le llega todo lo que ${agent.name} dice en su chat: lo que cuenta, lo que pregunta y lo que falla, aunque no lo abra. Los demás lo siguen leyendo y contestando.${
+            hidden.length ? ` Para elegir a ${hidden.map((p) => p.displayName).join(', ')}, primero dale acceso en «Quién lo ve».` : ''
+          }`}
         >
-          {bosses.map((b) => (
-            <ListRow key={b.id} testID={`reports-to-agent-${b.id}`} title={b.name} checked={agent.reportsToAgent === b.id} onPress={() => void pick({ boss: b.id })} />
+          {seeing.map((p) => (
+            <ListRow
+              key={p.userId}
+              testID={`reports-to-${p.userId}`}
+              title={p.displayName}
+              subtitle={p.role === 'owner' ? 'Propietario' : null}
+              checked={agent.reportsTo === p.userId}
+              onPress={() => void pick({ person: p.userId })}
+            />
           ))}
         </ListSection>
-      ) : null}
+        {bosses.length ? (
+          <ListSection
+            header="O bajo otro agente"
+            footer={`Lo que ${agent.name} necesite le llega primero a ese agente, que lo resuelve o se lo pasa a su persona. No sale en Equipo: está en la ficha de su agente, en «A su cargo». Las decisiones siguen llegando a una persona.`}
+          >
+            {bosses.map((b) => (
+              <ListRow key={b.id} testID={`reports-to-agent-${b.id}`} title={b.name} checked={agent.reportsToAgent === b.id} onPress={() => void pick({ boss: b.id })} />
+            ))}
+          </ListSection>
+        ) : null}
+      </View>
       <ErrorText>{error}</ErrorText>
     </ScrollView>
   );

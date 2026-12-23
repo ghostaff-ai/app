@@ -92,7 +92,7 @@ function FirstStep({ orgId }: { orgId: string }) {
           </Text>
           <Text className="mt-2 text-base text-muted">Cuéntalo con tus palabras, escrito o en un audio. Lo preparáis juntos en una conversación, y no empieza hasta que tú lo digas.</Text>
           <Text className="mt-8 text-footnote font-semibold text-muted">Por ejemplo</Text>
-          <View className="mt-2 flex-row flex-wrap gap-2">
+          <View accessibilityRole="radiogroup" accessibilityLabel="Por ejemplo" className="mt-2 flex-row flex-wrap gap-2">
             {AGENT_EXAMPLES.map((x) => (
               <Chip key={x.label} testID={`example-${x.label}`} label={x.label} on={prefill?.text === x.text} onPress={() => setPrefill({ key: `${x.label}-${Date.now()}`, text: x.text })} />
             ))}

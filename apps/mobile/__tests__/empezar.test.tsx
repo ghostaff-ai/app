@@ -28,7 +28,7 @@ describe('Empezar: what Ghostaff is for', () => {
   it('creates your personal space and opens it', async () => {
     mockCreatePersonalSpace.mockResolvedValue({ id: 'p1', slug: 'personal', name: 'Personal', kind: 'personal' });
     await render(<Start />);
-    await fireEvent.press(screen.getByRole('button', { name: /Para mí/ }));
+    await fireEvent.press(screen.getByRole('radio', { name: /Para mí/ }));
     await fireEvent.press(screen.getByRole('button', { name: 'Seguir' }));
     await waitFor(() => expect(mockEnter).toHaveBeenCalledWith('p1'));
     expect(mockCreatePersonalSpace).toHaveBeenCalledTimes(1);
@@ -37,7 +37,7 @@ describe('Empezar: what Ghostaff is for', () => {
 
   it('goes on to name the company', async () => {
     await render(<Start />);
-    await fireEvent.press(screen.getByRole('button', { name: /Para mi empresa/ }));
+    await fireEvent.press(screen.getByRole('radio', { name: /Para mi empresa/ }));
     await fireEvent.press(screen.getByRole('button', { name: 'Seguir' }));
     expect(mockPush).toHaveBeenCalledWith('/crear-empresa');
     expect(mockCreatePersonalSpace).not.toHaveBeenCalled();
@@ -59,7 +59,7 @@ describe('Empezar: what Ghostaff is for', () => {
   it('says so in Spanish when you have too many spaces', async () => {
     mockCreatePersonalSpace.mockRejectedValue(Object.assign(new Error('too many organisations'), { code: '54000' }));
     await render(<Start />);
-    await fireEvent.press(screen.getByRole('button', { name: /Para mí/ }));
+    await fireEvent.press(screen.getByRole('radio', { name: /Para mí/ }));
     await fireEvent.press(screen.getByRole('button', { name: 'Seguir' }));
     expect(await screen.findByText('Ya tienes demasiados espacios.')).toBeOnTheScreen();
   });

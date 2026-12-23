@@ -76,6 +76,7 @@ export default function ASuCargo() {
             key={c.id}
             testID={`put-under-${c.id}`}
             title={c.name}
+            multiple
             checked={c.reportsToAgent === agent.id}
             onPress={() => void put(c)}
           />

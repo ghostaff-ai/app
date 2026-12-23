@@ -179,14 +179,14 @@ export function WidgetEditSheet({
                 <Field testID="widget-edit-name" label="Título" placeholder={widget.ref.title} value={draft.name} onChangeText={(name) => setDraft((d) => ({ ...d!, name }))} maxLength={200} editable={!busy} />
 
                 <Text className="mb-2 mt-5 text-footnote font-medium text-ink">Estilo</Text>
-                <View className="flex-row gap-2.5">
+                <View accessibilityRole="radiogroup" accessibilityLabel="Estilo" className="flex-row gap-2.5">
                   {STYLES.map((s) => (
                     <StyleSwatch key={s} style={s} color={draft.color} on={draft.style === s} onPress={() => set({ style: s })} />
                   ))}
                 </View>
 
                 <Text className="mb-2 mt-5 text-footnote font-medium text-ink">Color</Text>
-                <View className="flex-row gap-3">
+                <View accessibilityRole="radiogroup" accessibilityLabel="Color" className="flex-row gap-3">
                   {COLORS.map((k) => (
                     <Pressable
                       key={k}
@@ -208,7 +208,7 @@ export function WidgetEditSheet({
                 {charts.length > 1 ? (
                   <>
                     <Text className="mb-2 mt-5 text-footnote font-medium text-ink">Gráfico</Text>
-                    <View className="flex-row flex-wrap gap-2">
+                    <View accessibilityRole="radiogroup" accessibilityLabel="Gráfico" className="flex-row flex-wrap gap-2">
                       {charts.map((k) => (
                         <Chip key={k} testID={`widget-chart-${k}`} label={CHART_NAMES[k]} on={draft.chart === k} onPress={() => set({ chart: k })} />
                       ))}
