@@ -713,3 +713,37 @@ part changed.
 - **The stethoscope's neck strap** failed the strap check once it ran on it (39 degrees in one
   step: its two ends are close together at the front and it went into them straight). It now
   hangs as a cord (`neck_drape`), each end reached in one curve, 5 degrees at most.
+
+## Round 18: the head's parts cleaned up (2026-12-23)
+
+Álvaro: «the rest of the head is perfect»; only these eight parts changed, every other part's
+file is byte for byte as round 17 left it.
+
+- **Painting over a part's own pictures** (`assemble.py`): the head's rigid parts keep Tripo's
+  colour, normal and roughness pictures (`CUT_ONLY`), so a fault painted into them can be fixed
+  there.
+  - `calm` quiets a patch, chosen by a box (fractions of the part's size) or by a colour range.
+    It can average its colours (`paint`), paint it in its typical colour (`match`), keep two
+    cloths' colours apart where they meet (`split`), set one clean colour (`colour`), make it flat
+    to the light (`flat`) and glossy (`rough`), and smooth its shape (`polish`).
+  - `tame` brings colours that are too saturated down to the rest's.
+  - `colour_like` repaints a part in another part's median colour, keeping its own shading.
+- **Bun** in the hair's colour (`colour_like: hair-bob`; «the same color of the other haircuts»).
+- **Crown**: its jewels are one clean violet, glossy and flat to the light, with crisp edges
+  (`calm` by their colour range, only patches at least 6 pixels wide, so the gold's sheen is
+  left alone).
+- **Top hat**: the specks and streaks above its ribbon are painted away, with the hat and the
+  ribbon each kept in its own colour (`split`; «noise right on top of the lazo»). Painting the
+  whole band one typical colour left a grey, jagged edge.
+- **Mortarboard**: the same under its board («noise below the horizontal part»). Smoothing the
+  shape there as well opened a dark crease where the cap meets the board, so only the colours
+  are painted.
+- **Visor**: the bluer stripe across its front is painted like the rest (`match` over its top
+  40%). Bringing the saturation down alone (`tame`) didn't remove it.
+- **Sprout and coffee mug** placed as Álvaro moved them on the creator page (`place`, the page's
+  matrix as saved): the sprout turned about 80 degrees and moved 5 cm, the mug moved about 1.4 cm.
+- **Headset** back to its full size (round 15's `thin` undone), with only the microphone arm
+  2 cm lower (`drop`; «make the microphone lower without changing the overall shape»). Lowered,
+  the arm comes round to the mouth 1.5 cm below the head's slot, in front of the face, so
+  `zones.py` allows that and nothing else (`FRONT_ALLOWED`). Shrinking it to fit was round 15,
+  which Álvaro didn't want.

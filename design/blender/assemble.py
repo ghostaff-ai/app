@@ -109,9 +109,10 @@ AGENTS = {
         'arms': [(0, 0), (0, 0)],
         'props': [
             # perched as on Secretaría, then moved by hand by Álvaro on the creator
-            # page (2026-12-19)
+            # page (2026-12-19); in the other hairstyles' colour (`colour_like`; Álvaro, 2026-12-23)
             ('perch', 'bun', {'size': 0.19, 'toward': (0.35, 0.45, 0.85), 'sink': 0.3, 'placed_tilted': True,
-                              'place': [0.79301, 0.56461, 0.22881, 0, -0.56273, 0.53499, 0.63017, 0, 0.2334, -0.62849, 0.74198, 0, 0.53739, 0.34012, -0.58898, 1]}),
+                              'place': [0.79301, 0.56461, 0.22881, 0, -0.56273, 0.53499, 0.63017, 0, 0.2334, -0.62849, 0.74198, 0, 0.53739, 0.34012, -0.58898, 1],
+                              'colour_like': 'hair-bob'}),
             # drooping to one side, its band hugging the crown above the eyes
             ('cap', 'beret', {'size': 0.5, 'at': (0.011, 0.04), 'bottom': 0.80, 'turn': (0, -8, 0), 'spin': 90}),
             # each cup then placed by hand by Álvaro on the creator page (2026-12-19;
@@ -149,28 +150,43 @@ AGENTS = {
             # The crown rests on the head keeping its shape, upright on the head's axis
             # (x 0.008, y 0.037 since the base was straightened; 0.027 before): hugged, its rim spread out where it met the head
             # (Álvaro, 2026-12-22: «crown is weird, specially the part touching the head»)
-            ('cap', 'crown', {'size': 0.46, 'at': (0.008, 0.037), 'bottom': 1.3, 'turn': (0, 0, 0), 'spin': 0, 'rest': 0.0, 'open': True}),
+            # Its jewels clean, glossy and of one clear violet, their edges crisp (`calm`; Álvaro,
+            # 2026-12-23: «the crown could look a bit better in the jewels»)
+            ('cap', 'crown', {'size': 0.46, 'at': (0.008, 0.037), 'bottom': 1.3, 'turn': (0, 0, 0), 'spin': 0, 'rest': 0.0, 'open': True,
+                              'calm': [{'hue': (0.68, 0.82), 'sat_min': 0.25, 'open': 6, 'polish': 6, 'paint': 6,
+                                        'colour': (0.7, 0.85), 'flat': True, 'rough': 0.1}]}),
             # all of it in its band's blue, resting over the head so none of the head
             # shows through it (Álvaro, 2026-12-22), centred by its band
             ('cap', 'visor', {'size': 0.6, 'at': (0.008, 0.039), 'bottom': 1.3, 'turn': (0, 0, 0), 'spin': 0, 'rest': 0.004,
-                              'centre': (0.6, 1.0), 'recolour': (0.2, 0.55)}),
+                              'centre': (0.6, 1.0), 'recolour': (0.2, 0.55),
+                              # the bluer stripe across its front painted like the rest (Álvaro, 2026-12-23)
+                              'calm': [{'box': ((0, 1), (0, 1), (0.6, 1.0)), 'match': 24}]}),
             # rigid hats keep their shape and come down onto the head (`rest`): hugged,
             # their brims rippled and the head showed through the hard hat
             ('cap', 'hard-hat', {'size': 0.56, 'at': (0.006, 0.01), 'bottom': 1.3, 'turn': (0, 0, 0), 'spin': 0, 'rest': 0.004}),
             # upright on the head's axis and bigger: tilted and off it, it looked unbalanced (2026-12-22)
-            ('cap', 'top-hat', {'size': 0.52, 'at': (0.008, 0.039), 'bottom': 1.3, 'turn': (0, 0, 0), 'spin': 0, 'rest': 0.004}),
+            # Above its ribbon the specks and streaks painted away, crown and ribbon each in its own
+            # smooth colour (`calm`; Álvaro, 2026-12-23: «some noise right on top of the lazo»)
+            ('cap', 'top-hat', {'size': 0.52, 'at': (0.008, 0.039), 'bottom': 1.3, 'turn': (0, 0, 0), 'spin': 0, 'rest': 0.004,
+                                'calm': [{'box': ((0, 1), (0, 1), (0.30, 0.62)), 'split': 24}]}),
             ('cap', 'propeller-cap', {'size': 0.50, 'at': (0.006, 0.02), 'bottom': 1.3, 'turn': (0, 0, 0), 'spin': 0, 'rest': 0.004}),
             # centred by its board on the head's axis, not with its tassel (2026-12-22)
-            ('cap', 'mortarboard', {'size': 0.56, 'at': (0.008, 0.039), 'bottom': 1.3, 'turn': (0, 0, 0), 'spin': 0, 'rest': 0.004, 'centre': (0.75, 1.0)}),
+            # under its board the specks painted away (`calm`; Álvaro, 2026-12-23: «some noise
+            # below the horizontal part»); smoothing its shape there too opened a dark crease
+            ('cap', 'mortarboard', {'size': 0.56, 'at': (0.008, 0.039), 'bottom': 1.3, 'turn': (0, 0, 0), 'spin': 0, 'rest': 0.004, 'centre': (0.75, 1.0),
+                                    'calm': [{'box': ((0, 1), (0, 1), (0.5, 0.75)), 'split': 24}]}),
             # a small idea above the head, straight up (its own lean undone in FIX) and not touching it (2026-12-22)
             ('perch', 'lightbulb', {'size': 0.22, 'toward': (0.0, 0.0, 1.0), 'sink': -0.12, 'lean': 0.0}),
-            ('perch', 'sprout', {'size': 0.26, 'toward': (0.05, 0.0, 1.0), 'sink': 0.12, 'lean': 0.2}),
+            # turned about 80 degrees and moved by Álvaro on the creator page (2026-12-23)
+            ('perch', 'sprout', {'size': 0.26, 'toward': (0.05, 0.0, 1.0), 'sink': 0.12, 'lean': 0.2,
+                                 'place': [0.16776, 0, 0.98583, 0, 0, 1, 0, 0, -0.98583, 0, 0.16776, 0, -0.012802, 0, -0.048294, 1]}),
             # as the headphones' first fitting; its microphone arm is not a cup (`cup_min`). 1.5 cm
             # further forward, and the arm laid round the face 8 mm off it: Tripo's ran straight
             # through the ghost's wide face (Álvaro, 2026-12-22: «the mic is going inside the ghost»).
-            # The microphone 0.45 times its size and the arm 2 cm lower, 1.5 cm under the eye and
-            # just above the neck (Álvaro, 2026-12-22: «the headset mic is into the eye»)
-            ('ears', 'headset', {'size': 0.48, 'at': 0.74, 'cup_min': 0.3, 'ahead': 0.015, 'boom': 0.008, 'thin': 0.45, 'drop': 0.02}),
+            # The arm 2 cm lower, clear of the eye (Álvaro, 2026-12-22: «the headset mic is into the
+            # eye»), at its full size (2026-12-23: «just make the microphone lower without changing the
+            # overall shape»): its front reaches into the neck, allowed in zones.py's FRONT_ALLOWED
+            ('ears', 'headset', {'size': 0.48, 'at': 0.74, 'cup_min': 0.3, 'ahead': 0.015, 'boom': 0.008, 'drop': 0.02}),
             # hair: a cap over the whole head down to the cheeks, its fringe above the eyes;
             # lower, a little flatter and hugging more of the head than first fitted, which
             # sat too high (Álvaro, 2026-12-22). Each hairstyle is turned (`spin`) so the face it
@@ -248,7 +264,9 @@ AGENTS = {
             # a tiny mug standing on top of the head, its handle out to the side (FIX), its cup on
             # the middle of the head (`shift`: the handle had pushed it 2.4 cm aside and 1.6 cm
             # forward; Álvaro, 2026-12-22: «place it in the center of the head»)
-            ('perch', 'coffee-mug', {'size': 0.2, 'toward': (0.0, 0.0, 1.0), 'sink': 0.02, 'lean': 0.0, 'shift': (0.024, 0.016)}),
+            # moved by Álvaro on the creator page (2026-12-23)
+            ('perch', 'coffee-mug', {'size': 0.2, 'toward': (0.0, 0.0, 1.0), 'sink': 0.02, 'lean': 0.0, 'shift': (0.024, 0.016),
+                                     'place': [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, -0.005063, 0, 0.013354, 1]}),
         ],
     },
     # Other tries of the creator's parts, for Álvaro to compare on the page
@@ -1401,6 +1419,235 @@ def recolour(p, hues):
         print('recoloured', p.name, img.name, int(mine.sum()), 'pixels, hue', round(float(hm), 3), '->', round(float(hr), 3))
 
 
+def part_images(p):
+    """The part's pictures by what they feed: 'color' (Base Color), 'normal' and
+    'orm' (Tripo's occlusion, roughness and metal), whatever Tripo named them."""
+    out = {}
+    for m in p.data.materials:
+        for l in m.node_tree.links:
+            n, to = l.from_node, l.to_node
+            if n.type != 'TEX_IMAGE' or not n.image:
+                continue
+            if to.type == 'BSDF_PRINCIPLED' and l.to_socket.name == 'Base Color':
+                out['color'] = n.image
+            elif to.type == 'NORMAL_MAP':
+                out['normal'] = n.image
+            elif to.type == 'SEPARATE_COLOR' or to.type == 'SEPRGB':
+                out['orm'] = n.image
+    return out
+
+
+def pixels(img):
+    px = np.empty(img.size[0] * img.size[1] * 4, np.float32)
+    img.pixels.foreach_get(px)
+    return px.reshape(img.size[1], img.size[0], 4)
+
+
+def put_pixels(img, px):
+    img.pixels.foreach_set(px.ravel())
+    img.pack()
+
+
+def box_blur(a, r):
+    """Mean over a (2r+1) square, edges clamped: a 2-D array or one per channel."""
+    k = 2 * r + 1
+    for ax in (0, 1):
+        pad = [(0, 0)] * a.ndim
+        pad[ax] = (r + 1, r)
+        c = np.cumsum(np.pad(a, pad, mode='edge'), axis=ax, dtype=np.float64)
+        a = (np.take(c, range(k, c.shape[ax]), axis=ax) - np.take(c, range(0, c.shape[ax] - k), axis=ax)) / k
+    return a.astype(np.float32)
+
+
+def uv_mask(p, polys, w, h, grow=2):
+    """The picture's pixels under `polys`' texture coordinates (rows from the
+    bottom, as Blender keeps them), grown by `grow` px over the seams."""
+    mask = np.zeros((h, w), bool)
+    uvl = p.data.uv_layers.active.data
+    for f in polys:
+        uv = np.array([uvl[li].uv[:] for li in f.loop_indices]) * (w, h)
+        for k in range(1, len(uv) - 1):
+            a, b, c = uv[0], uv[k], uv[k + 1]
+            x0, y0 = np.maximum(np.floor(np.minimum(np.minimum(a, b), c)).astype(int) - grow, 0)
+            x1, y1 = np.minimum(np.ceil(np.maximum(np.maximum(a, b), c)).astype(int) + grow, (w - 1, h - 1))
+            if x1 < x0 or y1 < y0:
+                continue
+            X, Y = np.meshgrid(np.arange(x0, x1 + 1) + 0.5, np.arange(y0, y1 + 1) + 0.5)
+            d = (b[1] - c[1]) * (a[0] - c[0]) + (c[0] - b[0]) * (a[1] - c[1])
+            if abs(d) < 1e-9:
+                continue
+            l1 = ((b[1] - c[1]) * (X - c[0]) + (c[0] - b[0]) * (Y - c[1])) / d
+            l2 = ((c[1] - a[1]) * (X - c[0]) + (a[0] - c[0]) * (Y - c[1])) / d
+            e = grow / max(1.0, np.linalg.norm(b - a), np.linalg.norm(c - b), np.linalg.norm(a - c))
+            mask[y0:y1 + 1, x0:x1 + 1] |= (l1 >= -e) & (l2 >= -e) & (1 - l1 - l2 >= -e)
+    return mask
+
+
+def calm(p, spec):
+    """Quiet a noisy patch of a part (Álvaro, 2026-12-23: the top hat's «noise right
+    on top of the lazo», the mortarboard's under its board, the crown's jewels).
+    The patch is the faces whose middle is inside `box` ((x0, x1), (y0, y1), (z0, z1),
+    fractions of the part's extent), or whose picture there is within `hue` (lo, hi)
+    and more saturated than `sat_min`.
+    `open`: with `hue`, only blobs at least that many pixels wide. `polish`: its surface
+    smoothed that many times, the patch's edge held; `match`: painted in its typical colour,
+    shaded only softly (over that many pixels); `paint`: its
+    colours averaged over that many pixels, within the patch only, so specks go and its
+    shading stays; `flat`: its normal map made flat; `rough`: its roughness set (low
+    is glossy); `colour`: (saturation, brightness) set on its average colour; `split`: where
+    two cloths meet in the patch, each pixel goes to the nearer of its two colours and is
+    averaged over that many pixels with its own cloth only, so the border stays clean."""
+    if spec.get('polish'):
+        weld(p)   # first: it renumbers the points the patch is made of
+    imgs = part_images(p)
+    co = np.array([v.co[:] for v in p.data.vertices])
+    lo, hi = co.min(0), co.max(0)
+    col = imgs['color']
+    w, h = col.size
+    px = pixels(col)
+    if 'box' in spec:
+        (x0, x1), (y0, y1), (z0, z1) = spec['box']
+        f0, f1 = lo + np.array((x0, y0, z0)) * (hi - lo), lo + np.array((x1, y1, z1)) * (hi - lo)
+        polys = [f for f in p.data.polygons if np.all((np.array(f.center[:]) >= f0) & (np.array(f.center[:]) <= f1))]
+        mask = uv_mask(p, polys, w, h)
+    else:
+        hh, ss, _ = rgb_hsv(px[..., :3].reshape(-1, 3))
+        mask = ((hh >= spec['hue'][0]) & (hh <= spec['hue'][1]) & (ss > spec.get('sat_min', 0.15))).reshape(h, w)
+        if spec.get('open'):   # only blobs at least that wide: a sheen's thin streaks go
+            r = spec['open']
+            mask = box_blur(box_blur(mask.astype(np.float32), r) > 0.999, r) > 0.001
+        uvl = p.data.uv_layers.active.data
+        polys = []
+        for f in p.data.polygons:
+            uv = np.mean([uvl[li].uv[:] for li in f.loop_indices], 0)
+            if mask[min(h - 1, int(uv[1] * h)), min(w - 1, int(uv[0] * w))]:
+                polys.append(f)
+    if not polys or mask.sum() < 50:
+        raise SystemExit(f'{p.name}: `calm` {spec} found {len(polys)} faces, {int(mask.sum())} pixels')
+    if spec.get('paint'):
+        r = spec['paint']
+        m = mask.astype(np.float32)
+        wsum = box_blur(m, r)
+        for ch in range(3):
+            avg = box_blur(px[..., ch] * m, r) / np.maximum(wsum, 1e-6)
+            px[..., ch] = np.where(mask, avg, px[..., ch])
+    if spec.get('split'):   # two cloths meet in the patch: each pixel takes its own cloth's soft colour
+        r = spec['split']
+        rgb = px[..., :3]
+        a, b = np.percentile(rgb[mask].mean(-1), (25, 75))
+        ca, cb = rgb[mask & (rgb.mean(-1) <= a)].mean(0), rgb[mask & (rgb.mean(-1) >= b)].mean(0)
+        for _ in range(8):   # two-means on the patch's colours
+            near_a = ((rgb - ca) ** 2).sum(-1) < ((rgb - cb) ** 2).sum(-1)
+            ca, cb = rgb[mask & near_a].mean(0), rgb[mask & ~near_a].mean(0)
+        side = box_blur(near_a.astype(np.float32), 3) > 0.5   # a clean border between the two
+        for part_mask in (mask & side, mask & ~side):
+            m = part_mask.astype(np.float32)
+            wsum = box_blur(m, r)
+            for ch in range(3):
+                avg = box_blur(px[..., ch] * m, r) / np.maximum(wsum, 1e-6)
+                px[..., ch] = np.where(part_mask, avg, px[..., ch])
+    if spec.get('match'):   # its typical colour, shaded only softly
+        m = mask.astype(np.float32)
+        lum = px[..., :3].mean(-1)
+        soft = box_blur(lum * m, spec['match']) / np.maximum(box_blur(m, spec['match']), 1e-6)
+        typical = np.median(px[mask][:, :3], 0)
+        k = np.clip(soft / max(np.median(lum[mask]), 1e-3), 0.85, 1.15)
+        px[mask, :3] = typical * k[mask][:, None]
+    if 'colour' in spec:
+        sat, val = spec['colour']
+        hh, ss, vv = rgb_hsv(px[mask][:, :3])
+        hm = np.median(hh)
+        vv = vv / max(np.percentile(vv, 95), 1e-3) * val
+        px[mask, :3] = hsv_rgb(np.full_like(hh, hm), np.full_like(ss, sat), np.clip(vv, 0, 1))
+    put_pixels(col, px)
+    if spec.get('flat') and 'normal' in imgs:
+        n = imgs['normal']
+        npx = pixels(n)
+        m2 = mask if n.size[:] == col.size[:] else uv_mask(p, polys, *n.size)
+        npx[m2, :3] = (0.5, 0.5, 1.0)
+        put_pixels(n, npx)
+    if 'rough' in spec and 'orm' in imgs:
+        o_ = imgs['orm']
+        opx = pixels(o_)
+        m3 = mask if o_.size[:] == col.size[:] else uv_mask(p, polys, *o_.size)
+        opx[m3, 1] = spec['rough']
+        put_pixels(o_, opx)
+    if spec.get('polish'):
+        inside = set()
+        for f in polys:
+            inside.update(f.vertices)
+        b = bmesh.new()
+        b.from_mesh(p.data)
+        b.verts.ensure_lookup_table()
+        edge = {v.index for v in b.verts if v.index in inside and any(e.other_vert(v).index not in inside for e in v.link_edges)}
+        b.free()
+        vg = p.vertex_groups.new(name='calm')
+        vg.add([i for i in inside if i not in edge], 1.0, 'REPLACE')
+        bpy.context.view_layer.objects.active = p
+        md = p.modifiers.new('calm', 'CORRECTIVE_SMOOTH')
+        md.iterations, md.factor, md.smooth_type, md.use_only_smooth = spec['polish'], 0.8, 'LENGTH_WEIGHTED', True
+        md.vertex_group = 'calm'
+        with bpy.context.temp_override(object=p):
+            bpy.ops.object.modifier_apply(modifier='calm')
+        if 'calm' in p.vertex_groups:
+            p.vertex_groups.remove(p.vertex_groups['calm'])
+    print('calmed', p.name, len(polys), 'faces', int(mask.sum()), 'pixels', {k: v for k, v in spec.items() if k not in ('box', 'hue')})
+
+
+def tame(p, s_max):
+    """Bring the part's too-saturated colours (above `s_max`) to the saturation and
+    brightness of the rest, keeping their hue and variation (`tame`, Álvaro 2026-12-23:
+    the visor's «blue colored stripe on the front that is different from the rest»)."""
+    col = part_images(p)['color']
+    px = pixels(col)
+    flat = px[..., :3].reshape(-1, 3)
+    hh, ss, vv = rgb_hsv(flat)
+    mine = ss > s_max
+    rest = ~mine & (ss > 0.12)
+    if mine.sum() < 100 or rest.sum() < 100:
+        raise SystemExit(f'{p.name}: `tame` {s_max} found {mine.sum()} pixels to tame and {rest.sum()} to copy')
+    ns = np.clip(ss[mine] * np.median(ss[rest]) / np.median(ss[mine]), 0, 1)
+    nv = np.clip(vv[mine] * np.median(vv[rest]) / np.median(vv[mine]), 0, 1)
+    flat[mine] = hsv_rgb(hh[mine], ns, nv)
+    px[..., :3] = flat.reshape(px.shape[0], px.shape[1], 3)
+    put_pixels(col, px)
+    print('tamed', p.name, int(mine.sum()), 'pixels above saturation', s_max)
+
+
+def colour_like(p, src, ref):
+    """Paint the part in another part's colours (`colour_like`, Álvaro 2026-12-23: the
+    bun «the same color of the other haircuts»): every colour's hue, saturation and
+    brightness moved by how far the part's typical colour is from `ref`'s, so its own
+    shading and shine stay."""
+    before = set(bpy.data.images)
+    bpy.ops.import_scene.gltf(filepath=os.path.join(src, ref + '.glb'))
+    added = list(bpy.context.selected_objects)
+    rimgs = [o for o in added if o.type == 'MESH']
+    rimg = part_images(rimgs[0])['color'] if rimgs else None
+    if rimg is None:
+        raise SystemExit(f'colour_like: {ref} has no colour picture')
+    rh, rs, rv = rgb_hsv(pixels(rimg)[..., :3].reshape(-1, 3)[::7])
+    keep = rs > 0.12
+    th, ts, tv = np.median(rh[keep]), np.median(rs[keep]), np.median(rv[keep])
+    for o in added:
+        bpy.data.objects.remove(o)
+    for img in set(bpy.data.images) - before:
+        bpy.data.images.remove(img)
+    col = part_images(p)['color']
+    px = pixels(col)
+    hh, ss, vv = rgb_hsv(px[..., :3].reshape(-1, 3))
+    k = ss > 0.12
+    mh, ms, mv = np.median(hh[k]), np.median(ss[k]), np.median(vv[k])
+    d = (hh - mh + 0.5) % 1 - 0.5
+    nh = (th + d * 0.5) % 1
+    ns = np.clip(ss * ts / ms, 0, 1)
+    nv = np.clip(vv * tv / mv, 0, 1)
+    px[..., :3] = hsv_rgb(nh, ns, nv).reshape(px.shape[0], px.shape[1], 3)
+    put_pixels(col, px)
+    print('coloured like', ref, p.name, 'hue', round(float(mh), 3), '->', round(float(th), 3),
+          'sat', round(float(ms), 2), '->', round(float(ts), 2), 'value', round(float(mv), 2), '->', round(float(tv), 2))
+
+
 def split_pieces(p, boxes):
     """Cut pieces off a part to place on their own (`pieces`): the faces whose
     middle is inside each box ((x0, x1), (y0, y1), (z0, z1), in the part's frame
@@ -2123,6 +2370,12 @@ def build(src, name):
         frame = trim(p, o)
         if 'recolour' in o:
             recolour(p, o['recolour'])
+        if 'colour_like' in o:
+            colour_like(p, src, o['colour_like'])
+        if 'tame' in o:
+            tame(p, o['tame'])
+        for spec in o.get('calm', []):
+            calm(p, spec)
         labels = o.get('labels', [])
         if kind == 'wear':
             if 'sleeveless' in o:
