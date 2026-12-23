@@ -114,7 +114,7 @@ export default function Chat() {
   const { items: agents, loading: agentsLoading, reload: reloadAgents } = useAgents(orgId);
   const { members } = useMembers(orgId);
   const { levels, loading: levelsLoading } = useMyLevels(orgId);
-  const { chatId, messages, openedAt, readByAll, reactions, actions, pinned, sendFile, stop, loading, error, send, sendVoice, retryTranscript } = useAgentChat(orgId, agentId ?? null, openAt, onWidgets);
+  const { chatId, messages, openedAt, readByAll, reactions, actions, pinned, sendFile, stop, loadOlder, loading, error, send, sendVoice, retryTranscript } = useAgentChat(orgId, agentId ?? null, openAt, onWidgets);
   const [actionError, setActionError] = useState<string | null>(null);
   const [searching, setSearching] = useState(false);
   // How tall the composer and what floats with it is, for the messages to end above it.
@@ -375,6 +375,7 @@ export default function Chat() {
                 readByAll={readByAll}
                 jumpRef={jump}
                 startAt={openAt}
+                onReachStart={loadOlder}
                 renderMessage={renderMessage}
               />
             )}

@@ -830,6 +830,7 @@ export function useAgentChat(orgId: string | null, agentId: string | null, reach
     pinned: chat.head?.pinnedMessage ?? null,
     sendFile: chat.sendFile,
     stop: chat.stop,
+    loadOlder: chat.loadOlder,
     error: error ?? chat.error,
     send,
     sendVoice,
