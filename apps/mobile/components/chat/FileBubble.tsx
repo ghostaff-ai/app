@@ -1,13 +1,12 @@
 import { type DocumentPart, isPhotoType } from '@ghostaff/shared';
-import { fileUrl } from '@ghostaff/shared/services';
 import { isLocalPath } from '@/lib/chat';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { ActivityIndicator, Image, Pressable, Text, View } from 'react-native';
 import { fileColour } from '@/components/chat/fileColours';
 import { PhotoViewer } from '@/components/chat/PhotoViewer';
 import { extensionOf, sizeLabel } from '@/lib/attach';
+import { useSignedLink } from '@/lib/links';
 import { openFile } from '@/lib/openFile';
-import { supabase } from '@/lib/supabase';
 import { usePalette } from '@/lib/theme';
 
 // A file in its bubble, as in WhatsApp (docs/plans/ongoing/chat-like-whatsapp.md,
@@ -15,25 +14,12 @@ import { usePalette } from '@/lib/theme';
 // a card with its kind, name and size that opens it. Through short-lived links
 // the bucket's policy only gives to people who may read the chat.
 
-/** A link to the file, asked once per bubble. */
-export function useLink(path: string, enabled: boolean): string | null {
-  const [url, setUrl] = useState<string | null>(null);
-  useEffect(() => {
-    if (!enabled) return;
-    // Still being sent: drawn from where it is on the phone, or not yet.
-    if (isLocalPath(path)) {
-      setUrl(path.startsWith('sending:') ? null : path);
-      return;
-    }
-    let alive = true;
-    void fileUrl(supabase, path)
-      .then((u) => alive && setUrl(u))
-      .catch(() => {});
-    return () => {
-      alive = false;
-    };
-  }, [path, enabled]);
-  return url;
+/** What to draw a photo from: its link, or where it is on the phone while it is still being sent (null: not yet). */
+export function usePhotoLink(path: string): { url: string | null; failed: () => void } {
+  const local = isLocalPath(path);
+  const link = useSignedLink('documents', local ? null : path);
+  if (!local) return link;
+  return { url: path.startsWith('sending:') ? null : path, failed: () => {} };
 }
 
 export function FileBubble({ part, mine }: { part: DocumentPart; mine: boolean }) {
@@ -42,7 +28,7 @@ export function FileBubble({ part, mine }: { part: DocumentPart; mine: boolean }
 
 function Photo({ part }: { part: DocumentPart }) {
   const c = usePalette();
-  const url = useLink(part.path, true);
+  const { url, failed } = usePhotoLink(part.path);
   const [full, setFull] = useState(false);
   const ratio = part.width && part.height ? part.width / part.height : 4 / 3;
   const width = 240;
@@ -50,9 +36,9 @@ function Photo({ part }: { part: DocumentPart }) {
   return (
     <>
       <Pressable accessibilityRole="imagebutton" accessibilityLabel={`Foto ${part.name}, ver en grande`} onPress={() => setFull(true)} className="mb-1 overflow-hidden rounded-xl bg-sunk" style={{ width, height }}>
-        {url ? <Image testID="file-photo" source={{ uri: url }} style={{ width, height }} resizeMode="cover" /> : <ActivityIndicator style={{ flex: 1 }} color={c.muted} />}
+        {url ? <Image testID="file-photo" source={{ uri: url }} onError={failed} style={{ width, height }} resizeMode="cover" /> : <ActivityIndicator style={{ flex: 1 }} color={c.muted} />}
       </Pressable>
-      <PhotoViewer uri={full ? url : null} name={part.name} onClose={() => setFull(false)} />
+      <PhotoViewer uri={full ? url : null} name={part.name} onError={failed} onClose={() => setFull(false)} />
     </>
   );
 }

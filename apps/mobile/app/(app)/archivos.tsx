@@ -1,6 +1,6 @@
 import { describeError } from '@ghostaff/shared';
 import type { ChatFile } from '@ghostaff/shared/services';
-import { fileUrl, listFiles } from '@ghostaff/shared/services';
+import { listFiles } from '@ghostaff/shared/services';
 import { Stack, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Image, Pressable, ScrollView, Text, View } from 'react-native';
@@ -8,6 +8,7 @@ import { FileBubble } from '@/components/chat/FileBubble';
 import { FolderSimple } from '@/components/icons';
 import { EmptyState, ErrorText, Loading } from '@/components/ui';
 import { shortTime } from '@/lib/chat';
+import { useSignedLink } from '@/lib/links';
 import { useActiveOrg } from '@/lib/org/ActiveOrgContext';
 import { supabase } from '@/lib/supabase';
 
@@ -20,19 +21,10 @@ import { supabase } from '@/lib/supabase';
 const isPhoto = (f: ChatFile) => /^image\/(jpeg|png|webp|gif)$/.test(f.part.mediaType);
 
 function Thumb({ file }: { file: ChatFile }) {
-  const [url, setUrl] = useState<string | null>(null);
-  useEffect(() => {
-    let alive = true;
-    void fileUrl(supabase, file.part.path)
-      .then((u) => alive && setUrl(u))
-      .catch(() => {});
-    return () => {
-      alive = false;
-    };
-  }, [file.part.path]);
+  const { url, failed } = useSignedLink('documents', file.part.path);
   return (
     <View className="m-0.5 overflow-hidden rounded-md bg-sunk" style={{ width: 104, height: 104 }}>
-      {url ? <Image source={{ uri: url }} style={{ width: 104, height: 104 }} resizeMode="cover" accessibilityLabel={file.part.name} /> : null}
+      {url ? <Image source={{ uri: url }} onError={failed} style={{ width: 104, height: 104 }} resizeMode="cover" accessibilityLabel={file.part.name} /> : null}
     </View>
   );
 }

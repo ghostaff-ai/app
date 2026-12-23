@@ -1,6 +1,6 @@
 import { aboutLabel, isPhotoType, type QuoteAbout, type QuotePart } from '@ghostaff/shared';
 import { Image, Text, View } from 'react-native';
-import { FileBadge, useLink } from '@/components/chat/FileBubble';
+import { FileBadge, usePhotoLink } from '@/components/chat/FileBubble';
 import { Camera, ChartBar, FileText, Icon, type IconComponent, Microphone, Play, SealCheck } from '@/components/icons';
 import { noteLength, plainLine } from '@/lib/chat';
 import { usePalette } from '@/lib/theme';
@@ -78,10 +78,10 @@ export function QuotedPicture({ quote }: { quote: Quoted }) {
 }
 
 function Thumbnail({ path }: { path: string }) {
-  const url = useLink(path, true);
+  const { url, failed } = usePhotoLink(path);
   return (
     <View className="self-stretch bg-sunk" style={{ width: 48, minHeight: 48 }}>
-      {url ? <Image testID="quote-photo" source={{ uri: url }} style={{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 }} resizeMode="cover" /> : null}
+      {url ? <Image testID="quote-photo" source={{ uri: url }} onError={failed} style={{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 }} resizeMode="cover" /> : null}
     </View>
   );
 }
