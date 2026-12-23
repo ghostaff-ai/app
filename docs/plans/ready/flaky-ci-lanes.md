@@ -30,7 +30,7 @@ step and its log line. By the agente desarrollo de Ghostaff.
   `DATABASE_FUNCTIONS` not listed, 1 typecheck).
 - **Port 54322 already in use** on the runner made «Start the local Supabase» fail twice on `develop` (18 and
   20 Dec), and pgTAP once on 12 Dec. Runner-side; a retry of that step would absorb it.
-- The other 7 end-to-end reds are flows failing on the emulator (3 on `develop`, each green on the next run).
+- The other 7 end-to-end reds are flows failing on the emulator (3 of them on `develop`; not chased here).
 
 ### What would remove the collisions (for a founder to choose)
 
