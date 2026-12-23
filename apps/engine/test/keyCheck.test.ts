@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { checkableMaker, makerKeyCheck } from '../src/keyCheck';
+import { checkableMaker, MAKER_NAMES, makerKeyCheck } from '../src/keyCheck';
+import { MAKERS } from '../../runner/src/keyProxy';
 
 // Trying a key with its maker (secrets-from-the-app.md, slice 3): only a read-only call, the value only in a
 // header to the maker itself, and only a clear «wrong key» refuses it.
@@ -23,6 +24,7 @@ describe('which maker a key is for', () => {
     expect(checkableMaker({ maker: null, name: 'voz', label: 'Clave de Eleven Labs' })).toBe('elevenlabs');
     expect(checkableMaker({ maker: null, name: 'meta-token', label: 'Token' })).toBe('meta');
     expect(checkableMaker({ maker: 'instagram', name: 'redes', label: 'Redes' })).toBe('meta');
+    expect(checkableMaker({ maker: 'stripe', name: 'cobros', label: 'Cobros de Facebook' })).toBeNull();
     expect(checkableMaker({ maker: null, name: 'metabase', label: 'Metabase' })).toBeNull();
     expect(checkableMaker({ maker: null, name: 'correo-info', label: 'Contraseña de info@' })).toBeNull();
   });
@@ -69,4 +71,10 @@ it('a key for no maker we know is never sent anywhere, and a maker that is down 
   expect(await makerKeyCheck(none.f)({ maker: null, name: 'banco', label: 'Banco' }, VALUE)).toBe('unchecked');
   expect(none.calls).toEqual([]);
   expect(await makerKeyCheck(fetcher(new TypeError('fetch failed')).f)({ maker: null, name: 'elevenlabs', label: 'x' }, VALUE)).toBe('unchecked');
+});
+
+describe('the makers the engine names in a run’s spec', () => {
+  it('are the ones the runner holds keys for: it refuses a spec with any other', () => {
+    expect(Object.keys(MAKER_NAMES).sort()).toEqual(Object.keys(MAKERS).sort());
+  });
 });

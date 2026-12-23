@@ -162,6 +162,7 @@ function setup(
   const launched: Array<{ job: AgentJob; env: Record<string, string>; opts?: { timeoutSeconds?: number } }> = [];
   const runs = new Map<string, RunRecord & { summary?: string | null; specFetchedAt?: string; deadlineAt?: string; startedAt?: string; turns?: number | null; ending?: string | null }>();
   const skipped: Array<{ agentId: string; reason: SkipReason }> = [];
+  const keyRows: Array<{ orgId: string; name: string; label: string; maker: string | null }> = [];
   const notedSecrets: Array<{ orgId: string; used: string[]; missing: string[] }> = [];
   // What the sync left in agent_photos, trays and collections, by agent.
   const unread = new Map<string, UnreadFiles>();
@@ -366,6 +367,7 @@ function setup(
     noteSecrets: async (orgId, used, missing) => {
       notedSecrets.push({ orgId, used, missing });
     },
+    keyFacts: async (orgId, names) => keyRows.filter((r) => r.orgId === orgId && names.includes(r.name)).map(({ name, label, maker }) => ({ name, label, maker })),
     // As org_secrets: a key is live when its organisation's vault holds it.
     missingKeys: async (orgId, names) => {
       const out: { name: string; label: string }[] = [];
@@ -542,12 +544,12 @@ function setup(
     return { status: 200 };
   };
   const reply = () => app.request(`/threads/${THREAD}/reply`, { method: 'POST', headers: { Authorization: 'Bearer token-ana' } });
-  const fetchSpec = (run: string, nonce: string, as = RUNNER) => post(`/runs/${run}/spec`, as, { nonce });
+  const fetchSpec = (run: string, nonce: string, as = RUNNER) => post(`/runs/${run}/spec`, as, { nonce, holdsKeys: true });
   const report = (body: unknown, as = RUNNER) => post('/runs/report', as, body);
   return {
     messages,
     ask, reply, asked, fetchSpec, report, post, stored, app, updates, launched, runs, notices, agents, vault, chatDeps, jobDeps, used, subscriptionOf, deleted, thread, tokenAccess, limits,
-    skipped, ciAsked, runsAsked, notedSecrets, noticeCards, unread,
+    skipped, ciAsked, runsAsked, notedSecrets, keyRows, noticeCards, unread,
     bucket, runOutbox, posted, waitRows, published, announced,
     setNow: (d: Date) => {
       now = d;
@@ -1002,9 +1004,10 @@ describe('the organisation’s secrets in a run', () => {
     await store(t, OTHER_ORG, 'elevenlabs', 'sk_eleven_taller_9999');
     const s = await specOf(t);
     expect(s.secrets).toEqual([
-      { env: 'ELEVENLABS_API_KEY', value: 'sk_eleven_ordago_1234' },
-      { env: 'META_TOKEN', value: 'EAAB_meta_ordago_5678' },
+      { env: 'ELEVENLABS_API_KEY', value: 'sk_eleven_ordago_1234', maker: 'elevenlabs' },
+      { env: 'META_TOKEN', value: 'EAAB_meta_ordago_5678', maker: 'meta' },
     ]);
+    expect(s.prompt).toContain('`META_TOKEN` solo vale para llamar a la API de Meta, desde esta ejecución.');
     expect(s.prompt).toContain('Tienes en tu entorno `ELEVENLABS_API_KEY`, `META_TOKEN`, con secretos de Órdago.');
     expect(s.prompt).not.toContain('sk_eleven');
     expect(s.prompt).not.toContain('EAAB_');
@@ -1020,6 +1023,49 @@ describe('the organisation’s secrets in a run', () => {
     expect(s.secrets).toEqual([{ env: 'CORREO_GMAIL_PASSWORD', value: 'abcd efgh ijkl mnop' }]);
     expect(s.prompt).toContain('No he podido darte `CORREO_INFO_PASSWORD` (el secreto «correo-info»), que tu ficha también nombra.');
     expect(JSON.stringify(s)).not.toContain('taller-info-password');
+  });
+
+  it('says whose key it is from its row, whatever its name, so the runner keeps it from the agent', async () => {
+    const t = setup();
+    t.agents.get(LEGAL)!.secrets = { VOZ: 'clave-uno', OTRA: 'clave-dos' };
+    await store(t, ORG, 'clave-uno', 'sk_eleven_ordago_1234');
+    await store(t, ORG, 'clave-dos', 'una-clave-cualquiera');
+    t.keyRows.push(
+      { orgId: ORG, name: 'clave-uno', label: 'La voz', maker: 'elevenlabs' },
+      { orgId: OTHER_ORG, name: 'clave-dos', label: 'Meta', maker: 'meta' },
+    );
+    const s = await specOf(t);
+    expect(s.secrets).toEqual([{ env: 'OTRA', value: 'una-clave-cualquiera' }, { env: 'VOZ', value: 'sk_eleven_ordago_1234', maker: 'elevenlabs' }]);
+    expect(s.prompt).not.toContain('`OTRA` solo vale');
+  });
+
+  it('gives no spec when it cannot read whose the keys are, and says none is missing', async () => {
+    const t = setup();
+    t.agents.get(LEGAL)!.secrets = { VOZ: 'clave-uno' };
+    await store(t, ORG, 'clave-uno', 'sk_eleven_ordago_1234');
+    t.jobDeps.runner!.store.keyFacts = async () => {
+      throw new Error('down');
+    };
+    await t.ask();
+    const { GHOSTAFF_RUN: run, GHOSTAFF_NONCE: nonce } = t.launched[0]!.env;
+    const res = await t.fetchSpec(run!, nonce!);
+    expect(res.status).toBe(500);
+    expect(await res.text()).not.toContain('sk_eleven_ordago_1234');
+    expect(t.notedSecrets).toEqual([]);
+  });
+
+  it('gives a maker’s key to no runner that does not say it holds keys; any other agent runs there as before', async () => {
+    for (const [secrets, status] of [[{ ELEVENLABS_API_KEY: 'elevenlabs' }, 409], [{ OTRA: 'otra' }, 200], [{}, 200]] as const) {
+      const t = setup();
+      t.agents.get(LEGAL)!.secrets = { ...secrets };
+      await store(t, ORG, 'elevenlabs', 'sk_eleven_ordago_1234');
+      await store(t, ORG, 'otra', 'una-clave-cualquiera');
+      await t.ask();
+      const { GHOSTAFF_RUN: run, GHOSTAFF_NONCE: nonce } = t.launched[0]!.env;
+      const res = await t.post(`/runs/${run}/spec`, RUNNER, { nonce });
+      expect(res.status).toBe(status);
+      expect(await res.text()).not.toContain('sk_eleven_ordago_1234');
+    }
   });
 
   it('a vault that fails to give one leaves that one out and the run going', async () => {
@@ -1220,7 +1266,7 @@ describe('the organisation’s secrets in a run', () => {
       throw new Error('db down');
     };
     const s = await specOf(t);
-    expect(s.secrets).toEqual([{ env: 'ELEVENLABS_API_KEY', value: 'sk_eleven_ordago_1234' }]);
+    expect(s.secrets).toEqual([{ env: 'ELEVENLABS_API_KEY', value: 'sk_eleven_ordago_1234', maker: 'elevenlabs' }]);
   });
 
   it('never reads a secret for a variable the runner would refuse, whatever the row holds', async () => {

@@ -97,6 +97,12 @@ describe.skipIf(!url || !key)('the keys’ store, on Postgres', () => {
     ]);
   });
 
+  it('reads what the keys’ rows say of whose they are, only the organisation’s', async () => {
+    const facts = await supabaseRunnerStore(admin).keyFacts(orgId, ['elevenlabs', 'sin-guardar']);
+    expect(facts).toEqual([{ name: 'elevenlabs', label: 'ElevenLabs', maker: null }]);
+    expect(await supabaseRunnerStore(admin).keyFacts('10000000-0000-0000-0000-0000000000ff', ['elevenlabs'])).toEqual([]);
+  });
+
   it('posts a run’s words in its agent’s chat with the cards under them', async () => {
     const agent = await admin.from('agents').insert({ org_id: orgId, name: 'Productor', ghost: 'base', department: 'marketing' }).select('id, org_id, name').single();
     if (agent.error) throw agent.error;
