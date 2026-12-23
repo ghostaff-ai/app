@@ -1,0 +1,41 @@
+appId: ${APP_ID}
+name: A link opened signed out opens its screen after signing in
+---
+# docs/plans/ideas/entry-flows.md. The app is closed and nobody is signed in: the link starts it, the sign-in
+# comes first, and then the screen the link names, over the tabs, not Equipo.
+- runScript:
+    file: ../../scripts/connect-ai.js
+    env:
+      COMPANY: ${SEED_COMPANY}
+      SUPABASE_URL: ${SUPABASE_URL}
+      SERVICE_ROLE_KEY: ${SERVICE_ROLE_KEY}
+- runFlow: ../subflows/launch-clean.yaml
+- stopApp
+- openLink: "ghostaff:///archivos"
+# An emulator with the beta app installed too asks which one opens it, with the last one picked already chosen.
+- runFlow:
+    when:
+      visible: "Just once"
+    commands:
+      - tapOn:
+          text: "Dev"
+          optional: true
+      - tapOn:
+          text: "Just once"
+          optional: true
+- extendedWaitUntil:
+    visible:
+      id: "signin-email"
+    timeout: 60000
+- runFlow:
+    file: ../subflows/sign-in-here.yaml
+    env:
+      EMAIL: ${DECIDER_EMAIL}
+- extendedWaitUntil:
+    visible: "Archivos de la empresa"
+    timeout: 60000
+- back
+- extendedWaitUntil:
+    visible:
+      id: "team-board"
+    timeout: 20000

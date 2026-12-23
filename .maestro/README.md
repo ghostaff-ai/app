@@ -17,7 +17,8 @@ never touches another app's emulator or your phone.
 
 ## The flows
 
-- `flows/ci/` runs anywhere, offline from real Google: the sign-in screen; a new person
+- `flows/ci/` runs anywhere, offline from real Google: the sign-in screen; a link opened signed out,
+  which opens its screen after signing in (`link-signed-out.yaml`); a new person
   signing up with the emailed code (read from Mailpit) and getting through the welcome; and
   a new person creating a company, being asked to connect its AI (a stand-in key and a
   stand-in subscription are then written straight into the local database by

@@ -8,6 +8,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { CrashScreen } from '@/components/CrashScreen';
 import { Loading, Notice } from '@/components/ui';
 import { AuthProvider, useAuth } from '@/lib/auth/AuthContext';
+import { useHeldLink, useNoteLinks } from '@/lib/hooks/useOpenedLink';
 import { KeyboardRoot } from '@/lib/keyboard';
 import { ActiveOrgProvider } from '@/lib/org/ActiveOrgContext';
 import { PlayerProvider } from '@/lib/player';
@@ -80,6 +81,9 @@ export default function RootLayout() {
 
 function Routes() {
   const { session, loading } = useAuth();
+  useNoteLinks();
+  // Signed in, the (app) layout follows the rest of the way in and opens it.
+  useHeldLink(loading ? null : session ? 'loading' : 'out', session?.user.id ?? null);
   if (loading) return <Loading />;
   return (
     <Stack screenOptions={{ headerShown: false }}>
