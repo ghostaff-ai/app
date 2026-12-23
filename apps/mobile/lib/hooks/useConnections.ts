@@ -3,6 +3,7 @@ import type { AiPick, AiUsageDay, Connection } from '@ghostaff/shared';
 import { type EngineAccess, getAiPick, listAiUsage, listConnections, readClaudeLimits, setAiPick } from '@ghostaff/shared/services';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useCached } from '../cache';
+import { connection, watchedFetch } from '../connection';
 import { renewed } from '../connections';
 import { accessToken, useAuth } from '../auth/AuthContext';
 import { engineUrl } from '../env';
@@ -40,12 +41,14 @@ export function useConnections(orgId: string | null) {
   return { items: data, loading, loaded: ready, error, reload };
 }
 
+const engineFetch = watchedFetch(connection, false);
+
 /** How to call the engine as the signed-in person; null when not signed in. */
 export function useEngine(): EngineAccess | null {
   const { session } = useAuth();
   const userId = session?.user.id;
   // The token is asked for on each call (accessToken), so a refresh never leaves a screen holding an expired one.
-  return useMemo(() => (userId ? { url: engineUrl, token: accessToken } : null), [userId]);
+  return useMemo(() => (userId ? { url: engineUrl, token: accessToken, fetch: engineFetch } : null), [userId]);
 }
 
 /** What each of the organisation's AI accounts did in the last 30 days, per agent and day. */

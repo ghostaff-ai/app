@@ -11,6 +11,7 @@ import { Button, Loading, Notice } from '@/components/ui';
 import { useAuth } from '@/lib/auth/AuthContext';
 import { useAccountClosing } from '@/lib/accountClosing';
 import { useClosingSpaces } from '@/lib/closingSpaces';
+import { useOnBack } from '@/lib/connection';
 import { hasAiAccount } from '@/lib/connections';
 import { useConnections } from '@/lib/hooks/useConnections';
 import { useSendQueue } from '@/lib/hooks/useSendQueue';
@@ -97,13 +98,23 @@ export default function AppLayout() {
   // How long the app took to open on the person's screens (app-speed.md, step 3).
   useLaunchTiming(!waiting && !error && inOrg && !needsAi, org.active?.id ?? null);
 
+  const retry = () => {
+    me.reload();
+    org.reload();
+    void closing.reload();
+    void closingSpaces.reload();
+  };
+  useOnBack(() => {
+    if (error) retry();
+  });
+
   if (waiting) return <Loading />;
   if (error)
     return (
       <Notice
         title="No hemos podido cargar tu cuenta"
         body={error}
-        action={<Button label="Reintentar" onPress={() => { me.reload(); org.reload(); void closing.reload(); void closingSpaces.reload(); }} />}
+        action={<Button label="Reintentar" onPress={retry} />}
       />
     );
 

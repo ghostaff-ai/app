@@ -42,6 +42,7 @@ import { isSending, SENDING } from '../chat';
 import { onOutbox, type Outgoing } from '../outbox';
 import { onReplyFailed } from '../replyFailures';
 import { type Destination, enqueueNote, onNoteStored, queuedNotes, type QueuedNote, subscribeToQueue } from '../sendQueue';
+import { connection } from '../connection';
 import { peekCache, readCache, useCached, writeCache } from '../cache';
 import { supabase } from '../supabase';
 import { useEngine } from './useConnections';
@@ -313,6 +314,7 @@ export function useThread(threadId: string | null, reachBack?: string, hidden = 
     else void Promise.all([readCache<ChatMessage[]>(keptMessages(threadId)), readCache<ThreadHead>(keptHead(threadId))]).then(([ms, h]) => show(ms, h));
     // Read once, before the chat is marked read (the first load's markRead.found()).
     let mark: Promise<string | null> | null = myReadMark(supabase, threadId).catch(() => null);
+    let failed: string | null = null;
     const load = () =>
       Promise.all([getThread(supabase, threadId), listMessages(supabase, threadId), mark])
         .then(([h, ms, m]) => {
@@ -329,12 +331,15 @@ export function useThread(threadId: string | null, reachBack?: string, hidden = 
           if (first) setHasOlder(ms.length >= CHAT_PAGE);
           if (h) writeCache(keptHead(threadId), h);
           first = false;
+          // Read now: a failure to read is over. Any other (a message that didn't go) stays.
+          setError((e) => (e === failed ? null : e));
           setFresh(threadId);
           if (h) markRead.found();
         })
         .catch((e: unknown) => {
           if (!alive) return;
-          setError(describeError(e).text);
+          failed = describeError(e).text;
+          setError(failed);
           setHead((h) => h ?? null);
         });
     // An import in progress: not one message at a time, but what it brought to the stretch on screen, once it settles.
@@ -370,6 +375,7 @@ export function useThread(threadId: string | null, reachBack?: string, hidden = 
       (h) => alive && setHead((prev) => (prev ? { ...prev, pinnedMessage: h.pinnedMessage } : prev)),
     );
     void load();
+    const stopBack = connection.onBack(() => void load());
     catchUp.current = () => {
       timers.forEach(clearTimeout);
       timers = CATCH_UP_MS.map((ms) => setTimeout(() => void load(), ms));
@@ -384,6 +390,7 @@ export function useThread(threadId: string | null, reachBack?: string, hidden = 
       clearTimeout(importing);
       catchUp.current = null;
       stop();
+      stopBack();
     };
   }, [threadId, markRead]);
 

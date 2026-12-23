@@ -4,6 +4,7 @@ import { createClient } from '@supabase/supabase-js';
 import Constants, { ExecutionEnvironment } from 'expo-constants';
 import * as SecureStore from 'expo-secure-store';
 import { Platform } from 'react-native';
+import { connection, watchedFetch } from './connection';
 import { type KeyValueStore, SESSION_KEYCHAIN_SERVICE, sessionStorageKey, sharedSessionStorage } from './auth/sessionStorage';
 import { shareGroup, supabaseAnonKey, supabaseUrl } from './env';
 
@@ -43,5 +44,13 @@ export const supabase = createClient(url, supabaseAnonKey || 'not-configured', {
     detectSessionInUrl: false,
     // Google in Expo Go comes back with a one-time code to exchange for the session.
     flowType: 'pkce',
+  },
+  // How each request goes, and the live connection's pulse, say whether the service can be reached (connection.ts).
+  global: { fetch: watchedFetch(connection, true) },
+  realtime: {
+    heartbeatCallback: (status) => {
+      if (status === 'ok') connection.reached();
+      else if (status === 'timeout' || status === 'error') connection.doubt();
+    },
   },
 });
