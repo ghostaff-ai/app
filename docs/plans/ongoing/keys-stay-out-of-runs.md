@@ -44,8 +44,8 @@ Rejected:
 ## Slices
 
 1. [x] **The runner's key proxy** (`apps/runner/src/keyProxy.ts`). A key that comes with its `maker`, or is written as one's, gets a stand-in.
-2. [ ] **The engine names each key's maker** in the run's spec, and tells the agent its variable only works towards that maker.
-3. [ ] **No agent keeps a mailbox's password as a variable**: they have the mailbox's tools; the variable is only the fallback ([mail-from-direccion.md](mail-from-direccion.md), slice 3e and f). A person's step.
+2. [x] **The engine names each key's maker** in the run's spec, and tells the agent its variable only works towards that maker.
+3. [x] **No agent keeps a mailbox's password as a variable**: they have the mailbox's tools ([mail-from-direccion.md](mail-from-direccion.md), slice 3e). Deleting the stored passwords is its slice 3f.
 4. [ ] **A key of a maker Ghostaff doesn't know** still reaches the run as it is. Decided, below: not from the first production release.
 5. [ ] **GitHub's tokens, the same way**: `github.com` and `api.github.com` through the proxy, a stand-in from the credential helper. After slice 2 has worked in real runs, since it puts every agent with a repo behind the proxy.
 6. [ ] **Google's token, the same way.** Last: many hosts, and the token already lives an hour and opens one account.
@@ -57,4 +57,3 @@ Rejected:
 ## Decided (Álvaro, 2026-12-23)
 
 - **A key of an unknown maker** (slice 4): from the first production release a run gets only keys Ghostaff can hold back from it; any other stays stored and Claves says it can't be used yet. He sees the wording before it ships. Not chosen: asking the owner which address a key is for, a new field in Claves.
-- **The mailbox password** (slice 3) comes off once the proof of mail-from-direccion.md 3e is seen, not before.

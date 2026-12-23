@@ -9,7 +9,7 @@ import { log } from './log';
 
 export type KeyVerdict = 'ok' | 'refused' | 'unchecked';
 
-/** Which maker a key is for, from its maker id, its name and what a person called it. */
+/** Which maker a key is for: its maker id says so alone; without one, its name and what a person called it. */
 export type CheckableMaker = 'elevenlabs' | 'meta';
 
 /** What the engine knows about a key to try it: never its owner, only its words. */
@@ -33,7 +33,7 @@ const words = (s: string) =>
     .filter(Boolean);
 
 export function checkableMaker(key: KeyFacts): CheckableMaker | null {
-  const all = [key.maker ?? '', key.name, key.label].flatMap(words);
+  const all = (key.maker ? [key.maker] : [key.name, key.label]).flatMap(words);
   const joined = all.join(' ');
   if (all.includes('elevenlabs') || joined.includes('eleven labs')) return 'elevenlabs';
   if (all.includes('meta') || all.includes('facebook') || all.includes('instagram')) return 'meta';

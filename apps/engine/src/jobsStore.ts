@@ -8,6 +8,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import type { GoogleAuth } from 'google-auth-library';
 import type { Card, ChatAgent } from './chat';
 import { type JobStore, type LaunchJob, RunBusy, type RunRecord } from './jobs';
+import type { KeyFacts } from './keyCheck';
 import { avisosFromRows } from './ping';
 import { MAIN_AGENT_RUN, type RunnerAgent, type RunnerStore } from './runner';
 import type { SpareStore } from './spareCredit';
@@ -257,6 +258,9 @@ export function supabaseRunnerStore(admin: SupabaseClient): RunnerStore {
       if (used.length) check(await admin.from('org_secrets').update({ last_used_at: now, status: 'ok' }).eq('org_id', orgId).in('name', used).select('id'));
       if (missing.length)
         check(await admin.from('org_secrets').update({ status: 'missing' }).eq('org_id', orgId).in('name', missing).not('stored_at', 'is', null).select('id'));
+    },
+    async keyFacts(orgId, names) {
+      return check(await admin.from('org_secrets').select('name, label, maker').eq('org_id', orgId).in('name', names).returns<KeyFacts[]>()) ?? [];
     },
     async missingKeys(orgId, names) {
       if (!names.length) return [];

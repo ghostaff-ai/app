@@ -2,7 +2,7 @@
 
 **Priority:** high — Jaime (2026-12-01): «conectar el correo lo veo como algo súper básico… esto tiene que poderse hacer desde dirección»; on 2026-12-01 his own Gmail needed Claude Code, the beta database and the vault
 **Gate:** blocked:Jaime on beta from his phone — slice 2's check («conecta mi correo» to Dirección, connect a second Gmail in the card, the first answer arrives without leaving the chat)
-**Next:** that check, and slice 1's (Dirección answers about today's mail). Slice 3: Correo has run daily without passwords since 2026-12-17 and Finanzas's run of 2026-12-21 read its mail through the tools; it downloaded no bunq statement, so e's proof waits for the run that files December's. Then f, deleting the passwords: a founder's step
+**Next:** that check, and slice 1's (Dirección answers about today's mail). Slice 3: Correo has run daily without passwords since 2026-12-17 and Finanzas since 2026-12-23. Then f, deleting the passwords: a founder's step
 
 ## Goal
 
@@ -94,7 +94,7 @@ Each as recommended:
    - [x] **a. Who may read the mailbox** (Álvaro, 2026-12-15: «go»; done the same day from each agent's Herramientas in the app). Every agent had `agents.accounts` null, «every connected account», so connecting the mailbox gave it to all of them, six of which also have the web. Correo was kept off the web on purpose: a hidden instruction in a stranger's mail then has nowhere to send anything. Now only Correo, Finanzas and Secretaría have it; the other ten have no account, and get a later one only when an owner turns it on. **Product gap:** connecting a mailbox never says who will read it, and it is set agent by agent; the connecting screen should ask.
    - [x] **b. `info@ordago.club` connected** (Álvaro, 2026-12-15); a search through it answers.
    - [x] **c. Correo reads through the tools** (2026-12-16). That morning's run read both mailboxes both ways with the same result (14 and 1 new mails, none missing, same numbering), so its instructions now use `correo_buscar` and `correo_leer`, `leer_correo.py` only writes `estado.json`, and its row has no variables. Still to see: its first run without them, 2026-12-17 at 09:00. If it fails, `estado.json` does not advance, so no mail is lost.
-   - [ ] **e. Finanzas reads through the tools** (`correo_finanzas.py archivar` and `traer` take the downloaded file; on `main` since 2026-12-15). Its password stays as the fallback. Proof: its next run (Monday 2026-12-21, or asked in its chat) downloads November's bunq statement and must find it identical to the one filed; then its variable comes off.
+   - [x] **e. Finanzas reads through the tools** (`correo_finanzas.py archivar` and `traer` take the downloaded file; on `main` since 2026-12-15). Proof, 2026-12-23: asked in its chat, it downloaded November's bunq statement with the mailbox's tool and found it identical to the one filed; its variable came off that day.
    - [ ] **f. Delete the passwords**: `correo-gmail` and `correo-info` in Órdago's Claves, their copies in `ordago-agents`' Secret Manager (`ordago-correo-gmail`, `ordago-correo-info`), and the agents' Google app password. By its last use (09:01, Correo's hour) that one is the app password Google lists as «ordago-correo-info»; confirm before revoking. «ordago-gmail» is not the agents': leave it.
 
 ## Not in this plan
