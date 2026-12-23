@@ -21,8 +21,8 @@ import { KeyboardScroll } from '@/components/KeyboardScroll';
 // A task, open (roadmap.md, design 7): its state, who does it, its milestone, its day and its notes, each
 // changed where it is shown; where it came from; for an agent's task, the decisions it waits on for you, in
 // place, and its chat, where it works. Every change goes through the engine and the plan is read again after
-// it; a task that went meanwhile says so. A task that mirrors a plan of the code shows its plan's file, and
-// neither changes state nor is deleted by hand.
+// it; a task that went meanwhile says so. A task that mirrors a plan of the code shows its plan's file; its
+// title is the plan's, and it neither changes state nor is deleted by hand.
 
 export default function TaskScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -71,9 +71,11 @@ export default function TaskScreen() {
   const from = originLine(task.origin, today);
   const codeLock = stateLock(task);
   const written = [task.created ? `Apuntada el ${shortDate(task.created)}` : null, task.due ? `para el ${shortDate(task.due)}` : null].filter(Boolean).join(' · ');
-  const edited = title.trim() !== task.title || notes.trim() !== (task.notes ?? '');
+  // A mirrored task's title is its plan's: never edited here, never sent.
+  const renamed = !task.source && title.trim() !== task.title;
+  const edited = renamed || notes.trim() !== (task.notes ?? '');
   const change = (patch: PlanTaskPatch) => write.run((engine, org) => updatePlanTask(engine, org, task.id, patch));
-  const saveText = () => change({ ...(title.trim() !== task.title ? { title: title.trim() } : {}), ...(notes.trim() !== (task.notes ?? '') ? { notes: notes.trim() || null } : {}) });
+  const saveText = () => change({ ...(renamed ? { title: title.trim() } : {}), ...(notes.trim() !== (task.notes ?? '') ? { notes: notes.trim() || null } : {}) });
   const remove = async () => {
     if (await write.run((engine, org) => deletePlanTask(engine, org, task.id))) router.back();
   };
@@ -86,6 +88,7 @@ export default function TaskScreen() {
         testID="plan-task-title"
         accessibilityLabel="Título de la tarea"
         value={title}
+        editable={!task.source}
         onChangeText={setTitle}
         maxLength={PLAN_LIMITS.taskTitle}
         multiline
@@ -97,6 +100,7 @@ export default function TaskScreen() {
         className="font-display text-title2 text-ink"
         style={{ padding: 0 }}
       />
+      {task.source ? <Text className="mt-1 text-footnote text-muted">El título es el del plan: cámbialo en el repo.</Text> : null}
 
       {task.proposal ? (
         <View className="mt-4 gap-3 rounded-2xl bg-card p-4">

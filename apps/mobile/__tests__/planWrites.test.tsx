@@ -207,6 +207,17 @@ describe('a task that mirrors a plan of the code', () => {
     expect(screen.getByTestId('plan-task-milestone')).toBeTruthy();
   });
 
+  it('has its title read-only with the reason, and saves notes without one', async () => {
+    await render(<TaskScreen />);
+    const title = await screen.findByTestId('plan-task-title');
+    expect(title.props.editable).toBe(false);
+    expect(screen.getByText('El título es el del plan: cámbialo en el repo.')).toBeTruthy();
+    await fireEvent.changeText(title, 'Otro nombre');
+    await fireEvent.changeText(screen.getByTestId('plan-task-notes'), 'Con Álvaro');
+    await fireEvent.press(screen.getByTestId('plan-task-save'));
+    await waitFor(() => expect(mockUpdate).toHaveBeenCalledWith(engine, 'o', 'tablero', { notes: 'Con Álvaro' }));
+  });
+
   it('names only the plan once it is no longer a file of ready or ongoing', async () => {
     mockPlan = { milestones: [], tasks: [{ ...mirrored, state: 'done', source: { ...source, stage: 'retirado' } }] };
     await render(<TaskScreen />);
