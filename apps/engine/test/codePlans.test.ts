@@ -99,6 +99,14 @@ describe('mirrorChanges', () => {
     expect(mirror([plan('x', 'ready')], [task('x', { stage: 'ongoing', state: 'done' })])).toEqual([{ kind: 'update', id: 'x', file: { source: { repo: REPO, plan: 'x', stage: 'ready' } } }]);
   });
 
+  it('leaves a done task done when its plan moves to ongoing', () => {
+    expect(mirror([plan('x', 'ongoing')], [task('x', { stage: 'ready', state: 'done' })])).toEqual([{ kind: 'update', id: 'x', file: { source: { repo: REPO, plan: 'x', stage: 'ongoing' } } }]);
+  });
+
+  it('writes only the stage of a task en marcha whose plan moves from ready to ongoing', () => {
+    expect(mirror([plan('x', 'ongoing')], [task('x', { stage: 'ready', state: 'doing' })])).toEqual([{ kind: 'update', id: 'x', file: { source: { repo: REPO, plan: 'x', stage: 'ongoing' } } }]);
+  });
+
   it('retires a task whose plan is gone, leaving its state', () => {
     expect(mirror([], [task('x', { stage: 'ongoing', state: 'doing' })])).toEqual([{ kind: 'update', id: 'x', file: { source: { repo: REPO, plan: 'x', stage: 'retirado' } } }]);
   });
