@@ -6,6 +6,8 @@
 #   bash scripts/e2e/seed.sh seed          a new company from .maestro/fixtures/record, with
 #                                          Dirección and two owners; prints SEED_SLUG,
 #                                          SEED_COMPANY, DECIDER_EMAIL and CHAT_EMAIL as KEY=value
+#   bash scripts/e2e/seed.sh smooth        the one company `pnpm smooth:measure` signs in to,
+#                                          always the same: safe to run again
 #   bash scripts/e2e/seed.sh verify <slug> after answer-decision.yaml: the app's answers
 #                                          are written back into a copy of the record
 #
@@ -40,6 +42,13 @@ cmd_seed() {
   printf 'SEED_SLUG=%s\nSEED_COMPANY=%s\nDECIDER_EMAIL=%s\nCHAT_EMAIL=%s\n' "$slug" "$company" "$decider" "$chatter"
 }
 
+# A member, not an owner: an owner without an AI account is stopped at connecting one.
+cmd_smooth() {
+  sync_cli add-org --slug e2e-smooth --name "Gestoría E2E"
+  sync_cli add-member --org e2e-smooth --email e2e-smooth@ghostaff.test --name "Eva E2E" --role member
+  sync_cli por-decidir --org e2e-smooth --record "$FIXTURE"
+}
+
 # What answer-decision.yaml leaves: the rich decision answered No (after
 # «Cambiar la respuesta»), the plain one OK from the deck.
 # A subshell, so its trap removes the copy however it ends.
@@ -59,6 +68,7 @@ cmd_verify() (
 
 case "${1:-}" in
   seed) cmd_seed ;;
+  smooth) cmd_smooth ;;
   verify) shift; cmd_verify "$@" ;;
   *) sed -n '2,15p' "$0"; exit 2 ;;
 esac

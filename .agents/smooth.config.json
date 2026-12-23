@@ -1,0 +1,30 @@
+{
+  "_doc": "What `pnpm smooth:measure` plays. Format: .agents/_shared/README.md, «Smoothness passes».",
+  "package": "ai.ghostaff.app.dev",
+  "commands": { "device": "bash scripts/e2e/android.sh smooth", "build": "pnpm e2e:build", "measure": "bash scripts/lib/stack-lock.sh smooth pnpm smooth:measure run" },
+  "pages": "docs/ops/smoothness",
+  "reversePorts": [54321],
+  "login": {
+    "flow": ".maestro/flows/subflows/sign-in-email.yaml",
+    "signedOut": "signin-email",
+    "env": { "MAILPIT_URL": "http://127.0.0.1:54324" }
+  },
+  "flows": {
+    "tabs": {
+      "what": "Abrir la app, entrar en el chat de Dirección y volver, y pasar por las cuatro pestañas. Decisiones va la última: su mazo tapa las pestañas",
+      "data": "La empresa sembrada de los tests: un agente y dos decisiones. Es poco: sirve para el arranque y el cambio de pantalla, no para listas largas",
+      "code": ["apps/mobile/app/(app)/(tabs)", "apps/mobile/components/TabBar.tsx"],
+      "as": { "EMAIL": "e2e-smooth@ghostaff.test" },
+      "open": [{ "waitFor": "agent-secretaria" }],
+      "steps": [
+        { "name": "launch", "do": { "launch": true }, "seconds": 8 },
+        { "name": "to-chat", "do": { "tap": "agent-secretaria" }, "seconds": 4 },
+        { "name": "back", "do": { "key": "KEYCODE_BACK" }, "seconds": 3 },
+        { "name": "to-plan", "do": { "tap": "tab-plan" }, "seconds": 3 },
+        { "name": "to-company", "do": { "tap": "tab-empresa" }, "seconds": 3 },
+        { "name": "company-scroll", "do": { "scroll": 3 }, "seconds": 2 },
+        { "name": "to-decisions", "do": { "tap": "tab-decisiones" }, "seconds": 3 }
+      ]
+    }
+  }
+}
