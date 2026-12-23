@@ -270,7 +270,9 @@ export function EpisodePlayer({ open, track, episode: ep, comment, onClose }: { 
                     testID="full-player-scroll"
                     style={{ marginTop: top }}
                     keyboardShouldPersistTaps="handled"
-                    scrollEventThrottle={32}
+                    // Over 16, Android drops what comes too soon after the last one, where the page stops too: the keyboard,
+                    // going down, left the strip over the controls.
+                    scrollEventThrottle={16}
                     onScroll={(e) => setPast(e.nativeEvent.contentOffset.y > controlsEnd.current)}
                     contentContainerStyle={{ width: '100%', maxWidth: MAX_WIDTH, alignSelf: 'center', paddingHorizontal: 20, paddingBottom: insets.bottom + 24, gap: 14 }}
                   >
