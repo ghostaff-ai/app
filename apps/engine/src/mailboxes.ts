@@ -161,10 +161,16 @@ const MICROSOFT_WORDS =
 /** DELETE /connections/mailboxes/:id: the password first, then the row, so a failure leaves the row to retry. */
 export async function disconnectMailbox(deps: MailboxDeps, userId: string, orgId: unknown, id: unknown): Promise<void> {
   await requireOwner(deps.store, orgId, userId);
-  const mailbox = (await deps.store.mailboxes(orgId as string)).find((m) => m.id === id);
-  if (!mailbox) throw new Refusal(404, 'not_found', 'no such mailbox');
-  await deps.vault.remove(mailboxSecretName(orgId as string, mailbox.address));
-  await deps.store.removeMailbox(orgId as string, mailbox.id);
+  if (!(await endMailbox(deps, orgId as string, id))) throw new Refusal(404, 'not_found', 'no such mailbox');
+}
+
+/** Takes a mailbox away, whoever asks: an owner (above), or because who connected it left (connectionExits.ts). False when there is no such mailbox. */
+export async function endMailbox(deps: Pick<MailboxDeps, 'store' | 'vault'>, orgId: string, id: unknown): Promise<boolean> {
+  const mailbox = (await deps.store.mailboxes(orgId)).find((m) => m.id === id);
+  if (!mailbox) return false;
+  await deps.vault.remove(mailboxSecretName(orgId, mailbox.address));
+  await deps.store.removeMailbox(orgId, mailbox.id);
+  return true;
 }
 
 // ---- The tools ----

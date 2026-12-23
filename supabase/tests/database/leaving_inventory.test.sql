@@ -142,7 +142,7 @@ select is(
                             and a.attname = substring(p.col from '[^.]+$') and not a.attisdropped) order by 1),
   '{}'::text[], 'no listed column is gone');
 
--- 5. An id with no foreign key outlives whoever it names, so each is known to name no person.
+-- 5. An id with no foreign key outlives whoever it names, so each is known to name no person, or for how long it does.
 create function pg_temp.loose_ids() returns text[] language sql stable as $$
   select array(
     select t.tbl::text || '.' || a.attname from pg_temp.app_tables() t
@@ -152,11 +152,12 @@ create function pg_temp.loose_ids() returns text[] language sql stable as $$
       and t.tbl::text || '.' || a.attname <> all (array[
         'conversation_summaries.through_message', 'general_digests.through_message', -- how far a summary read
         'answers.decision_id', 'lesson_reviews.review_id',                          -- rows of the same organisation
+        'connection_exits.left_by',                                                  -- until the tick disconnects their account
         'guided_secret_orphans.org_id', 'connection_secret_orphans.org_id'])        -- «neither», above
     order by 1
   )
 $$;
-select is(pg_temp.loose_ids(), '{}'::text[], 'every id without a foreign key is known, and none names a person');
+select is(pg_temp.loose_ids(), '{}'::text[], 'every id without a foreign key is known, and none is kept of a person who is gone');
 
 -- 6. Every bucket of files, and the first folder that says whose they are. Files don't go with a row: whoever
 --    closes an organisation removes these folders through the Storage API.

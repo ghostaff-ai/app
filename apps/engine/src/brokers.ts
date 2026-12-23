@@ -334,20 +334,23 @@ export async function disconnectLogin(deps: BrokerDeps, userId: string, provider
   requireLoginProvider(provider);
   // No preview check: taking it away must always be possible.
   await requireOwner(deps.store, orgId, userId);
-  const org = orgId as string;
-  // First, so a login approved meanwhile cannot bring it back: its confirm finds it taken (confirmLogin).
-  const dropped = await deps.store.dropPendings(org);
+  if (!(await endLogin(deps, orgId as string))) throw new Refusal(404, 'not_found', 'Trade Republic is not connected');
+}
+
+/** Takes the login away, whoever asks: an owner (above), or because who connected it left (connectionExits.ts). False when there was none. */
+export async function endLogin(deps: Pick<BrokerDeps, 'store' | 'vault' | 'cache'>, org: string, { pendings = true } = {}): Promise<boolean> {
+  // First, so a login approved meanwhile cannot bring it back: its confirm finds it taken (confirmLogin). Whoever left
+  // took theirs with them (end_membership): another owner's under way is left alone.
+  const dropped = pendings ? await deps.store.dropPendings(org) : [];
   await forgetPendingSecrets(deps.vault, org, dropped);
   const broker = await deps.store.broker(org);
   const name = loginSecretName(org, TR_PROVIDER_ID);
-  if (!broker && !(await deps.vault.get(name))) {
-    if (dropped.length) return;
-    throw new Refusal(404, 'not_found', 'Trade Republic is not connected');
-  }
+  if (!broker && !(await deps.vault.get(name))) return dropped.length > 0;
   // The secret goes first: if that fails, the row stays and the owner can retry.
   await deps.vault.remove(name);
   if (broker) await deps.store.removeBroker(org);
   deps.cache.forget(`${TR_PROVIDER_ID}/${org}/`);
+  return true;
 }
 
 // ---- The session gone ----
