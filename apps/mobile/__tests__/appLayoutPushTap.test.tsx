@@ -36,14 +36,21 @@ jest.mock('@/components/ui', () => ({ Loading: () => null, Notice: () => null, B
 jest.mock('@/components/player/NowPlaying', () => ({ NowPlayingTop: ({ children }: { children: ReactNode }) => children, NowPlayingBand: () => null }));
 jest.mock('expo-router', () => {
   const Stack = ({ children }: { children: ReactNode }) => children;
-  Stack.Protected = ({ guard, children }: { guard: boolean; children: ReactNode }) => (guard ? children : null);
+  Stack.Protected = ({ guard, redirectTo, children }: { guard: boolean; redirectTo: string; children: ReactNode }) => {
+    mockStep = redirectTo;
+    return guard ? children : null;
+  };
   Stack.Screen = ({ name }: { name: string }) => { mockScreens.push(name); return null; };
   return { Stack };
 });
 
 const mockScreens: string[] = [];
+/** Where someone who isn't past the way in is sent. */
+let mockStep: string;
 let mockClosing = { day: null as string | null, known: true, error: null as string | null };
 jest.mock('@/lib/accountClosing', () => ({ useAccountClosing: () => ({ ...mockClosing, reload: () => {} }) }));
+const mockClosingSpaces = { mine: [] as object[], known: true, error: null as string | null };
+jest.mock('@/lib/closingSpaces', () => ({ useClosingSpaces: () => ({ ...mockClosingSpaces, reload: () => {} }) }));
 
 const lastReady = () => mockOpenPushTap.mock.calls.at(-1)?.[0];
 
@@ -51,6 +58,8 @@ beforeEach(() => {
   mockOpenPushTap.mockClear();
   mockScreens.length = 0;
   mockClosing = { day: null, known: true, error: null };
+  mockClosingSpaces.mine = [];
+  mockClosingSpaces.known = true;
   mockState.org = { loading: false, error: null, active: { id: 'org-1', name: 'Órdago', role: 'owner' }, organizations: [{}] };
   mockState.me = { loading: false, error: null, profile: { fullName: 'Jaime' } };
   mockState.connections = { loaded: true, error: null, items: [{ kind: 'ai' }] };
@@ -147,4 +156,20 @@ describe('an account being deleted', () => {
     expect(mockScreens).toContain('(tabs)');
     expect(lastReady()).toBe(true);
   });
+});
+
+it('sends whoever closed their only space to it, and waits to know before sending anyone to start', async () => {
+  mockState.org.active = null;
+  mockClosingSpaces.mine = [{ id: 'o1' }];
+  await render(<AppLayout />);
+  expect(mockStep).toBe('/espacio-cerrado');
+  expect(mockScreens).toContain('espacio-cerrado');
+  mockScreens.length = 0;
+  mockClosingSpaces.mine = [];
+  mockClosingSpaces.known = false;
+  await render(<AppLayout />);
+  expect(mockScreens).toEqual([]);
+  mockClosingSpaces.known = true;
+  await render(<AppLayout />);
+  expect(mockStep).toBe('/empezar');
 });

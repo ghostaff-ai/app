@@ -59,3 +59,61 @@ export async function accountSpaces(client: SupabaseClient, userId: string, spac
     shared: spaces.filter(owned),
   };
 }
+
+/** An owner takes someone out of the organisation: at once, and what was theirs to look after passes to that owner. */
+export async function removeMember(client: SupabaseClient, orgId: string, userId: string): Promise<void> {
+  const { error } = await client.rpc('remove_member', { target_org: orgId, target_user: userId });
+  if (error) throw error;
+}
+
+/** The signed-in person leaves the organisation. Refused to its only owner. */
+export async function leaveOrganization(client: SupabaseClient, orgId: string): Promise<void> {
+  const { error } = await client.rpc('leave_organization', { target_org: orgId });
+  if (error) throw error;
+}
+
+/** Refused because they aren't in it: asked again after an answer that never arrived, they are out already. */
+export const isOutAlready = (e: unknown): boolean => (e as { message?: unknown } | null)?.message === 'not a member of this organisation';
+
+/** An owner makes someone an owner, or a member again. */
+export async function setMemberRole(client: SupabaseClient, orgId: string, userId: string, role: MembershipRole): Promise<void> {
+  const { error } = await client.rpc('set_member_role', { target_org: orgId, target_user: userId, new_role: role });
+  if (error) throw error;
+}
+
+/** Closes an organisation in 30 days: an owner, typing its name. Everyone is out at once. Returns the day it is deleted. */
+export async function closeOrganization(client: SupabaseClient, orgId: string, typedName: string): Promise<string> {
+  const { data, error } = await client.rpc('close_organization', { target_org: orgId, typed_name: typedName });
+  if (error) throw error;
+  return data as string;
+}
+
+/** Whether what was typed is the organisation's name, as close_organization compares them. */
+export const isItsName = (typed: string, name: string): boolean => typed.trim().toLowerCase() === name.trim().toLowerCase();
+
+/** Any of its owners brings a closing organisation back as it was. */
+export async function reopenOrganization(client: SupabaseClient, orgId: string): Promise<void> {
+  const { error } = await client.rpc('reopen_organization', { target_org: orgId });
+  if (error) throw error;
+}
+
+/** An organisation that is closing, as someone who was in it sees it. */
+export interface ClosingOrganization extends Pick<MyOrganization, 'id' | 'name' | 'kind' | 'logoPath' | 'role'> {
+  /** The day it is deleted for good. */
+  closesOn: string;
+}
+
+/** The closing organisations the signed-in person was in, the first to go first. */
+export async function myClosingOrganizations(client: SupabaseClient): Promise<ClosingOrganization[]> {
+  const { data, error } = await client.rpc('my_closing_organizations');
+  if (error) throw error;
+  type Row = { id: string; name: string; kind: ClosingOrganization['kind']; logo_path: string | null; closes_on: string; role: MembershipRole };
+  return ((data ?? []) as Row[]).map((r) => ({ id: r.id, name: r.name, kind: r.kind, logoPath: r.logo_path, closesOn: r.closes_on, role: r.role }));
+}
+
+/** The address that downloads everything an organisation has, in one ZIP, for 7 days. Whoever has it can open it. */
+export async function exportAddress(client: SupabaseClient, engineUrl: string, orgId: string): Promise<string> {
+  const { data, error } = await client.rpc('create_export_link', { target_org: orgId });
+  if (error) throw error;
+  return `${engineUrl}/exports/${data as string}`;
+}

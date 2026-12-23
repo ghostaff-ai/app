@@ -8,7 +8,7 @@ import { SpacesList } from '@/components/SpacesList';
 
 // iOS presents a screen from a sheet only once the sheet is gone, so a link
 // here closes the sheet first and then opens where it points.
-function go(path: '/crear-empresa' | '/unirme') {
+function go(path: '/crear-empresa' | '/unirme' | `/espacio-cerrado?id=${string}`) {
   router.back();
   router.push(path);
 }

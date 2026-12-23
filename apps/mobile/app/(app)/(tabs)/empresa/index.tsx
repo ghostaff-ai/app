@@ -166,6 +166,10 @@ export default function Empresa() {
             leading={<Avatar name={m.displayName} id={m.userId} size={32} />}
             title={m.userId === session?.user.id ? `${m.displayName} (tú)` : m.displayName}
             value={m.role === 'owner' ? 'Propietario' : undefined}
+            // An owner opens anyone; a member, only themselves, to leave. A personal space is always its person's.
+            {...(active.kind === 'company' && (owner || m.userId === session?.user.id)
+              ? { testID: `person-${m.userId}`, chevron: true, onPress: () => router.push(`/empresa/persona/${m.userId}`) }
+              : {})}
           />
         ))}
         {/* Nobody is invited to a personal space (welcome-and-spaces.md): the database refuses it too. */}

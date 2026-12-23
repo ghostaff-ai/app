@@ -2,9 +2,11 @@ import { renameOrganization } from '@ghostaff/shared/services';
 import { router } from 'expo-router';
 import { useState } from 'react';
 import { View } from 'react-native';
-import { Camera, ImageSquare, Trash } from '@/components/icons';
+import { ExportRow } from '@/components/ExportRow';
+import { Camera, ImageSquare, Trash, XCircle } from '@/components/icons';
 import { SpaceAvatar } from '@/components/SpaceAvatar';
 import { Button, ErrorText, Field, ListRow, ListSection, Notice, RowIcon, ScreenTitle } from '@/components/ui';
+import { exportsReady } from '@/lib/env';
 import { useEngine } from '@/lib/hooks/useConnections';
 import { DESKTOP_CONTENT_MAX_WIDTH, useIsDesktop } from '@/lib/layout';
 import { changeOrgLogo, removeOrgLogo } from '@/lib/myPhoto';
@@ -16,7 +18,8 @@ import { KeyboardScroll } from '@/components/KeyboardScroll';
 // «Nombre y logo», in Empresa (Álvaro, 2026-11-28): a company's owner changes
 // its name and its logo. A logo applies as soon as it is picked; the name when
 // saved. Secretaría can propose either too (settings_rename_organization,
-// settings_set_logo), for an owner to approve. A personal space has neither.
+// settings_set_logo), for an owner to approve. A personal space has neither. At
+// the end, taking everything away and closing it (leave-and-export.md).
 
 export default function EditarEmpresa() {
   const { active, reload } = useActiveOrg();
@@ -117,6 +120,11 @@ export default function EditarEmpresa() {
         <ListRow testID="logo-library" leading={<RowIcon icon={ImageSquare} />} title={active.logoPath ? 'Cambiar el logo' : 'Poner un logo'} onPress={() => void changeLogo('library')} />
         <ListRow leading={<RowIcon icon={Camera} />} title="Hacer una foto" onPress={() => void changeLogo('camera')} />
         {active.logoPath ? <ListRow leading={<RowIcon icon={Trash} tone="danger" />} title="Quitar el logo" tone="danger" onPress={() => void removeLogo()} /> : null}
+      </ListSection>
+
+      <ListSection>
+        {exportsReady ? <ExportRow orgId={orgId} /> : null}
+        <ListRow testID="close-org" leading={<RowIcon icon={XCircle} tone="danger" />} title={`Cerrar ${active.name}`} tone="danger" chevron onPress={() => router.push('/empresa/cerrar')} />
       </ListSection>
     </KeyboardScroll>
   );
