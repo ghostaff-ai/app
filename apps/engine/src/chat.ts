@@ -38,9 +38,9 @@ import { freeAt, whenText } from './runResume';
 import { BRING_TOOL, type Bring, broughtWithBrief, DEEP_TOOL, deepTools, delegationTools, RUNS_TOOL } from './delegation';
 import { agentJob, isMainAgent } from '@ghostaff/shared/services';
 import { NOTHING_NEW } from './runner';
-import { passedFromGeneral, passedParts } from './generalMentions';
+import { passedParts, shortLineFor } from './generalMentions';
 import { ASKS_LINE } from './questionsADay';
-import { avisosLine, PING_LINE, type PromptAviso, SHORT_LINE } from './ping';
+import { avisosLine, PING_LINE, type PromptAviso } from './ping';
 import { CHAT_REPLY_SHAPE } from './replyShape';
 import { type LogoStore, logoAccess } from './orgLogos';
 import { type AsPerson, settingsTools, unaskedSettingsTools } from './settings';
@@ -1777,8 +1777,8 @@ export async function answerWaiting(
       const responders = whoAnswers(messages.slice(run.from, run.upTo + 1), agent, agents, names);
       if (responders.length === 0 || !(await talks(run.authorId))) continue;
       const asked = history[history.length - 1]!;
-      // Passed on from General, which shows a short version the agent writes.
-      const short = messages.slice(run.from, run.upTo + 1).some(passedFromGeneral);
+      // Passed on from General or an episode's comments, which show a short version the agent writes.
+      const short = shortLineFor(messages.slice(run.from, run.upTo + 1));
       const token = caller && caller.userId === run.authorId ? caller.accessToken : undefined;
       for (const who of responders) {
         // An agent the asker may not talk to stays out of it.
@@ -1793,7 +1793,7 @@ export async function answerWaiting(
         }
         // Read now, so a second agent reads the first one's answer too; never what was written after the message it answers.
         const mine = await reachOf(who, placeIn(thread, who, agent), { userId: run.authorId, accessToken: token, askedId: asked.id }, thread);
-        const said = await writeReply(deps, replyId, who, mine.system, await turnsOf(deps, thread.id, who.id, asked.id, { files: mine.files, note: [mine.note, short && who.id === agent.id ? SHORT_LINE : null].filter(Boolean).join('\n\n') || null }), mine.tools, { threadId: thread.id, userId: run.authorId, askedId: asked.id }, undefined, {
+        const said = await writeReply(deps, replyId, who, mine.system, await turnsOf(deps, thread.id, who.id, asked.id, { files: mine.files, note: [mine.note, who.id === agent.id ? short : null].filter(Boolean).join('\n\n') || null }), mine.tools, { threadId: thread.id, userId: run.authorId, askedId: asked.id }, undefined, {
           pauseAtLimit: true,
         });
         await summarizeIfLong(deps, thread, who);

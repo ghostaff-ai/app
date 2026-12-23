@@ -43,6 +43,12 @@ export const SHORT_LINE =
   'que lee todo el equipo: escríbela tú al final, en una línea aparte `<corto>…</corto>` (no sale en este mensaje). Una o dos frases, 160 caracteres como mucho, ' +
   'sin saludos ni formato: qué has hecho o la respuesta, y si necesitas algo de alguien, qué.';
 
+/** The same, for a comment on an episode (episodeComments.ts), which shows only that line under it. */
+export const COMMENT_LINE =
+  'Esto te lo han preguntado en los comentarios de un episodio, y contestas aquí, en tu chat. Debajo del comentario solo sale una versión corta de tu respuesta, ' +
+  'que lee quien oye el episodio: escríbela tú al final, en una línea aparte `<corto>…</corto>` (no sale en este mensaje). Que conteste de verdad a lo que preguntan, ' +
+  'en una a tres frases, 400 caracteres como mucho, sin saludos ni formato.';
+
 /** A text without its `<nivel>`, `<aviso>` or `<corto>` lines, for where the database does not take them out (a run's summary in Equipo). */
 export function withoutPing(text: string): string {
   return text.replace(/[`*]*<(nivel|aviso|corto)>[^<]*(<\/(nivel|aviso|corto)>)?[`*]*/gi, '').trim();

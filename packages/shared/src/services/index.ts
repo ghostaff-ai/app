@@ -54,7 +54,7 @@ import { type Block, blockTitle, drawableBlock, drawableBlocks } from '../blocks
 import { playableMedia } from '../media';
 import type { AgentPhoto, PhotoProposal, SkippedBlock } from '../photo';
 import type { Tray, TrayAction, TrayItem, TrayItemContent } from '../trays';
-import type { Episode, EpisodeAudio, EpisodeProgress, EpisodeSection, Program } from '../programs';
+import type { Episode, EpisodeAudio, EpisodeComment, EpisodeProgress, EpisodeSection, Program } from '../programs';
 import type { Collection, CollectionItem, CollectionItemContent, CollectionStage } from '../collections';
 import {
   isPlanState,
@@ -3024,6 +3024,99 @@ export async function setProgramCover(client: SupabaseClient, programId: string,
 export async function deleteEpisode(client: SupabaseClient, episodeId: string): Promise<void> {
   const { error } = await client.rpc('delete_episode', { episode: episodeId });
   if (error) throw error;
+}
+
+interface EpisodeCommentRow {
+  id: string;
+  episode_id: string;
+  author_kind: 'person' | 'agent';
+  author_user: string | null;
+  author_agent: string | null;
+  author_name: string;
+  body: string;
+  at_ms: number | null;
+  lang: string | null;
+  parent_id: string | null;
+  answers: string | null;
+  state: 'working' | 'done' | 'failed';
+  created_at: string;
+  deleted_at: string | null;
+}
+
+const COMMENT_COLUMNS = 'id, episode_id, author_kind, author_user, author_agent, author_name, body, at_ms, lang, parent_id, answers, state, created_at, deleted_at';
+
+const commentFromRow = (r: EpisodeCommentRow): EpisodeComment => ({
+  id: r.id,
+  episodeId: r.episode_id,
+  authorKind: r.author_kind,
+  authorId: r.author_kind === 'agent' ? r.author_agent : r.author_user,
+  authorName: r.author_name,
+  body: r.body,
+  atMs: r.at_ms,
+  lang: r.lang,
+  parentId: r.parent_id,
+  answers: r.answers,
+  state: r.state,
+  createdAt: r.created_at,
+  deletedAt: r.deleted_at,
+});
+
+/** An episode's comments, its agents' answers and the deleted ones included (commentThreads puts them in order). */
+export async function listEpisodeComments(client: SupabaseClient, episodeId: string): Promise<EpisodeComment[]> {
+  const rows: EpisodeComment[] = [];
+  for (let from = 0; ; from += PAGE) {
+    const { data, error } = await client
+      .from('episode_comments')
+      .select(COMMENT_COLUMNS)
+      .eq('episode_id', episodeId)
+      .order('created_at')
+      .order('id')
+      .range(from, from + PAGE - 1)
+      .returns<EpisodeCommentRow[]>();
+    if (error) throw error;
+    rows.push(...(data ?? []).map(commentFromRow));
+    if ((data ?? []).length < PAGE) return rows;
+  }
+}
+
+/**
+ * Writes a comment, whose id the app makes so a retry writes it once. Returns it with the waiting answers of the
+ * agents it tags: with any, call askTaggedAgents.
+ */
+export async function addEpisodeComment(
+  client: SupabaseClient,
+  c: { id: string; episodeId: string; body: string; atMs: number | null; lang: string | null; parentId: string | null },
+): Promise<EpisodeComment[]> {
+  const { data, error } = await client
+    .rpc('add_episode_comment', { comment_id: c.id, episode: c.episodeId, body: c.body, at_ms: c.atMs === null ? null : Math.max(0, Math.round(c.atMs)), lang: c.lang, parent: c.parentId })
+    .select(COMMENT_COLUMNS)
+    .returns<EpisodeCommentRow[]>();
+  if (error) throw error;
+  return ((data ?? []) as EpisodeCommentRow[]).map(commentFromRow);
+}
+
+/** Takes back the signed-in person's own comment. */
+export async function deleteEpisodeComment(client: SupabaseClient, commentId: string): Promise<void> {
+  const { error } = await client.rpc('delete_episode_comment', { comment: commentId });
+  if (error) throw error;
+}
+
+/** Each new or changed comment of an episode, live, as subscribeToThread: `onLive` runs when it (re)starts, to reload. */
+export function subscribeToEpisodeComments(client: SupabaseClient, episodeId: string, onComment: (c: EpisodeComment) => void, onLive?: () => void): () => void {
+  return keepSubscribed(
+    client,
+    `episode-comments:${episodeId}`,
+    (ch) =>
+      ch.on('postgres_changes', { event: '*', schema: 'public', table: 'episode_comments', filter: `episode_id=eq.${episodeId}` }, (payload) => {
+        if (payload.eventType !== 'DELETE') onComment(commentFromRow(payload.new as EpisodeCommentRow));
+      }),
+    { onLive },
+  ).stop;
+}
+
+/** Asks the agents a comment of the signed-in person tags to answer it; resolves when they have. */
+export async function askTaggedAgents(engine: EngineAccess, commentId: string): Promise<{ replied: boolean }> {
+  return callEngine(engine, 'POST', `/episode-comments/${commentId}/answer`, undefined, ENGINE_TIMEOUT_MS.agentRun);
 }
 
 /** The decision an episode ends with, by its file name, if the person may see it: its question, and its id to open it. */
