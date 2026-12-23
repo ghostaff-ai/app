@@ -85,7 +85,9 @@ name: An owner writes to Dirección and sees her answer arrive
 - extendedWaitUntil:
     visible: ${output.reply}
     timeout: 20000
-# On a message a short swipe replies.
+# On a message a short swipe replies, once the chat has stopped moving.
+- waitForAnimationToEnd:
+    timeout: 3000
 - swipe:
     start: 25%, 82%
     end: 52%, 82%
