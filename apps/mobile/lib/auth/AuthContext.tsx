@@ -1,6 +1,7 @@
 import { withTimeout } from '@ghostaff/shared';
 import { forgetDevice } from '@ghostaff/shared/services';
 import type { Session, User } from '@supabase/supabase-js';
+import * as AppleAuthentication from 'expo-apple-authentication';
 import Constants, { ExecutionEnvironment } from 'expo-constants';
 import * as Linking from 'expo-linking';
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
@@ -207,6 +208,9 @@ async function googleNative(mustBe?: User) {
   const { GoogleSignin, isCancelledResponse, isErrorWithCode, statusCodes } = nativeGoogle();
   try {
     if (Platform.OS === 'android') await GoogleSignin.hasPlayServices({ showPlayServicesUpdateDialog: true });
+    // Forgotten first when they prove it is them: Android answers with the account it remembers, without asking,
+    // and a wrong one picked once would come back every time.
+    if (mustBe) await GoogleSignin.signOut();
     const res = await GoogleSignin.signIn();
     if (isCancelledResponse(res)) throw new SignInCancelled();
     const token = res.data.idToken;
@@ -242,7 +246,6 @@ async function googleInBrowser() {
 }
 
 async function apple(mustBe?: User) {
-  const AppleAuthentication = await import('expo-apple-authentication');
   const nonce = await makeNonce();
   let credential: Awaited<ReturnType<typeof AppleAuthentication.signInAsync>>;
   try {

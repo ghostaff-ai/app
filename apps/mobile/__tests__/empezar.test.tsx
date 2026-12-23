@@ -50,6 +50,12 @@ describe('Empezar: what Ghostaff is for', () => {
     expect(mockPush).toHaveBeenCalledWith('/unirme');
   });
 
+  it('lets someone with no space delete their account', async () => {
+    await render(<Start />);
+    await fireEvent.press(screen.getByRole('button', { name: 'Borrar mi cuenta' }));
+    expect(mockPush).toHaveBeenCalledWith('/borrar-cuenta');
+  });
+
   it('says so in Spanish when you have too many spaces', async () => {
     mockCreatePersonalSpace.mockRejectedValue(Object.assign(new Error('too many organisations'), { code: '54000' }));
     await render(<Start />);

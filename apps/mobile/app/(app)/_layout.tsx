@@ -161,6 +161,7 @@ export default function AppLayout() {
       </Stack.Protected>
       <Stack.Protected guard={hasProfile && !org.active && !closed} redirectTo={step}>
         <Stack.Screen name="empezar" options={{ headerShown: false }} />
+        <Stack.Screen name="borrar-cuenta" options={{ ...modal, title: '' }} />
       </Stack.Protected>
       <Stack.Protected guard={hasProfile && !closed} redirectTo={step}>
         {/* A step of the way in before any space exists, a modal after (welcome-and-spaces.md). */}

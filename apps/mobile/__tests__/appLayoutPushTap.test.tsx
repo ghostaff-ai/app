@@ -121,6 +121,14 @@ describe('an account being deleted', () => {
     expect(mockScreens).toEqual([]);
   });
 
+  it('can be asked for by someone with no space, from the way in', async () => {
+    await render(<AppLayout />);
+    expect(mockScreens).not.toContain('borrar-cuenta');
+    mockState.org.active = null;
+    await render(<AppLayout />);
+    expect(mockScreens).toContain('borrar-cuenta');
+  });
+
   it('never keeps out someone who is in a space', async () => {
     mockClosing = { day: null, known: false, error: 'sin red' };
     await render(<AppLayout />);

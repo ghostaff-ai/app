@@ -16,18 +16,31 @@ export function useAccountClosing() {
   return { day: data, known: !!data || !loading, error, reload };
 }
 
-/** Deletes the account in 30 days and forgets on this device what was theirs. Returns the day. */
+/** The day the account is deleted, asked after a refusal; undefined when that can't be read either. */
+const dayNow = () => myAccountClosing(supabase).catch(() => undefined);
+
+/**
+ * Deletes the account in 30 days and forgets on this device what was theirs. Returns the day. Asked again after an
+ * answer that never arrived, the database refuses: it is already closing, which is what was asked for.
+ */
 export async function closeAccount(userId: string): Promise<string> {
-  const day = await deleteMyAccount(supabase);
+  const day = await deleteMyAccount(supabase).catch(async (e: unknown) => {
+    const already = await dayNow();
+    if (!already) throw e;
+    return already;
+  });
   // It is done: what fails to be forgotten here must not look like a refusal.
   await Promise.all([clearCache(), forgetDrafts(userId), forgetUnsentNotes(userId)]).catch(() => undefined);
   writeCache(KEY, day);
   return day;
 }
 
-/** Brings it back. Returns the spaces that don't: their names, null for one already gone. */
+/** Brings it back, or finds it already back. Returns the spaces that don't: their names, null for one already gone. */
 export async function reopenAccount(): Promise<(string | null)[]> {
-  return keepMyAccount(supabase);
+  return keepMyAccount(supabase).catch(async (e: unknown) => {
+    if ((await dayNow()) !== null) throw e;
+    return [];
+  });
 }
 
 /** Lets the way in go on, once the person's spaces have been read again. */
