@@ -38,6 +38,9 @@ describe.skipIf(!url || !key)('plan tasks to tell their agent, on Postgres', () 
     done: null,
     person_id: null,
     agent_told_at: null,
+    source_repo: null,
+    source_plan: null,
+    source_stage: null,
     ...extra,
   });
 
@@ -103,5 +106,29 @@ describe.skipIf(!url || !key)('plan tasks to tell their agent, on Postgres', () 
     const { error } = await admin.from('plan_tasks').update({ agent_id: mkt, owner_name: 'marketing' }).eq('id', ids.given);
     if (error) throw error;
     expect((await mine()).map((t) => [t.id, t.agentId])).toEqual([['build', mkt]]);
+  });
+
+  it('wakes nobody for a mirrored task that is hidden: its source not shown, or its plan neither ready nor ongoing', async () => {
+    const mirrored = (recordId: string, stage: string) => row(randomUUID(), recordId, { source_repo: 'ghostaff-ai/app', source_plan: recordId, source_stage: stage });
+    // Another organisation showing the same repo shows nothing of this one's.
+    const other = randomUUID();
+    for (const step of [
+      () => admin.from('organizations').insert({ id: other, slug: `pw2-${run}`, name: 'Otra', kind: 'company', created_by: ana }),
+      () => admin.from('plan_sources').insert([{ org_id: org, repo: 'ghostaff-ai/app', shown: false }, { org_id: other, repo: 'ghostaff-ai/app', shown: true }]),
+      () => admin.from('plan_tasks').insert([mirrored('lista', 'ready'), mirrored('en-curso', 'ongoing'), mirrored('idea', 'ideas'), mirrored('retirada', 'retirado')]),
+    ]) {
+      const { error } = await step();
+      if (error) throw error;
+    }
+    try {
+      // `build` is the plain task the test above left due.
+      const due = async () => (await mine()).map((t) => t.id).sort();
+      expect(await due()).toEqual(['build']);
+      const { error } = await admin.from('plan_sources').update({ shown: true }).eq('org_id', org);
+      if (error) throw error;
+      expect(await due()).toEqual(['build', 'en-curso', 'lista']);
+    } finally {
+      await admin.from('organizations').delete().eq('id', other);
+    }
   });
 });

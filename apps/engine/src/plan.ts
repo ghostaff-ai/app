@@ -489,6 +489,9 @@ export async function updateTask(deps: PlanDeps, repo: RecordRepo, author: Perso
     const { raw, task } = await taskAt(at, id);
     await mayTouch(author, agents, task);
     if (owner !== undefined) await mayGive(author, task.owner, owner);
+    if (task.source && patch.state !== undefined) {
+      throw new PlanRefusal(409, 'moves_with_code', `«${task.title}» se mueve con el código: su estado cambia con lo que llega a develop y a beta.`);
+    }
     if (patch.milestone) await milestoneAt(at, patch.milestone);
     const change: PlanTaskFileChange = {
       title: patch.title === undefined ? undefined : oneLine(patch.title),
@@ -524,6 +527,7 @@ export async function deleteTask(deps: PlanDeps, repo: RecordRepo, author: Perso
       // A file that can't be read goes all the same, named by its id: it names no agent the app shows.
     }
     if (task) await mayTouch(author, agents, task);
+    if (task?.source) throw new PlanRefusal(409, 'moves_with_code', `«${title}» se mueve con el código: si la borras, volvería con su plan.`);
     at.put('task', id, null);
     return { message: `plan: ${author.name} borra «${title}»`, result: undefined };
   });
@@ -883,6 +887,9 @@ export async function updateOwnTask(
     const { raw, task } = await taskAt(at, id);
     if (task.owner?.kind !== 'agent' || task.owner.slug !== author.slug) throw new PlanRefusal(403, 'not_yours', `«${task.title}» no es una tarea tuya.`);
     if (task.proposal) throw new PlanRefusal(409, 'proposal', `«${task.title}» aún es una propuesta: espera a que una persona la acepte.`);
+    if (task.source && change.state !== undefined) {
+      throw new PlanRefusal(409, 'moves_with_code', 'Esta tarea se mueve con el código: se cerrará sola cuando su código llegue a beta. Apunta en notas lo que hiciste.');
+    }
     const day = today(deps);
     let notes = change.notes;
     const added = change.addNote ? oneLine(change.addNote) : '';

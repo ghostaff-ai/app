@@ -564,6 +564,48 @@ describe('an agent’s changes', () => {
   });
 });
 
+// The plan sees the work, slice 1: a task that mirrors a plan of the code is moved by the code, not by hand.
+describe('a mirrored task', () => {
+  const FUENTE = 'fuente: { repo: ghostaff-ai/app, plan: plan-tab-v2, etapa: ongoing }\n';
+  const MIRRORED = `titulo: Plan tab v2\nestado: por-hacer\nquien: { agente: desarrollo }\n${FUENTE}`;
+  const mirrored = () => setup({ [`${MILESTONES}/android-en-la-tienda.yaml`]: ANDROID, [`${TASKS}/plan-tab-v2.yaml`]: MIRRORED });
+  const file = (s: ReturnType<typeof mirrored>) => readPlanTask(s.state.files[`${TASKS}/plan-tab-v2.yaml`]!);
+
+  it('refuses a person’s change of its state, whole, and takes its milestone, owner, date and notes', async () => {
+    const s = mirrored();
+    const refused = { status: 409, code: 'moves_with_code', message: '«Plan tab v2» se mueve con el código: su estado cambia con lo que llega a develop y a beta.' };
+    await expect(updateTask(s.deps, s.repo, ANA, 'plan-tab-v2', { state: 'done' })).rejects.toMatchObject(refused);
+    await expect(updateTask(s.deps, s.repo, ANA, 'plan-tab-v2', { state: 'todo', notes: 'No.' })).rejects.toMatchObject(refused);
+    expect(s.state.commits).toEqual([]);
+    await updateTask(s.deps, s.repo, ANA, 'plan-tab-v2', { milestone: 'android-en-la-tienda', owner: null, due: '2026-12-24', notes: 'Con Álvaro.' });
+    expect(file(s)).toMatchObject({ state: 'todo', milestone: 'android-en-la-tienda', owner: null, due: '2026-12-24', notes: 'Con Álvaro.', source: { repo: 'ghostaff-ai/app', plan: 'plan-tab-v2' } });
+  });
+
+  it('is not deleted: it would come back', async () => {
+    const s = mirrored();
+    await expect(deleteTask(s.deps, s.repo, ANA, 'plan-tab-v2')).rejects.toMatchObject({ status: 409, code: 'moves_with_code', message: expect.stringMatching(/^«Plan tab v2» se mueve con el código/) });
+    expect(s.state.commits).toEqual([]);
+  });
+
+  it('refuses its agent’s change of its state, in the agent’s words, and takes its notes', async () => {
+    const s = mirrored();
+    await expect(updateOwnTask(s.deps, s.repo, DESARROLLO, 'plan-tab-v2', { state: 'done', addNote: 'Hecho.' })).rejects.toMatchObject({
+      status: 409,
+      code: 'moves_with_code',
+      message: 'Esta tarea se mueve con el código: se cerrará sola cuando su código llegue a beta. Apunta en notas lo que hiciste.',
+    });
+    expect(s.state.commits).toEqual([]);
+    await updateOwnTask(s.deps, s.repo, DESARROLLO, 'plan-tab-v2', { addNote: 'Abierta la PR.' });
+    expect(file(s)).toMatchObject({ state: 'todo', notes: '2026-12-19: Abierta la PR.' });
+  });
+
+  it('is still put in progress when the engine wakes its agent: the run is evidence', async () => {
+    const s = mirrored();
+    expect(await startTasks(s.deps, s.repo, DESARROLLO, ['plan-tab-v2'])).toEqual(['plan-tab-v2']);
+    expect(file(s).state).toBe('doing');
+  });
+});
+
 describe('the routes’ input', () => {
   const refuses = (parse: () => unknown, why: RegExp) => {
     try {

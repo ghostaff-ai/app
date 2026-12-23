@@ -44,7 +44,10 @@ export interface PlanMemberRole {
 }
 
 export interface PlanWakeStore {
-  /** Tasks given to an agent, accepted and open, not yet told, oldest change first. */
+  /**
+   * Tasks given to an agent, accepted and open, not yet told, oldest change first. Never a hidden mirrored one: it
+   * stays untold, and is due once it shows.
+   */
   due(limit: number): Promise<TaskToTell[]>;
   /** The titles of the organisation's milestones, by id. */
   milestones(orgId: string): Promise<Map<string, string>>;
@@ -207,6 +210,21 @@ interface DueRow {
   by: string | null;
 }
 
+/**
+ * The plan's «visible» rule for a task not done (shared isMirrorShown), as a PostgREST `or` over plan_tasks: one
+ * without a source, or a ready or ongoing plan of a repo its organisation shows. It filters in the database, so
+ * hidden tasks take no place in a tick's batch.
+ */
+async function shownTasks(admin: SupabaseClient): Promise<string> {
+  const { data, error } = await admin.from('plan_sources').select('org_id, repo').eq('shown', true).returns<Array<{ org_id: string; repo: string }>>();
+  if (error) throw error;
+  const own = 'source_repo.is.null';
+  if (!data?.length) return own;
+  // The repo is quoted for its `/` and `.`; the table's check keeps quotes out of it.
+  const sources = data.map((s) => `and(org_id.eq.${s.org_id},source_repo.eq."${s.repo}")`).join(',');
+  return `${own},and(source_stage.in.(ready,ongoing),or(${sources}))`;
+}
+
 /** The store over Supabase with the service role. */
 export function supabasePlanWakeStore(admin: SupabaseClient): PlanWakeStore {
   return {
@@ -219,6 +237,7 @@ export function supabasePlanWakeStore(admin: SupabaseClient): PlanWakeStore {
         .eq('proposal', false)
         .neq('state', 'done')
         .is('agent_told_at', null)
+        .or(await shownTasks(admin))
         .order('updated_at', { ascending: true })
         .limit(limit)
         .returns<DueRow[]>();
