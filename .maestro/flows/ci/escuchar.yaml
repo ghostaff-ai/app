@@ -55,10 +55,11 @@ name: An owner plays a programme's episode in the full player, and it goes on pl
     timeout: 20000
 # Its sections, under the controls: one tapped jumps there. The audio is ten minutes long as a tap can take half a
 # minute on CI, waiting for a screen that moves while it plays; the time asked for is never the row's own «5:00».
+# The page ends before the row reaches the middle: Maestro swipes five times, 12 s each on CI, and then takes it.
 - scrollUntilVisible:
     element: "Ir a El envite, 5:00"
     direction: DOWN
-    timeout: 60000
+    timeout: 150000
     centerElement: true
 - waitForAnimationToEnd:
     timeout: 5000
@@ -68,7 +69,7 @@ name: An owner plays a programme's episode in the full player, and it goes on pl
     element:
       id: "comment-write"
     direction: DOWN
-    timeout: 60000
+    timeout: 150000
     centerElement: true
 - waitForAnimationToEnd:
     timeout: 5000

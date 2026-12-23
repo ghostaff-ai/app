@@ -176,6 +176,7 @@ export function Scrubber({ over, left = false }: { over?: ReactNode; left?: bool
       player.seek(f * duration);
       setDragging(null);
     },
+    () => setDragging(null),
   );
   return (
     <View>

@@ -13,8 +13,14 @@ export function scrubFraction(startX: number, dx: number, width: number): number
   return Math.max(0, Math.min(1, (startX + dx) / width));
 }
 
-/** The handlers for the track's View: `onMove` while the finger moves (and on the first touch), `onEnd` where it lifts. */
-export function useScrub(onMove: (fraction: number) => void, onEnd: (fraction: number) => void) {
+/** How far a finger goes before it is a drag, and its way is read. */
+const SLOP = 8;
+
+/**
+ * The handlers for the track's View: `onMove` while the finger moves (and on the first touch), `onEnd` where it lifts.
+ * One that sets off up or down is after the page, not the timeline: `onCancel`, and nothing it does then moves it.
+ */
+export function useScrub(onMove: (fraction: number) => void, onEnd: (fraction: number) => void, onCancel: () => void) {
   const width = useRef(0);
   const startX = useRef(0);
   const last = useRef(0);
@@ -22,6 +28,9 @@ export function useScrub(onMove: (fraction: number) => void, onEnd: (fraction: n
   move.current = onMove;
   const end = useRef(onEnd);
   end.current = onEnd;
+  const cancel = useRef(onCancel);
+  cancel.current = onCancel;
+  const way = useRef<'unread' | 'along' | 'off'>('unread');
 
   const responder = useMemo(() => {
     const at = (g: PanResponderGestureState) => (last.current = scrubFraction(startX.current, g.dx, width.current));
@@ -30,12 +39,23 @@ export function useScrub(onMove: (fraction: number) => void, onEnd: (fraction: n
       onPanResponderTerminationRequest: () => false,
       onPanResponderGrant: (e, g) => {
         startX.current = e.nativeEvent.locationX;
+        way.current = 'unread';
         move.current(at(g));
       },
-      onPanResponderMove: (_, g) => move.current(at(g)),
-      onPanResponderRelease: (_, g) => end.current(at(g)),
+      onPanResponderMove: (_, g) => {
+        if (way.current === 'unread' && Math.max(Math.abs(g.dx), Math.abs(g.dy)) > SLOP) {
+          way.current = Math.abs(g.dy) > Math.abs(g.dx) ? 'off' : 'along';
+          if (way.current === 'off') cancel.current();
+        }
+        if (way.current !== 'off') move.current(at(g));
+      },
+      onPanResponderRelease: (_, g) => {
+        if (way.current !== 'off') end.current(at(g));
+      },
       // Taken away all the same (a scroll on Android): it stays where the finger last was.
-      onPanResponderTerminate: () => end.current(last.current),
+      onPanResponderTerminate: () => {
+        if (way.current !== 'off') end.current(last.current);
+      },
     });
   }, []);
 
