@@ -320,6 +320,15 @@ describe('a note the phone sends again, with the id it gave it', () => {
     expect((await h.sendTo(GENERAL, again)).status).toBe(201);
   });
 
+  it('is refused when somebody else is signed in by the time it arrives', async () => {
+    const h = setup();
+    const res = await h.sendTo(GENERAL, `${again}&sender=bea`);
+    expect(res.status).toBe(409);
+    expect(await res.json()).toMatchObject({ error: 'other_account' });
+    expect(h.messages).toEqual([]);
+    expect((await h.sendTo(GENERAL, `${again}&sender=ana`)).status).toBe(201);
+  });
+
   it('is refused when the id is someone else’s message, another chat’s, or no id at all', async () => {
     const h = setup();
     expect((await h.sendTo(GENERAL, again)).status).toBe(201);

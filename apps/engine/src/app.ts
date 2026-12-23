@@ -71,7 +71,7 @@ import {
 } from './plan';
 import type { RecordRepo } from './recordSync';
 import { MAX_PUSH_BODY, PUSH_HOSTS, type PushHost, type RecordPushDeps, receivePush, syncPushed } from './recordPush';
-import { type FileStore, sendFile } from './files';
+import { type FileStore, type IncomingFile, sameSender, sendFile, sendFileToAgent } from './files';
 import { shareWithAgent } from './shares';
 import { answerBatch, type ChannelApi, type ChannelStore, type Inbound, receive, type ReplyRequest } from './channels/inbox';
 import { parseInstagramWebhook } from './channels/instagram';
@@ -1020,25 +1020,23 @@ export function createApp(deps: AppDeps) {
       return undefined;
     }
   };
-  app.post('/threads/:id/files', async (c) => {
-    const sent = await sendFile(
-      fileDeps,
-      c.get('userId'),
-      c.req.param('id'),
-      {
-        contentType: c.req.header('Content-Type'),
-        contentLength: c.req.header('Content-Length'),
-        body: c.req.raw.body,
-        name: header(c, 'X-File-Name'),
-        caption: header(c, 'X-Caption'),
-        quote: c.req.query('quote'),
-        width: c.req.query('width'),
-        height: c.req.query('height'),
-      },
-      c.get('accessToken'),
-    );
-    return c.json(sent, 201);
-  });
+  const incomingFile = (c: Context<Env>): IncomingFile => {
+    sameSender(c.get('userId'), c.req.query('sender'));
+    return {
+      contentType: c.req.header('Content-Type'),
+      contentLength: c.req.header('Content-Length'),
+      body: c.req.raw.body,
+      name: header(c, 'X-File-Name'),
+      caption: header(c, 'X-Caption'),
+      quote: c.req.query('quote'),
+      width: c.req.query('width'),
+      height: c.req.query('height'),
+      id: c.req.query('id'),
+    };
+  };
+  app.post('/threads/:id/files', async (c) => c.json(await sendFile(fileDeps, c.get('userId'), c.req.param('id'), incomingFile(c), c.get('accessToken')), 201));
+  // The same to an agent, whose chat it opens.
+  app.post('/agents/:id/files', async (c) => c.json(await sendFileToAgent(fileDeps, c.get('userId'), c.req.param('id'), incomingFile(c)), 201));
   // What a person shares from another app (shares.ts, share-sheet.md): multipart, a comment and up to ten files.
   app.post('/agents/:id/shares', async (c) =>
     c.json(
@@ -1053,16 +1051,19 @@ export function createApp(deps: AppDeps) {
     ),
   );
   // `?mention=<agent id>`, repeated: agents tagged before recording (general-chat.md, decision 6).
-  const incoming = (c: Context<Env>): IncomingNote => ({
-    contentType: c.req.header('Content-Type'),
-    contentLength: c.req.header('Content-Length'),
-    body: c.req.raw.body,
-    durationMs: c.req.query('durationMs'),
-    mentions: c.req.queries('mention') ?? [],
-    waveform: c.req.query('waveform'),
-    quote: c.req.query('quote'),
-    id: c.req.query('id'),
-  });
+  const incoming = (c: Context<Env>): IncomingNote => {
+    sameSender(c.get('userId'), c.req.query('sender'));
+    return {
+      contentType: c.req.header('Content-Type'),
+      contentLength: c.req.header('Content-Length'),
+      body: c.req.raw.body,
+      durationMs: c.req.query('durationMs'),
+      mentions: c.req.queries('mention') ?? [],
+      waveform: c.req.query('waveform'),
+      quote: c.req.query('quote'),
+      id: c.req.query('id'),
+    };
+  };
   app.post('/agents/:id/voice-notes', async (c) =>
     c.json({ message: await sendVoiceNote(voice, c.get('userId'), c.req.param('id'), incoming(c)) }, 201),
   );
