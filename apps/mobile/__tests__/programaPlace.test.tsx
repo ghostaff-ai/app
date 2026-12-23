@@ -1,6 +1,7 @@
 import type { Episode, EpisodeProgress, Program } from '@ghostaff/shared';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import ProgramScreen from '@/app/(app)/programa/[id]';
+import { cacheWritten, clearCache, peekCache, setCacheOwner } from '@/lib/cache';
 import { player, PlayerProvider } from '@/lib/player';
 
 // A programme's page stays open under the full player, so nothing reads it again when an episode ends or another
@@ -86,6 +87,9 @@ const fill = () => screen.getByTestId('episode-progress-fill').props.style.width
 
 beforeEach(async () => {
   jest.clearAllMocks();
+  await cacheWritten();
+  await clearCache();
+  setCacheOwner('u');
   mockSave.mockImplementation(async () => ({}));
   mockPrograms = [
     {
@@ -142,5 +146,13 @@ describe('how far each episode got, with its page open under the player', () => 
     mockPrograms = [{ ...mockPrograms[0]!, episodes: [episode('e2', '2026-12-07', null), episode('e1', '2026-11-30', half(900_000))] }];
     await act(async () => mockFocus());
     expect(fill()).toBe('90%');
+  });
+
+  it('keeps the place while no screen shows the list, so the next one opens with it', async () => {
+    await fireEvent.press(screen.getByLabelText('Escuchar «1. Episodio e1», 30 nov, a medias, quedan 13 min'));
+    await act(async () => screen.rerender(<PlayerProvider>{null}</PlayerProvider>));
+    await act(async () => mockAudio.set({ currentTime: 700 }));
+    await act(async () => player.close());
+    expect(peekCache<Program[]>('programs:o')?.[0]?.episodes[1]?.progress?.positionMs).toBe(700_000);
   });
 });

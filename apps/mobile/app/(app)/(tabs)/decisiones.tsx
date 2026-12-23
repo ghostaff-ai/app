@@ -70,7 +70,9 @@ export default function Decisiones() {
   );
 
   const lists = trays.trays.length > 0;
-  if ((deck.loading || trays.loading || programs.loading) && count === 0 && !lists && !programs.programs.length && !deck.last) return <Loading />;
+  // «Nada que decidir» is said only once the decisions and the trays have answered; the programmes neither hold it nor
+  // stand in for it: they show below when they arrive.
+  if ((deck.loading || trays.loading) && !focus && !lists && !deck.last) return <Loading />;
   if (deck.loadError)
     return (
       <Notice

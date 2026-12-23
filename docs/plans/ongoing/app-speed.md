@@ -2,7 +2,7 @@
 
 **Priority:** high — Álvaro (2026-12-18): «the app feels slow in many points … the chat messages take too much time to load»
 **Gate:** none — technical; agents decide
-**Next:** once #403 lands, keep `usePrograms` the way `useTrays` is kept (cache.ts), then read `screen_waited` for Decisiones again and retire this plan. Read on 2026-12-22: 15 of Decisiones' 67 waits since 2026-12-18 took over a second, 13 of a chat's 132 and 7 of General's 127. Decisiones waited because its trays and programmes were read from scratch on every visit; the trays are kept now
+**Next:** a few days after the programmes are kept too (2026-12-23), read `screen_waited` for Decisiones again and retire this plan. Read on 2026-12-22: 15 of Decisiones' 67 waits since 2026-12-18 took over a second, 13 of a chat's 132 and 7 of General's 127. Decisiones waited because its trays and programmes were read from scratch on every visit; both are kept now, and it waits for the decisions and the trays only when it has nothing to show
 
 ## What was measured (2026-12-18)
 
@@ -50,7 +50,7 @@ starts empty and reads everything again, on every visit.
    spinner (the session, then the profile and organisations, then the organisation's connections for the AI gate).
    They are kept too, so a launch goes straight to the last screen; with nothing kept (a first sign-in, or someone
    without a profile or organisation yet) it still waits, and a failed refresh leaves what was kept on screen. The
-   decisions (the deck, with what was put aside, and Registro), routines and the memory screens moved onto the
-   cache. Left out on purpose: who is at work (it changes by the minute) and the waiting counts (a nicety).
+   decisions (the deck, with what was put aside, and Registro), the trays, Escuchar's programmes, routines and the
+   memory screens moved onto the cache. Left out on purpose: who is at work (it changes by the minute) and the waiting counts (a nicety).
 5. **Later, if step 3 shows it:** `follows_thread`'s mention check still reads every message of a chat a person
    never opened (99 ms above); a column kept by the writing functions would make it a lookup.
