@@ -52,14 +52,50 @@ jobs:
       - run: pnpm install --frozen-lockfile
       # The engine's image has it (apps/engine/Dockerfile): test/audioConvert.test.ts converts a real note.
       # The runner's has ripgrep (apps/runner/Dockerfile): Glob and Grep of our harness run it.
-      # Three tries of two minutes: apt once hung for the job's whole 15 minutes and held back the beta (2026-12-22).
+      # Their packages come from the cache, because Ubuntu's mirror for GitHub's runners is at times too slow
+      # for them (68 MB at 150 KB/s) and held back the beta (2026-12-23). The mirror is asked only when the
+      # runner's image is new and the packages kept for the previous one don't install on it.
+      - name: Name the runner's image
+        id: image
+        run: echo "version=$ImageOS-$ImageVersion" >> "$GITHUB_OUTPUT"
+      - name: Restore ffmpeg and ripgrep's packages
+        id: debs
+        uses: actions/cache/restore@v5
+        with:
+          path: ~/ci-debs
+          key: ci-debs-ffmpeg-ripgrep-${{ steps.image.outputs.version }}
+          restore-keys: ci-debs-ffmpeg-ripgrep-
       - name: Install ffmpeg and ripgrep
         run: |
+          debs="$HOME/ci-debs"
+          # With no source but these files, or apt picks the mirror's copy of the same versions and downloads it.
+          install_kept() {
+            sudo apt-get -o Dir::Etc::sourcelist=/dev/null -o Dir::Etc::sourceparts=/dev/null \
+              install -y --no-install-recommends "$debs"/*.deb
+          }
+          if compgen -G "$debs/*.deb" > /dev/null; then
+            install_kept && ffmpeg -version > /dev/null && rg --version > /dev/null && exit 0
+            echo "::warning::the kept ffmpeg and ripgrep packages don't install on this image; downloading them"
+            sudo rm -rf "$debs"
+          fi
+          mkdir -p "$debs/partial"
+          # Three tries of three minutes; each goes on from the packages the last one got.
           for try in 1 2 3; do
-            sudo timeout --kill-after=10 120 bash -c 'apt-get update && apt-get install -y --no-install-recommends ffmpeg ripgrep' && exit 0
-            echo "::warning::try $try to install ffmpeg and ripgrep failed or took over two minutes"
+            if sudo timeout --kill-after=10 180 bash -c "apt-get update && apt-get -o Dir::Cache::archives='$debs' install -y --no-install-recommends --download-only ffmpeg ripgrep"; then
+              sudo rm -rf "$debs/partial" "$debs/lock"
+              install_kept
+              exit 0
+            fi
+            echo "::warning::try $try to download ffmpeg and ripgrep failed or took over three minutes"
           done
           exit 1
+      # Kept before the tests run, so a red test doesn't lose them.
+      - name: Keep ffmpeg and ripgrep's packages
+        if: steps.debs.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v5
+        with:
+          path: ~/ci-debs
+          key: ci-debs-ffmpeg-ripgrep-${{ steps.image.outputs.version }}
       - run: pnpm typecheck
       - run: pnpm test
 
