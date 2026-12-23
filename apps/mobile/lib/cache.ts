@@ -1,6 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { describeError } from '@ghostaff/shared';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { connection } from './connection';
 
 // What the app last read, kept so a screen shows it at once and refreshes underneath (app-speed.md, step 2):
 // in memory for this session, and on the phone (the browser's storage on the web) for the next launch. One
@@ -181,6 +182,8 @@ export function useCached<T>(key: string | null, fetch: (() => Promise<T>) | nul
 
   useEffect(() => {
     void load();
+    // What couldn't be read while the service was out of reach, and what changed meanwhile.
+    return connection.onBack(() => void load());
   }, [load]);
 
   return { data, loading, error, ready: !!key && readyFor === key, reload: load };

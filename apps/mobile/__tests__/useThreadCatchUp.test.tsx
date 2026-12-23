@@ -6,6 +6,7 @@
 // seconds, not the reply.
 import type { ChatMessage } from '@ghostaff/shared';
 import { act, renderHook } from '@testing-library/react-native';
+import { connection } from '@/lib/connection';
 import { useThread } from '@/lib/hooks/useChat';
 
 const mine: ChatMessage = {
@@ -106,4 +107,28 @@ describe('useThread after the person writes', () => {
     });
     expect(mockList.mock.calls.length).toBe(reads);
   });
+});
+
+it('reads again when the service is back, and no longer says it could not', async () => {
+  jest.useFakeTimers();
+  const real = globalThis.fetch;
+  globalThis.fetch = (async () => {
+    throw new TypeError('Failed to fetch');
+  }) as unknown as typeof fetch;
+  mockList.mockImplementationOnce(async () => {
+    throw new TypeError('Failed to fetch');
+  });
+  const { result } = await renderHook(() => useThread('t1'));
+  await act(async () => {});
+  expect(result.current.error).not.toBeNull();
+  await act(async () => {
+    connection.doubt();
+    await jest.advanceTimersByTimeAsync(5_000);
+  });
+  mockStored = [mine];
+  await act(async () => connection.reached());
+  expect(texts(result.current.messages)).toEqual(['Prepara el turno']);
+  expect(result.current.error).toBeNull();
+  globalThis.fetch = real;
+  jest.useRealTimers();
 });

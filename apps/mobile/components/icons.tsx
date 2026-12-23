@@ -36,6 +36,7 @@ export { CheckIcon as Check } from 'phosphor-react-native/src/icons/Check';
 export { CheckCircleIcon as CheckCircle } from 'phosphor-react-native/src/icons/CheckCircle';
 export { ChecksIcon as Checks } from 'phosphor-react-native/src/icons/Checks';
 export { ClockIcon as Clock } from 'phosphor-react-native/src/icons/Clock';
+export { CloudSlashIcon as CloudSlash } from 'phosphor-react-native/src/icons/CloudSlash';
 export { CopyIcon as Copy } from 'phosphor-react-native/src/icons/Copy';
 export { CursorTextIcon as CursorText } from 'phosphor-react-native/src/icons/CursorText';
 export { DotsThreeIcon as DotsThree } from 'phosphor-react-native/src/icons/DotsThree';
@@ -93,6 +94,7 @@ export { UserPlusIcon as UserPlus } from 'phosphor-react-native/src/icons/UserPl
 export { UsersThreeIcon as UsersThree } from 'phosphor-react-native/src/icons/UsersThree';
 export { WarningCircleIcon as WarningCircle } from 'phosphor-react-native/src/icons/WarningCircle';
 export { WhatsappLogoIcon as WhatsappLogo } from 'phosphor-react-native/src/icons/WhatsappLogo';
+export { WifiSlashIcon as WifiSlash } from 'phosphor-react-native/src/icons/WifiSlash';
 export { XIcon as X } from 'phosphor-react-native/src/icons/X';
 export { XCircleIcon as XCircle } from 'phosphor-react-native/src/icons/XCircle';
 

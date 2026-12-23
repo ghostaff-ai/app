@@ -5,6 +5,7 @@ import { StatusBar } from 'expo-status-bar';
 import * as WebBrowser from 'expo-web-browser';
 import { View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { ConnectionLine } from '@/components/ConnectionLine';
 import { CrashScreen } from '@/components/CrashScreen';
 import { Loading, Notice } from '@/components/ui';
 import { AuthProvider, useAuth } from '@/lib/auth/AuthContext';
@@ -59,7 +60,9 @@ export default function RootLayout() {
               <PlayerProvider>
                 <PushProvider>
                   <IncomingShareProvider>
-                    <Routes />
+                    <ConnectionLine>
+                      <Routes />
+                    </ConnectionLine>
                   </IncomingShareProvider>
                 </PushProvider>
               </PlayerProvider>

@@ -1061,6 +1061,8 @@ export interface EngineAccess {
    * kept token expires while a screen still holds it (2026-12-02, every call a 401 for minutes).
    */
   token(): Promise<string>;
+  /** What sends the calls, for an app that watches how they go; the platform's own when missing. */
+  fetch?: typeof fetch;
 }
 
 /** The engine's refusal, with a code the screen can turn into Spanish. */
@@ -1107,7 +1109,7 @@ async function sendToEngine<T>(
   try {
     let res: Response;
     try {
-      res = await fetch(`${engine.url.replace(/\/$/, '')}${path}`, {
+      res = await (engine.fetch ?? fetch)(`${engine.url.replace(/\/$/, '')}${path}`, {
         method,
         headers: { Authorization: `Bearer ${token}`, ...(body?.type ? { 'Content-Type': body.type } : {}), ...body?.headers },
         body: body?.data,

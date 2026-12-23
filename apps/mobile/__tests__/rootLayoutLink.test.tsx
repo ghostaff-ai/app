@@ -19,6 +19,7 @@ jest.mock('@/lib/push/PushProvider', () => ({ PushProvider: (p: { children: Reac
 jest.mock('@/lib/share/incoming', () => ({ IncomingShareProvider: (p: { children: ReactNode }) => mockPass(p) }));
 jest.mock('@/lib/share/ShareTargetsSync', () => ({ ShareTargetsSync: () => null }));
 jest.mock('@/lib/keyboard', () => ({ KeyboardRoot: (p: { children: ReactNode }) => mockPass(p) }));
+jest.mock('@/components/ConnectionLine', () => ({ ConnectionLine: (p: { children: ReactNode }) => mockPass(p) }));
 jest.mock('@/lib/supabase', () => ({ isConfigured: true, supabase: {} }));
 jest.mock('@/components/ui', () => ({ Loading: () => null, Notice: () => null }));
 jest.mock('@/components/CrashScreen', () => ({ CrashScreen: () => null }));

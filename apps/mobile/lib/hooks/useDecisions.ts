@@ -28,6 +28,7 @@ import { ActionFailed } from '../answerCard';
 import { cardsAside, deckOf, tomorrowMorning, withPassed } from '../deck';
 import { answerWithWords } from '../writeAboutCard';
 import { fetchShared, readCache, useCached } from '../cache';
+import { connection } from '../connection';
 import { useActiveOrg } from '../org/ActiveOrgContext';
 import { supabase } from '../supabase';
 import { useEngine } from './useConnections';
@@ -139,9 +140,11 @@ export function useDecision(id: string | undefined) {
   useEffect(() => {
     read();
     const stop = onInboxChange(read);
+    const stopBack = connection.onBack(read);
     return () => {
       turn.current++;
       stop();
+      stopBack();
     };
   }, [read]);
 
@@ -240,16 +243,19 @@ export function useCard(orgId: string | null, kind: CardKind, id: string | undef
     useCallback(() => {
       if (!orgId || !id) return;
       let alive = true;
-      const cards = kind === 'accion' ? listPendingActions(supabase, orgId) : listPhotoProposals(supabase, orgId);
-      withTimeout(LIST_GRACE_MS, cards)
-        .then((list) => {
-          if (!alive) return;
-          setCard(list.find((c) => (kind === 'accion' ? c.action?.id === id : c.proposal?.agentId === id)) ?? null);
-          setError(null);
-        })
-        .catch((e: unknown) => alive && setError(describeError(e).text));
+      const read = () =>
+        withTimeout(LIST_GRACE_MS, kind === 'accion' ? listPendingActions(supabase, orgId) : listPhotoProposals(supabase, orgId))
+          .then((list) => {
+            if (!alive) return;
+            setCard(list.find((c) => (kind === 'accion' ? c.action?.id === id : c.proposal?.agentId === id)) ?? null);
+            setError(null);
+          })
+          .catch((e: unknown) => alive && setError(describeError(e).text));
+      void read();
+      const stop = connection.onBack(() => void read());
       return () => {
         alive = false;
+        stop();
       };
     }, [orgId, kind, id]),
   );

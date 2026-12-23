@@ -2,6 +2,7 @@ import { describeError } from '@ghostaff/shared';
 import type { MyInvitation, PendingInvitation } from '@ghostaff/shared';
 import { listMyInvitations, listPendingInvitations } from '@ghostaff/shared/services';
 import { useCallback, useEffect, useState } from 'react';
+import { useOnBack } from '../connection';
 import { supabase } from '../supabase';
 
 
@@ -30,6 +31,7 @@ function useList<T>(fetch: (() => Promise<T[]>) | null) {
   useEffect(() => {
     void load();
   }, [load]);
+  useOnBack(() => void load());
 
   return { items, loading, error, reload: load };
 }
