@@ -31,6 +31,12 @@ NECK_TOP = 0.64
 # The share of a part's own surface that may be outside its slot's space.
 TOLERANCE = {'head': 0.02, 'body': 0.01}
 COLOURS = {'head': (0.35, 0.55, 1.0), 'body': (0.15, 0.7, 0.3)}
+# Named exceptions: a part's surface in front of the face (y below `front`) may reach down
+# to `down` without counting as outside its space. The headset's microphone arm comes round
+# the cheek to the mouth, below the eyes by design: kept at its full size and lowered clear
+# of the eye, it reaches 1.5 cm into the neck in front of the face (Álvaro, 2026-12-23: «make
+# the microphone lower without changing the overall shape»). Shrinking it to fit was round 15.
+FRONT_ALLOWED = {'headset': {'front': -0.15, 'down': 0.62}}
 
 
 def load(path):
@@ -55,10 +61,16 @@ def tree_of(T):
     return BVHTree.FromPolygons([Vector(v) for v in T.reshape(-1, 3)], [[3 * i, 3 * i + 1, 3 * i + 2] for i in range(len(T))])
 
 
-def outside(slot, c, a):
-    """The share of a part (triangle centres c, areas a) outside its slot's space."""
+def outside(slot, c, a, allowed=None):
+    """The share of a part (triangle centres c, areas a) outside its slot's space;
+    `allowed` (FRONT_ALLOWED's entry) lets its front reach lower."""
     z = c[:, 2]
-    return a[z < NECK_TOP].sum() / a.sum() if slot == 'head' else a[z >= NECK_TOP].sum() / a.sum()
+    if slot != 'head':
+        return a[z >= NECK_TOP].sum() / a.sum()
+    out = z < NECK_TOP
+    if allowed:
+        out &= ~((c[:, 1] < allowed['front']) & (z >= allowed['down']))
+    return a[out].sum() / a.sum()
 
 
 def check(parts_dir, only=None):
@@ -79,7 +91,7 @@ def check(parts_dir, only=None):
         objs = load(os.path.join(parts_dir, n + '.glb'))
         T = triangles(objs)
         a = 0.5 * np.linalg.norm(np.cross(T[:, 1] - T[:, 0], T[:, 2] - T[:, 0]), axis=1)
-        results.append((n, slot_of[n], outside(slot_of[n], T.mean(1), a)))
+        results.append((n, slot_of[n], outside(slot_of[n], T.mean(1), a, FRONT_ALLOWED.get(n))))
         for o in objs:
             bpy.data.objects.remove(o)
     return results
