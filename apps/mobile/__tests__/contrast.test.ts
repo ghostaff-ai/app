@@ -1,0 +1,94 @@
+import { readdirSync, readFileSync, statSync } from 'fs';
+import { join } from 'path';
+import resolveConfig from 'tailwindcss/resolveConfig';
+import { FILE_COLOURS } from '../components/chat/fileColours';
+import { kebab, type Palette, PALETTES, type Scheme, TEXT_COLORS } from '../lib/palette';
+import tailwind from '../tailwind.config';
+import { contrast, over, type Rgb, rgb } from '../test/contrast';
+
+// Every pair of colours the app draws, held to WCAG AA: 4.5:1 for words (none of ours count as large but the
+// titles, which are ink), 3:1 for icons, dots and fills. A new pair of text and ground goes in this list.
+
+type Name = keyof Palette;
+type Ground = Name | { tint: Name; on: Name };
+
+/** Words and what they are written on. */
+const WORDS: Array<[text: Name, on: Ground[], where: string]> = [
+  ['ink', ['surface', 'card', 'sunk', 'raised', 'chat', 'mine', 'mineSunk', 'theirs', 'chip'], 'everything'],
+  ['ink', [{ tint: 'muted', on: 'card' }], 'the «En la línea» pill'],
+  ['muted', ['surface', 'card', 'sunk', 'chat', 'theirs', 'chip'], 'subtitles, captions, placeholders, a message’s time'],
+  ['onAccent', ['accent'], 'the main button'],
+  ['noText', ['surface', 'card', 'sunk', 'chat', 'theirs', 'mine'], 'errors, «Revisar», an unsent voice note'],
+  ['okText', ['surface', 'card', 'sunk', { tint: 'ok', on: 'card' }], 'a goal ahead, a figure going up'],
+  ['waitingText', ['surface', 'card', 'sunk', { tint: 'waiting', on: 'card' }], '«Te espera», a goal behind'],
+  ['onWaiting', ['waiting'], 'the count that waits for you'],
+  ['late', ['surface', 'card'], 'a date that has passed'],
+  ['mineMuted', ['mine', 'mineSunk'], 'your message’s time, a file or link in it'],
+  ['chatAccentText', ['surface', 'card', 'sunk', 'theirs', 'mine'], 'the chat’s own buttons, a filter that is on'],
+  ['onChatAccent', ['chatAccent'], 'the send button, the missed count'],
+];
+
+/** Icons, dots and fills, and what they sit on. */
+const MARKS: Array<[mark: Name, on: Name[], where: string]> = [
+  ['waiting', ['surface', 'card', 'sunk'], 'dots, borders, a goal’s bar'],
+  ['ok', ['surface', 'card', 'sunk'], 'a step done, a goal’s bar'],
+  ['no', ['surface', 'card', 'sunk', 'theirs'], 'a failing connection, the recording dot'],
+  ['noText', ['mine'], 'a message that hasn’t gone'],
+  ['mineMuted', ['mine'], 'ticks'],
+  ['read', ['mine'], 'read ticks'],
+  ['chatAccent', ['surface', 'card', 'sunk', 'theirs', 'mine'], 'the send button, the audio’s bars'],
+];
+
+/** The chip is see-through, over the chat; the rest are opaque. */
+function ground(p: Palette, on: Ground): Rgb {
+  if (typeof on === 'object') return over(rgb(p[on.tint]), 0.15, rgb(p[on.on]));
+  return rgb(p[on], on === 'chip' ? rgb(p.chat) : undefined);
+}
+
+const nameOf = (on: Ground) => (typeof on === 'object' ? `a tint of ${on.tint} on ${on.on}` : on);
+
+describe.each(Object.keys(PALETTES) as Scheme[])('contrast in %s', (scheme) => {
+  const p = PALETTES[scheme];
+
+  it.each(WORDS.flatMap(([text, on, where]) => on.map((g) => [text, nameOf(g), where, g] as const)))('reads %s on %s (%s)', (text, _name, _where, g) => {
+    expect(contrast(rgb(p[text]), ground(p, g))).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it.each(MARKS.flatMap(([mark, on, where]) => on.map((g) => [mark, g, where] as const)))('shows %s on %s (%s)', (mark, on) => {
+    expect(contrast(rgb(p[mark]), ground(p, on))).toBeGreaterThanOrEqual(3);
+  });
+
+  it('reads white on the button that removes', () => {
+    expect(contrast(rgb('#FFFFFF'), rgb(p.no))).toBeGreaterThanOrEqual(4.5);
+  });
+});
+
+it.each(Object.entries(FILE_COLOURS))('reads a file’s kind on its colour (%s)', (_kind, colour) => {
+  expect(contrast(rgb('#FFFFFF'), rgb(colour))).toBeGreaterThanOrEqual(4.5);
+});
+
+describe('the classes', () => {
+  const theme = resolveConfig(tailwind).theme as unknown as { textColor: Record<string, unknown>; backgroundColor: Record<string, unknown> };
+
+  it.each(Object.entries(TEXT_COLORS))('writes text-%s in its tone for words, and fills in its own', (name, tone) => {
+    expect(theme.textColor[name]).toBe(`var(--c-${tone})`);
+    expect(theme.backgroundColor[name]).toBe(`var(--c-${name})`);
+    expect(Object.keys(PALETTES.light).map(kebab)).toContain(tone);
+  });
+
+  const files = (dir: string): string[] =>
+    readdirSync(dir).flatMap((f) => {
+      const path = join(dir, f);
+      return statSync(path).isDirectory() ? files(path) : path.endsWith('.tsx') ? [path] : [];
+    });
+  const root = join(__dirname, '..');
+  const lines = ['app', 'components'].flatMap((d) => files(join(root, d))).flatMap((f) => readFileSync(f, 'utf8').split('\n').map((l) => [f.slice(root.length + 1), l] as const));
+
+  it('never fades muted text: it is already as faint as it may be', () => {
+    expect(lines.filter(([, l]) => /text-(mine-)?muted opacity-/.test(l))).toEqual([]);
+  });
+
+  it('never writes words in a colour meant for dots and fills', () => {
+    expect(lines.filter(([, l]) => /<Text\b(?!.*aria-hidden).*\bcolor: [^}]*\bc\.(ok|no|waiting|chatAccent)\b/.test(l))).toEqual([]);
+  });
+});

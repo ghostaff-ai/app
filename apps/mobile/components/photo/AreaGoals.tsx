@@ -5,6 +5,7 @@ import { useCallback, useState } from 'react';
 import { Image, Pressable, Text, View } from 'react-native';
 import { GoalSpark } from '@/components/photo/GoalSpark';
 import { formatNumber } from '@/components/photo/PhotoView';
+import { verdictTones } from '@/components/photo/verdict';
 import { supabase } from '@/lib/supabase';
 import { cardGoal } from '@/lib/team/card';
 import { GHOSTS } from '@/lib/team';
@@ -48,7 +49,7 @@ export function AreaGoals({ agents, photos }: { agents: Agent[]; photos: AgentPh
       <View className="rounded-2xl bg-card px-4">
         {rows.map(({ agent, goal }, i) => {
           const verdict = goalVerdict(goal);
-          const colour = verdict === 'ahead' ? c.ok : verdict === 'behind' ? c.waiting : c.ink;
+          const tones = verdictTones(c, verdict);
           const now = goal.points[goal.points.length - 1]!;
           return (
             <Pressable
@@ -68,14 +69,14 @@ export function AreaGoals({ agents, photos }: { agents: Agent[]; photos: AgentPh
                   {goal.title}
                 </Text>
               </View>
-              <GoalSpark goal={goal} colour={colour} width={44} height={28} />
+              <GoalSpark goal={goal} colour={tones.mark} width={44} height={28} />
               <View className="ml-2 min-w-[72px] items-end">
                 <Text className="font-display-medium text-title3 text-ink">
                   {formatNumber(now[1])}
                   {goal.unit ? ` ${goal.unit}` : ''}
                 </Text>
                 {verdict ? (
-                  <Text className="text-caption font-semibold" style={{ color: verdict === 'on' ? c.muted : colour }}>
+                  <Text className="text-caption font-semibold" style={{ color: tones.text }}>
                     {SHORT[verdict]}
                   </Text>
                 ) : null}

@@ -47,11 +47,11 @@ export function LinkCard({ url, mine }: { url: string; mine: boolean }) {
           </Text>
         ) : null}
         {preview.description ? (
-          <Text className={`text-caption ${mine ? 'text-mine-muted' : 'text-muted opacity-80'}`} numberOfLines={2}>
+          <Text className={`text-caption ${mine ? 'text-mine-muted' : 'text-muted'}`} numberOfLines={2}>
             {preview.description}
           </Text>
         ) : null}
-        <Text className={`mt-0.5 text-caption ${mine ? 'text-mine-muted' : 'text-muted opacity-70'}`} numberOfLines={1}>
+        <Text className={`mt-0.5 text-caption ${mine ? 'text-mine-muted' : 'text-muted'}`} numberOfLines={1}>
           {preview.site}
         </Text>
       </View>

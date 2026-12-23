@@ -55,7 +55,7 @@ The direction is **«A calm desk»**: one ghost greets you with one sentence; un
 
 **The look**
 
-21. **Ink and greys tinted a few degrees toward the ghost's violet** (`#F3F3F7` surface, `#FFFFFF` card, `#E9E8F0` sunk, `#6A687A` muted, `#16151E` ink), so the iridescent ghost sits in the page; orange only for «te espera», green only for earned autonomy, red only for errors (`apps/mobile/lib/theme.ts`). On Hoy only, a faint iridescent halo taken from the ghost sits behind it; the only new thing we draw.
+21. **Ink and greys tinted a few degrees toward the ghost's violet** (`#F3F3F7` surface, `#FFFFFF` card, `#E9E8F0` sunk, `#686678` muted, `#16151E` ink), so the iridescent ghost sits in the page; orange only for «te espera», green only for earned autonomy, red only for errors (`apps/mobile/lib/palette.ts`). Orange, green, red and violet have a second tone for words, dark enough by day and light enough after dark to read at any size (`TEXT_COLORS`); `__tests__/contrast.test.ts` holds every pair of text and ground to 4.5:1 and every icon and dot to 3:1. On Hoy only, a faint iridescent halo taken from the ghost sits behind it; the only new thing we draw.
 22. Light and dark, **following the phone**. Dark is a **night studio**, not inverted greys: deep ink (`#0C0D13` ground, `#171922` cards, `#ECEDF3` ink, `#8C8FA0` muted, `#FF8A4C` «te espera») and the ghost glowing. Both sets are the same tokens.
 23. Headings in **Rubik**; body text in the phone's own face.
 24. Cards only for things you act on (decisions, agents); the rest are plain rows.

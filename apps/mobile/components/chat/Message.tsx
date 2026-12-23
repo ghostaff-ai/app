@@ -591,7 +591,7 @@ export function MessageView({
         <View key={`f-${f.messageId}`}>
           <View className="mb-1 flex-row items-center">
             <Icon icon={ShareFat} size={13} color={mine ? c.mineMuted : c.muted} />
-            <Text className={`ml-1 text-caption italic ${mine ? 'text-mine-muted' : 'text-muted opacity-80'}`}>Reenviado desde {f.from}</Text>
+            <Text className={`ml-1 text-caption italic ${mine ? 'text-mine-muted' : 'text-muted'}`}>Reenviado desde {f.from}</Text>
           </View>
           <QuoteBlock part={f} mine={mine} />
         </View>
@@ -616,7 +616,7 @@ export function MessageView({
       >
         <View className="flex-row items-center" accessibilityLabel="Se eliminó este mensaje">
           <Icon icon={Prohibit} size={15} color={mineDeleted ? c.mineMuted : c.muted} />
-          <Text className={`ml-1.5 text-[15px] italic ${mineDeleted ? 'text-mine-muted' : 'text-muted opacity-80'}`}>
+          <Text className={`ml-1.5 text-[15px] italic ${mineDeleted ? 'text-mine-muted' : 'text-muted'}`}>
             {mineDeleted ? 'Eliminaste este mensaje' : 'Se eliminó este mensaje'}
           </Text>
           <StampRoom beside />

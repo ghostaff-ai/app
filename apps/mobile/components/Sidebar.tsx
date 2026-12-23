@@ -151,7 +151,7 @@ export function Sidebar() {
                     importantForAccessibility="no-hide-descendants"
                     className="absolute -right-0.5 -top-0.5 min-w-4 items-center rounded-full bg-waiting px-1"
                   >
-                    <Text className="text-[10px] font-semibold leading-4 text-white">{badge}</Text>
+                    <Text className="text-[10px] font-semibold leading-4 text-on-waiting">{badge}</Text>
                   </View>
                 ) : null}
               </Pressable>
@@ -204,7 +204,7 @@ export function Sidebar() {
                 </Text>
                 {badge > 0 ? (
                   <View accessibilityLabel={`${badge} te esperan`} className="min-w-5 items-center rounded-full bg-waiting px-1.5 py-0.5">
-                    <Text className="text-xs font-semibold text-white">{badge}</Text>
+                    <Text className="text-xs font-semibold text-on-waiting">{badge}</Text>
                   </View>
                 ) : null}
               </Pressable>

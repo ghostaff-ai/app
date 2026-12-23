@@ -62,7 +62,7 @@ it('has the chat colours of chat-look.md', () => {
 | chat | `#ECEAF3` | `#0E0F16` |
 | chatPattern | `#D6D2E6` | `#1C1E29` |
 | mine | `#E4DFFB` | `#352F63` |
-| mineMuted | `#6B6390` | `#A9A3D6` |
+| mineMuted | `#5D5581` | `#A9A3D6` |
 | mineSunk (a quote inside your bubble) | `#D6CFF6` | `#2A2550` |
 | theirs | `#FFFFFF` | `#1C1E29` |
 | chatAccent | `#4B3FC7` | `#8F84FF` |

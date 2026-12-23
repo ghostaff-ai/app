@@ -15,7 +15,7 @@ export function StageTag({ tag }: { tag: NonNullable<AgentTag> }) {
       style={{ backgroundColor: waiting ? c.waiting : c.sunk }}
     >
       {tag.kind === 'working' ? <View className="mr-1.5 h-1.5 w-1.5 rounded-full" style={{ backgroundColor: c.ink }} /> : null}
-      <Text className="text-caption font-semibold" style={{ color: waiting ? '#FFFFFF' : c.ink }}>
+      <Text className="text-caption font-semibold" style={{ color: waiting ? c.onWaiting : c.ink }}>
         {tagLabel(tag)}
       </Text>
     </View>

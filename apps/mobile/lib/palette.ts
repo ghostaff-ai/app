@@ -21,6 +21,12 @@ export type Palette = {
   ok: string;
   no: string;
   waiting: string;
+  /** The same green, red and orange where they are words, legible at any size (`TEXT_COLORS`). */
+  okText: string;
+  noText: string;
+  waitingText: string;
+  /** Text on the orange: a badge's count, «Te espera». */
+  onWaiting: string;
   /** A date that has passed on what isn't done (Plan's «vencida»): text and its clock, never a fill. */
   late: string;
   /** The chat's background, behind the messages. */
@@ -37,6 +43,8 @@ export type Palette = {
   theirs: string;
   /** The chat's accent: links, the send button, the ghost's voice. */
   chatAccent: string;
+  /** The same violet where it is words. */
+  chatAccentText: string;
   /** Text and icons on the chat's accent. */
   onChatAccent: string;
   /** Read receipts. */
@@ -51,21 +59,26 @@ export const LIGHT: Palette = {
   sunk: '#E9E8F0',
   raised: '#FFFFFF',
   ink: '#16151E',
-  muted: '#6A687A',
+  muted: '#686678',
   line: '#E1E0E9',
   accent: '#16151E',
   onAccent: '#FFFFFF',
   ok: '#2F7D4F',
   no: '#A23B2C',
   waiting: '#D9622B',
+  okText: '#277649',
+  noText: '#A23B2C',
+  waitingText: '#B44503',
+  onWaiting: '#16151E',
   late: '#B3261E',
   chat: '#ECEAF3',
   chatPattern: '#D6D2E6',
   mine: '#E4DFFB',
-  mineMuted: '#6B6390',
+  mineMuted: '#5D5581',
   mineSunk: '#D6CFF6',
   theirs: '#FFFFFF',
   chatAccent: '#4B3FC7',
+  chatAccentText: '#4B3FC7',
   onChatAccent: '#FFFFFF',
   read: '#3D7BF0',
   chip: 'rgba(255,255,255,0.78)',
@@ -84,6 +97,10 @@ export const DARK: Palette = {
   ok: '#3A9A62',
   no: '#C4503F',
   waiting: '#FF8A4C',
+  okText: '#43A26A',
+  noText: '#F57C68',
+  waitingText: '#FF8A4C',
+  onWaiting: '#16151E',
   late: '#FF7B6E',
   chat: '#0E0F16',
   chatPattern: '#1C1E29',
@@ -92,6 +109,7 @@ export const DARK: Palette = {
   mineSunk: '#2A2550',
   theirs: '#1C1E29',
   chatAccent: '#8F84FF',
+  chatAccentText: '#9992FF',
   onChatAccent: '#16151E',
   read: '#6AA8FF',
   chip: 'rgba(28,30,41,0.85)',
@@ -139,6 +157,13 @@ export const WIDGET_TONES: Record<Scheme, Record<WidgetHue, WidgetTones>> = {
 export const kebab = (k: string) => k.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`);
 
 export const COLOR_NAMES = Object.keys(LIGHT).map(kebab);
+
+/**
+ * What a `text-` class reads when it isn't its own name's variable: a dot, a fill or an icon needs 3:1 against
+ * what is behind it, words need 4.5:1, so `bg-waiting` and `text-waiting` are two tones of the same orange.
+ * `__tests__/contrast.test.ts` holds every pair in use to its ratio.
+ */
+export const TEXT_COLORS = { ok: 'ok-text', no: 'no-text', waiting: 'waiting-text', 'chat-accent': 'chat-accent-text' } as const;
 
 /** Headings: Rubik, loaded in app/_layout.tsx. Body text stays the phone's own face. */
 export const FONTS = {

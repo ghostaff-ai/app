@@ -3,6 +3,7 @@ import { fileUrl } from '@ghostaff/shared/services';
 import { isLocalPath } from '@/lib/chat';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, Image, Pressable, Text, View } from 'react-native';
+import { fileColour } from '@/components/chat/fileColours';
 import { PhotoViewer } from '@/components/chat/PhotoViewer';
 import { extensionOf, sizeLabel } from '@/lib/attach';
 import { openFile } from '@/lib/openFile';
@@ -60,7 +61,7 @@ function Photo({ part }: { part: DocumentPart }) {
 export function FileBadge({ name, small }: { name: string; small?: boolean }) {
   const ext = extensionOf(name);
   return (
-    <View className={`items-center justify-center rounded-md ${small ? 'h-9 w-8' : 'h-11 w-9'}`} style={{ backgroundColor: ext === 'PDF' ? '#E24B4A' : ext.startsWith('XLS') || ext === 'CSV' ? '#1D9E75' : ext.startsWith('DOC') ? '#378ADD' : '#888780' }}>
+    <View className={`items-center justify-center rounded-md ${small ? 'h-9 w-8' : 'h-11 w-9'}`} style={{ backgroundColor: fileColour(ext) }}>
       <Text className="text-[9px] font-bold text-white">{ext.slice(0, 4)}</Text>
     </View>
   );
@@ -86,7 +87,7 @@ function DocumentCard({ part, mine }: { part: DocumentPart; mine: boolean }) {
         <Text className={`text-[15px] text-ink`} numberOfLines={2}>
           {part.name}
         </Text>
-        <Text className={`text-caption ${mine ? 'text-mine-muted' : 'text-muted opacity-80'}`}>
+        <Text className={`text-caption ${mine ? 'text-mine-muted' : 'text-muted'}`}>
           {ext} · {sizeLabel(part.size)}
         </Text>
       </View>

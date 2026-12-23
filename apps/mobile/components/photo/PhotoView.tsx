@@ -17,6 +17,7 @@ import {
 import { createContext, type ReactNode, useContext, useState } from 'react';
 import { type LayoutChangeEvent, Pressable, Text, View } from 'react-native';
 import Svg, { Circle, Line, Polyline, Rect, Text as SvgText } from 'react-native-svg';
+import { verdictTones } from '@/components/photo/verdict';
 import { SideScroll } from '@/components/SideScroll';
 import { shortTime } from '@/lib/chat';
 import { shortDate } from '@/lib/format';
@@ -69,10 +70,12 @@ function useWidth(): [number, (e: LayoutChangeEvent) => void] {
 
 function Pill({ verdict }: { verdict: GoalVerdict }) {
   const c = usePalette();
-  const colour = verdict === 'ahead' ? c.ok : verdict === 'behind' ? c.waiting : c.muted;
+  const tones = verdict === 'on' ? { mark: c.muted, text: c.ink } : verdictTones(c, verdict);
+  // On a sunk card a tint of the colour leaves its words too faint: the page's card holds them instead.
+  const backgroundColor = useContext(Surface) === 'sunk' ? c.card : `${tones.mark}26`;
   return (
-    <View className="rounded-full px-2.5 py-1" style={{ backgroundColor: `${colour}26` }}>
-      <Text className="text-caption font-semibold" style={{ color: colour }}>
+    <View className="rounded-full px-2.5 py-1" style={{ backgroundColor }}>
+      <Text className="text-caption font-semibold" style={{ color: tones.text }}>
         {VERDICTS[verdict]}
       </Text>
     </View>
@@ -95,7 +98,7 @@ function GoalView({ b }: { b: GoalBlock }) {
   const t1 = dayMs(b.by);
   const x = (day: string) => pad + ((dayMs(day) - t0) / (t1 - t0)) * (w - 2 * pad);
   const y = (v: number) => (hi === lo ? h / 2 : pad + (1 - (v - lo) / (hi - lo)) * (h - 2 * pad - 14));
-  const line = verdict === 'behind' ? c.waiting : verdict === 'ahead' ? c.ok : c.ink;
+  const line = verdictTones(c, verdict).mark;
   return (
     <Card testID="photo-goal">
       <View className="flex-row items-start justify-between">
@@ -139,7 +142,7 @@ function FigureView({ b }: { b: FigureBlock }) {
       </Text>
       <Text className="font-display text-title2 text-ink">{withUnit(b.value, b.unit)}</Text>
       {b.change !== null ? (
-        <Text className="text-caption font-semibold" style={{ color: up ? c.ok : c.waiting }}>
+        <Text className="text-caption font-semibold" style={{ color: up ? c.okText : c.waitingText }}>
           {up ? '↑' : '↓'} {formatNumber(Math.abs(b.change * 100))} %{b.period ? ` ${b.period}` : ''}
         </Text>
       ) : b.period ? (
@@ -215,7 +218,7 @@ const STATES: Record<ListItemState, string> = { waiting: 'Te espera', done: 'Hec
 
 function ListView({ b }: { b: ListBlock }) {
   const c = usePalette();
-  const tone = (s: ListItemState) => (s === 'waiting' ? c.waiting : s === 'done' ? c.ok : s === 'failed' ? c.no : c.muted);
+  const tone = (s: ListItemState) => (s === 'waiting' ? c.waitingText : s === 'done' ? c.okText : s === 'failed' ? c.noText : c.muted);
   return (
     <Card testID="photo-list">
       <Text className="mb-1 text-footnote text-muted">{b.title}</Text>
