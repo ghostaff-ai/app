@@ -2,7 +2,7 @@ import { type ActionPart, type BlockKind, blockTitle, type ChatMessage, type Dec
 import { describeError } from '@ghostaff/shared';
 import { EngineError } from '@ghostaff/shared/services';
 import { router } from 'expo-router';
-import { type ReactNode, useMemo, useRef, useState } from 'react';
+import { memo, type ReactNode, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Animated, Image, PanResponder, Platform, Pressable, Text, View } from 'react-native';
 import { AccountAskCard } from '@/components/chat/AccountAskCard';
 import { BrowserCard } from '@/components/chat/BrowserCard';
@@ -480,7 +480,24 @@ function EmojiMessage({
   return onReply ? <SwipeToReply onReply={onReply}>{body}</SwipeToReply> : body;
 }
 
-export function MessageView({
+/**
+ * What a message's cards can do, given only to the messages that have such a card: it changes with every word of a
+ * reply being written, and the other messages would draw again for nothing (MessageView is memoised).
+ */
+export function cardControls(message: ChatMessage, controls: { asks?: AskControls; guides?: GuideControls; waysIn?: WayInControls }) {
+  const has = (is: (p: ChatMessage['parts'][number]) => boolean) => message.parts.some(is);
+  return {
+    asks: has(isAccountAskPart) ? controls.asks : undefined,
+    guides: has(isGuidePart) ? controls.guides : undefined,
+    waysIn: has(isWayInPart) ? controls.waysIn : undefined,
+  };
+}
+
+/**
+ * Memoised: a chat's list has some twenty messages drawn at once, and only the one something happened to draws again.
+ * So whatever a screen gives it must stay the same object while it means the same (__tests__/chatRedraws.test.tsx).
+ */
+export const MessageView = memo(function MessageView({
   message,
   mine,
   ghost,
@@ -785,7 +802,7 @@ export function MessageView({
     </Bubble>
   );
   return onReply ? <SwipeToReply onReply={onReply}>{bubble}</SwipeToReply> : bubble;
-}
+});
 
 /**
  * «Detener» on the reply being written, beside the agent writing it, so the box below stays still (Álvaro,

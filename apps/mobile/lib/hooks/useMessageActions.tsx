@@ -40,6 +40,9 @@ interface Actions {
   forward: (messageId: string, agentId: string) => Promise<string>;
 }
 
+const NO_REACTIONS: Reaction[] = [];
+const sameReactions = (a: Reaction[], b: Reaction[]) => a.length === b.length && a.every((r, i) => r.userId === b[i]!.userId && r.emoji === b[i]!.emoji);
+
 export function useMessageActions(opts: {
   messages: ChatMessage[];
   reactions: Reaction[];
@@ -59,7 +62,7 @@ export function useMessageActions(opts: {
   sendFile?: (file: OutgoingFile, localUri?: string) => Promise<void>;
   /** Which chat this is, where one screen can turn into another's: what was picked for one never goes to the other. */
   chat?: string | null;
-  /** Scrolls the list to a message (ChatList's jumpTo). */
+  /** Scrolls the list to a message (ChatList's jumpTo). The same function on every render, or the messages draw again. */
   jumpTo: (messageId: string) => void;
   onError: (e: string) => void;
 }) {
@@ -137,11 +140,18 @@ export function useMessageActions(opts: {
   const [forwarding, setForwarding] = useState<ChatMessage | null>(null);
   const [selecting, setSelecting] = useState<ChatMessage | null>(null);
 
+  // A message whose reactions didn't change keeps its list, so it isn't drawn again for someone else's.
+  const byMessageNow = useRef(new Map<string, Reaction[]>());
   const byMessage = useMemo(() => {
     const map = new Map<string, Reaction[]>();
     for (const r of reactions) map.set(r.messageId, [...(map.get(r.messageId) ?? []), r]);
+    for (const [id, list] of map) {
+      const before = byMessageNow.current.get(id);
+      if (before && sameReactions(before, list)) map.set(id, before);
+    }
     return map;
   }, [reactions]);
+  byMessageNow.current = byMessage;
 
   const fail = useCallback((e: unknown) => onError(describeError(e).text), [onError]);
 
@@ -153,11 +163,11 @@ export function useMessageActions(opts: {
     [actions, me, fail],
   );
 
-  const myReactionTo = useCallback((m: ChatMessage) => (me ? (byMessage.get(m.id) ?? []).find((r) => r.userId === me)?.emoji ?? null : null), [byMessage, me]);
+  const myReactionTo = useCallback((m: ChatMessage) => (me ? (byMessageNow.current.get(m.id) ?? []).find((r) => r.userId === me)?.emoji ?? null : null), [me]);
 
-  const itemProps = useCallback(
-    (m: ChatMessage) => ({
-      reactions: byMessage.get(m.id) ?? [],
+  // Each message's handlers, made once while they do the same: new ones would draw every message again (MessageView).
+  const handlersOf = useMemo(() => {
+    const make = (m: ChatMessage) => ({
       onReact: canWrite && !isSending(m) ? (emoji: string | null) => react(m, emoji) : undefined,
       onMenu: m.deletedAt || isSending(m)
         ? undefined
@@ -170,9 +180,15 @@ export function useMessageActions(opts: {
       // The same toggle as picking 👍 in the menu: yours goes if it was 👍, else 👍 becomes yours.
       onDoubleTap: canWrite && !m.deletedAt && !isSending(m) && m.state !== 'working' ? () => react(m, myReactionTo(m) === DOUBLE_TAP_REACTION ? null : DOUBLE_TAP_REACTION) : undefined,
       onQuotePress: jumpTo,
-    }),
-    [byMessage, canWrite, react, jumpTo, setReplyTo, myReactionTo, answerDecisionInWords],
-  );
+    });
+    const made = new WeakMap<ChatMessage, ReturnType<typeof make>>();
+    return (m: ChatMessage) => {
+      const handlers = made.get(m) ?? make(m);
+      made.set(m, handlers);
+      return handlers;
+    };
+  }, [canWrite, react, jumpTo, setReplyTo, myReactionTo, answerDecisionInWords]);
+  const itemProps = useCallback((m: ChatMessage) => ({ ...handlersOf(m), reactions: byMessage.get(m.id) ?? NO_REACTIONS }), [handlersOf, byMessage]);
 
   const onAction = (a: MenuAction) => {
     const m = menuFor;

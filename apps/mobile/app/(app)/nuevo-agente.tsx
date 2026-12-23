@@ -5,9 +5,9 @@ import { useHeaderHeight } from 'expo-router/react-navigation';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ScrollView, Text, View } from 'react-native';
 import { ChatError } from '@/components/chat/ChatError';
-import { ChatList } from '@/components/chat/ChatList';
+import { ChatList, type RenderMessage } from '@/components/chat/ChatList';
 import { Composer } from '@/components/chat/Composer';
-import { MessageView } from '@/components/chat/Message';
+import { cardControls, MessageView } from '@/components/chat/Message';
 import { Wallpaper } from '@/components/chat/Wallpaper';
 import { DraftCard } from '@/components/team/DraftCard';
 import { Button, Chip, ErrorText, Loading, Notice } from '@/components/ui';
@@ -130,6 +130,7 @@ function Drafting({ draftId }: { draftId: string }) {
   const [starting, setStarting] = useState(false);
   const [trying, setTrying] = useState(false);
   const jump = useRef<((id: string) => void) | null>(null);
+  const jumpTo = useCallback((id: string) => jump.current?.(id), []);
 
   // While the conversation is on screen, its pushes aren't shown.
   const { setOnScreen } = usePush();
@@ -162,7 +163,6 @@ function Drafting({ draftId }: { draftId: string }) {
   // Connecting an account the agent will need, right here (connector-in-chat.md).
   const asks = useAccountAsks({ orgId, messages: chat.messages, agents, reloadAgents, owners, isOwner: true, returnPath: 'nuevo-agente' });
   const guides = useGuideCards({ messages: chat.messages, isOwner: true, owners, canTalk: true });
-  const cardState = useMemo(() => ({ asks, guides }), [asks, guides]);
   const decide = useMemo(
     () => async (actionId: string, decision: 'approve' | 'reject', edits?: Record<string, string>) => {
       if (!engine) throw new Error('not signed in');
@@ -180,10 +180,35 @@ function Drafting({ draftId }: { draftId: string }) {
     agents: [],
     send: chat.send,
     sendVoice: engine ? (note, _tagged, quoted) => chat.sendVoice(note, quoted) : undefined,
-    jumpTo: (id) => jump.current?.(id),
+    jumpTo,
     onError: setActionError,
     sendFile: engine ? chat.sendFile : undefined,
   });
+
+  const { itemProps } = ma;
+  const { retryTranscript, stop } = chat;
+  const writingId = writingReply(chat.messages)?.id;
+  const renderMessage = useCallback<RenderMessage>(
+    (row, ticks) => (
+      <MessageView
+        message={row.message}
+        mine={row.message.authorKind === 'person' && row.message.authorUserId === me}
+        ghost={row.message.authorAgentId ? ghostOf[row.message.authorAgentId] : undefined}
+        showAuthor={row.first}
+        ticks={ticks}
+        unplayed={row.unread}
+        names={names}
+        canDecide
+        onDecide={decide}
+        {...cardControls(row.message, { asks, guides })}
+        onRetryTranscript={retryTranscript}
+        me={me}
+        onStop={row.message.id === writingId ? stop : undefined}
+        {...itemProps(row.message)}
+      />
+    ),
+    [me, ghostOf, names, decide, asks, guides, retryTranscript, writingId, stop, itemProps],
+  );
 
   const start = async () => {
     if (!engine || !draft) return;
@@ -236,27 +261,8 @@ function Drafting({ draftId }: { draftId: string }) {
           me={me}
           openedAt={chat.openedAt}
           readByAll={chat.readByAll}
-          extraData={[cardState, chat.reactions, chat.stop]}
           jumpRef={jump}
-          renderMessage={(row, ticks) => (
-            <MessageView
-              message={row.message}
-              mine={row.message.authorKind === 'person' && row.message.authorUserId === me}
-              ghost={row.message.authorAgentId ? ghostOf[row.message.authorAgentId] : undefined}
-              showAuthor={row.first}
-              ticks={ticks}
-              unplayed={row.unread}
-              names={names}
-              canDecide
-              onDecide={decide}
-              asks={asks}
-              guides={guides}
-              onRetryTranscript={chat.retryTranscript}
-              me={me}
-              onStop={row.message.id === writingReply(chat.messages)?.id ? chat.stop : undefined}
-              {...ma.itemProps(row.message)}
-            />
-          )}
+          renderMessage={renderMessage}
         />
       )}
       <ChatError text={chat.error ?? actionError} />
