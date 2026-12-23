@@ -1,8 +1,8 @@
 # The way in: from a link or the store to the team at work
 
 **Priority:** medium — every new person goes through it, and every link from a notification or an invitation depends on it
-**Gate:** none for the fixes; decision:Álvaro for the product changes (Open questions)
-**Next:** land #19 (the code screen) and #23 (links opened cold); then «Keep where you were going across sign-in»
+**Gate:** decision:Álvaro for the product changes left (4 and 5)
+**Next:** ask Álvaro about proposed changes 4 and 5
 
 Jaime asked (2026-11-19) to improve the flows into the app. Reviewed that night on the web against the local Supabase, reading `app/(auth)/entrar.tsx`, `app/(app)/bienvenida.tsx`, `empezar.tsx`, `crear-empresa.tsx`, `unirme.tsx` and the guards in `app/(app)/_layout.tsx`.
 
@@ -19,12 +19,12 @@ Each step is a guard in the layout: no profile sends you to Bienvenida, no organ
 
 - **A link opened cold landed on Hoy** (a decision from a notification, Conexiones, an invitation). The profile and organisation providers had one render with a person and nothing loaded, which flipped the guards. Fixed in #23.
 - **The code screen** made you tap «Entrar» after six digits, had no resend and looked like it had a real code in the placeholder. Fixed in #19 (its end-to-end check failed on the runner, not the code; rerun on 2026-11-19).
-- **Signed out, a link still ends on Hoy after signing in**: the target is not kept across the sign-in. To do (below).
+- **Signed out, a link still ended on Hoy after signing in**: the target was not kept across the sign-in. Done (1 below).
 
 ## Proposed changes
 
-1. **Keep where you were going across sign-in.** When a guard sends a signed-out person to Entrar, keep the address they opened (the router's current path, in memory and in session storage on the web) and go there once they are in and past Bienvenida and Empezar. An invitation link then lands on the invitation, a decision link on the decision.
-2. **An invitation link signs you up for that organisation.** Today the invited person goes through Empezar and has to find «Unirme». If they came from an invitation, skip Empezar and show the invitation straight away (it already is first on Empezar; the link should open it).
+1. **Done (2026-12-23): where you were going is kept across the sign-in** and the steps after it, and opened once you are past them, on top of the tabs. `lib/openedLink.ts` holds the rules: only the app's own screens, without any code or token in the address; followed once, within an hour, by the person who signs in, never after signing out. In memory on a phone; on the web also in the tab's session storage. A tapped push takes its place. A new screen has to be added there, or named in its test as not followed.
+2. **Done (2026-12-23): an invitation link (`/unirme`) shows the invitation** as soon as the person has a name, without Empezar in between. Nothing sends that link yet: «Invitar» only asks the owner to tell the person to sign in.
 3. **Bienvenida asks less.** Taken further in [welcome-and-spaces.md](../ongoing/welcome-and-spaces.md) (Jaime, 2026-11-22): the name only, as the first of a few full-screen steps. Only the name is required, and Google and Apple already give it. With a name from the provider, consider skipping the screen and asking the optional questions later, once, on Hoy. Fewer screens before the team is visible.
 4. **The first Hoy shows the team working, not a list of vacancies.** «Toca para que empiece» on five ghosts is a lot to choose from cold. Proposal: Secretaría starts on its own when the company is created, and Hoy says what it is doing first («Leyendo cómo es tu empresa…»), with the rest as vacancies below. Needs the engine's first run (build-first-version.md).
 5. **Empezar: say what creating a company means**: who will see it (only who you invite), that it costs nothing yet, and that you can create more later.

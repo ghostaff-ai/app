@@ -8,6 +8,7 @@ import { DesktopListColumn } from '@/components/DesktopListColumn';
 import { NowPlayingBand, NowPlayingTop } from '@/components/player/NowPlaying';
 import { Sidebar } from '@/components/Sidebar';
 import { Button, Loading, Notice } from '@/components/ui';
+import { useAuth } from '@/lib/auth/AuthContext';
 import { useAccountClosing } from '@/lib/accountClosing';
 import { useClosingSpaces } from '@/lib/closingSpaces';
 import { hasAiAccount } from '@/lib/connections';
@@ -17,6 +18,7 @@ import { useLaunchTiming } from '@/lib/waits';
 import { useCountScreens } from '@/lib/hooks/useCountScreens';
 import { useIsDesktop } from '@/lib/layout';
 import { headerFor } from '@/lib/header';
+import { useHeldLink } from '@/lib/hooks/useOpenedLink';
 import { useActiveOrg } from '@/lib/org/ActiveOrgContext';
 import { useProfile } from '@/lib/profile/ProfileContext';
 import { useOpenPushTap } from '@/lib/push/PushProvider';
@@ -47,6 +49,9 @@ export function ErrorBoundary(props: ErrorBoundaryProps) {
   return <CrashScreen {...props} orgId={org.active?.id ?? null} pathname={pathname} />;
 }
 
+/** The screens of the way in: each leaves by itself once its step is done. */
+const WAY_IN = new Set(['/entrar', '/bienvenida', '/empezar', '/crear-empresa', '/unirme', '/conectar-ia', '/cuenta-cerrada', '/espacio-cerrado']);
+
 export default function AppLayout() {
   const org = useActiveOrg();
   const me = useProfile();
@@ -74,6 +79,15 @@ export default function AppLayout() {
   // A tapped push opens only past every step, with this Stack mounted: any
   // earlier, a guard below would redirect it away.
   useOpenPushTap(!waiting && !error && inOrg && !needsAi);
+  // Where each step sends someone who isn't there yet (or is past it).
+  const step = closed ? '/cuenta-cerrada' : !hasProfile ? '/bienvenida' : !org.active ? (closingSpaces.mine.length ? '/espacio-cerrado' : '/empezar') : needsAi ? '/conectar-ia' : '/';
+  // On a screen of the way in that isn't their step any more: it is about to go to the next, over whatever opens now.
+  const screen = `/${usePathname().split('/')[1]}`;
+  const moving = WAY_IN.has(screen) && screen !== step;
+  // The link they opened before being let in, on top of the step or the tabs (openedLink.ts). After a tapped push,
+  // which was the last thing they asked for and forgets it; before what was shared, which opens over it.
+  const stage = waiting || error || moving ? 'loading' : closed ? 'closing' : !hasProfile ? 'unnamed' : inOrg && !needsAi ? 'in' : 'named';
+  useHeldLink(stage, useAuth().session?.user.id ?? null);
   // What another app shared into Ghostaff (Android) opens «Enviar a» at the same point.
   useOpenShare(!waiting && !error && inOrg && !needsAi);
   // Usage data (usage-data.md): a visit to a screen of the organisation, once past the way in.
@@ -92,8 +106,6 @@ export default function AppLayout() {
         action={<Button label="Reintentar" onPress={() => { me.reload(); org.reload(); void closing.reload(); void closingSpaces.reload(); }} />}
       />
     );
-  // Where each step sends someone who isn't there yet (or is past it).
-  const step = closed ? '/cuenta-cerrada' : !hasProfile ? '/bienvenida' : !org.active ? (closingSpaces.mine.length ? '/espacio-cerrado' : '/empezar') : needsAi ? '/conectar-ia' : '/';
 
   const stack = (
     <Stack screenOptions={header}>

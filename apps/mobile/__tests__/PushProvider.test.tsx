@@ -9,6 +9,7 @@ import { act, render, waitFor } from '@testing-library/react-native';
 import type { PushData } from '@ghostaff/shared';
 import type { ReactNode } from 'react';
 import { Text } from 'react-native';
+import { linkOpened, nextLink } from '@/lib/openedLink';
 import { FALLBACK_TIME_ZONE, PushProvider, useOpenPushTap, usePush } from '@/lib/push/PushProvider';
 
 type Device = { token: string; platform: 'ios' | 'android'; apnsEnvironment: 'production' | 'sandbox' | null; bundleId: string };
@@ -244,6 +245,17 @@ describe('a tap', () => {
     await act(async () => mockClient.tap?.({ kind: 'daily', route: '/decisiones' }));
     await waitFor(() => expect(mockRouter.push).toHaveBeenCalledWith('/decisiones'));
     expect(mockOrg.choose).not.toHaveBeenCalled();
+  });
+
+  it('forgets a link held since before they were let in, so only the push opens', async () => {
+    linkOpened('/decision/d1');
+    nextLink('out', null);
+    mockSession = signedIn;
+    await render(tree());
+    await waitFor(() => expect(mockClient.tap).not.toBeNull());
+    await act(async () => mockClient.tap?.({ kind: 'daily', route: '/decisiones' }));
+    await waitFor(() => expect(mockRouter.push).toHaveBeenCalledWith('/decisiones'));
+    expect(nextLink('in', 'user-1')).toBeNull();
   });
 
   it("that started the app is held while the (app) layout's steps are pending, and opened once they pass", async () => {

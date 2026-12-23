@@ -10,6 +10,9 @@ jest.mock('@/lib/push/PushProvider', () => ({ useOpenPushTap: (ready: boolean) =
 const mockOpenShare = jest.fn();
 jest.mock('@/lib/share/incoming', () => ({ useOpenShare: (ready: boolean) => mockOpenShare(ready) }));
 
+const mockHeldLink = jest.fn();
+jest.mock('@/lib/hooks/useOpenedLink', () => ({ useHeldLink: (...a: unknown[]) => mockHeldLink(...a) }));
+
 const mockState = {
   org: { loading: false, error: null as string | null, active: { id: 'org-1', name: 'Órdago', role: 'owner' } as object | null, organizations: [{}] },
   me: { loading: false, error: null as string | null, profile: { fullName: 'Jaime' } as object | null },
@@ -41,13 +44,14 @@ jest.mock('expo-router', () => {
     return guard ? children : null;
   };
   Stack.Screen = ({ name, options }: { name: string; options: object }) => { mockScreens.push(name); mockOptions[name] = options; return null; };
-  return { Stack };
+  return { Stack, usePathname: () => mockPath };
 });
 
 const mockScreens: string[] = [];
 const mockOptions: Record<string, object> = {};
 /** Where someone who isn't past the way in is sent. */
 let mockStep: string;
+let mockPath = '/';
 let mockClosing = { day: null as string | null, known: true, error: null as string | null };
 jest.mock('@/lib/accountClosing', () => ({ useAccountClosing: () => ({ ...mockClosing, reload: () => {} }) }));
 const mockClosingSpaces = { mine: [] as object[], known: true, error: null as string | null };
@@ -58,6 +62,7 @@ const lastReady = () => mockOpenPushTap.mock.calls.at(-1)?.[0];
 beforeEach(() => {
   mockOpenPushTap.mockClear();
   mockScreens.length = 0;
+  mockPath = '/';
   mockClosing = { day: null, known: true, error: null };
   mockClosingSpaces.mine = [];
   mockClosingSpaces.known = true;
@@ -126,6 +131,53 @@ it('opens what another app shared at the same point as a tapped push', async () 
   mockState.me.profile = { fullName: 'Jaime' };
   await render(<AppLayout />);
   expect(mockOpenShare.mock.calls.at(-1)?.[0]).toBe(true);
+});
+
+describe('a link opened before being let in', () => {
+  const stage = async () => {
+    await render(<AppLayout />);
+    return mockHeldLink.mock.calls.at(-1);
+  };
+
+  it('is told how far in the person is, and who they are', async () => {
+    expect(await stage()).toEqual(['in', 'ana']);
+    mockState.hasAiAccount = false;
+    expect(await stage()).toEqual(['named', 'ana']);
+    mockState.org.active = null;
+    expect(await stage()).toEqual(['named', 'ana']);
+    mockState.me.profile = null;
+    expect(await stage()).toEqual(['unnamed', 'ana']);
+    mockClosing.day = '2027-01-22T10:00:00Z';
+    expect(await stage()).toEqual(['closing', 'ana']);
+  });
+
+  it('opens nothing while the account loads or could not be loaded', async () => {
+    mockState.me.loading = true;
+    expect(await stage()).toEqual(['loading', 'ana']);
+    mockState.me.loading = false;
+    mockState.org.error = 'sin red';
+    expect(await stage()).toEqual(['loading', 'ana']);
+  });
+
+  it('waits for a finished step to leave, or the step would replace it', async () => {
+    for (const done of ['/entrar', '/bienvenida', '/empezar', '/crear-empresa', '/unirme', '/conectar-ia/anthropic']) {
+      mockPath = done;
+      expect(await stage()).toEqual(['loading', 'ana']);
+    }
+    // The step they are on is where they are.
+    mockState.org.active = null;
+    mockPath = '/empezar';
+    expect(await stage()).toEqual(['named', 'ana']);
+  });
+
+  it('comes after a tapped push, which forgets it, and before what was shared, which opens over it', async () => {
+    mockOpenShare.mockClear();
+    mockHeldLink.mockClear();
+    await stage();
+    const at = (m: jest.Mock) => m.mock.invocationCallOrder[0]!;
+    expect(at(mockOpenPushTap)).toBeLessThan(at(mockHeldLink));
+    expect(at(mockHeldLink)).toBeLessThan(at(mockOpenShare));
+  });
 });
 
 describe('an account being deleted', () => {

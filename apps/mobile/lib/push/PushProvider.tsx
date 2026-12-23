@@ -5,6 +5,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { AppState } from 'react-native';
 import { useAuth } from '../auth/AuthContext';
 import { useActiveOrg } from '../org/ActiveOrgContext';
+import { forgetLink } from '../openedLink';
 import { supabase } from '../supabase';
 import { deviceToken, dismissRoute, onTap, permission as readPermission, requestPermission, setForegroundFilter, type Device, type Permission } from './pushClient';
 import { rememberRegisteredToken } from './registeredToken';
@@ -155,6 +156,8 @@ export function useOpenPushTap(ready: boolean): void {
   useEffect(() => {
     if (!tap || !ready || !active) return;
     clear();
+    // A link held since before they were let in gives way: this is where they asked to go last.
+    forgetLink();
     if (tap.orgId && tap.orgId !== active.id && organizations.some((o) => o.id === tap.orgId)) choose(tap.orgId);
     router.push(tap.route as Href);
   }, [tap, ready, active, organizations, choose, clear]);
