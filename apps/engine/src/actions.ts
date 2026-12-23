@@ -149,7 +149,7 @@ export async function approveAction(
   await deps.actions.updateCard(a.messageId, a.id, {
     status: 'running',
     decidedBy: owner.displayName,
-    ...(edited ? { edited: true, preview: previewOf(input), editable: editableOf(edited.specs, input) } : {}),
+    ...(edited ? { edited: true, preview: previewOf(input).preview, editable: editableOf(edited.specs, input) } : {}),
   });
   let status: 'done' | 'failed' = 'failed';
   let result = 'No se ha podido hacer.';
@@ -271,16 +271,26 @@ export function editableOf(specs: readonly EditableSpec[], input: Record<string,
   });
 }
 
-/** A tool's input as the card shows it: one «field: value» per line, long values cut. */
-export function previewOf(input: unknown): string {
+/** Its first `max` characters and «…», never half of an emoji: the database refuses that. */
+export const cut = (text: string, max: number) => (text.length > max ? `${text.slice(0, max).replace(/[\uD800-\uDBFF]$/, '')}…` : text);
+
+/** A tool's input as readable text: one «field: value» per line, each value cut at `max`. */
+function linesOf(input: unknown, max: number): string {
   if (typeof input !== 'object' || input === null) return '';
   return Object.entries(input as Record<string, unknown>)
-    .map(([k, v]) => {
-      const text = typeof v === 'string' ? v : JSON.stringify(v);
-      return `${k}: ${text.length > 400 ? `${text.slice(0, 400)}…` : text}`;
-    })
-    .join('\n')
-    .slice(0, 2000);
+    .map(([k, v]) => `${k}: ${cut((typeof v === 'string' ? v : JSON.stringify(v)) ?? '', max)}`)
+    .join('\n');
+}
+
+/**
+ * A tool's input as its card shows it: short in the chat (`preview`), and `full`, what the opened card shows, when
+ * something was cut. Approving is approving all of it. `full` is kept with the action, never in the chat's message,
+ * which is sent again to every phone while the reply is written.
+ */
+export function previewOf(input: unknown): { preview: string; full?: string } {
+  const preview = cut(linesOf(input, 400), 2000);
+  const full = linesOf(input, Infinity);
+  return full === preview ? { preview } : { preview, full };
 }
 
 /** The ActionStore over Supabase with the service role. */

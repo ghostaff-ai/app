@@ -1515,14 +1515,14 @@ describe('settings_end_agent_rule (company-runs-between-answers.md, slice 2)', (
   const dev = '20000000-0000-0000-0000-000000000002';
   const ruleId = '50000000-0000-0000-0000-000000000001';
   const tool = SETTING_TOOLS.find((t) => t.name === 'settings_end_agent_rule')!;
-  const harness = () => {
+  const harness = (signed = 'Añade pruebas sin preguntar.') => {
     const calls: unknown[][] = [];
     const row = { id: dev, org_id: 'o', name: 'Desarrollo', ghost: 'base', is_main: false, department: 'producto', member_default: 'read', runner: 'ghostaff', description: null, schedule: null, accounts: null, repos: [], secrets: {}, created_at: '' };
     const query = { select: () => query, eq: () => query, order: () => query, returns: async () => ({ data: [row], error: null }) };
     const client = {
       from: () => query,
       rpc: async (fn: string, args: unknown) => {
-        if (fn === 'agent_rules_in_force') return { data: [{ decision_id: ruleId, agent_id: dev, rule: 'tests', signed_text: 'Añade pruebas sin preguntar.', signed_by_name: 'Ana', signed_at: '2026-12-29T10:00:00Z' }], error: null };
+        if (fn === 'agent_rules_in_force') return { data: [{ decision_id: ruleId, agent_id: dev, rule: 'tests', signed_text: signed, signed_by_name: 'Ana', signed_at: '2026-12-29T10:00:00Z' }], error: null };
         calls.push([fn, args]);
         return { data: null, error: null };
       },
@@ -1536,6 +1536,13 @@ describe('settings_end_agent_rule (company-runs-between-answers.md, slice 2)', (
     expect(calls).toEqual([]);
     await tool.run(ctx, { rule_id: ruleId });
     expect(calls).toEqual([['end_agent_rule', { target_decision: ruleId }]]);
+  });
+
+  it('a long one is cut on the card and whole once opened', async () => {
+    const long = `Añade ${'pruebas '.repeat(100)}siempre.`;
+    const shown = await tool.describe!(harness(long).ctx, { rule_id: ruleId });
+    expect(shown.preview).not.toContain('siempre.');
+    expect(shown.full).toContain(long);
   });
 
   it('refuses one that is not in force', async () => {

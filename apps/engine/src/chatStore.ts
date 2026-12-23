@@ -215,7 +215,8 @@ export function supabaseChatStore(admin: SupabaseClient, opts: { afterAgentWrite
             agent_id: a.agentId,
             tool: a.tool,
             input: a.input,
-            label: a.label.slice(0, 200),
+            label: a.label,
+            whole_text: a.full ?? null,
             requested_by: a.requestedBy,
             decider: a.decider,
           })

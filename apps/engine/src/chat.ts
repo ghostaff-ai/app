@@ -30,7 +30,7 @@ import { DIGESTS_READ, type GeneralDigest, type GeneralStore, generalTools, hear
 import { bodyOf, type ContextStore, CONVERSATION_TOOL, conversationTools, type ConversationSummary, filesBrought, personOf, stampOf, summarizeIfLong, summaryTurn, windowOf } from './context';
 import { GUIDE_TOOL, GUIDE_TOOLS, guideResumable, type GuideStore, proposeGuide } from './guides';
 import { healthTools } from './healthTools';
-import { editableOf, previewOf } from './actions';
+import { cut, editableOf, previewOf } from './actions';
 import { Refusal } from './connections';
 import { askJob, type JobDeps } from './jobs';
 import { delegateRun } from './runner';
@@ -217,6 +217,8 @@ export interface ChatStore extends ContextStore {
     tool: string;
     input: Record<string, unknown>;
     label: string;
+    /** All the action would do, when its card cuts some of it: what the opened card shows. */
+    full?: string;
     /** Who asked for it; null on a turn nobody asked for (agent-settings.md, decision 8). */
     requestedBy: string | null;
     /** Who approves it: an owner, or the person who asked (a routine they make or made). */
@@ -1229,7 +1231,7 @@ async function writeReply(
       // One proposal at a time: tools may run together, and the limits below count what was proposed before.
       return proposing(async () => {
         if (cards.filter((c) => c.type === 'action').length >= 5) return { content: 'Ya hay cinco propuestas en este mensaje: espera a que se decidan.', isError: true };
-        let described: { label: string; preview: string; decider?: 'owner' | 'requester' } | null = null;
+        let described: { label: string; preview: string; full?: string; decider?: 'owner' | 'requester' } | null = null;
         try {
           described = (await tools.describe?.(name, input as Record<string, unknown>)) ?? null;
         } catch (e) {
@@ -1239,7 +1241,10 @@ async function writeReply(
           const refused = await who.gate(name, input as Record<string, unknown>);
           if (refused) return { content: refused, isError: true };
         }
-        const label = (described?.label ?? tools.actionFor(name)).slice(0, 200);
+        const named = described?.label ?? tools.actionFor(name);
+        const label = cut(named, 199);
+        const shown = described ?? previewOf(input);
+        const full = label === named ? shown.full : `${named}\n${shown.full ?? shown.preview}`.trimEnd();
         const decider = described?.decider ?? 'owner';
         // Nobody asked: what only the person who asks may approve has nobody to approve it.
         if (who.unasked && decider === 'requester') return { content: 'Esto solo lo aprueba quien lo pide, y en este turno no te ha escrito nadie: propónselo cuando te lo pida.', isError: true };
@@ -1255,6 +1260,7 @@ async function writeReply(
             tool: name,
             input: input as Record<string, unknown>,
             label,
+            ...(full ? { full } : {}),
             requestedBy: who.unasked ? null : who.userId,
             decider,
           });
@@ -1266,7 +1272,7 @@ async function writeReply(
           type: 'action',
           actionId,
           label,
-          preview: described ? described.preview : previewOf(input),
+          preview: shown.preview,
           status: 'pending',
           ...(decider === 'requester' && who.userId ? { decider, requestedBy: who.userId } : {}),
           ...editableCard(tools, name, input as Record<string, unknown>),

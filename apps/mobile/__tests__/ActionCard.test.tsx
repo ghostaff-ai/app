@@ -3,6 +3,8 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react-nativ
 import { EngineError } from '@ghostaff/shared/services';
 import { ActionCard, changedTexts } from '@/components/chat/Message';
 
+const mockPush = jest.fn();
+jest.mock('expo-router', () => ({ router: { push: (...a: unknown[]) => mockPush(...a) } }));
 // The decision card reads the database; these tests are about other parts.
 jest.mock('@/components/chat/DecisionInChat', () => ({ DecisionInChat: () => null, DecisionQuote: () => null }));
 
@@ -25,8 +27,15 @@ describe('an action an agent proposes', () => {
     await waitFor(() => expect(onDecide).toHaveBeenCalledWith('a1', 'approve'));
   });
 
+  it('opens whole, where its text is not cut, for who decides it', async () => {
+    await render(<ActionCard action={action} canDecide onDecide={jest.fn(async () => {})} />);
+    await fireEvent.press(screen.getByTestId('action-open'));
+    expect(mockPush).toHaveBeenCalledWith('/decision/accion/a1');
+  });
+
   it('anyone else sees it wait for an owner, with no buttons', async () => {
     await render(<ActionCard action={action} canDecide={false} />);
+    expect(screen.queryByTestId('action-open')).toBeNull();
     expect(screen.queryByText('Aprobar')).toBeNull();
     expect(screen.getByText('Lo aprueba quien es propietario de la empresa.')).toBeTruthy();
   });
