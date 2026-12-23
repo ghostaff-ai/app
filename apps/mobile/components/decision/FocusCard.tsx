@@ -13,6 +13,7 @@ import { type BarButton, barOf, type Choice, IN_WORDS } from '@/lib/deck';
 import type { AnswerWords } from '@/lib/hooks/useDecisions';
 import { KeyboardFloat } from '@/lib/keyboard';
 import type { Room, Scroller } from '@/lib/room';
+import { useActiveOrg } from '@/lib/org/ActiveOrgContext';
 import { useCardMic } from '@/components/card/CardMic';
 import { askerOf } from '@/lib/team';
 import { DARK, usePalette } from '@/lib/theme';
@@ -131,7 +132,10 @@ export function FocusCard({
   const bar = barOf(card);
   const pick = bar.right.choice?.pick ? bar.right.choice : [bar.left?.choice, ...bar.sheet].find((c) => c?.pick);
   const keyOf = (c: Choice) => c.option ?? c.answer;
-  const canAnswer = !answered && !closed;
+  // An agent's rule is an owner's to answer (the database refuses anyone else): the others read it.
+  const { organizations } = useActiveOrg();
+  const notMine = !!card.ownerSigns && !answered && organizations.find((o) => o.id === card.orgId)?.role !== 'owner';
+  const canAnswer = !answered && !closed && !notMine;
   const canWrite = canAnswer || !!chatOf(card);
   // A decision's words, sent, are its answer (Álvaro, 2026-12-13); an action or a photo's proposal is yes or no.
   const inWords = canAnswer && !card.action && !card.proposal;
@@ -212,6 +216,13 @@ export function FocusCard({
           <StakesReveal chosen={held} pick={pick} agent={name} busy={!!busy} onKeep={() => void send(held)} onSwitch={() => void send(pick)} />
         </Backed>
       ) : null}
+      {notMine ? (
+        <Backed>
+          <Text testID="owner-signs" className="text-footnote text-muted">
+            La firma un propietario
+          </Text>
+        </Backed>
+      ) : null}
       {failed ?? error ? (
         <Backed>
           <ErrorText>{failed ?? error}</ErrorText>
@@ -268,7 +279,7 @@ export function FocusCard({
       <View style={{ paddingTop: top }} className="flex-row items-center justify-between px-3">
         <FocusClose onPress={onClose} />
         <View className="flex-row items-center gap-2 pr-2">
-          {onLater && canAnswer ? (
+          {onLater && (canAnswer || notMine) ? (
             <Pressable testID="deck-later" accessibilityRole="button" onPress={off ? undefined : onLater} hitSlop={8} className="min-h-11 justify-center px-3 active:opacity-60">
               <Text className="text-[15px] font-semibold text-muted">Más tarde</Text>
             </Pressable>

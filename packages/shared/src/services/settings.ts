@@ -1209,7 +1209,7 @@ export const SETTING_TOOLS: SettingTool[] = [
     step: 'Mirando tus avisos',
     async run(ctx) {
       const { settings, agents, avisos } = await pushContext(ctx, true);
-      const questions = await getQuestionsADay(ctx.client, ctx.orgId);
+      const questions = await getQuestionsADay(ctx.client, [ctx.orgId]);
       return JSON.stringify({
         paused: settings.paused,
         daily_hour: settings.dailyHour,
@@ -1757,7 +1757,7 @@ async function questionsChange(ctx: SettingsContext, input: Record<string, unkno
   if (typeof next !== 'number' || !Number.isInteger(next) || next < 1 || next > MAX_QUESTIONS_A_DAY) {
     throw new SettingError(`questions_a_day tiene que ser un número de 1 a ${MAX_QUESTIONS_A_DAY}.`);
   }
-  const now = await getQuestionsADay(ctx.client, ctx.orgId);
+  const now = await getQuestionsADay(ctx.client, [ctx.orgId]);
   if (now === null) throw new SettingError('En esta organización no hay un límite de preguntas al día.');
   return { now, next };
 }
@@ -2197,6 +2197,7 @@ export const DATABASE_FUNCTIONS: Record<string, FunctionReach> = {
   hand_helper_ask: { reach: 'not_a_setting' },
   tell_helper_ask: { reach: 'not_a_setting' },
   agents_hand_over_asks: { reach: 'not_a_setting' },
+  owner_signs: { reach: 'not_a_setting' },
   end_agent_rule: { reach: 'agent', tool: 'settings_end_agent_rule' },
   agent_rules_in_force: { reach: 'not_a_setting' },
   keep_agent_mandate: { reach: 'not_a_setting' },

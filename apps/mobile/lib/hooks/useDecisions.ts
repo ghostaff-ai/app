@@ -25,7 +25,7 @@ import {
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActionFailed } from '../answerCard';
-import { deckOf, asideCount, tomorrowMorning, withPassed } from '../deck';
+import { cardsAside, deckOf, tomorrowMorning, withPassed } from '../deck';
 import { answerWithWords } from '../writeAboutCard';
 import { fetchShared, readCache, useCached } from '../cache';
 import { useActiveOrg } from '../org/ActiveOrgContext';
@@ -324,7 +324,7 @@ export function useDeck(orgId: string | null, userId: string | null = null) {
   }, [orgId, userId, inbox.decisions]);
 
   const cards = useMemo(() => withPassed(deckOf(inbox.decisions, aside, { showAside, gone }), passed), [inbox.decisions, aside, showAside, gone, passed]);
-  const asideTotal = useMemo(() => asideCount(inbox.decisions, aside), [inbox.decisions, aside]);
+  const later = useMemo(() => cardsAside(inbox.decisions, aside), [inbox.decisions, aside]);
 
   const leave = (id: string) => setGone((g) => new Set(g).add(id));
   const stay = (id: string) =>
@@ -410,7 +410,7 @@ export function useDeck(orgId: string | null, userId: string | null = null) {
   return {
     cards,
     asked,
-    asideTotal,
+    later,
     showAside,
     setShowAside,
     loading: inbox.loading,

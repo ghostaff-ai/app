@@ -38,7 +38,7 @@ const mockOpen = jest.fn(async (..._a: unknown[]) => [d('a'), d('b'), d('c')]);
 const mockAnswerWithWords = jest.fn(async (..._a: unknown[]) => {});
 jest.mock('@/lib/supabase', () => ({ supabase: {} }));
 jest.mock('@/lib/auth/AuthContext', () => ({ useAuth: () => ({ session: { user: { id: 'me' } } }) }));
-jest.mock('@/lib/org/ActiveOrgContext', () => ({ useActiveOrg: () => ({ active: { id: 'o' } }) }));
+jest.mock('@/lib/org/ActiveOrgContext', () => ({ useActiveOrg: () => ({ active: { id: 'o' }, organizations: [{ id: 'o', role: 'member' }] }) }));
 jest.mock('@/lib/writeAboutCard', () => ({ ...jest.requireActual('@/lib/writeAboutCard'), answerWithWords: (...a: unknown[]) => mockAnswerWithWords(...a) }));
 jest.mock('@ghostaff/shared/services', () =>
   require('@/test/fakeServices').fakeServices(
@@ -104,6 +104,15 @@ describe('the deck in focus', () => {
     await render(<DecisionDeck cards={[card]} onMove={onMove} top={0} onClose={jest.fn()} />);
     await fireEvent.press(screen.getByTestId('deck-later'));
     await waitFor(() => expect(onMove).toHaveBeenCalledWith(card, 'later', undefined, undefined));
+  });
+
+  it('lets a member put aside a rule only an owner signs, and nothing else', async () => {
+    const onMove = jest.fn();
+    const rule = d('r', { kind: 'regla', ownerSigns: true, ruleProposal: 'Las pruebas se arreglan solas' });
+    await render(<DecisionDeck cards={[rule]} onMove={onMove} top={0} onClose={jest.fn()} />);
+    expect(screen.queryByTestId(/^choice-/)).toBeNull();
+    await fireEvent.press(screen.getByTestId('deck-later'));
+    await waitFor(() => expect(onMove).toHaveBeenCalledWith(rule, 'later', undefined, undefined));
   });
 
   it('signs a rule in the deck, in its words as edited', async () => {

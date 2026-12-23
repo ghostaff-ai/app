@@ -37,7 +37,7 @@ Once, after the person sends their **first message to an agent**: a line of ours
 
 Álvaro asked for notifications he can switch exactly, «for every agent, every company». His six picks:
 
-1. **Where:** Empresa → Tu cuenta → «Notificaciones» (everything off, the summary's hour, then each space, opening to its switches and its agents), and a «Notificaciones» row in each agent's Ajustes that changes the same switches.
+1. **Where:** Empresa → Tu cuenta → «Notificaciones» (everything off, the summary's hour, how many questions a day where a space limits them, then each space, opening to its switches and its agents), and a «Notificaciones» row in each agent's Ajustes that changes the same switches.
 2. **How fine:** everything off (`push_preferences.paused`); per space: the whole space (`all`), its daily summary (`daily`), its General (`general`, a company's only); per agent: «Cuando te contesta» (`reply`) and «Cuando no puede acabar» (`failed`) apart. A future kind joins the same list.
 3. **Defaults:** everything starts on; only what is off is stored (`push_mutes`), so an agent added later follows its space's switch.
 4. **The summary's hour** is the person's (`push_preferences.daily_hour`, 9 by default, 6:00 to 23:00 offered), one for every space since the summary is one push summing them; it may go out up to three hours late, never past midnight.

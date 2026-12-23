@@ -9,6 +9,7 @@ import { SpaceButton } from '@/components/SpacesMenu';
 import { Button, EmptyState, ErrorText, ListRow, ListSection, Loading, Notice, ScreenTitle } from '@/components/ui';
 import { useAuth } from '@/lib/auth/AuthContext';
 import { personColour } from '@/lib/chat';
+import { asideLine } from '@/lib/deck';
 import { useDeck } from '@/lib/hooks/useDecisions';
 import { usePrograms } from '@/lib/hooks/usePrograms';
 import { useTrays } from '@/lib/hooks/useTrays';
@@ -95,7 +96,7 @@ export default function Decisiones() {
       />
     );
   const aside =
-    deck.asideTotal > 0 ? (
+    deck.later.length ? (
       <Button testID="deck-show-aside" label="Verlas ahora" variant="secondary" onPress={() => deck.setShowAside(true)} />
     ) : null;
   const listen = programs.programs.length ? (
@@ -105,7 +106,6 @@ export default function Decisiones() {
       ))}
     </ListSection>
   ) : null;
-  const asideLine = `Dejaste ${deck.asideTotal === 1 ? 'una' : deck.asideTotal} para más tarde. Vuelven mañana por la mañana.`;
   return (
     <View className="flex-1 bg-surface">
       <View
@@ -125,8 +125,8 @@ export default function Decisiones() {
               ))}
             </ListSection>
             {listen}
-            {deck.asideTotal > 0 ? (
-              <EmptyState icon={SealCheck} title="Ninguna decisión ahora" body={asideLine} action={aside} />
+            {deck.later.length ? (
+              <EmptyState icon={SealCheck} title="Ninguna decisión ahora" body={asideLine(deck.later)} action={aside} />
             ) : (
               <View className="mt-6 items-center">
                 <Button label="Ver lo decidido" variant="plain" onPress={() => router.push('/empresa/registro', { withAnchor: true })} />
@@ -139,7 +139,7 @@ export default function Decisiones() {
             <EmptyState
               icon={SealCheck}
               title="Nada que decidir"
-              body={deck.asideTotal > 0 ? asideLine : 'Cuando un agente necesite tu OK, lo verás aquí.'}
+              body={deck.later.length ? asideLine(deck.later) : 'Cuando un agente necesite tu OK, lo verás aquí.'}
               action={aside ?? <Button label="Ver lo decidido" variant="plain" onPress={() => router.push('/empresa/registro', { withAnchor: true })} />}
             />
             {toast}

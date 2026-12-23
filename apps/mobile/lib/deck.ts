@@ -46,9 +46,16 @@ export function deckOf(decisions: Decision[], aside: Record<string, string>, opt
   return decisions.filter((d) => !d.answer && !d.closedAt && !opts.gone?.has(d.id) && (opts.showAside || !(d.held || aside[d.id])));
 }
 
-/** How many waiting cards come back in the morning: put aside, or past the questions of the day. */
-export function asideCount(decisions: Decision[], aside: Record<string, string>): number {
-  return decisions.filter((d) => !d.answer && !d.closedAt && (d.held || aside[d.id])).length;
+/** The waiting cards that come back in the morning: put aside, or past the questions of the day. */
+export function cardsAside(decisions: Decision[], aside: Record<string, string>): Decision[] {
+  return decisions.filter((d) => !d.answer && !d.closedAt && (d.held || aside[d.id]));
+}
+
+/** What Decisiones says of them: the person left them, or their day's questions are done and the rest wait. */
+export function asideLine(cards: Decision[]): string {
+  const n = cards.length;
+  if (cards.some((d) => d.held)) return `${n} más ${n === 1 ? 'espera' : 'esperan'} a mañana por la mañana.`;
+  return n === 1 ? 'Dejaste una para más tarde. Vuelve mañana por la mañana.' : `Dejaste ${n} para más tarde. Vuelven mañana por la mañana.`;
 }
 
 /**

@@ -127,6 +127,7 @@ export interface DecisionRow {
   written_back_at: string | null;
   closed_at: string | null;
   origin_message?: string | null;
+  owner_signs?: boolean | null;
 }
 
 export function decisionFromRow(r: DecisionRow): Decision {
@@ -152,6 +153,7 @@ export function decisionFromRow(r: DecisionRow): Decision {
     recommendedOption: r.recommended_option ?? null,
     highStakes: !!r.high_stakes,
     toDo: !!r.to_do,
+    ownerSigns: !!r.owner_signs,
     blocks: drawableBlocks(r.blocks),
     media: playableMedia(r.media),
     detail: r.detail ?? null,
@@ -175,7 +177,7 @@ export function decisionFromRow(r: DecisionRow): Decision {
 }
 
 const DECISION_COLUMNS =
-  'id, org_id, record_id, source_path, area, kind, question, context, proposed_by, created_on, rule_proposal, recommendation, if_yes, if_no, quote, sources, due_on, options, recommended_option, high_stakes, to_do, blocks, media, detail, agent_id, agent:agents(id, name, ghost), answer, answer_option, answered_by_name, answered_at, answer_note, answer_text, answer_source, written_back_at, closed_at, origin_message';
+  'id, org_id, record_id, source_path, area, kind, question, context, proposed_by, created_on, rule_proposal, recommendation, if_yes, if_no, quote, sources, due_on, options, recommended_option, high_stakes, to_do, blocks, media, detail, agent_id, agent:agents(id, name, ghost), answer, answer_option, answered_by_name, answered_at, answer_note, answer_text, answer_source, written_back_at, closed_at, origin_message, owner_signs';
 
 interface MembershipWithOrg {
   role: MembershipRole;

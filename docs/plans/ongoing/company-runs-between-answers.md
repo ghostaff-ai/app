@@ -65,14 +65,9 @@ as a part of Ghostaff, for any organisation.
    - Urgent is told by a date, since a decision has no other mark for it. An agent that dated everything would get round the limit: `beside` in the reading below shows it.
    - Only decisions are held. Ghostaff's agents have asked in their chats' text so far (7 «te necesita» and no decision from 8 to 22 December), so its limit will rarely be felt until they ask with cards.
 
-## Waiting for a founder
+## In the app (Álvaro, 2026-12-23: all four picks)
 
-Each is about how the app reads or looks, so nothing was built:
-
-1. **Where each person changes their number of questions.** Pick: in Empresa › Notificaciones, under the daily summary's hour, a row «Preguntas al día» with the number. Today Dirección changes it when asked.
-2. **What Decisiones says when it is the limit that holds some.** It says «Dejaste 3 para más tarde. Vuelven mañana por la mañana.», which is not true of those. Pick: «3 más esperan a mañana por la mañana.» for both.
-3. **Where an owner sees and ends the rules they signed.** Pick: in the agent's settings, with how much it decides alone. Today Dirección tells and ends them when asked.
-4. **What a member who may not sign sees on a rule's card.** Today the buttons, and then «No tienes permiso para hacer esto.». Pick: no buttons, and «La firma un propietario».
+- **Built 2026-12-23.** Each person changes their number in Empresa › Notificaciones, «Preguntas al día», shown where one of their spaces has the limit. When the limit holds some, Decisiones says «3 más esperan a mañana por la mañana.», counting also what the person left. An owner reads and ends the rules they signed in the agent's «Qué decide solo». A member reads a rule's card with no buttons and «La firma un propietario» (`owner_signs`, a computed column on `decisions`).
 
 ## How we know it works
 

@@ -37,6 +37,7 @@ const mockTakeBack = jest.fn(async () => {});
 const mockPush = jest.fn();
 const mockBack = jest.fn();
 let mockParams: { zoom?: string } = {};
+let mockRole = 'owner';
 jest.mock('expo-router', () => ({
   useLocalSearchParams: () => ({ id: 'd1', ...mockParams }),
   useFocusEffect: () => {},
@@ -52,7 +53,7 @@ jest.mock('@/lib/hooks/useDecisions', () => ({
 const mockWrite = jest.fn((..._a: unknown[]): string | null => '/chat/g1');
 jest.mock('@/lib/writeAboutCard', () => ({ ...jest.requireActual('@/lib/writeAboutCard'), sendAboutCard: (...a: unknown[]) => mockWrite(...a) }));
 jest.mock('@/lib/hooks/useConnections', () => ({ useEngine: () => ({ url: 'http://engine' }) }));
-jest.mock('@/lib/org/ActiveOrgContext', () => ({ useActiveOrg: () => ({ active: { id: 'o1', displayName: 'Álvaro' } }) }));
+jest.mock('@/lib/org/ActiveOrgContext', () => ({ useActiveOrg: () => ({ active: { id: 'o1', displayName: 'Álvaro' }, organizations: [{ id: 'o1', role: mockRole }] }) }));
 // The page under its floating footer, made visible to the test.
 // What's under the answer has its own test (CardOrigin.test.tsx).
 jest.mock('@/lib/hooks/useCardOrigin', () => ({ useCardOrigin: () => ({ view: null, error: null, photo: null, runs: [] }) }));
@@ -76,6 +77,7 @@ describe('DecisionScreen', () => {
     mockPush.mockClear();
     mockBack.mockClear();
     mockParams = {};
+    mockRole = 'owner';
     mockWrite.mockClear();
   });
 
@@ -286,6 +288,26 @@ describe('DecisionScreen', () => {
     expect(mockAnswer).not.toHaveBeenCalled();
     await fireEvent.press(screen.getByTestId('stakes-keep'));
     await waitFor(() => expect(mockAnswer).toHaveBeenCalledWith({ answer: 'no' }));
+  });
+
+  it('lets only an owner answer an agent\'s rule: a member reads it, with no buttons', async () => {
+    const agent = { id: 'g1', name: 'Dirección', ghost: 'base' };
+    mockCurrent = { decision: { ...base, agent, kind: 'regla', ownerSigns: true, ruleProposal: 'Los fallos con prueba se arreglan sin preguntar' }, streak: 0 };
+    mockRole = 'member';
+    const { rerender } = await render(<DecisionScreen />);
+    expect(screen.getByText('La firma un propietario')).toBeTruthy();
+    expect(screen.getByTestId('rule-read')).toHaveTextContent('Los fallos con prueba se arreglan sin preguntar');
+    expect(screen.queryByTestId('rule-text')).toBeNull();
+    expect(screen.queryByTestId(/^choice-/)).toBeNull();
+    mockRole = 'owner';
+    await rerender(<DecisionScreen />);
+    expect(screen.queryByText('La firma un propietario')).toBeNull();
+    expect(screen.getByTestId('choice-ok')).toBeTruthy();
+    // A rule that is no agent's stays any member's.
+    mockRole = 'member';
+    mockCurrent = { decision: { ...base, agent, kind: 'regla', ruleProposal: 'Nunca más de 50 €' }, streak: 0 };
+    await rerender(<DecisionScreen />);
+    expect(screen.getByTestId('choice-ok')).toBeTruthy();
   });
 
   it('signs a rule only with its text, in the words as edited', async () => {
