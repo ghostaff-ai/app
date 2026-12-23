@@ -135,6 +135,68 @@ describe('projectPlan', () => {
     }
   });
 
+  describe('a task that mirrors a plan of the code, held once per repo and plan', () => {
+    const mirroring = (title: string, plan = 'tablero') => `titulo: ${title}\nestado: en-marcha\nfuente: { repo: ghostaff-ai/app, plan: ${plan}, etapa: ongoing }\n`;
+
+    it('moves its row to the file it was renamed to', async () => {
+      const s = setup({ [`${TASKS}/tablero.yaml`]: mirroring('Tablero') });
+      await projectPlan(s.store, s.repo, ORG, 'x');
+      s.state.files[`${TASKS}/el-tablero.yaml`] = s.state.files[`${TASKS}/tablero.yaml`]!;
+      delete s.state.files[`${TASKS}/tablero.yaml`];
+      expect(await projectPlan(s.store, s.repo, ORG, 'x')).toEqual(['plan: 0 milestones and 1 tasks read, 1 gone']);
+      expect([...s.tasks.keys()]).toEqual(['el-tablero']);
+      expect(s.tasks.get('el-tablero')!.source).toEqual({ repo: 'ghostaff-ai/app', plan: 'tablero', stage: 'ongoing' });
+    });
+
+    it('keeps the file whose row mirrors the plan already, and names a second one it does not read', async () => {
+      const s = setup({ [`${TASKS}/tablero.yaml`]: mirroring('Tablero') });
+      await projectPlan(s.store, s.repo, ORG, 'x');
+      s.state.files[`${TASKS}/a-tablero.yaml`] = mirroring('Otro tablero');
+      s.state.files[`${TASKS}/ficha.yaml`] = FICHA;
+      expect(await projectPlan(s.store, s.repo, ORG, 'x')).toEqual([
+        'plan: 0 milestones and 1 tasks read, 0 gone',
+        'plan/tareas/a-tablero.yaml: not read (another task mirrors ghostaff-ai/app tablero)',
+      ]);
+      expect(s.tasks.get('tablero')!.title).toBe('Tablero');
+      expect(s.tasks.has('a-tablero')).toBe(false);
+      expect(s.tasks.has('ficha')).toBe(true);
+    });
+
+    it('keeps the plan with its row while that row’s file can’t be read, and frees it once that file names another', async () => {
+      const s = setup({ [`${TASKS}/tablero.yaml`]: mirroring('Tablero') });
+      await projectPlan(s.store, s.repo, ORG, 'x');
+      s.state.files[`${TASKS}/tablero.yaml`] = 'titulo: Tablero\nestado: atascada\n';
+      s.state.files[`${TASKS}/a-tablero.yaml`] = mirroring('Otro tablero');
+      expect(await projectPlan(s.store, s.repo, ORG, 'x')).toEqual([
+        expect.stringMatching(/^plan\/tareas\/tablero\.yaml: not read \(estado debe ser/),
+        'plan/tareas/a-tablero.yaml: not read (another task mirrors ghostaff-ai/app tablero)',
+      ]);
+      expect([...s.tasks.keys()]).toEqual(['tablero']);
+      // The row lets the plan go when its file does; the other file takes it from the next projection.
+      s.state.files[`${TASKS}/tablero.yaml`] = mirroring('Tablero', 'otro');
+      expect(await projectPlan(s.store, s.repo, ORG, 'x')).toEqual(['plan: 0 milestones and 1 tasks read, 0 gone', 'plan/tareas/a-tablero.yaml: not read (another task mirrors ghostaff-ai/app tablero)']);
+      expect(await projectPlan(s.store, s.repo, ORG, 'x')).toEqual(['plan: 0 milestones and 1 tasks read, 0 gone']);
+      expect([...s.tasks.values()].map((t) => [t.recordId, t.source!.plan])).toEqual([
+        ['tablero', 'otro'],
+        ['a-tablero', 'tablero'],
+      ]);
+    });
+
+    it('keeps the lowest id of two new files that mirror one plan, and still reads a changed one that holds it', async () => {
+      const s = setup({ [`${TASKS}/b-tablero.yaml`]: mirroring('B'), [`${TASKS}/a-tablero.yaml`]: mirroring('A') });
+      expect(await projectPlan(s.store, s.repo, ORG, 'x')).toEqual(['plan: 0 milestones and 1 tasks read, 0 gone', 'plan/tareas/b-tablero.yaml: not read (another task mirrors ghostaff-ai/app tablero)']);
+      expect([...s.tasks.keys()]).toEqual(['a-tablero']);
+      // The one holding the plan changes; the other still waits.
+      s.state.files[`${TASKS}/a-tablero.yaml`] = mirroring('A de nuevo');
+      expect(await projectPlan(s.store, s.repo, ORG, 'x')).toEqual(['plan: 0 milestones and 1 tasks read, 0 gone', 'plan/tareas/b-tablero.yaml: not read (another task mirrors ghostaff-ai/app tablero)']);
+      expect(s.tasks.get('a-tablero')!.title).toBe('A de nuevo');
+      // Once it is gone, the other file takes the plan.
+      delete s.state.files[`${TASKS}/a-tablero.yaml`];
+      expect(await projectPlan(s.store, s.repo, ORG, 'x')).toEqual(['plan: 0 milestones and 1 tasks read, 1 gone']);
+      expect([...s.tasks.values()].map((t) => [t.recordId, t.title])).toEqual([['b-tablero', 'B']]);
+    });
+  });
+
   it('does nothing with no plan at all', async () => {
     const s = setup({ 'por-decidir/x.yaml': 'x' });
     expect(await projectPlan(s.store, s.repo, ORG, 'x')).toEqual([]);

@@ -101,7 +101,7 @@ export interface PlanProjection {
 export interface PlanStore {
   planFiles(orgId: string): Promise<{ milestones: StoredPlanFile[]; tasks: StoredPlanTask[] }>;
   planMembers(orgId: string): Promise<PlanMember[]>;
-  /** Upserts by record id, keeping `agent_told_at` (the database clears it when a task's agent changes). */
+  /** Deletes the rows whose file went, then upserts by record id, keeping `agent_told_at` (the database clears it when a task's agent changes). */
   applyPlan(orgId: string, projection: PlanProjection): Promise<void>;
 }
 
@@ -132,11 +132,42 @@ function ownerResolver(agents: SyncAgent[], members: PlanMember[]) {
 
 const why = (e: unknown) => (e instanceof Error ? e.message : String(e)).slice(0, 300);
 
+/** A task file read in this projection, before `oncePerPlan` keeps one per plan of a repo. */
+interface ReadTaskFile {
+  path: string;
+  row: PlanTaskRow;
+}
+
+const sourceKey = (s: PlanTaskSource) => `${s.repo}\n${s.plan}`;
+
+/**
+ * One task per plan of a repo, as `plan_tasks_source_plan_once` holds it, so that no write of the projection is
+ * refused (a rename, `git mv`, or a second file naming the same `fuente`). A row that mirrors a plan keeps it while
+ * its file is there, until its own file says otherwise (a plan it lets go is free from the next projection on); of
+ * files new to a plan, the lowest id takes it. The others are named and not read, like any file that can't be:
+ * whatever row they had stays as it was. Returns the tasks to write, in the order they were read.
+ */
+function oncePerPlan(read: ReadTaskFile[], stored: StoredPlanTask[], kept: ReadonlySet<string>, notes: string[]): PlanTaskRow[] {
+  const holder = new Map<string, string>();
+  for (const t of stored) if (t.source && kept.has(t.recordId)) holder.set(sourceKey(t.source), t.recordId);
+  const taker = new Map<string, string>();
+  for (const { row } of [...read].sort((a, b) => (a.row.recordId < b.row.recordId ? -1 : 1))) {
+    if (!row.source) continue;
+    const key = sourceKey(row.source);
+    if (!taker.has(key) && (holder.get(key) ?? row.recordId) === row.recordId) taker.set(key, row.recordId);
+  }
+  return read.flatMap(({ path, row }) => {
+    if (!row.source || taker.get(sourceKey(row.source)) === row.recordId) return [row];
+    notes.push(`${PLAN_DIR}/${path}: not read (another task mirrors ${row.source.repo} ${row.source.plan})`);
+    return [];
+  });
+}
+
 /**
  * Projects the plan's files at `ref` into the database: a file read again only when its blob changed, a
  * file that can't be read skipped and named (its row, if it had one, stays as it was), a row whose file
- * went removed. Returns what it did, for the sync's summary. Throws when the record or the database
- * fails: syncOrg records that as a line, and a write logs it.
+ * went removed, and one task per plan of a repo (`oncePerPlan`). Returns what it did, for the sync's summary.
+ * Throws when the record or the database fails: syncOrg records that as a line, and a write logs it.
  */
 export async function projectPlan(store: Store, repo: RecordRepo, orgId: string, ref: string): Promise<string[]> {
   const files = await repo.tree(PLAN_DIR, ref);
@@ -152,6 +183,7 @@ export async function projectPlan(store: Store, repo: RecordRepo, orgId: string,
   const seen = { milestone: new Set<string>(), task: new Set<string>() };
   const p: PlanProjection = { milestones: [], tasks: [], owners: [], goneMilestones: [], goneTasks: [] };
   const notes: string[] = [];
+  const read: ReadTaskFile[] = [];
   for (const f of files) {
     const what = planFileOf(f.path);
     if (!what) continue;
@@ -174,12 +206,13 @@ export async function projectPlan(store: Store, repo: RecordRepo, orgId: string,
       if (what.kind === 'milestone') p.milestones.push({ recordId: id, sha: f.sha, ...readPlanMilestone(raw) });
       else {
         const t = readPlanTask(raw);
-        p.tasks.push({ recordId: id, sha: f.sha, ...t, ...resolve(t.owner) });
+        read.push({ path: f.path, row: { recordId: id, sha: f.sha, ...t, ...resolve(t.owner) } });
       }
     } catch (e) {
       notes.push(`${PLAN_DIR}/${f.path}: not read (${why(e)})`);
     }
   }
+  p.tasks = oncePerPlan(read, stored.tasks, seen.task, notes);
   p.goneMilestones = [...known.milestone.keys()].filter((id) => !seen.milestone.has(id));
   p.goneTasks = [...known.task.keys()].filter((id) => !seen.task.has(id));
   const gone = p.goneMilestones.length + p.goneTasks.length;

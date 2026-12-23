@@ -171,4 +171,36 @@ describe.skipIf(!url || !key)('the plan, on Postgres', () => {
     const { data } = await admin.from('plan_sources').select('mirrored_at').eq('org_id', orgId).eq('repo', 'ghostaff-ai/web').single<{ mirrored_at: string | null }>();
     expect(data!.mirrored_at).not.toBeNull();
   });
+
+  describe('one task per plan of a repo (plan_tasks_source_plan_once)', () => {
+    const mirroring = (title: string) => `titulo: ${title}\nestado: en-marcha\nfuente: { repo: ghostaff-ai/app, plan: tablero, etapa: ongoing }\n`;
+    const rows = async () =>
+      (await admin.from('plan_tasks').select('record_id, title, source_plan').eq('org_id', orgId).order('record_id').returns<Array<{ record_id: string; title: string; source_plan: string | null }>>()).data;
+
+    it('moves a mirrored task to the file it was renamed to', async () => {
+      const store = supabaseRecordStore(admin);
+      const r = fakeRepo({ 'plan/tareas/tablero.yaml': mirroring('Tablero') });
+      await projectPlan(store, r.repo, orgId, 'x');
+      r.state.files['plan/tareas/el-tablero.yaml'] = r.state.files['plan/tareas/tablero.yaml']!;
+      delete r.state.files['plan/tareas/tablero.yaml'];
+      expect(await projectPlan(store, r.repo, orgId, 'x')).toEqual(['plan: 0 milestones and 1 tasks read, 1 gone']);
+      expect(await rows()).toEqual([{ record_id: 'el-tablero', title: 'Tablero', source_plan: 'tablero' }]);
+    });
+
+    it('reads one of two files that mirror the same plan, names the other, and goes on with the rest', async () => {
+      const store = supabaseRecordStore(admin);
+      const r = fakeRepo({ 'plan/tareas/tablero.yaml': mirroring('Tablero') });
+      await projectPlan(store, r.repo, orgId, 'x');
+      r.state.files['plan/tareas/a-tablero.yaml'] = mirroring('Otro tablero');
+      r.state.files['plan/tareas/ficha.yaml'] = 'titulo: Ficha\nestado: por-hacer\n';
+      expect(await projectPlan(store, r.repo, orgId, 'x')).toEqual([
+        'plan: 0 milestones and 1 tasks read, 0 gone',
+        'plan/tareas/a-tablero.yaml: not read (another task mirrors ghostaff-ai/app tablero)',
+      ]);
+      expect(await rows()).toEqual([
+        { record_id: 'ficha', title: 'Ficha', source_plan: null },
+        { record_id: 'tablero', title: 'Tablero', source_plan: 'tablero' },
+      ]);
+    });
+  });
 });

@@ -491,6 +491,13 @@ export function supabaseRecordStore(db: SupabaseClient): RecordSyncStore & Pick<
     },
     async applyPlan(orgId, p) {
       const now = new Date().toISOString();
+      // The rows whose file went first: a task renamed (`git mv`) still holds its plan of the code until then.
+      for (const [table, gone] of [['plan_milestones', p.goneMilestones], ['plan_tasks', p.goneTasks]] as const) {
+        for (let i = 0; i < gone.length; i += 100) {
+          const { error } = await db.from(table).delete().eq('org_id', orgId).in('record_id', gone.slice(i, i + 100));
+          if (error) throw error;
+        }
+      }
       for (let i = 0; i < p.milestones.length; i += 100) {
         const rows = p.milestones.slice(i, i + 100).map((m) => ({
           org_id: orgId,
@@ -543,12 +550,6 @@ export function supabaseRecordStore(db: SupabaseClient): RecordSyncStore & Pick<
       for (const o of p.owners) {
         const { error } = await db.from('plan_tasks').update({ agent_id: o.agentId, person_id: o.personId, updated_at: now }).eq('org_id', orgId).eq('record_id', o.recordId);
         if (error) throw error;
-      }
-      for (const [table, gone] of [['plan_milestones', p.goneMilestones], ['plan_tasks', p.goneTasks]] as const) {
-        for (let i = 0; i < gone.length; i += 100) {
-          const { error } = await db.from(table).delete().eq('org_id', orgId).in('record_id', gone.slice(i, i + 100));
-          if (error) throw error;
-        }
       }
     },
     async externalParties(orgId) {
