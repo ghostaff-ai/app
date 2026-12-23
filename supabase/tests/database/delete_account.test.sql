@@ -1,7 +1,7 @@
 -- Deleting an account (20261223672000_delete_account.sql): only its person, right after signing in; what they leave and
 -- what closes with it; bringing it back; and on the day, what goes, what is renamed and what stays.
 begin;
-select plan(93);
+select plan(104);
 
 insert into auth.users (id, email) values
   ('00000000-0000-0000-0000-00000000000a', 'ana@example.com'),
@@ -316,9 +316,64 @@ select is(public.keep_my_account(), array[null]::text[], 'a space already gone i
 reset role;
 select matches(pg_get_functiondef('public.start_account_closing(uuid, timestamptz)'::regprocedure), 'continue when not exists', 'a space closed while it waited is not one they were alone in');
 
+-- What someone had in a closing space, once it opens without them ------------------------------------------------------
+-- Seis and Siete own it, Ocho is a member. Ocho asks while it closes; Siete before, when both own it still.
+insert into auth.users (id, email) values ('00000000-0000-0000-0000-000000000006', 'seis@example.com'), ('00000000-0000-0000-0000-000000000007', 'siete@example.com'), ('00000000-0000-0000-0000-000000000008', 'ocho@example.com');
+insert into public.organizations (id, slug, name) values ('10000000-0000-0000-0000-000000000017', 'obra', 'Obra'), ('10000000-0000-0000-0000-000000000018', 'otra-mas', 'Otra más');
+insert into public.memberships (org_id, user_id, role, display_name) values
+  ('10000000-0000-0000-0000-000000000017', '00000000-0000-0000-0000-000000000006', 'owner', 'Seis'),
+  ('10000000-0000-0000-0000-000000000017', '00000000-0000-0000-0000-000000000007', 'owner', 'Siete'),
+  ('10000000-0000-0000-0000-000000000017', '00000000-0000-0000-0000-000000000008', 'member', 'Ocho'),
+  ('10000000-0000-0000-0000-000000000018', '00000000-0000-0000-0000-000000000007', 'owner', 'Siete');
+insert into public.agents (id, org_id, name, ghost, department, reports_to) values
+  ('20000000-0000-0000-0000-000000000017', '10000000-0000-0000-0000-000000000017', 'Peón', 'base', 'finanzas', '00000000-0000-0000-0000-000000000008'),
+  ('20000000-0000-0000-0000-000000000018', '10000000-0000-0000-0000-000000000017', 'Capataz', 'base', 'direccion', '00000000-0000-0000-0000-000000000007');
+insert into public.agent_routines (org_id, agent_id, created_by, title, instruction, kind, hour) values
+  ('10000000-0000-0000-0000-000000000017', '20000000-0000-0000-0000-000000000017', '00000000-0000-0000-0000-000000000007', 'La de Siete', 'x', 'days', 9),
+  ('10000000-0000-0000-0000-000000000017', '20000000-0000-0000-0000-000000000017', '00000000-0000-0000-0000-000000000008', 'La de Ocho', 'x', 'days', 9);
+insert into public.threads (id, org_id, agent_id, title) values ('30000000-0000-0000-0000-000000000017', '10000000-0000-0000-0000-000000000017', '20000000-0000-0000-0000-000000000017', 'x');
+insert into public.messages (id, thread_id, org_id, author_kind, author_agent, author_name, parts) values
+  ('40000000-0000-0000-0000-000000000017', '30000000-0000-0000-0000-000000000017', '10000000-0000-0000-0000-000000000017', 'agent', '20000000-0000-0000-0000-000000000017', 'Peón', '[{"type":"text","text":"x"}]');
+insert into public.agent_actions (org_id, thread_id, message_id, agent_id, tool, input, label, requested_by, decider) values
+  ('10000000-0000-0000-0000-000000000017', '30000000-0000-0000-0000-000000000017', '40000000-0000-0000-0000-000000000017', '20000000-0000-0000-0000-000000000017', 'x', '{}', 'x', '00000000-0000-0000-0000-000000000008', 'requester');
+insert into public.agent_access (org_id, agent_id, user_id, level) values ('10000000-0000-0000-0000-000000000017', '20000000-0000-0000-0000-000000000017', '00000000-0000-0000-0000-000000000008', 'talk')
+  on conflict (agent_id, user_id) do update set level = 'talk';
+insert into public.invitations (org_id, email, role, invited_by, invited_by_name) values ('10000000-0000-0000-0000-000000000017', 'ocho@example.com', 'member', '00000000-0000-0000-0000-000000000006', 'Seis');
+insert into public.connections (id, org_id, kind, provider, method, hint, connected_by, connected_by_name) values
+  ('70000000-0000-0000-0000-000000000004', '10000000-0000-0000-0000-000000000017', 'account', 'google', 'oauth', 'ocho@example.com', '00000000-0000-0000-0000-000000000008', 'Ocho'),
+  ('70000000-0000-0000-0000-000000000005', '10000000-0000-0000-0000-000000000017', 'account', 'github', 'oauth', 'seis@example.com', '00000000-0000-0000-0000-000000000006', 'Seis');
+set local role authenticated;
+select pg_temp.act_as('6');
+select public.close_organization('10000000-0000-0000-0000-000000000017', 'Obra') \g /dev/null
+select pg_temp.act_as('8');
+select public.delete_my_account() \g /dev/null
+select pg_temp.act_as('7');
+select public.close_organization('10000000-0000-0000-0000-000000000018', 'Otra más') \g /dev/null
+reset role;
+-- As an account being deleted whose place in the space was left: put_back takes it out.
+insert into public.account_closings (user_id, closed_at, closes_on) values ('00000000-0000-0000-0000-000000000007', now(), now() + interval '30 days');
+select results_eq($$ select user_id from public.closing_members where org_id = '10000000-0000-0000-0000-000000000017' order by 1 $$,
+  $$ values ('00000000-0000-0000-0000-000000000006'::uuid), ('00000000-0000-0000-0000-000000000007') $$, 'the member who deletes their account is out of the closing space');
+set local role authenticated;
+select pg_temp.act_as('6');
+select public.reopen_organization('10000000-0000-0000-0000-000000000017') \g /dev/null
+reset role;
+select results_eq($$ select user_id from public.memberships where org_id = '10000000-0000-0000-0000-000000000017' $$, $$ values ('00000000-0000-0000-0000-000000000006'::uuid) $$, 'it opens with who stays');
+select results_eq($$ select name, reports_to from public.agents where org_id = '10000000-0000-0000-0000-000000000017' order by 1 $$,
+  $$ values ('Capataz'::text, '00000000-0000-0000-0000-000000000006'::uuid), ('Peón', '00000000-0000-0000-0000-000000000006') $$, 'the agents of the two who left answer to the owner who opens it');
+select results_eq($$ select created_by from public.agent_routines where org_id = '10000000-0000-0000-0000-000000000017' $$,
+  $$ values ('00000000-0000-0000-0000-000000000006'::uuid), ('00000000-0000-0000-0000-000000000006') $$, '... their routines go on as that owner''s');
+select is((select decider from public.agent_actions where org_id = '10000000-0000-0000-0000-000000000017'), 'owner', '... and what only one of them could approve, an owner can');
+select is((select count(*) from public.agent_access where org_id = '10000000-0000-0000-0000-000000000017' and user_id = '00000000-0000-0000-0000-000000000008'), 0::bigint, 'what the member could open is not kept for when they are invited again');
+select is((select count(*) from public.invitations where email = 'ocho@example.com'), 0::bigint, '... nor an invitation from before');
+select is((select left_by from public.connection_exits where connection_id = '70000000-0000-0000-0000-000000000004'), '00000000-0000-0000-0000-000000000008'::uuid, 'their account leaves');
+select is((select count(*) from public.connection_exits where connection_id = '70000000-0000-0000-0000-000000000005'), 0::bigint, '... and the owner''s stays');
+select is((select count(*) from public.closing_members where org_id = '10000000-0000-0000-0000-000000000018'), 1::bigint, 'opening one takes nobody out of another');
+
 -- One session can't show two at once, so these hold the pair of locks by their words: joining waits for a closing under
 -- way, and a member leaving, who hands their agents to this person, doesn't cross with it (a deadlock with `for update`).
 select matches(pg_get_functiondef('public.start_account_closing(uuid, timestamptz)'::regprocedure), 'u\.id = person for no key update;', 'closing holds the person''s row, not those that point at it');
+select matches(pg_get_functiondef('public.start_account_closing(uuid, timestamptz)'::regprocedure), 'pg_advisory_xact_lock\([^;]*;\s*if exists \(select 1 from public\.closing_members', 'of two owners of a closing space who go at once, the second looks once the first is out');
 select matches(pg_get_functiondef('public.refuse_account_closing()'::regprocedure), 'u\.id = new\.user_id for share;', 'and joining waits for it');
 
 -- The one list of names ----------------------------------------------------------------------------------------------

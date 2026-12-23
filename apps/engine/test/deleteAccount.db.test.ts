@@ -99,4 +99,39 @@ describe.skipIf(!url || !key)('accounts whose day has come, on Postgres', () => 
     expect((await theirs.rpc('delete_my_account')).error).toBeNull();
     expect((await theirs.rpc('keep_my_account')).data).toEqual([]);
   });
+
+  describe('two people at once', () => {
+    const orgs: string[] = [];
+    const must = async <T>(p: PromiseLike<{ data: T; error: unknown }>) => {
+      const { data, error } = await p;
+      if (error) throw error;
+      return data;
+    };
+    /** As each of them, with their own session. */
+    const as = async (id: string) => {
+      const { data } = await admin.auth.admin.getUserById(id);
+      const token = await accessToken(url!, key!, data.user!.email!);
+      return createClient(url!, key!, { auth: { persistSession: false }, global: { headers: { Authorization: `Bearer ${token}` } } });
+    };
+    const space = async (members: [string, 'owner' | 'member'][]) => {
+      const id = randomUUID();
+      orgs.push(id);
+      await must(admin.from('organizations').insert({ id, slug: `d-${id.slice(0, 8)}`, name: 'Carrera' }));
+      await must(admin.from('memberships').insert(members.map(([user_id, role]) => ({ org_id: id, user_id, role, display_name: 'X' }))));
+      return id;
+    };
+    afterAll(async () => void (await admin.from('organizations').delete().in('id', orgs)));
+
+    it('an owner closes it while a member deletes their account: it is still the owner’s, and only theirs, to bring back', async () => {
+      // Rounds: each pair races.
+      for (let i = 0; i < 6; i++) {
+        const [a, b] = [await person(), await person()];
+        const org = await space([[a, 'owner'], [b, 'member']]);
+        const [asA, asB] = await Promise.all([as(a), as(b)]);
+        await Promise.all([must(asA.rpc('close_organization', { target_org: org, typed_name: 'Carrera' })), must(asB.rpc('delete_my_account'))]);
+        expect(await must(admin.from('closing_members').select('user_id').eq('org_id', org))).toEqual([{ user_id: a }]);
+        expect(await must(admin.from('account_closings').select('closed_orgs').eq('user_id', b))).toEqual([{ closed_orgs: [] }]);
+      }
+    }, 60_000);
+  });
 });
