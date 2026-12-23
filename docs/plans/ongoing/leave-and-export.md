@@ -1,8 +1,8 @@
 # Leaving Ghostaff: remove a member, export everything, close an organisation, delete an account
 
 **Priority:** high — blocks the first production release (Álvaro, 2026-12-23): the privacy draft promises it, Apple and Google Play require account deletion, and none of the four exists
-**Gate:** decision:Álvaro — the screens, before any is drawn or built (slices 1–4 go on without them)
-**Next:** land slice 1 (`remove_member`, `leave_organization`, `set_member_role`), then 2, 3 and 4; then bring Álvaro the screens in plain words
+**Gate:** decision:Álvaro — the screens, before any is drawn or built (slices 1–4 are in without them)
+**Next:** Álvaro sees the screens in words (below) and says yes or changes them; then they are built. Slices 1 to 4 landed without screens (#427, #429); nothing is deleted for good until a founder turns it on (below)
 
 ## Goal
 
@@ -151,7 +151,7 @@ Only existing pieces: `ListSection`, `ListRow` with the red tone, `Field`, `Butt
 
 - Whether hosted Supabase writes `auth.audit_log_entries`, and whether we may delete from it.
 - Whether production's Google Cloud project keeps logs and snapshots as beta does: it runs nothing yet.
-- Whether the engine's account may delete rows in BigQuery, service accounts in the tenants project and users in Forgejo with today's roles. Reading the code it makes none of those calls yet.
+- Whether the engine's account may delete rows in BigQuery, service accounts in the tenants project and users in Forgejo with today's roles. The deletion makes those calls (`purge.ts`), tried only with stand-ins.
 - What the AI makers keep of what we send on Ghostaff's own account, and what Meta and Expo keep.
 - What Apple answers to a 30-day wait. Its text asks for the period to be told; accounts of it being accepted are from its forums.
 
