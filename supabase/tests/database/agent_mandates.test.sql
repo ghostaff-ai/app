@@ -1,7 +1,7 @@
 -- An agent's standing rules (20261223200000_agent_mandates.sql): only an owner signs one or ends it, only the closed
 -- list fits, an answer that came from the record puts none in force, and another organisation sees nothing.
 begin;
-select plan(38);
+select plan(39);
 
 insert into auth.users (id, email) values
   ('00000000-0000-0000-0000-00000000000a', 'ana@example.com'),
@@ -43,6 +43,7 @@ select ok(not public.keep_agent_mandate('50000000-0000-0000-0000-000000000002', 
   'nothing is kept for a decision someone already answered');
 select ok(public.keep_agent_mandate('50000000-0000-0000-0000-000000000005', '30000000-0000-0000-0000-000000000001', null, 'Ordena los avisos', 'agentes/desarrollo/README.md', 'Los avisos llegan repetidos'),
   'a piece of work is kept while its decision waits');
+select is((select count(*)::int from public.asked_agent_work('10000000-0000-0000-0000-000000000001', now() - interval '60 days')), 1, '... and is one already asked');
 
 set local role authenticated;
 

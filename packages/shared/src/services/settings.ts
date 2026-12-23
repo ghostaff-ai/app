@@ -2146,6 +2146,7 @@ export const DATABASE_FUNCTIONS: Record<string, FunctionReach> = {
   question_day: { reach: 'not_a_setting' },
   work_freed: { reach: 'not_a_setting' },
   only_held_questions: { reach: 'not_a_setting' },
+  question_answered_was_asked: { reach: 'not_a_setting' },
   agent_work_not_started: { reach: 'not_a_setting' },
   claim_agent_work: { reach: 'not_a_setting' },
   push_waits_with_its_question: { reach: 'not_a_setting' },
