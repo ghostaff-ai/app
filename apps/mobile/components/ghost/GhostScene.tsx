@@ -24,7 +24,8 @@ import { type SpinState, StudioLight } from './stage';
 //
 // A dressed ghost (agents.appearance, ghost-creator.md) is the base ghost and the parts it wears, each its own
 // model made in the base's space: they load side by side at the origin and come alive the same way, so what it
-// wears sways, breathes and ripples with it. The base is the same shape as base.glb, with its eyes where base's are.
+// wears sways, breathes and ripples with it. The base is base.glb's ghost with its head made upright (assemble.py's
+// STRAIGHTEN), so its eyes are eyes.json's `dressed`, not `base`.
 // The base is bundled; each part is downloaded the first time it is worn (partModel.ts), and until it comes the
 // ghost shows without it.
 // A badge or a pocket carries the agent's name in real 3D letters (nameTag.ts), made in the same space, so they move
@@ -39,6 +40,7 @@ const DARK = 0.03; // a texel darker than this (linear) inside an eye's box is t
 
 type Eye = { center: [number, number, number]; radius: [number, number]; lid: [number, number, number] };
 const EYES = eyesJson as unknown as Record<GhostId, Eye[] | undefined>;
+const DRESSED_EYES = (eyesJson as unknown as { dressed: Eye[] }).dressed;
 const toLinear = (c: number) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
 
 function alive(material: THREE.MeshStandardMaterial, eyes: Eye[], blink: { value: number }) {
@@ -239,7 +241,7 @@ async function build(look: Look, now = false): Promise<Built> {
     const ghost = await load(`ghost:${look.ghost}`, bundled(GHOSTS[look.ghost].model), EYES[look.ghost] ?? [], blinkOf(look.ghost));
     return { group: ghost.clone(), missing: [] };
   }
-  const base = load('dressed:base', bundled(DRESSED_BASE_MODEL), EYES.base ?? [], blinkOf(DRESSED_BLINK));
+  const base = load('dressed:base', bundled(DRESSED_BASE_MODEL), DRESSED_EYES, blinkOf(DRESSED_BLINK));
   const missing: string[] = [];
   const known = now
     ? (ghostPartsKnown() ?? [])
