@@ -153,6 +153,14 @@ export async function disconnectAi(deps: Deps, userId: string, orgId: unknown, w
   if (matching.length > 1) throw new Refusal(409, 'ambiguous', 'several accounts of that provider: name one by its id');
   const [target] = matching;
   if (!target) throw new Refusal(404, 'not_found', 'no such AI account');
+  await endAi(deps, org, target.id);
+}
+
+/** Takes one AI account away, whoever asks: an owner (above), or because who connected it left (connectionExits.ts). Gone already is fine. */
+export async function endAi(deps: Pick<Deps, 'store' | 'vault'>, org: string, id: string): Promise<void> {
+  const all = await deps.store.aiConnections(org);
+  const target = all.find((c) => c.id === id);
+  if (!target) return;
   // The key (or a subscription's token) goes first: if that fails, the row stays and the owner can retry.
   if (target.provider !== 'vertex') {
     await deps.vault.remove(aiSecretName(org, target.id));

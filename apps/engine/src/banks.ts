@@ -265,9 +265,14 @@ export async function finishBankConnect(deps: BankDeps, userId: string, body: un
 export async function disconnectBank(deps: BankDeps, userId: string, orgId: unknown, id: unknown): Promise<void> {
   // No preview check: taking a bank away must always be possible.
   await requireOwner(deps.store, orgId, userId);
-  const bank = (await deps.store.banks(orgId as string)).find((b) => b.id === id);
-  if (!bank) throw new Refusal(404, 'not_found', 'no such bank');
-  const name = bankSecretName(orgId as string, bank.name);
+  if (!(await endBank(deps, orgId as string, id))) throw new Refusal(404, 'not_found', 'no such bank');
+}
+
+/** Takes a bank away, whoever asks: an owner (above), or because who connected it left (connectionExits.ts). False when there is no such bank. */
+export async function endBank(deps: Pick<BankDeps, 'store' | 'vault' | 'client' | 'cache'>, orgId: string, id: unknown): Promise<boolean> {
+  const bank = (await deps.store.banks(orgId)).find((b) => b.id === id);
+  if (!bank) return false;
+  const name = bankSecretName(orgId, bank.name);
   const raw = await deps.vault.get(name);
   const sessionId = raw ? secretOf(raw)?.sessionId : undefined;
   if (sessionId) {
@@ -280,8 +285,9 @@ export async function disconnectBank(deps: BankDeps, userId: string, orgId: unkn
   }
   // The secret goes first: if that fails, the row stays and the owner can retry.
   await deps.vault.remove(name);
-  await deps.store.removeBank(orgId as string, bank.id);
-  deps.cache.forget(`${orgId as string}/${bank.id}/`);
+  await deps.store.removeBank(orgId, bank.id);
+  deps.cache.forget(`${orgId}/${bank.id}/`);
+  return true;
 }
 
 function secretOf(raw: string): BankSecret | null {

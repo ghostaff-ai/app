@@ -374,7 +374,12 @@ export async function disconnectAccount(deps: AccountDeps, userId: string, orgId
   // And a broker signed in with the person's login (brokers.ts).
   if (connectorFor(provider).kind === 'login') throw new Refusal(400, 'bad_request', 'a login is removed with DELETE /connections/logins/:provider');
   await requireOwner(deps.accounts, orgId, userId);
-  const name = accountSecretName(orgId as string, provider);
+  await endAccount(deps, orgId as string, provider);
+}
+
+/** Takes an account away, whoever asks: an owner (above), or because who connected it left (connectionExits.ts). Gone already is fine. */
+export async function endAccount(deps: Pick<AccountDeps, 'accounts' | 'vault' | 'providers'>, orgId: string, provider: AccountProvider): Promise<void> {
+  const name = accountSecretName(orgId, provider);
   const stored = await deps.vault.get(name);
   const p = deps.providers[provider];
   if (stored && p) {
@@ -384,7 +389,7 @@ export async function disconnectAccount(deps: AccountDeps, userId: string, orgId
   }
   // The token goes first: if that fails, the row stays and the owner can retry.
   await deps.vault.remove(name);
-  await deps.accounts.removeAccount(orgId as string, provider);
+  await deps.accounts.removeAccount(orgId, provider);
 }
 
 /**
