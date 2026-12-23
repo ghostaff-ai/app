@@ -19,13 +19,16 @@ import { listText } from '@/lib/listText';
 import { useActiveOrg } from '@/lib/org/ActiveOrgContext';
 import { supabase } from '@/lib/supabase';
 
-// «Borrar mi cuenta», last in «Tu cuenta», and on the way in for someone with no space (leave-and-export.md):
+// «Borrar mi cuenta», last in «Tu cuenta», and on each step before the tabs (leave-and-export.md):
 // what goes, what stays and the day; the person proves it is them, since a phone left open is not enough; then
 // one red button. The only owner of a space with others in it sees those spaces instead: each needs another
 // owner first.
 
-/** `top`: the room above its title, where the header leaves it to the screen (lib/tabs.ts). */
-export function DeleteAccount({ top = 0 }: { top?: number }) {
+/**
+ * `top`: the room above its title, where the header leaves it to the screen (lib/tabs.ts). `people`: where a space's
+ * people are, which someone held before the tabs can't open in Empresa.
+ */
+export function DeleteAccount({ top = 0, people = '/empresa?seccion=personas' }: { top?: number; people?: '/empresa?seccion=personas' | '/personas' }) {
   const { organizations, choose, enter } = useActiveOrg();
   const { session, sendCode, verifyCode, signOutElsewhere } = useAuth();
   const desktop = useIsDesktop();
@@ -123,7 +126,7 @@ export function DeleteAccount({ top = 0 }: { top?: number }) {
                 chevron
                 onPress={() => {
                   choose(s.id);
-                  router.navigate('/empresa?seccion=personas');
+                  router.navigate(people);
                 }}
               />
             ))}

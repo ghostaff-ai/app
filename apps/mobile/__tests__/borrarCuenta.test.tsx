@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import BorrarCuenta from '@/app/(app)/(tabs)/empresa/borrar-cuenta';
+import BeforeTheTabs from '@/app/(app)/borrar-cuenta';
 
 // «Borrar mi cuenta»: what goes and what stays, proving it is you, then the red button; and the only owner of a
 // space with others, who has to leave it to someone first.
@@ -101,4 +102,11 @@ it('the only owner of a space with others sees it, with the way to its people, a
   await fireEvent.press(screen.getByTestId('only-owner-t'));
   expect(mockChoose).toHaveBeenCalledWith('t');
   expect(mockNavigate).toHaveBeenCalledWith('/empresa?seccion=personas');
+});
+
+it('held before the tabs, its people open there', async () => {
+  mockSpaces.onlyOwner = [space('t', 'Taller')];
+  await render(<BeforeTheTabs />);
+  await fireEvent.press(await screen.findByTestId('only-owner-t'));
+  expect(mockNavigate).toHaveBeenCalledWith('/personas');
 });

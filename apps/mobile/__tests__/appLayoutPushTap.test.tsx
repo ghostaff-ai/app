@@ -142,12 +142,15 @@ describe('an account being deleted', () => {
     expect(mockScreens).toEqual([]);
   });
 
-  it('can be asked for by someone with no space, from the way in', async () => {
+  it.each(['no name yet', 'no space', 'no AI account'])('can be asked for from the step before the tabs: %s', async (held) => {
+    if (held === 'no name yet') mockState.me.profile = null;
+    if (held !== 'no AI account') mockState.org.active = null;
+    mockState.hasAiAccount = false;
     await render(<AppLayout />);
-    expect(mockScreens).not.toContain('borrar-cuenta');
-    mockState.org.active = null;
-    await render(<AppLayout />);
+    expect(mockScreens).not.toContain('(tabs)');
     expect(mockScreens).toContain('borrar-cuenta');
+    // The only owner of a company with others names another there, though its tabs are closed to them.
+    expect(mockScreens.includes('persona/[id]')).toBe(held === 'no AI account');
   });
 
   it('never keeps out someone who is in a space', async () => {

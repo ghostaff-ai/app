@@ -2,6 +2,8 @@ import { fireEvent, render, screen } from '@testing-library/react-native';
 import { KeyboardController } from 'react-native-keyboard-controller';
 import Welcome from '@/app/(app)/bienvenida';
 
+const mockPush = jest.fn();
+jest.mock('expo-router', () => ({ router: { push: (p: string) => mockPush(p) } }));
 const calls: string[] = [];
 const mockSave = jest.fn(async () => {
   calls.push('save');
@@ -21,5 +23,11 @@ describe('Welcome', () => {
     await fireEvent.press(screen.getByText('Seguir'));
     expect(calls).toEqual(['dismiss', 'save']);
     expect(mockSave).toHaveBeenCalledWith({ fullName: 'Ana', occupation: null, heardFrom: null });
+  });
+
+  it('lets someone who has just signed up delete their account', async () => {
+    await render(<Welcome />);
+    await fireEvent.press(screen.getByText('Borrar mi cuenta'));
+    expect(mockPush).toHaveBeenCalledWith('/borrar-cuenta');
   });
 });
