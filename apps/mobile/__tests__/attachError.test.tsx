@@ -17,11 +17,11 @@ const actions = { edit: none, remove: none, react: none, pin: none, forward: asy
 it('says the file could not be attached when the picker fails, and sends nothing', async () => {
   jest.mocked(pickToAttach).mockRejectedValue(new Error('MissingCurrentViewControllerException'));
   const onError = jest.fn();
-  const sendFile = jest.fn(async () => {});
+  const sendFiles = jest.fn(async () => {});
   const { result } = await renderHook(() =>
-    useMessageActions({ messages: [], reactions: [], actions, me: 'ana', canWrite: true, pinned: null, agents: [], send: none, sendFile, jumpTo: () => {}, onError }),
+    useMessageActions({ messages: [], reactions: [], actions, me: 'ana', canWrite: true, pinned: null, agents: [], send: none, sendFiles, jumpTo: () => {}, onError }),
   );
   await act(async () => result.current.attach!('photos'));
   expect(onError).toHaveBeenCalledWith(ATTACH_FAILED);
-  expect(sendFile).not.toHaveBeenCalled();
+  expect(sendFiles).not.toHaveBeenCalled();
 });

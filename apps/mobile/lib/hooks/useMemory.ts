@@ -1,7 +1,6 @@
 import { describeError } from '@ghostaff/shared';
 import type { RecordEntry } from '@ghostaff/shared';
 import {
-  chatWith,
   isMainAgent,
   keyKnowledge,
   type KeyKnowledge,
@@ -23,12 +22,9 @@ import {
 import { useCallback, useState } from 'react';
 import { useCached } from '../cache';
 import { useAuth } from '../auth/AuthContext';
-import { draftKey } from '../drafts';
-import { sendThrough } from '../outbox';
+import { enqueueWords } from '../sendQueue';
 import { supabase } from '../supabase';
 import { useAgents } from './useAgents';
-import { letAgentAnswer } from './useChat';
-import { useEngine } from './useConnections';
 
 // The memory's stores, read from the record's copy (`record_files`): the organisation's (business-brain.md), which
 // every member sees, and each agent's own (agent-context.md PR 2), which whoever may see the agent
@@ -99,23 +95,19 @@ export function useKeyKnowledge(orgId: string | null) {
  * from the record with the files it comes from (recordSources.ts). `ask` gives the agent's id, to open its chat, or null.
  */
 export function useAskCerebro(orgId: string | null) {
-  const engine = useEngine();
   const me = useAuth().session?.user.id ?? null;
   const { items: agents, loading } = useAgents(orgId);
   const main = agents.find(isMainAgent) ?? null;
-  // The chat opens at once with the question being sent (outbox.ts, AGENTS.md «It feels instant»); a failure is said
-  // there, and the question goes back to its box.
+  // The chat opens at once with the question on its way (sendQueue.ts, AGENTS.md «It feels instant»).
   const ask = useCallback(
-    (question: string): string | null => {
+    async (question: string): Promise<string | null> => {
       const body = question.trim();
       if (!body || !main) return null;
-      void sendThrough(`agent:${main.id}`, body, () => chatWith(supabase, main.id, body), {
-        draft: me && orgId ? draftKey(me, orgId, `agent:${main.id}`) : null,
-        describe: (e) => describeError(e).text,
-      }).then((m) => m && engine && letAgentAnswer(engine, m.threadId));
+      if (!me) throw new Error('No hay sesión: vuelve a entrar.');
+      await enqueueWords(me, `agent:${main.id}`, body);
       return main.id;
     },
-    [main, engine, me, orgId],
+    [main, me],
   );
   return { main, loading, ask };
 }

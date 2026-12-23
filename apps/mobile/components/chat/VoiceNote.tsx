@@ -2,7 +2,7 @@ import type { VoicePart } from '@ghostaff/shared';
 import { type ReactNode, useEffect, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { AudioClip } from '@/components/chat/AudioClip';
-import { NoteOnItsWay } from '@/components/chat/NoteOnItsWay';
+import { OnItsWay } from '@/components/chat/OnItsWay';
 import { SENDING } from '@/lib/chat';
 
 // A voice note in its bubble, as in WhatsApp (chat-like-whatsapp.md): the
@@ -55,7 +55,7 @@ export function VoiceNote({
   const [open, setOpen] = useState(false);
   const [shownAt] = useState(Date.now);
   /** Not stored yet: there is nothing to transcribe, only how its sending goes. */
-  const onItsWay = messageId.startsWith(SENDING) ? messageId.slice(SENDING.length) : null;
+  const onItsWay = messageId.startsWith(SENDING);
 
   // Once the transcript arrives, «Reintentar» is done.
   useEffect(() => {
@@ -75,7 +75,7 @@ export function VoiceNote({
     <View style={{ minWidth: 230 }}>
       <AudioClip path={part.path} durationMs={part.durationMs} labels={LABELS} tone={t.clip} waveform={part.waveform} unplayed={unplayed} stamp={stamp} author={author} authorId={authorId} />
       {onItsWay ? (
-        <NoteOnItsWay id={onItsWay} />
+        <OnItsWay messageId={messageId} />
       ) : transcript !== null || failed ? (
         <View aria-live="polite">
           {failed ? (

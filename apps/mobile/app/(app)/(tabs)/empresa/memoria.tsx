@@ -1,10 +1,10 @@
-import { agentMemoryLink, MAIN_AGENT_NAME, memoryTitle } from '@ghostaff/shared';
+import { agentMemoryLink, describeError, MAIN_AGENT_NAME, memoryTitle } from '@ghostaff/shared';
 import type { LearnedEntry } from '@ghostaff/shared/services';
 import { type Href, router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { RefreshControl, Text, View } from 'react-native';
 import { Brain, FolderSimple, WarningCircle } from '@/components/icons';
-import { Button, Field, ListRow, ListSection, Loading, Notice, RowIcon, ScreenTitle } from '@/components/ui';
+import { Button, ErrorText, Field, ListRow, ListSection, Loading, Notice, RowIcon, ScreenTitle } from '@/components/ui';
 import { KeyKnowledgeSection } from '@/components/memory/KeyKnowledgeSection';
 import { memoryDay, useAskCerebro, useCerebro, useKeyKnowledge } from '@/lib/hooks/useMemory';
 import { DESKTOP_CONTENT_MAX_WIDTH, useIsDesktop } from '@/lib/layout';
@@ -34,17 +34,24 @@ export default function Cerebro() {
   const asking = useAskCerebro(active?.id ?? null);
   const keys = useKeyKnowledge(active?.id ?? null);
   const [question, setQuestion] = useState('');
-  const send = () => {
-    const agentId = asking.ask(question);
-    if (!agentId) return;
-    setQuestion('');
-    router.push(`/chat/${agentId}`);
+  const [askError, setAskError] = useState<string | null>(null);
+  /** Asks the main agent and opens its chat, where the message is on its way; whether it did. */
+  const askIn = async (message: string) => {
+    setAskError(null);
+    try {
+      const agentId = await asking.ask(message);
+      if (agentId) router.push(`/chat/${agentId}`);
+      return !!agentId;
+    } catch (e) {
+      setAskError(describeError(e).text);
+      return false;
+    }
+  };
+  const send = async () => {
+    if (await askIn(question)) setQuestion('');
   };
   /** «Contárselo» and «Pedírsela» on the list of what it should know: the same chat, with their message. */
-  const tell = (message: string) => {
-    const agentId = asking.ask(message);
-    if (agentId) router.push(`/chat/${agentId}`);
-  };
+  const tell = (message: string) => void askIn(message);
   const reloadKeys = keys.reload;
 
   useFocusEffect(
@@ -98,10 +105,11 @@ export default function Cerebro() {
             value={question}
             onChangeText={setQuestion}
             returnKeyType="send"
-            onSubmitEditing={send}
+            onSubmitEditing={() => void send()}
           />
+          <ErrorText>{askError}</ErrorText>
           <View className="mt-3">
-            <Button testID="cerebro-ask-send" label="Preguntar" onPress={send} disabled={!question.trim()} />
+            <Button testID="cerebro-ask-send" label="Preguntar" onPress={() => void send()} disabled={!question.trim()} />
           </View>
         </View>
       ) : null}

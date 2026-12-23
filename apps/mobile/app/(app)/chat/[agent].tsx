@@ -116,7 +116,7 @@ export default function Chat() {
   const { items: agents, loading: agentsLoading, reload: reloadAgents } = useAgents(orgId);
   const { members } = useMembers(orgId);
   const { levels, loading: levelsLoading } = useMyLevels(orgId);
-  const { chatId, messages, openedAt, readByAll, reactions, actions, pinned, sendFile, stop, loadOlder, reach, loading, error, send, sendVoice, retryTranscript } = useAgentChat(orgId, agentId ?? null, openAt, onWidgets);
+  const { chatId, messages, openedAt, readByAll, reactions, actions, pinned, sendFiles, stop, loadOlder, reach, loading, error, send, sendVoice, retryTranscript } = useAgentChat(orgId, agentId ?? null, openAt, onWidgets);
   const [actionError, setActionError] = useState<string | null>(null);
   const { searching, setSearching, startAt, onStarted, pick } = useGoToMessage(reach, openAt);
   // How tall the composer and what floats with it is, for the messages to end above it.
@@ -239,7 +239,7 @@ export default function Chat() {
     jumpTo,
     onError: setActionError,
     // Files go to a chat that exists: a new agent's opens with its hello.
-    sendFile: engine && messages.length > 0 ? sendFile : undefined,
+    sendFiles: engine ? sendFiles : undefined,
   });
   const next = soonest(routines, new Date());
 
@@ -249,7 +249,7 @@ export default function Chat() {
   useEffect(() => {
     if (!shared || loading || !agent) return;
     incoming.clear();
-    if (!ma.offer(shared.files, shared.text)) setActionError('Este chat aún no puede recibir archivos: escríbele algo primero.');
+    if (!ma.offer(shared.files, shared.text)) setActionError('Este chat no puede recibir archivos.');
     else if (shared.refused.length) setActionError(refusedLine(shared.refused));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [shared, loading, agent]);
@@ -422,7 +422,6 @@ export default function Chat() {
                 focusKey={ma.focusKey}
                 maxLength={ma.maxLength}
                 onAttach={ma.attach ? (k) => void ma.attach!(k) : undefined}
-                attaching={ma.sendingFiles}
                 attached={ma.attached}
                 onTyping={typing.say}
                 draftKey={me && orgId && agentId ? draftKey(me, orgId, `agent:${agentId}`) : null}

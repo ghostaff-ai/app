@@ -240,7 +240,7 @@ describe('DecisionScreen', () => {
     await fireEvent.changeText(screen.getByLabelText('Escríbele a Finanzas'), '¿Ya está?');
     await fireEvent.press(screen.getByLabelText('Enviar a Finanzas'));
     await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/chat/g1'));
-    expect(mockWrite).toHaveBeenCalledWith({ url: 'http://engine' }, decision, '¿Ya está?', expect.any(Function));
+    expect(mockWrite).toHaveBeenCalledWith('me', decision, '¿Ya está?');
     expect(mockAnswer).not.toHaveBeenCalled();
   });
 

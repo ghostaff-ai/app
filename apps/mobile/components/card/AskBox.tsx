@@ -4,12 +4,9 @@ import { useState } from 'react';
 import { ActivityIndicator, Pressable, TextInput, View } from 'react-native';
 import { ArrowUp, Icon } from '@/components/icons';
 import { ErrorText } from '@/components/ui';
-import { useEngine } from '@/lib/hooks/useConnections';
 import { askerOf } from '@/lib/team';
 import { usePalette } from '@/lib/theme';
 import { useAuth } from '@/lib/auth/AuthContext';
-import { draftKey } from '@/lib/drafts';
-import { useActiveOrg } from '@/lib/org/ActiveOrgContext';
 import { chatOf, sendAboutCard } from '@/lib/writeAboutCard';
 
 /**
@@ -41,9 +38,7 @@ export function AskBox({
   onSend?: (text: string) => Promise<void>;
 }) {
   const c = usePalette();
-  const engine = useEngine();
   const me = useAuth().session?.user.id ?? null;
-  const { active } = useActiveOrg();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const canSend = !!onSend || !!chatOf(card);
@@ -59,8 +54,9 @@ export function AskBox({
         await onSend(text.trim());
         return;
       }
-      // The chat opens at once with the words being sent (outbox.ts); if they fail, they go back to its box.
-      const to = sendAboutCard(engine, card, text.trim(), (chat) => (me && active ? draftKey(me, active.id, chat) : null));
+      if (!me) throw new Error('No hay sesión: vuelve a entrar.');
+      // The chat opens at once with the words on their way (sendQueue.ts).
+      const to = await sendAboutCard(me, card, text.trim());
       if (!to) throw new Error('Nadie a quien escribir sobre esto.');
       onText('');
       router.push(to);

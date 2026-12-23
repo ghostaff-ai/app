@@ -179,10 +179,10 @@ function Drafting({ draftId }: { draftId: string }) {
     pinned: chat.pinned,
     agents: [],
     send: chat.send,
-    sendVoice: engine ? (note, _tagged, quoted) => chat.sendVoice(note, quoted) : undefined,
+    sendVoice: engine ? chat.sendVoice : undefined,
     jumpTo,
     onError: setActionError,
-    sendFile: engine ? chat.sendFile : undefined,
+    sendFiles: engine ? chat.sendFiles : undefined,
   });
 
   const { itemProps } = ma;
@@ -285,7 +285,6 @@ function Drafting({ draftId }: { draftId: string }) {
         above={ma.above}
         prefill={ma.prefill}
         onAttach={ma.attach ? (k) => void ma.attach!(k) : undefined}
-        attaching={ma.sendingFiles}
         attached={ma.attached}
         draftKey={me && orgId ? draftKey(me, orgId, `draft:${draftId}`) : null}
       />

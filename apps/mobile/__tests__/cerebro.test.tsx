@@ -14,9 +14,8 @@ const mockSummary = jest.fn();
 const mockLearning = jest.fn();
 const mockFolder = jest.fn();
 const mockFile = jest.fn();
-const mockChatWith = jest.fn();
 const mockKeys = jest.fn();
-const mockLetAnswer = jest.fn();
+const mockEnqueue = jest.fn();
 let mockAgents: Array<{ id: string; name: string; isMain?: boolean }> = [];
 const ENGINE = { url: 'https://engine.test' };
 const AGENT = '30000000-0000-0000-0000-000000000001';
@@ -33,17 +32,16 @@ jest.mock('@ghostaff/shared/services', () => ({
     recentLearning: (...a: unknown[]) => mockLearning(...a),
     listRecordFolder: (...a: unknown[]) => mockFolder(...a),
     readRecordFile: (...a: unknown[]) => mockFile(...a),
-    chatWith: (...a: unknown[]) => mockChatWith(...a),
     keyKnowledge: (...a: unknown[]) => mockKeys(...a),
   }),
   isMainAgent: (a: { isMain?: boolean }) => !!a.isMain,
 }));
 jest.mock('@/lib/hooks/useAgents', () => ({ useAgents: () => ({ items: mockAgents, loading: false, error: null }) }));
 jest.mock('@/lib/hooks/useConnections', () => ({ useEngine: () => ENGINE }));
-jest.mock('@/lib/hooks/useChat', () => ({ letAgentAnswer: (...a: unknown[]) => mockLetAnswer(...a) }));
+jest.mock('@/lib/sendQueue', () => ({ enqueueWords: (...a: unknown[]) => mockEnqueue(...a) }));
 
 beforeEach(() => {
-  for (const m of [mockSummary, mockLearning, mockFolder, mockFile, mockChatWith, mockLetAnswer, mockKeys]) m.mockReset();
+  for (const m of [mockSummary, mockLearning, mockFolder, mockFile, mockEnqueue, mockKeys]) m.mockReset();
   mockKeys.mockResolvedValue(null);
   mockAgents = [];
   (router.push as jest.Mock).mockReset();
@@ -108,30 +106,30 @@ describe('asking Cerebro (agent-memory.md decision 17)', () => {
     ];
   };
 
-  it("sends the question to the main agent's chat, asks it to answer and opens the chat", async () => {
+  it("sends the question to the main agent's chat, where it goes by itself, and opens the chat", async () => {
     home();
-    mockChatWith.mockResolvedValue({ id: 'm1', threadId: 'th-1' });
     await render(<Cerebro />);
     await screen.findByText('2 archivos');
     expect(screen.getByRole('button', { name: 'Preguntar' })).toBeDisabled();
     await fireEvent.changeText(screen.getByTestId('cerebro-question'), '  ¿Cómo facturamos?  ');
     await fireEvent.press(screen.getByRole('button', { name: 'Preguntar' }));
     await waitFor(() => expect(router.push).toHaveBeenCalledWith(`/chat/${DIR}`));
-    expect(mockChatWith).toHaveBeenCalledWith({}, DIR, '¿Cómo facturamos?');
-    await waitFor(() => expect(mockLetAnswer).toHaveBeenCalledWith(ENGINE, 'th-1'));
-    expect(screen.getByTestId('cerebro-question').props.value).toBe('');
+    expect(mockEnqueue).toHaveBeenCalledWith('me', `agent:${DIR}`, '¿Cómo facturamos?');
+    await waitFor(() => expect(screen.getByTestId('cerebro-question').props.value).toBe(''));
   });
 
-  it('opens the chat at once, before the question is stored (AGENTS.md, «It feels instant»)', async () => {
+  it('says why and keeps the question when it can’t be sent (a password in it)', async () => {
     home();
-    mockChatWith.mockReturnValue(new Promise(() => {}));
+    mockEnqueue.mockImplementation(() => {
+      throw new Error('Eso parece una contraseña: no la he enviado.');
+    });
     await render(<Cerebro />);
     await screen.findByText('2 archivos');
-    await fireEvent.changeText(screen.getByTestId('cerebro-question'), '¿Cómo facturamos?');
+    await fireEvent.changeText(screen.getByTestId('cerebro-question'), 'qwrt zxcv bnmk plkj');
     await fireEvent.press(screen.getByRole('button', { name: 'Preguntar' }));
-    expect(router.push).toHaveBeenCalledWith(`/chat/${DIR}`);
-    expect(screen.getByTestId('cerebro-question').props.value).toBe('');
-    expect(mockLetAnswer).not.toHaveBeenCalled();
+    expect(await screen.findByText(/Eso parece una contraseña/)).toBeOnTheScreen();
+    expect(router.push).not.toHaveBeenCalled();
+    expect(screen.getByTestId('cerebro-question').props.value).toBe('qwrt zxcv bnmk plkj');
   });
 
   it('shows no question box while there is no main agent to ask', async () => {
@@ -175,22 +173,20 @@ describe('what it does not know yet (agent-memory.md decision 18)', () => {
 
   it("tells the main agent about a missing thing in its chat, from Cerebro's home", async () => {
     home(list);
-    mockChatWith.mockResolvedValue({ id: 'm1', threadId: 'th-1' });
     await render(<Cerebro />);
     await fireEvent.press(await screen.findByTestId('cerebro-keys-tell-Cómo facturáis'));
     await waitFor(() => expect(router.push).toHaveBeenCalledWith(`/chat/${DIR}`));
-    expect(mockChatWith).toHaveBeenCalledWith({}, DIR, 'Quiero contarte «Cómo facturáis», que aún no sabes. Pregúntame lo que necesites.');
+    expect(mockEnqueue).toHaveBeenCalledWith('me', `agent:${DIR}`, 'Quiero contarte «Cómo facturáis», que aún no sabes. Pregúntame lo que necesites.');
     expect(mockKeys).toHaveBeenCalledWith({}, 'org-1');
   });
 
   it('says the main agent has not made the list yet, and asks it for one', async () => {
     home(null);
-    mockChatWith.mockResolvedValue({ id: 'm1', threadId: 'th-1' });
     await render(<Cerebro />);
     expect(await screen.findByText('Dirección aún no ha hecho la lista de lo que necesita saber de Órdago.')).toBeOnTheScreen();
     await fireEvent.press(screen.getByRole('button', { name: 'Pedírsela' }));
     await waitFor(() => expect(router.push).toHaveBeenCalledWith(`/chat/${DIR}`));
-    expect(mockChatWith).toHaveBeenCalledWith({}, DIR, 'Haz la lista de las cosas clave que necesitas saber de Órdago, y dime cuáles te faltan.');
+    expect(mockEnqueue).toHaveBeenCalledWith('me', `agent:${DIR}`, 'Haz la lista de las cosas clave que necesitas saber de Órdago, y dime cuáles te faltan.');
   });
 
   it('says it could not load the list, without losing the rest of the home, and loads it again', async () => {

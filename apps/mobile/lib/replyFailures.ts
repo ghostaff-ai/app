@@ -1,3 +1,6 @@
+/** What a chat says when its agent could not be asked to answer. */
+export const REPLY_FAILED = 'El agente no ha podido contestar ahora. Prueba de nuevo en un momento.';
+
 /**
  * An agent's reply that could not be started from another screen (a card's, card-screen.md PR 3), told to the
  * chat it was meant for: the person lands there, and without this would wait for a reply that never comes. A
