@@ -1,6 +1,7 @@
 import { withTimeout } from '@ghostaff/shared';
 import { forgetDevice } from '@ghostaff/shared/services';
-import type { Session } from '@supabase/supabase-js';
+import type { Session, User } from '@supabase/supabase-js';
+import * as AppleAuthentication from 'expo-apple-authentication';
 import Constants, { ExecutionEnvironment } from 'expo-constants';
 import * as Linking from 'expo-linking';
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
@@ -9,7 +10,8 @@ import { clearCache, setCacheOwner } from '../cache';
 import { googleClientIds } from '../env';
 import { clearRegisteredToken, registeredToken } from '../push/registeredToken';
 import { supabase } from '../supabase';
-import { SignInCancelled } from './errors';
+import { SignInCancelled, WrongAccount } from './errors';
+import { isTokenOf } from './idToken';
 import { makeNonce } from './nonce';
 
 // The auth boundary: the only file that calls `supabase.auth`. Three ways in,
@@ -31,13 +33,18 @@ interface AuthValue {
   loading: boolean;
   sendCode: (email: string) => Promise<void>;
   verifyCode: (email: string, code: string) => Promise<void>;
-  /** Google on a phone: the native sheet, or a browser window in Expo Go. */
-  signInWithGoogle: () => Promise<void>;
+  /**
+   * Google on a phone: the native sheet, or a browser window in Expo Go. `again`, here and below: the person who
+   * is in proves it is them, so another account is refused (WrongAccount) before it opens a session.
+   */
+  signInWithGoogle: (again?: boolean) => Promise<void>;
   /** Google on the web: the ID token its button hands back, with the raw nonce it was given hashed. */
-  signInWithGoogleIdToken: (idToken: string, rawNonce: string) => Promise<void>;
+  signInWithGoogleIdToken: (idToken: string, rawNonce: string, again?: boolean) => Promise<void>;
   /** iPhone only. */
-  signInWithApple: () => Promise<void>;
+  signInWithApple: (again?: boolean) => Promise<void>;
   signOut: () => Promise<void>;
+  /** Ends the person's sessions everywhere but here. */
+  signOutElsewhere: () => Promise<void>;
   /** A person's own tool (Claude Code…) asking to sign in as them (Supabase's OAuth server): who asks, or, if already approved, where to send them back. */
   outsideRequest: (authorizationId: string) => Promise<OutsideRequest>;
   /** Allows or refuses that request; returns the address to send the browser back to the tool. */
@@ -98,12 +105,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         });
         if (error) throw error;
       },
-      signInWithGoogle: () => (isExpoGo ? googleInBrowser() : googleNative()),
-      async signInWithGoogleIdToken(idToken, rawNonce) {
+      signInWithGoogle: (again) => (isExpoGo ? googleInBrowser() : googleNative(again ? session?.user : undefined)),
+      async signInWithGoogleIdToken(idToken, rawNonce, again) {
+        if (again) mustBeOf(session?.user, 'google', idToken);
         const { error } = await supabase.auth.signInWithIdToken({ provider: 'google', token: idToken, nonce: rawNonce });
         if (error) throw error;
       },
-      signInWithApple: apple,
+      signInWithApple: (again) => apple(again ? session?.user : undefined),
       async signOut() {
         // This phone stops getting the person's pushes, asked while the session
         // still says whose it is. Failing or stalling (offline) never keeps
@@ -121,6 +129,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (error) throw error;
         // What this person's screens read stays on the phone until they sign out (cache.ts).
         await clearCache().catch(() => undefined);
+      },
+      async signOutElsewhere() {
+        const { error } = await supabase.auth.signOut({ scope: 'others' });
+        if (error) throw error;
       },
       async outsideRequest(authorizationId) {
         const { data, error } = await supabase.auth.oauth.getAuthorizationDetails(authorizationId);
@@ -176,6 +188,11 @@ async function forgetThisPhone(): Promise<void> {
   await clearRegisteredToken();
 }
 
+/** Asked before the token opens a session: afterwards it would already be the other person's. */
+function mustBeOf(user: User | undefined, provider: 'google' | 'apple', idToken: string): void {
+  if (!user || !isTokenOf(idToken, provider, user)) throw new WrongAccount();
+}
+
 // Loaded on first use, never at import: the module looks its native half up
 // when it loads and throws where there is none (Expo Go, the web, tests).
 function nativeGoogle(): typeof import('@react-native-google-signin/google-signin') {
@@ -187,14 +204,18 @@ function nativeGoogle(): typeof import('@react-native-google-signin/google-signi
 // The free Google Sign-In SDK cannot be given a nonce, so the ID token is
 // checked against our client ids only (skip_nonce_check in Supabase's Google
 // provider). The web passes one.
-async function googleNative() {
+async function googleNative(mustBe?: User) {
   const { GoogleSignin, isCancelledResponse, isErrorWithCode, statusCodes } = nativeGoogle();
   try {
     if (Platform.OS === 'android') await GoogleSignin.hasPlayServices({ showPlayServicesUpdateDialog: true });
+    // Forgotten first when they prove it is them: Android answers with the account it remembers, without asking,
+    // and a wrong one picked once would come back every time.
+    if (mustBe) await GoogleSignin.signOut();
     const res = await GoogleSignin.signIn();
     if (isCancelledResponse(res)) throw new SignInCancelled();
     const token = res.data.idToken;
     if (!token) throw new Error('Google no ha devuelto la identificación. Prueba otra vez.');
+    if (mustBe) mustBeOf(mustBe, 'google', token);
     const { error } = await supabase.auth.signInWithIdToken({ provider: 'google', token });
     if (error) throw error;
   } catch (e) {
@@ -224,8 +245,7 @@ async function googleInBrowser() {
   if (exchanged.error) throw exchanged.error;
 }
 
-async function apple() {
-  const AppleAuthentication = await import('expo-apple-authentication');
+async function apple(mustBe?: User) {
   const nonce = await makeNonce();
   let credential: Awaited<ReturnType<typeof AppleAuthentication.signInAsync>>;
   try {
@@ -241,6 +261,7 @@ async function apple() {
     throw e;
   }
   if (!credential.identityToken) throw new Error('Apple no ha devuelto la identificación. Prueba otra vez.');
+  if (mustBe) mustBeOf(mustBe, 'apple', credential.identityToken);
   const { error } = await supabase.auth.signInWithIdToken({ provider: 'apple', token: credential.identityToken, nonce: nonce.raw });
   if (error) throw error;
   // Apple gives the name only the first time, and never inside the token: keep

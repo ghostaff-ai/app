@@ -50,6 +50,14 @@ export function saveDraft(key: string, text: string): void {
   );
 }
 
+/** Forgets every draft of this person on this device: they deleted their account. */
+export async function forgetDrafts(userId: string): Promise<void> {
+  for (const [key, timer] of timers) if (key.startsWith(`${userId}:`)) clearTimeout(timer);
+  memory.clear();
+  const keys = (await AsyncStorage.getAllKeys()).filter((k) => k.startsWith(`${PREFIX}${userId}:`));
+  if (keys.length) await AsyncStorage.multiRemove(keys);
+}
+
 const givenBack = new Map<string, Set<(text: string) => void>>();
 
 /**

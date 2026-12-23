@@ -45,7 +45,8 @@ function loadGis(): Promise<Gis> {
   return loading;
 }
 
-export function GoogleButton({ onSignIn }: { onSignIn: (fn: () => Promise<void>) => void; disabled?: boolean }) {
+/** `again`: the person who is in proves it is them (AuthContext); no card over the page then, only the button. */
+export function GoogleButton({ onSignIn, again }: { onSignIn: (fn: () => Promise<void>) => void; disabled?: boolean; again?: boolean }) {
   const { signInWithGoogleIdToken } = useAuth();
   // On the web a View is a div, which is where Google draws its button.
   const host = useRef<HTMLElement | null>(null);
@@ -71,7 +72,7 @@ export function GoogleButton({ onSignIn }: { onSignIn: (fn: () => Promise<void>)
         itp_support: true,
         cancel_on_tap_outside: false,
         callback: ({ credential }: CredentialResponse) =>
-          latest.current.onSignIn(() => latest.current.signInWithGoogleIdToken(credential, nonce.raw)),
+          latest.current.onSignIn(() => latest.current.signInWithGoogleIdToken(credential, nonce.raw, again)),
       });
       g.renderButton(el, {
         type: 'standard',
@@ -83,13 +84,13 @@ export function GoogleButton({ onSignIn }: { onSignIn: (fn: () => Promise<void>)
         locale: 'es',
         width: Math.min(400, Math.round(width)),
       });
-      g.prompt();
+      if (!again) g.prompt();
     })().catch(() => undefined);
     return () => {
       gone = true;
       gis?.cancel();
     };
-  }, [width]);
+  }, [width, again]);
 
   if (!googleClientIds.webClientId) return null;
   return (

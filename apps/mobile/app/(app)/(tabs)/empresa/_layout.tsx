@@ -48,6 +48,7 @@ export default function EmpresaLayout() {
       <Stack.Screen name="preguntas" options={{ title: '' }} />
       <Stack.Screen name="editar" options={{ title: '' }} />
       <Stack.Screen name="cuenta" options={{ title: '' }} />
+      <Stack.Screen name="borrar-cuenta" options={{ title: '' }} />
       <Stack.Screen name="notificaciones/index" options={{ title: '' }} />
       <Stack.Screen name="notificaciones/[org]" options={{ title: '' }} />
       <Stack.Screen name="notificaciones/hora" options={{ title: '' }} />

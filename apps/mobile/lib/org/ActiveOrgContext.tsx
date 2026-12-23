@@ -19,8 +19,8 @@ interface ActiveOrgValue {
   loading: boolean;
   error: string | null;
   choose: (orgId: string) => void;
-  /** After creating or joining one: reload the list and open it. */
-  enter: (orgId: string) => Promise<void>;
+  /** After creating or joining one: reload the list and open it. With none, the list as it is now and whichever comes first. */
+  enter: (orgId?: string) => Promise<void>;
   reload: () => void;
 }
 
@@ -96,12 +96,12 @@ export function ActiveOrgProvider({ children }: { children: ReactNode }) {
   // Loads the new list before switching, so `active` is never briefly missing
   // (which would flip the layout's guards and send the person to Empezar).
   const enter = useCallback(
-    async (orgId: string) => {
+    async (orgId?: string) => {
       if (!userId) return;
       const orgs = await listMyOrganizations(supabase, userId);
-      await AsyncStorage.setItem(STORAGE_KEY, orgId).catch(() => {});
+      if (orgId) await AsyncStorage.setItem(STORAGE_KEY, orgId).catch(() => {});
       setOrganizations(orgs);
-      setActiveId(orgs.some((o) => o.id === orgId) ? orgId : (orgs[0]?.id ?? null));
+      setActiveId(orgs.find((o) => o.id === orgId)?.id ?? orgs[0]?.id ?? null);
       writeCache(ORGS_KEY, orgs);
     },
     [userId],

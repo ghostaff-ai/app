@@ -16,6 +16,7 @@ export function CodeStep({
   onVerify,
   onResend,
   onChangeEmail,
+  label = 'Entrar',
 }: {
   email: string;
   /** A check of the code is under way. */
@@ -23,7 +24,10 @@ export function CodeStep({
   onVerify: (code: string) => void;
   /** Sends a new code; rejects when it could not. */
   onResend: () => Promise<void>;
-  onChangeEmail: () => void;
+  /** Absent when the email is a given: the person is in already. */
+  onChangeEmail?: () => void;
+  /** What a good code does. */
+  label?: string;
 }) {
   const [code, setCode] = useState('');
   // When another code may be asked for. Counted from the clock, not from ticks, so
@@ -86,7 +90,7 @@ export function CodeStep({
         {resent ? 'Te hemos mandado otro.' : `Si no te llega en un minuto, mira en spam o en promociones.`}
       </Text>
       <View className="mt-4">
-        <Button label="Entrar" disabled={code.length !== CODE_LENGTH} busy={busy} onPress={() => onVerify(code)} />
+        <Button label={label} disabled={code.length !== CODE_LENGTH} busy={busy} onPress={() => onVerify(code)} />
       </View>
       <View className="mt-3">
         <Button
@@ -97,9 +101,11 @@ export function CodeStep({
           onPress={resend}
         />
       </View>
-      <View className="mt-3">
-        <Button label="Usar otro correo" variant="plain" onPress={onChangeEmail} />
-      </View>
+      {onChangeEmail ? (
+        <View className="mt-3">
+          <Button label="Usar otro correo" variant="plain" onPress={onChangeEmail} />
+        </View>
+      ) : null}
     </View>
   );
 }
