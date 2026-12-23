@@ -1,4 +1,4 @@
--- Searching a whole chat (20261224200000_search_messages.sql): what it finds, in what order, and that whoever may not
+-- Searching a whole chat (20261224214700_search_messages.sql): what it finds, in what order, and that whoever may not
 -- read the chat finds nothing in it.
 begin;
 select plan(17);
