@@ -55,6 +55,7 @@ export const EXPORTED: Record<string, ExportTable> = {
   outside_events: byId,
   outside_tool_calls: byId,
   plan_milestones: byId,
+  plan_sources: { key: ['repo'] },
   plan_tasks: byId,
   programs: byId,
   record_questions: byId,
