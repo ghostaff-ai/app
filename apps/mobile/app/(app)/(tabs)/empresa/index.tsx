@@ -2,15 +2,14 @@ import { type KeyRow, keyRows, MAIN_AGENT_NAME, spendUse } from '@ghostaff/share
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { type ReactNode, useCallback, useMemo } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
-import { Avatar } from '@/components/chat/Avatar';
 import { AiSpend } from '@/components/connections/AiSpend';
 import { WeekBar, weekText } from '@/components/connections/AiUsage';
 import { ConnectorLogo } from '@/components/connections/ConnectorLogo';
 import { KeyListRow } from '@/components/connections/ConnectionsList';
 import { Brain, ChatCircleDots, FolderSimple, Handshake, LinkSimple, PencilSimple, Plus, Tray, UserPlus } from '@/components/icons';
 import { SpaceButton } from '@/components/SpacesMenu';
+import { PeopleList } from '@/components/PeopleList';
 import { ListRow, ListSection, RowIcon, ScreenTitle } from '@/components/ui';
-import { useAuth } from '@/lib/auth/AuthContext';
 import { aiAccountName, failingText, toolRows, usdLabel } from '@/lib/connections';
 import { selection } from '@/lib/haptics';
 import { useAgents } from '@/lib/hooks/useAgents';
@@ -44,7 +43,6 @@ export default function Empresa() {
   const bottom = useTabBarSpace();
   const desktop = useIsDesktop();
   const { active } = useActiveOrg();
-  const { session } = useAuth();
   const section = empresaSectionOf(useLocalSearchParams<{ seccion?: string }>().seccion);
   const orgId = active?.id ?? null;
   const connections = useConnections(orgId);
@@ -159,22 +157,10 @@ export default function Empresa() {
       </ListSection>
     ),
     people: (
-      <ListSection flush footer={`Firmas como ${active.displayName}`}>
-        {members.map((m) => (
-          <ListRow
-            key={m.userId}
-            leading={<Avatar name={m.displayName} id={m.userId} size={32} />}
-            title={m.userId === session?.user.id ? `${m.displayName} (tú)` : m.displayName}
-            value={m.role === 'owner' ? 'Propietario' : undefined}
-            // An owner opens anyone; a member, only themselves, to leave. A personal space is always its person's.
-            {...(active.kind === 'company' && (owner || m.userId === session?.user.id)
-              ? { testID: `person-${m.userId}`, chevron: true, onPress: () => router.push(`/empresa/persona/${m.userId}`) }
-              : {})}
-          />
-        ))}
+      <PeopleList space={active} members={members} onOpen={(id) => router.push(`/empresa/persona/${id}`)}>
         {/* Nobody is invited to a personal space (welcome-and-spaces.md): the database refuses it too. */}
         {owner && active.kind === 'company' ? <ListRow leading={<RowIcon icon={UserPlus} />} title="Invitar a alguien" chevron onPress={() => router.push('/invitar')} /> : null}
-      </ListSection>
+      </PeopleList>
     ),
     memory: (
       <ListSection flush>

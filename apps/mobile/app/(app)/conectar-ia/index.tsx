@@ -3,6 +3,7 @@ import { router } from 'expo-router';
 import { useState } from 'react';
 import { ConnectorLogo } from '@/components/connections/ConnectorLogo';
 import { Buildings } from '@/components/icons';
+import { DeleteAccountLink } from '@/components/onboarding/DeleteAccountLink';
 import { OnboardingStep } from '@/components/onboarding/OnboardingStep';
 import { OptionCard } from '@/components/onboarding/OptionCard';
 import { Button, ListRow, ListSection, RowIcon } from '@/components/ui';
@@ -12,8 +13,8 @@ import { stepsFor } from '@/lib/onboarding';
 import { useActiveOrg } from '@/lib/org/ActiveOrgContext';
 
 // Before the team starts: the owner connects the AI account its agents run on
-// (Álvaro, 2026-11-22). There is no skipping it; the way out is another space
-// or signing out. Only the accounts the engine runs agents on today are
+// (Álvaro, 2026-11-22). There is no skipping it; the way out is another space,
+// signing out or deleting the account. Only the accounts the engine runs agents on today are
 // offered; the rest are in Conexiones. On the way in it is the last step
 // (welcome-and-spaces.md); reached later (a second company) it has no dots.
 
@@ -35,6 +36,7 @@ export default function ConnectAi() {
       line={`${whose} trabajan con tu cuenta de IA. Puedes cambiarla luego en Conexiones.`}
       topRight={<Button label="Salir" variant="plain" size="small" onPress={() => void signOut()} />}
       action={<Button label="Conectar" onPress={() => router.push(`/conectar-ia/${picked}`)} />}
+      link={<DeleteAccountLink />}
     >
       {RUNS_AGENTS.map((p) => (
         <OptionCard

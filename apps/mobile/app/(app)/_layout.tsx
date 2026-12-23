@@ -166,7 +166,14 @@ export default function AppLayout() {
       </Stack.Protected>
       <Stack.Protected guard={hasProfile && !org.active && !closed} redirectTo={step}>
         <Stack.Screen name="empezar" options={{ headerShown: false }} />
+      </Stack.Protected>
+      {/* Open from every step before the tabs, and for the whole of it: naming another owner may open another space. */}
+      <Stack.Protected guard={!closed} redirectTo={step}>
         <Stack.Screen name="borrar-cuenta" options={{ ...modal, title: '' }} />
+      </Stack.Protected>
+      <Stack.Protected guard={inOrg} redirectTo={step}>
+        <Stack.Screen name="personas" options={{ title: '' }} />
+        <Stack.Screen name="persona/[id]" options={{ title: '' }} />
       </Stack.Protected>
       <Stack.Protected guard={hasProfile && !closed} redirectTo={step}>
         {/* A step of the way in before any space exists, a modal after (welcome-and-spaces.md). */}

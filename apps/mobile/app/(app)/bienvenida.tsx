@@ -1,5 +1,6 @@
 import { describeError } from '@ghostaff/shared';
 import { useState } from 'react';
+import { DeleteAccountLink } from '@/components/onboarding/DeleteAccountLink';
 import { OnboardingStep } from '@/components/onboarding/OnboardingStep';
 import { Button, ErrorText, Field } from '@/components/ui';
 import { useAuth } from '@/lib/auth/AuthContext';
@@ -49,6 +50,7 @@ export default function Welcome() {
           <ErrorText>{error}</ErrorText>
         </>
       }
+      link={<DeleteAccountLink />}
     >
       <Field
         label="Tu nombre"

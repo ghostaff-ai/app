@@ -2,8 +2,8 @@ import { describeError } from '@ghostaff/shared';
 import { createPersonalSpace } from '@ghostaff/shared/services';
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { View } from 'react-native';
 import { Buildings, EnvelopeSimple, User } from '@/components/icons';
+import { DeleteAccountLink } from '@/components/onboarding/DeleteAccountLink';
 import { OnboardingStep } from '@/components/onboarding/OnboardingStep';
 import { OptionCard } from '@/components/onboarding/OptionCard';
 import { Button, Choice, ErrorText } from '@/components/ui';
@@ -58,10 +58,7 @@ export default function Start() {
       link={
         <>
           <Button label="Unirme a una empresa" variant="plain" onPress={() => router.push('/unirme')} />
-          {/* The only place to delete the account from without a space: «Tu cuenta» is inside one. */}
-          <View className="self-center">
-            <Button testID="delete-account" label="Borrar mi cuenta" variant="plain" size="small" onPress={() => router.push('/borrar-cuenta')} />
-          </View>
+          <DeleteAccountLink />
         </>
       }
     >
