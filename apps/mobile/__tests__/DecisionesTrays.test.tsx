@@ -24,10 +24,10 @@ const tray = (name: string, n: number): Tray => ({
 });
 const decision = { id: 'd1', orgId: 'o', recordId: 'd1', sourcePath: '', area: 'seo', kind: 'titulo', question: '¿Cambio el título?', context: '', proposedBy: 'seo', createdOn: '2026-12-09', ruleProposal: null, recommendation: 'Cambiar', ifYes: null, ifNo: null, quote: null, sources: [], dueOn: null, options: [], recommendedOption: null, highStakes: false, agent: null, answer: null, closedAt: null } as Decision;
 
-let mockDecisions: Decision[] = [];
+let mockDecisions: Decision[] | Promise<Decision[]> = [];
 let mockHeld: { id: string; orgId: string }[] = [];
 let mockTrays: Tray[] | Promise<Tray[]> = [];
-let mockPrograms: Program[] = [];
+let mockPrograms: Program[] | Promise<Program[]> = [];
 const episode = (id: string, heard: boolean | null): Episode => ({
   id,
   programId: 'p1',
@@ -176,5 +176,25 @@ describe('Escuchar in Decisiones', () => {
     await render(<Decisiones />);
     await screen.findByTestId('tray-row-radar');
     expect(screen.queryByText('Escuchar')).toBeNull();
+  });
+
+  it('doesn’t hold what there is to decide until the programmes are read', async () => {
+    mockDecisions = [];
+    mockTrays = [];
+    mockPrograms = new Promise(() => {});
+    await render(<Decisiones />);
+    expect(await screen.findByText('Nada que decidir')).toBeTruthy();
+  });
+
+  it('never says «Nada que decidir» for having programmes, before the decisions are read', async () => {
+    let answer: (list: Decision[]) => void = () => {};
+    mockDecisions = new Promise((r) => (answer = r));
+    mockTrays = [];
+    mockPrograms = [program([episode('e1', true)])];
+    await render(<Decisiones />);
+    await act(async () => {});
+    expect(screen.queryByText('Nada que decidir')).toBeNull();
+    await act(async () => answer([decision]));
+    expect(await screen.findByTestId('deck')).toBeTruthy();
   });
 });

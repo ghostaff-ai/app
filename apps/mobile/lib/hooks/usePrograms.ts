@@ -1,6 +1,7 @@
 import { audioIn, describeError, type Episode, numberedTitle, type Program, withTimeout } from '@ghostaff/shared';
 import { deleteEpisode, listPrograms, renameProgram } from '@ghostaff/shared/services';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useState } from 'react';
+import { peekCache, readsSettled, useCached, writeCache } from '@/lib/cache';
 import { personColour } from '@/lib/chat';
 import { followPlaces, readingPlaces } from '@/lib/episodePlaces';
 import type { Track } from '@/lib/player';
@@ -8,80 +9,110 @@ import { supabase } from '../supabase';
 import { LIST_GRACE_MS } from './useDecisions';
 
 // Escuchar (escuchar.md): the programmes the agents this person sees publish, with their episodes and where
-// the person is in each. Decisiones lists them below Bandejas; a programme's page plays them.
+// the person is in each. Decisiones lists them below Bandejas; a programme's page plays them. Kept, so both show
+// them at once (cache.ts), and one list for every screen: what changes it changes them all.
+
+const keyOf = (orgId: string) => `programs:${orgId}`;
+
+type Change = (programs: Program[]) => Program[];
+
+/** Renames and deletions the next read may not know: a read already begun may be from before them, so each read takes them too. */
+const pending = new Set<Change>();
+const withPending: Change = (programs) => [...pending].reduce((all, change) => change(all), programs);
+
+/** The lists read since the app started: where an episode's place goes, on screen or not. */
+const keysRead = new Set<string>();
+
+/** Brings a kept list up to date, on every screen that shows it, without reading it again. */
+function change(key: string, by: Change): void {
+  const kept = peekCache<Program[]>(key);
+  if (!kept) return;
+  const next = by(kept);
+  if (next.length !== kept.length || next.some((p, i) => p !== kept[i])) writeCache(key, next);
+}
+
+// How far each episode gets while it plays, heard to the end included, without reading them again.
+followPlaces((bring) => keysRead.forEach((key) => change(key, bring)));
+
+async function readPrograms(orgId: string): Promise<Program[]> {
+  keysRead.add(keyOf(orgId));
+  const withPlaces = readingPlaces();
+  const list = await withTimeout(LIST_GRACE_MS, listPrograms(supabase, orgId));
+  return withPending(withPlaces(list));
+}
+
+const named = (programId: string, name: string): Change => (all) => all.map((p) => (p.id === programId ? { ...p, name } : p));
+const without = (episodeId: string): Change => (all) =>
+  all
+    .map((p) => (p.episodes.some((e) => e.id === episodeId) ? { ...p, episodes: p.episodes.filter((e) => e.id !== episodeId) } : p))
+    // A programme without an episode isn't listed, as in the database.
+    .filter((p) => p.episodes.length > 0);
 
 /** The organisation's programmes with an episode, with a reload, renaming and deleting. */
 export function usePrograms(orgId: string | null) {
-  const [programs, setPrograms] = useState<Program[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  // Only the latest read sets state: one for an organisation left behind, or overtaken, is dropped.
-  const seq = useRef(0);
+  const key = orgId ? keyOf(orgId) : null;
+  const read = useCallback(() => readPrograms(orgId!), [orgId]);
+  const { data: programs, loading, error, reload } = useCached<Program[]>(key, orgId ? read : null, []);
+  /** Why the last rename or deletion was refused, until the next one. */
+  const [refused, setRefused] = useState<{ key: string; text: string } | null>(null);
 
-  const reload = useCallback(async () => {
-    const mine = ++seq.current;
-    if (!orgId) {
-      setPrograms([]);
-      setLoading(false);
-      return;
-    }
-    setLoading(true);
-    const withPlaces = readingPlaces();
-    try {
-      const list = await withTimeout(LIST_GRACE_MS, listPrograms(supabase, orgId));
-      if (mine !== seq.current) return;
-      setPrograms(withPlaces(list));
-      setError(null);
-    } catch (e) {
-      if (mine === seq.current) setError(describeError(e).text);
-    } finally {
-      if (mine === seq.current) setLoading(false);
-    }
-  }, [orgId]);
-
-  useEffect(() => {
-    void reload();
-  }, [reload]);
-
-  // How far each episode gets while it plays, heard to the end included, without reading them again.
-  useEffect(() => followPlaces(setPrograms), []);
+  /** The database has it: a read begun before still takes the change, and the next one brings it. */
+  const caughtUp = useCallback(
+    async (at: string, stored: Change) => {
+      await readsSettled(at);
+      pending.delete(stored);
+      await reload();
+    },
+    [reload],
+  );
 
   /** Renames a programme; the error said when the database says no. */
   const rename = useCallback(
     async (programId: string, name: string): Promise<boolean> => {
-      // On screen at once (AGENTS.md, «It feels instant»); a read already on its way is from before it.
-      seq.current++;
-      setPrograms((all) => all.map((p) => (p.id === programId ? { ...p, name } : p)));
+      if (!key) return false;
+      setRefused(null);
+      const before = peekCache<Program[]>(key)?.find((p) => p.id === programId)?.name;
+      // On screen at once (AGENTS.md, «It feels instant»).
+      const renamed = named(programId, name);
+      pending.add(renamed);
+      change(key, renamed);
       try {
         await renameProgram(supabase, programId, name);
-        await reload();
-        return true;
       } catch (e) {
         // Refused: the stored name comes back, and why is said.
-        setError(describeError(e).text);
+        pending.delete(renamed);
+        if (before !== undefined) change(key, (all) => withPending(named(programId, before)(all)));
+        setRefused({ key, text: describeError(e).text });
         void reload();
         return false;
       }
+      void caughtUp(key, renamed);
+      return true;
     },
-    [reload],
+    [key, reload, caughtUp],
   );
 
-  /** Deletes an episode; the error said when the database says no. */
+  /** Deletes an episode, gone once the database has done it, as it can't be undone; the error said when it says no. */
   const remove = useCallback(
     async (episodeId: string): Promise<boolean> => {
+      if (!key) return false;
+      setRefused(null);
       try {
         await deleteEpisode(supabase, episodeId);
-        await reload();
-        return true;
       } catch (e) {
-        setError(describeError(e).text);
+        setRefused({ key, text: describeError(e).text });
         return false;
       }
+      const gone = without(episodeId);
+      pending.add(gone);
+      change(key, gone);
+      void caughtUp(key, gone);
+      return true;
     },
-    [reload],
+    [key, caughtUp],
   );
 
-  return { programs, loading, error, reload, rename, remove };
+  return { programs, loading, error: (refused?.key === key ? refused?.text : null) ?? error, reload, rename, remove };
 }
 
 /** An episode as the app's player plays it: in `lang` if it has it, from where the person left it. */
