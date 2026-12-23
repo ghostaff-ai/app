@@ -49,7 +49,7 @@ describe('the spec', () => {
   });
 
   it('gives our own harness the placeholder and none of Claude Code’s variables', () => {
-    const env = agentEnv(CLAUDE, '/home/agente', null, null, [], null, true);
+    const env = agentEnv(CLAUDE, '/home/agente', null, null, undefined, null, true);
     expect(env).toMatchObject({ GHOSTAFF_AI_TOKEN: 'tok', GHOSTAFF_AI_URL: CLAUDE.url });
     expect(Object.keys(env).filter((k) => /^(CLAUDE|ANTHROPIC)_/.test(k))).toEqual([]);
   });
@@ -152,19 +152,19 @@ describe('the spec', () => {
     expect(Object.values(env).join(' ')).not.toContain('ya29');
     expect(agentEnv(CLAUDE, '/home/agente', { tokenFile: '/t', metadataHost: 'h', project: null }).CLOUDSDK_CORE_PROJECT).toBeUndefined();
     // `gh` asks the runner for a repo's token (gh.mjs): only where it is, never a token.
-    expect(agentEnv(CLAUDE, '/home/agente', null, null, [], 'http://127.0.0.1:4100').GHOSTAFF_TOKENS).toBe('http://127.0.0.1:4100');
+    expect(agentEnv(CLAUDE, '/home/agente', null, null, undefined, 'http://127.0.0.1:4100').GHOSTAFF_TOKENS).toBe('http://127.0.0.1:4100');
     expect(agentEnv(CLAUDE, '/home/agente').GHOSTAFF_TOKENS).toBeUndefined();
   });
 
   it('gives a run with a browser 45 minutes for a tool call, longer than the longest hand-off (40)', () => {
-    expect(agentEnv(CLAUDE, '/home/agente', null, null, [], null, false, null, true).MCP_TOOL_TIMEOUT).toBe('2700000');
+    expect(agentEnv(CLAUDE, '/home/agente', null, null, undefined, null, false, null, true).MCP_TOOL_TIMEOUT).toBe('2700000');
     expect(agentEnv(CLAUDE, '/home/agente').MCP_TOOL_TIMEOUT).toBeUndefined();
     // Not a secret's to change.
-    expect(agentEnv(CLAUDE, '/home/agente', null, null, [{ env: 'MCP_TOOL_TIMEOUT', value: '10000000' }], null, false, null, true).MCP_TOOL_TIMEOUT).toBe('2700000');
+    expect(agentEnv(CLAUDE, '/home/agente', null, null, { secrets: [{ env: 'MCP_TOOL_TIMEOUT', value: '10000000' }], env: {} }, null, false, null, true).MCP_TOOL_TIMEOUT).toBe('2700000');
   });
 
   it('names the agent, so its organisation\'s scripts can refuse what no agent may do alone', () => {
-    expect(agentEnv(CLAUDE, '/home/agente', null, null, [], null, false, 'releaser').GHOSTAFF_AGENT).toBe('releaser');
+    expect(agentEnv(CLAUDE, '/home/agente', null, null, undefined, null, false, 'releaser').GHOSTAFF_AGENT).toBe('releaser');
     expect(agentEnv(CLAUDE, '/home/agente').GHOSTAFF_AGENT).toBeUndefined();
     // A secret cannot pose as the agent, nor hide it.
     expect(isSecretEnv('GHOSTAFF_AGENT')).toBe(false);
@@ -189,6 +189,8 @@ describe('the spec', () => {
     }
     expect(() => readSpec({ ...SPEC, secrets: [{ ...eleven, env: 'elevenlabs_key' }] })).toThrow();
     expect(() => readSpec({ ...SPEC, secrets: [{ ...eleven, env: 'X=1 Y' }] })).toThrow();
+    expect(readSpec({ ...SPEC, secrets: [{ ...eleven, maker: 'elevenlabs' }] }).secrets?.[0]?.maker).toBe('elevenlabs');
+    for (const maker of ['stripe', 'toString', null, 3]) expect(() => readSpec({ ...SPEC, secrets: [{ ...eleven, maker }] }), String(maker)).toThrow();
     expect(() => readSpec({ ...SPEC, secrets: [eleven, { ...eleven, value: 'otro_valor_largo' }] })).toThrow();
     // Too short for redact to hide it, or something an environment cannot hold.
     expect(() => readSpec({ ...SPEC, secrets: [{ ...eleven, value: 'corto' }] })).toThrow();
@@ -197,12 +199,12 @@ describe('the spec', () => {
   });
 
   it('gives Claude Code the organisation’s secrets as variables, never over one the runner sets', () => {
-    const env = agentEnv(CLAUDE, '/home/agente', null, null, [
+    const env = agentEnv(CLAUDE, '/home/agente', null, null, { secrets: [
       { env: 'ELEVENLABS_API_KEY', value: 'sk_eleven_1234567890' },
       { env: 'HOME', value: '/tmp/otra-casa' },
       { env: 'CLAUDE_CODE_OAUTH_TOKEN', value: 'sk-ant-otro-token' },
       { env: 'GHOSTAFF_RUNS', value: 'http://evil.example:1' },
-    ]);
+    ], env: {} });
     expect(env).toEqual({ ELEVENLABS_API_KEY: 'sk_eleven_1234567890', CLAUDE_CODE_OAUTH_TOKEN: 'tok', ANTHROPIC_BASE_URL: 'http://127.0.0.1:4000', CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1', HOME: '/home/agente', PATH: '/usr/local/bin:/usr/bin:/bin', LANG: 'C.UTF-8' });
   });
 

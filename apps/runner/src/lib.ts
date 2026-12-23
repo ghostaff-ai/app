@@ -8,6 +8,7 @@ import { join } from 'node:path';
 import { parse } from 'yaml';
 import { MCP_SERVER_NAME } from './accountTools';
 import type { AiKey } from './claudeProxy';
+import { type HeldKeys, isKeyMaker, type KeyMaker } from './keyProxy';
 import { isOpenAiModel } from '@ghostaff/harness';
 
 /** What the engine gives a run, once (apps/engine/src/runner.ts, RunSpec). */
@@ -75,10 +76,14 @@ export interface RunSpec {
   files?: { path: string; name: string }[];
 }
 
-/** One of the organisation's secrets: Claude Code gets `value` as the variable `env`. */
+/**
+ * One of the organisation's secrets: Claude Code gets `value` as the variable `env`, or a stand-in for it when it says
+ * its `maker` or is written as one's (keyProxy.ts). Any other, of a maker Ghostaff doesn't know, goes as it is.
+ */
 export interface SecretVar {
   env: string;
   value: string;
+  maker?: KeyMaker;
 }
 
 export interface RepoAccess {
@@ -189,7 +194,7 @@ function isSecrets(s: unknown): boolean {
   if (!Array.isArray(s) || s.length > 20) return false;
   const envs = new Set<string>();
   return s.every((x: Record<string, unknown>) => {
-    const ok = x !== null && typeof x === 'object' && isSecretEnv(x.env) && !envs.has(x.env) && isSecretValue(x.value);
+    const ok = x !== null && typeof x === 'object' && isSecretEnv(x.env) && !envs.has(x.env) && isSecretValue(x.value) && (x.maker === undefined || isKeyMaker(x.maker));
     if (ok) envs.add(x.env as string);
     return ok;
   });
@@ -301,10 +306,9 @@ export const BROWSER_TOOL_TIMEOUT_MS = 45 * 60_000;
  * Claude Code reaches Anthropic through root's proxy on 127.0.0.1, which swaps the real token in
  * (claudeProxy.ts). The agent can use the subscription through it, never read the token.
  *
- * KNOWN GAP (before any customer organisation uses this runner): the organisation's secrets its agent row
- * names are in this environment, so the agent can read them with Bash (`env`), and so can anyone who can talk
- * the agent into printing them. Today only Órdago's own agents have any. The runner hides every one of them
- * from what it prints and reports (`redact`), not from the agent.
+ * The secrets are what keyProxy.ts leaves: a stand-in for each key whose maker Ghostaff knows, which only works through
+ * root's proxy. KNOWN GAP (docs/plans/ongoing/keys-stay-out-of-runs.md): any other is here as it is, so the agent can
+ * read it. The runner hides every one of them from what it prints and reports (`redact`), not from the agent.
  */
 export function agentEnv(
   /** Root's proxy to Anthropic (claudeProxy.ts): its URL, and the placeholder it takes in place of the token. */
@@ -314,7 +318,8 @@ export function agentEnv(
   google?: { tokenFile: string; metadataHost: string; project: string | null } | null,
   /** Where `ghostaff ejecuciones` and `ghostaff leer` ask for earlier runs: the runner on 127.0.0.1 (pastRuns.ts). */
   pastRuns?: string | null,
-  secrets: SecretVar[] = [],
+  /** The organisation's secrets as keyProxy.ts leaves them, never the spec's own, and the way through it. */
+  held: Pick<HeldKeys, 'secrets' | 'env'> = { secrets: [], env: {} },
   /** Where `gh` asks for the token of a repo whose PRs the agent handles (gh.mjs): the runner on 127.0.0.1. Never a token. */
   tokens?: string | null,
   /** The run is on our own harness (src/harness), not on Claude Code. */
@@ -328,7 +333,7 @@ export function agentEnv(
   browser = false,
 ): Record<string, string> {
   return {
-    ...Object.fromEntries(secrets.filter((s) => isSecretEnv(s.env)).map((s) => [s.env, s.value])),
+    ...Object.fromEntries(held.secrets.filter((s) => isSecretEnv(s.env)).map((s) => [s.env, s.value])),
     ...(ownHarness
       ? { GHOSTAFF_AI_TOKEN: claude.placeholder, GHOSTAFF_AI_URL: claude.url }
       : {
@@ -354,6 +359,7 @@ export function agentEnv(
           ...(google.project ? { CLOUDSDK_CORE_PROJECT: google.project } : {}),
         }
       : {}),
+    ...held.env,
   };
 }
 
