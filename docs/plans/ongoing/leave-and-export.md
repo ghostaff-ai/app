@@ -149,17 +149,25 @@ Only existing pieces: `ListSection`, `ListRow` with the red tone, `Field`, `Butt
 
 ## Not verified
 
+- **The deletion against the real services:** Google Cloud's service accounts, BigQuery, Secret Manager and the bucket for the slips have only been tried with stand-ins; the database, the files and the record store, for real on a local copy. Nor whether the engine's account has the roles for all of it.
+- **The proof on beta** (slices 3 and 4), on an organisation and an account made for it: it waits for the deletion to be turned on there.
 - Whether hosted Supabase writes `auth.audit_log_entries`, and whether we may delete from it.
+- **What a real session says after Google or Apple:** `delete_my_account` takes `otp` and `oauth`. The mailed code was tried against a real Auth; `oauth` was read in its source.
+- That Cloud Run's request log really leaves `/exports/` out once `setup-env.sh` has run.
+- `scripts/close-again-after-restore.sh` with a real backup and bucket: tried with stand-ins.
 - Whether production's Google Cloud project keeps logs and snapshots as beta does: it runs nothing yet.
-- Whether the engine's account may delete rows in BigQuery, service accounts in the tenants project and users in Forgejo with today's roles. The deletion makes those calls (`purge.ts`), tried only with stand-ins.
 - What the AI makers keep of what we send on Ghostaff's own account, and what Meta and Expo keep.
 - What Apple answers to a 30-day wait. Its text asks for the period to be told; accounts of it being accepted are from its forums.
 
+Known and left: invitations to an address the person changed before deleting their account keep it. With no screen yet, a signed-in person can already call the database functions; it starts the 30 days and can be undone.
+
 ## Only a founder can do
 
-- A Sign in with Apple key, into the vault (slice 4).
-- The privacy and terms reviewed by someone who knows the law, then published; the web page published. The review also answers: may a name stay on what a person decided once their account is deleted, or does it become «Antiguo miembro» there too?
-- Play Console: the deletion link and the data safety form.
-- Production's database on the Pro plan (backups), already on the release list.
-- Before the app offers the export, per environment: `bash scripts/setup-env.sh beta|prod`, which keeps the export's links out of the request log.
-- Turning on the deletion for good, per environment: run `bash scripts/setup-env.sh beta|prod` (it makes the private bucket `<project>-closings` and lets the engine write in it), then set `CLOSINGS_BUCKET=$P-closings` in `scripts/env.sh`. Until then what is closed stays closed and nothing is deleted.
+- **The screens:** a yes to them, in words above, before any is built.
+- **Before the app offers the export**, per environment: `bash scripts/setup-env.sh beta|prod`, which keeps the export's links out of the request log.
+- **Turning on the deletion for good**, per environment, beta first: the same script (it makes the private bucket `<project>-closings` and lets the engine write in it), then `CLOSINGS_BUCKET=$P-closings` in `scripts/env.sh`. Until then what is closed stays closed and nothing is deleted.
+- **A Sign in with Apple key**, into the vault: without it, deleting an account doesn't cancel that sign-in (slice 4), and it is not built.
+- **The privacy text and the terms** reviewed by someone who knows the law, then published. The review also answers: may a name stay on what a person decided once their account is deleted, or does it become «Antiguo miembro» there too? That is `names_kept()`, and `decidedBy` on the cards in the chat.
+- **`ghostaff.ai/borrar-cuenta`** published.
+- **Play Console:** the deletion link and the data safety form.
+- **Production's database on the Pro plan** (backups), already on the release list.
