@@ -1,6 +1,7 @@
-// What a phone sends again is stored once, against a real Postgres and Storage; skipped unless one is given, CI's
-// database lane gives one (`pnpm test:db`). Words go as the person through send_message, files through the engine's
-// store. It makes its own organisation, agent and people, and removes them after.
+// What a phone sends again is stored once, against a real Postgres; skipped unless one is given, CI's database lane
+// gives one (`pnpm test:db`). Words go as the person through send_message, files through the engine's store. That lane
+// runs no Storage, so the bucket alone is a stand-in, which refuses a path it has unless told to write over it, as the
+// real one does. It makes its own organisation, agent and people, and removes them after.
 
 import { randomUUID } from 'node:crypto';
 import { DatabaseCallError, sendWords } from '@ghostaff/shared/services';
@@ -8,7 +9,7 @@ import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { ChatDeps } from '../src/chat';
 import { supabaseChatStore } from '../src/chatStore';
-import { FILES_BUCKET, sendFile, sendFileToAgent, supabaseFileStore } from '../src/files';
+import { sendFile, sendFileToAgent, supabaseFileStore } from '../src/files';
 import { asPersonFactory } from '../src/settings';
 import { NoteLimiter } from '../src/transcribe';
 import { accessToken } from './signIn';
@@ -47,14 +48,24 @@ describe.skipIf(!url || !key)('sent again, stored once, on Postgres', () => {
 
   afterAll(async () => {
     if (!admin) return;
-    const { data } = await admin.from('messages').select('parts').eq('org_id', orgId);
-    const paths = (data ?? []).flatMap((m) => (m.parts as { path?: string }[]).flatMap((p) => (p.path ? [p.path] : [])));
-    if (paths.length) await admin.storage.from(FILES_BUCKET).remove(paths);
     await admin.from('organizations').delete().eq('id', orgId);
     for (const id of users) await admin.auth.admin.deleteUser(id);
   });
 
-  const deps = () => ({ chat: { chat: supabaseChatStore(admin) } as ChatDeps, files: supabaseFileStore(admin), limiter: new NoteLimiter({ max: 60 }) });
+  const deps = () => {
+    const kept = new Map<string, Uint8Array<ArrayBuffer>>();
+    const bucket = {
+      upload: async (path: string, bytes: Uint8Array<ArrayBuffer>, o: { upsert: boolean }) => {
+        if (kept.has(path) && !o.upsert) return { data: null, error: new Error('The resource already exists') };
+        kept.set(path, bytes);
+        return { data: { path }, error: null };
+      },
+      download: async (path: string) => (kept.has(path) ? { data: new Blob([kept.get(path)!]), error: null } : { data: null, error: new Error('Object not found') }),
+      remove: async (paths: string[]) => (paths.forEach((p) => kept.delete(p)), { data: [], error: null }),
+    };
+    const withBucket = Object.assign(Object.create(admin) as SupabaseClient, { storage: { from: () => bucket } });
+    return { chat: { chat: supabaseChatStore(admin) } as ChatDeps, files: supabaseFileStore(withBucket), limiter: new NoteLimiter({ max: 60 }) };
+  };
   const file = (id: string, text = 'hola') => {
     const bytes = new TextEncoder().encode(text);
     return { id, contentType: 'text/plain', contentLength: String(bytes.byteLength), body: new Blob([bytes]).stream() as ReadableStream<Uint8Array>, name: 'Nota número 1.txt', caption: 'Mira' };
