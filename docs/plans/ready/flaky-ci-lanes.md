@@ -49,7 +49,7 @@ Option 1 alone covers 23 of the 38 reds measured; with 3, 25.
 Jaime chose option 1 («que se arregle», 2026-12-23 15:55, the record's decision
 desarrollo-choques-de-numero-en-la-ci). It has two halves:
 
-- **Done here (this PR):** `scripts/check-migration-order.sh <base> HEAD --fix` (`pnpm db:renumber`) renames each
+- **Done here (this PR):** `scripts/check-migration-order.sh <base> HEAD --fix` renames each
   migration the check reports to the version it already named, and commits only those renames. Its tests are in
   `scripts/check-migration-order.test.sh`. Anyone whose CI went red on a number now runs one command, not a rename by
   hand. It also fixes a bug: a migration reported as out of order was reported again as a duplicate.
@@ -82,4 +82,4 @@ desarrollo-choques-de-numero-en-la-ci). It has two halves:
 
   It covers the usual case, `develop` taking the number while `pr:land` waits on the PR's CI: `decide.js` asks
   for the rebase before any wait. A PR whose CI is already red on a number still exits 10 first (red is checked
-  before the rebase), so its author runs `pnpm db:renumber` by hand, pushes and re-runs `pr:land`.
+  before the rebase), so its author runs the `--fix` by hand, pushes and re-runs `pr:land`.

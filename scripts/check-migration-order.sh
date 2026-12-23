@@ -2,7 +2,7 @@
 # Fails when a branch adds a migration that `supabase db push` would refuse.
 #
 #   bash scripts/check-migration-order.sh [base-ref] [head-ref]   (default: origin/develop HEAD)
-#   bash scripts/check-migration-order.sh <base-ref> HEAD --fix   (or: pnpm db:renumber)
+#   bash scripts/check-migration-order.sh <base-ref> HEAD --fix
 #
 # Supabase applies migrations in version order (the digits before the first `_`)
 # and refuses to insert one older than the newest the database already has:
