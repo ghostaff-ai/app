@@ -99,8 +99,8 @@ export interface AgentTools {
   actionFor(name: string): string;
   /** The text fields of a writing tool a person may change before approving it; none when absent. */
   editableFor?(name: string): EditableSpec[];
-  /** For a writing tool that can say exactly what it will change (a setting): the card's label and preview. Throws on bad input. */
-  describe?(name: string, input: Record<string, unknown>): Promise<{ label: string; preview: string; decider?: 'owner' | 'requester' } | null>;
+  /** For a writing tool that can say exactly what it will change (a setting): the card's label and preview, with the whole text when the preview cut some. Throws on bad input. */
+  describe?(name: string, input: Record<string, unknown>): Promise<{ label: string; preview: string; full?: string; decider?: 'owner' | 'requester' } | null>;
   /** The connected account a tool belongs to; undefined for one that belongs to none. */
   providerOf?(name: string): string | undefined;
   /** The provider of each line of `accounts`, in the same order. */

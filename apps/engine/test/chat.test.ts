@@ -132,7 +132,7 @@ function setup(
     { id: THREAD, orgId: ORG, agentId: opts.general ? null : AGENT, title: opts.general ? 'General' : 'Cierre', ...(opts.draftId ? { draftId: opts.draftId } : {}) },
   ];
   const updates: Array<{ id: string; text?: string; steps?: StepItem[]; state?: string; cards?: unknown[] }> = [];
-  const proposed: Array<{ tool: string; input: unknown; label: string; requestedBy: string | null; messageId: string }> = [];
+  const proposed: Array<{ tool: string; input: unknown; label: string; full?: string; requestedBy: string | null; messageId: string }> = [];
   const used: AiUse[] = [];
   const summaries = new Map<string, ConversationSummary>(opts.summary ? [[AGENT, opts.summary]] : []);
   const searched: Array<{ threadId: string } & MessageQuery> = [];
@@ -1115,6 +1115,22 @@ describe("an agent using its organisation's tools", () => {
     expect(last?.cards).toEqual([
       { type: 'action', actionId: 'action-1', label: 'Publicar en Instagram', preview: 'kind: reel\nmedia: ["https://cdn.example/v.mp4"]', status: 'pending' },
     ]);
+  });
+
+  it('what its card cuts is kept whole with the action, not in the message', async () => {
+    const long = `POST /posts?${'a=1&'.repeat(80)}`;
+    const { call, updates, proposed } = setup({
+      tools: { ...tools, describe: async (_, input) => (input.long ? { label: long, preview: 'body: x' } : null) },
+      write: async ({ tools: t }) => {
+        await t.run('instagram_publish', { caption: 'x'.repeat(500) });
+        await t.run('instagram_publish', { long: true });
+        await t.run('instagram_publish', { caption: 'corto' });
+      },
+    });
+    await call('ana', `/threads/${THREAD}/reply`);
+    expect(proposed.map((p) => p.full)).toEqual([`caption: ${'x'.repeat(500)}`, `${long}\nbody: x`, undefined]);
+    expect(proposed[1]?.label).toHaveLength(200);
+    expect(JSON.stringify(updates[updates.length - 1]?.cards)).not.toContain('x'.repeat(401));
   });
 
   it('a card carries the text its tool lets a person change before approving («Editar»)', async () => {

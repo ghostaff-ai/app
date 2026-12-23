@@ -430,7 +430,7 @@ export async function guidedToolsFor(store: Pick<GuidedStore, 'accesses'>, vault
       const { method, url } = requestOf(a, input);
       const path = `${url.pathname.slice(new URL(a.settings.base).pathname.replace(/\/+$/, '').length)}${url.search}`;
       const i = input as Record<string, unknown>;
-      return { label: `${a.settings.app}: ${method} ${path}`, preview: previewOf({ ...(i.body === undefined ? {} : { body: i.body }) }) };
+      return { label: `${a.settings.app}: ${method} ${path}`, ...previewOf({ ...(i.body === undefined ? {} : { body: i.body }) }) };
     },
     async run(name, input) {
       const a = byName.get(name);

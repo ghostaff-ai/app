@@ -25,7 +25,7 @@ import { MessageSources } from '@/components/chat/MessageSources';
 import { VoiceNote } from '@/components/chat/VoiceNote';
 import { Avatar } from '@/components/chat/Avatar';
 import { AgentAudio } from '@/components/chat/AgentAudio';
-import { ArrowUUpLeft, ChatCircleDots, Clock, Icon, Prohibit, ShareFat, Stop } from '@/components/icons';
+import { ArrowsOutSimple, ArrowUUpLeft, ChatCircleDots, Clock, Icon, Prohibit, ShareFat, Stop } from '@/components/icons';
 import { selection, tap } from '@/lib/haptics';
 import { Field } from '@/components/ui';
 import type { AskControls } from '@/lib/hooks/useAccountAsks';
@@ -139,6 +139,7 @@ export function ActionCard({
   /** «Deshacer» on a done settings change: puts back what was there before. */
   onUndo?: (actionId: string) => Promise<{ status: 'undone' | 'failed'; result: string }>;
 }) {
+  const c = usePalette();
   const [busy, setBusy] = useState<'approve' | 'reject' | 'undo' | null>(null);
   const [error, setError] = useState<string | null>(null);
   // The texts being edited, by field; null while not editing.
@@ -183,9 +184,25 @@ export function ActionCard({
   const link = action.status === 'done' ? linkIn(action.result) : null;
   const pending = action.status === 'pending';
   const editing = pending && canDecide && draft !== null;
+  const text = (
+    <Text className="mt-1 text-caption text-muted" selectable={!(pending && canDecide)} numberOfLines={8}>
+      {action.preview}
+    </Text>
+  );
   return (
     <View className="mt-2 rounded-xl border border-line bg-card p-3" accessibilityLabel={`Propuesta: ${action.label}. ${ACTION_STATUS[action.status]}`}>
-      <Text className="text-footnote font-semibold text-ink">{action.label}</Text>
+      {pending && canDecide && !editing ? (
+        // As a decision's card in the chat: a tap opens it whole, all it would do included.
+        <Pressable testID="action-open" accessibilityRole="button" accessibilityHint="Abre la propuesta entera" onPress={() => router.push(`/decision/accion/${action.actionId}`)} className="active:opacity-70">
+          <View className="flex-row items-start">
+            <Text className="flex-1 text-footnote font-semibold text-ink">{action.label}</Text>
+            <Icon icon={ArrowsOutSimple} size={16} color={c.muted} />
+          </View>
+          {action.preview ? text : null}
+        </Pressable>
+      ) : (
+        <Text className="text-footnote font-semibold text-ink">{action.label}</Text>
+      )}
       {editing ? (
         editable.map((f) => (
           <Field
@@ -198,10 +215,8 @@ export function ActionCard({
             editable={busy === null}
           />
         ))
-      ) : action.preview ? (
-        <Text className="mt-1 text-caption text-muted" selectable numberOfLines={8}>
-          {action.preview}
-        </Text>
+      ) : action.preview && !(pending && canDecide) ? (
+        text
       ) : null}
       {editing ? null : (
         <Text className={`mt-2 text-caption ${action.status === 'failed' ? 'text-no' : action.status === 'done' && !action.undoneBy ? 'text-ok' : 'text-muted'}`}>

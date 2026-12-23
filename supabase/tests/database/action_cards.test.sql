@@ -3,7 +3,7 @@
 -- agent has finished writing; puts one aside for themselves only; and the daily
 -- push leaves an aside card out. Nothing crosses organisations.
 begin;
-select plan(14);
+select plan(15);
 
 insert into auth.users (id, email) values
   ('00000000-0000-0000-0000-00000000000a', 'ana@example.com'),
@@ -104,6 +104,14 @@ select is((select count(*) from public.action_snoozes), 0::bigint, 'Ana brings i
 select throws_ok($$ insert into public.action_snoozes (action_id, user_id, org_id, until)
   values ('50000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-00000000000a', '10000000-0000-0000-0000-000000000001', now() + interval '1 day') $$,
   '42501', null, 'snoozes are written only through snooze_action');
+
+reset role;
+update public.agent_actions set whole_text = 'texto: Hola, todo entero' where id = '50000000-0000-0000-0000-000000000001';
+set local role authenticated;
+set local request.jwt.claims = '{"sub": "00000000-0000-0000-0000-00000000000a", "role": "authenticated"}';
+select is((select preview from public.my_pending_actions('10000000-0000-0000-0000-000000000001') where id = '50000000-0000-0000-0000-000000000001'),
+  'texto: Hola, todo entero', 'opened as a card, it shows all it would do');
+reset role;
 
 select * from finish();
 rollback;

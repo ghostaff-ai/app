@@ -165,8 +165,17 @@ describe('approving what an agent proposes', () => {
   });
 
   it('the card shows the input field by field, long values cut', () => {
-    expect(previewOf({ caption: 'Hola', media: ['https://a/1.jpg'] })).toBe('caption: Hola\nmedia: ["https://a/1.jpg"]');
-    expect(previewOf({ text: 'x'.repeat(500) }).length).toBeLessThan(420);
+    expect(previewOf({ caption: 'Hola', media: ['https://a/1.jpg'] })).toEqual({ preview: 'caption: Hola\nmedia: ["https://a/1.jpg"]' });
+    const cut = previewOf({ para: 'ana', text: 'x'.repeat(500) });
+    expect(cut.preview.length).toBeLessThan(430);
+    expect(cut.full).toBe(`para: ana\ntext: ${'x'.repeat(500)}`);
+  });
+
+  it('many short values that together are cut keep their whole text too, and no cut leaves half an emoji', () => {
+    const many = Object.fromEntries(Array.from({ length: 10 }, (_, i) => [`f${i}`, 'y'.repeat(300)]));
+    expect(previewOf(many).preview).toHaveLength(2001);
+    expect(previewOf(many).full).toContain(`f9: ${'y'.repeat(300)}`);
+    expect(previewOf({ t: `${'z'.repeat(399)}👻 y más` }).preview).toBe(`t: ${'z'.repeat(399)}…`);
   });
 });
 

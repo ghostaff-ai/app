@@ -134,7 +134,7 @@ export interface SettingTool {
    * be, and who decides it: an owner, or the person who asked (a routine they
    * make, or one they made). Throws SettingError on bad input.
    */
-  describe?(ctx: SettingsContext, input: Record<string, unknown>): Promise<{ label: string; preview: string; decider?: Decider }>;
+  describe?(ctx: SettingsContext, input: Record<string, unknown>): Promise<{ label: string; preview: string; full?: string; decider?: Decider }>;
   /** Makes the change, or reads; returns what the model reads back. Throws SettingError for a refusal it should hear. */
   run(ctx: SettingsContext, input: Record<string, unknown>): Promise<string>;
   /**
@@ -637,7 +637,9 @@ export const SETTING_TOOLS: SettingTool[] = [
     step: 'Preparando el fin de una regla',
     async describe(ctx, input) {
       const { rule, agent } = await signedRule(ctx, input);
-      return { label: `Quitar una regla de ${agent.name}`, preview: `${shortLine(rule.text, 400)}\nLa firmó: ${rule.signedBy ?? 'un propietario'}\nDespués: vuelve a preguntar antes` };
+      const said = (words: string) => `${words}\nLa firmó: ${rule.signedBy ?? 'un propietario'}\nDespués: vuelve a preguntar antes`;
+      const short = shortLine(rule.text, 400);
+      return { label: `Quitar una regla de ${agent.name}`, preview: said(short), ...(short.endsWith('…') ? { full: said(rule.text) } : {}) };
     },
     async run(ctx, input) {
       const { rule, agent } = await signedRule(ctx, input);
@@ -2198,6 +2200,9 @@ export const DATABASE_FUNCTIONS: Record<string, FunctionReach> = {
   tell_helper_ask: { reach: 'not_a_setting' },
   agents_hand_over_asks: { reach: 'not_a_setting' },
   owner_signs: { reach: 'not_a_setting' },
+  sees_decision: { reach: 'not_a_setting' },
+  readable_decisions: { reach: 'not_a_setting' },
+  keep_decisions_of_hidden_agent: { reach: 'not_a_setting' },
   end_agent_rule: { reach: 'agent', tool: 'settings_end_agent_rule' },
   agent_rules_in_force: { reach: 'not_a_setting' },
   keep_agent_mandate: { reach: 'not_a_setting' },
