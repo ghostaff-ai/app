@@ -33,7 +33,8 @@ type TrayPersonRow = {
   id: string;
   answer: string;
   answer_note: string | null;
-  answered_by: string;
+  /** Null once their account is deleted. */
+  answered_by: string | null;
   answered_by_name: string | null;
   answered_at: string;
   written_back_at: string | null;

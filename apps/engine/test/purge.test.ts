@@ -82,10 +82,14 @@ describe('its usage rows', () => {
 describe('the slip outside the database', () => {
   it('holds ids and the moment, never overwrites another, and stops the deletion when it can’t be kept', async () => {
     const http = vi.fn(async (_: { method: 'POST'; url: string; body: string; headers: Record<string, string> }) => ({ status: 200 }));
-    const keep = slipsBucket({ bucket: 'b', http, now: () => new Date('2026-12-23T10:00:00Z') });
+    const slips = slipsBucket({ bucket: 'b', http, now: () => new Date('2026-12-23T10:00:00Z') });
+    const keep = slips.organisation;
     await keep({ id: 's', orgId: ORG });
     expect(http.mock.calls[0]![0].url).toContain(`name=organisations%2F${ORG}%2F${Date.parse('2026-12-23T10:00:00Z')}.json`);
     expect(JSON.parse(http.mock.calls[0]![0].body)).toEqual({ slip: 's', orgId: ORG, deletedFrom: '2026-12-23T10:00:00.000Z' });
+    await slips.account(OTHER);
+    expect(http.mock.calls[1]![0].url).toContain(`name=accounts%2F${OTHER}%2F`);
+    expect(JSON.parse(http.mock.calls[1]![0].body)).toEqual({ person: OTHER, deletedFrom: '2026-12-23T10:00:00.000Z' });
     http.mockResolvedValueOnce({ status: 403 });
     await expect(keep({ id: 's', orgId: ORG })).rejects.toThrow('403');
   });

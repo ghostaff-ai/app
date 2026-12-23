@@ -6,6 +6,7 @@
 // and nothing is left that no row leads to. Each step takes the organisation's id and finds its own things by it.
 
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { AVATARS_BUCKET } from './avatars';
 import type { LeftConnection } from './connectionExits';
 import { log, nameOnly } from './log';
 import type { VaultListing, Vault } from './vault';
@@ -124,6 +125,70 @@ export async function purgeClosed(deps: PurgeDeps, max = PURGES_MAX): Promise<nu
   return done;
 }
 
+export interface AccountPurgeStore {
+  /** The next person whose day has come, their deletion begun and this caller's alone for a while; null when there is none. */
+  begin(): Promise<string | null>;
+  /** Up to 100 of their photos. */
+  photos(person: string): Promise<string[]>;
+  removePhotos(names: string[]): Promise<void>;
+  /** Their names in the chats, their sign-in and everything that hangs from it, in one go; refused before their day. */
+  finish(person: string): Promise<void>;
+}
+
+export interface AccountPurgeDeps {
+  store: AccountPurgeStore;
+  /** As an organisation's slip: the id alone, outside the database. */
+  keepSlip(person: string): Promise<void>;
+}
+
+/** How many accounts one tick deletes at most. */
+export const ACCOUNT_PURGES_MAX = 20;
+
+/** The tick's step for accounts deleted 30 days ago: how many went. One that fails waits behind the rest, as an organisation's. */
+export async function purgeAccounts(deps: AccountPurgeDeps, max = ACCOUNT_PURGES_MAX): Promise<number> {
+  let done = 0;
+  for (let tries = 0; tries < max; tries++) {
+    const person = await deps.store.begin();
+    if (!person) break;
+    try {
+      if (!UUID.test(person)) throw new Error('not a person id');
+      await deps.keepSlip(person);
+      let before = '';
+      for (;;) {
+        const photos = await deps.store.photos(person);
+        if (!photos.length) break;
+        if (photos[0] === before) throw new Error('their photos are not going');
+        before = photos[0]!;
+        if (photos.some((n) => !n.startsWith(`${person}/`))) throw new Error('a photo of someone else');
+        await deps.store.removePhotos(photos);
+      }
+      await deps.store.finish(person);
+      done++;
+      log.info('engine.purge.account.finished', {});
+    } catch (e) {
+      log.error('engine.purge.account.failed', { personId: person, error: nameOnly(e) });
+    }
+  }
+  return done;
+}
+
+export function supabaseAccountPurgeStore(admin: SupabaseClient): AccountPurgeStore {
+  const call = async <T>(fn: string, args: Record<string, unknown>): Promise<T> => {
+    const { data, error } = await admin.rpc(fn, args);
+    if (error) throw error;
+    return data as T;
+  };
+  return {
+    begin: () => call<string | null>('begin_account_closing', {}),
+    photos: (person) => call<string[]>('account_photos', { person }),
+    async removePhotos(names) {
+      const { error } = await admin.storage.from(AVATARS_BUCKET).remove(names);
+      if (error) throw error;
+    },
+    finish: (person) => call('finish_account_closing', { person }),
+  };
+}
+
 /** The store over Supabase with the service role. */
 export function supabasePurgeStore(admin: SupabaseClient): PurgeStore {
   const call = async <T>(fn: string, args: Record<string, unknown>): Promise<T> => {
@@ -159,16 +224,20 @@ export function slipsBucket(opts: {
   bucket: string;
   http(req: { method: 'POST'; url: string; body: string; headers: Record<string, string> }): Promise<{ status: number }>;
   now?: () => Date;
-}): PurgeDeps['keepSlip'] {
-  return async ({ id, orgId }) => {
+}): { organisation: PurgeDeps['keepSlip']; account: AccountPurgeDeps['keepSlip'] } {
+  const keep = async (folder: string, slip: Record<string, string>) => {
     const at = opts.now?.() ?? new Date();
     // Each try keeps its own: the engine may add to this bucket and change nothing in it.
     const res = await opts.http({
       method: 'POST',
-      url: `https://storage.googleapis.com/upload/storage/v1/b/${opts.bucket}/o?uploadType=media&name=${encodeURIComponent(`organisations/${orgId}/${at.getTime()}.json`)}`,
+      url: `https://storage.googleapis.com/upload/storage/v1/b/${opts.bucket}/o?uploadType=media&name=${encodeURIComponent(`${folder}/${at.getTime()}.json`)}`,
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ slip: id, orgId, deletedFrom: at.toISOString() }),
+      body: JSON.stringify({ ...slip, deletedFrom: at.toISOString() }),
     });
     if (res.status !== 200) throw new Error(`the slip could not be kept: ${res.status}`);
+  };
+  return {
+    organisation: ({ id, orgId }) => keep(`organisations/${orgId}`, { slip: id, orgId }),
+    account: (person) => keep(`accounts/${person}`, { person }),
   };
 }

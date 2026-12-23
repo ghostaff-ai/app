@@ -98,6 +98,7 @@ export const LEFT_OUT: Record<string, string> = {
 
 /** Tables with no organisation in their rows: a person's, or Ghostaff's. The organisation's own row goes out on its own (export.ts). */
 export const NOT_ITS: Record<string, string> = {
+  account_closings: 'a person’s, whose account is being deleted',
   channel_link_codes: 'a person’s, to link their WhatsApp',
   channel_links: 'a person’s',
   channel_messages: 'ids WhatsApp and Instagram already delivered',

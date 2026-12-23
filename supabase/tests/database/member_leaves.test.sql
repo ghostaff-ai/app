@@ -72,7 +72,6 @@ $$;
 create temp table kept (tbl text primary key, why text not null);
 insert into kept values
   ('message_reactions', 'said in the chat, like a message'),
-  ('tray_item_answers', 'an answer they gave, signed'),
   ('lesson_reviews', 'what the agent learns from their words'),
   ('outside_tool_calls', 'what was done with the organisation''s accounts from outside'),
   ('browser_handoffs', 'what a run asked for; an open one is cancelled'),

@@ -49,6 +49,7 @@ const STARTS_NOTHING: Record<string, string> = {
   connectionsLeft: 'only disconnects',
   connectionSecretsSwept: 'only deletes secrets',
   closedPurged: 'the deletion itself',
+  accountsPurged: 'the deletion of accounts',
   leadsForgotten: 'only deletes',
   questionsHeld: 'goes by memberships: there are none',
   pushes: 'closing drops what was waiting, and nothing new is said',
