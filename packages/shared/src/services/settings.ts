@@ -2281,6 +2281,7 @@ export const DATABASE_FUNCTIONS: Record<string, FunctionReach> = {
   organisation_open: { reach: 'not_a_setting' },
   owns_closing: { reach: 'not_a_setting' },
   put_back: { reach: 'not_a_setting' },
+  leave_closing: { reach: 'not_a_setting' },
   refuse_while_closing: { reach: 'not_a_setting' },
   added_counts: { reach: 'not_a_setting' },
   delay_closings_after_restore: { reach: 'not_a_setting' },
