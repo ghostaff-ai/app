@@ -13,6 +13,7 @@ import { intoModelSpace } from '@/lib/team/modelSpace';
 import { partModelUri } from '@/lib/team/partModel';
 import { DRESSED_BASE_MODEL, NAME_LETTERS_MODEL } from '@/lib/team/parts';
 import { usePalette, useScheme } from '@/lib/theme';
+import { GHOST_HEIGHT } from './camera';
 import { type SpinState, StudioLight } from './stage';
 
 // One ghost, live: a solid model made by Tripo from Álvaro's pictures
@@ -117,8 +118,7 @@ const lookKey = (l: Look) =>
 const blinks = new Map<string, { value: number }>();
 const blinkOf = (key: string) => blinks.get(key) ?? blinks.set(key, { value: 0 }).get(key)!;
 
-// The models are 1 unit tall, standing on 0; on stage they are 2 tall, on FLOOR.
-const HEIGHT = 2.0;
+// The models are 1 unit tall, standing on 0; on stage they are GHOST_HEIGHT tall, on FLOOR.
 const FLOOR = -1.04;
 
 // Plain glTF, no Draco: a phone app has no WebAssembly to run the decoder, and
@@ -330,7 +330,7 @@ function Halo() {
   const scheme = useScheme();
   const map = glowTexture();
   return (
-    <group position={[0, FLOOR + HEIGHT * 0.55, -1.2]}>
+    <group position={[0, FLOOR + GHOST_HEIGHT * 0.55, -1.2]}>
       {HALO[scheme].map((h) => (
         <mesh key={`${scheme}${h.color}`} position={[h.x, h.y, 0]}>
           <planeGeometry args={[h.size, h.size]} />
@@ -355,6 +355,7 @@ export function GhostScene({
   name = null,
   halo = false,
   onMissing,
+  onDrawn,
 }: {
   spin: React.RefObject<SpinState>;
   ghost: GhostId;
@@ -365,6 +366,8 @@ export function GhostScene({
   halo?: boolean;
   /** Told what of a dressed look couldn't come, in words, or null once it all has. */
   onMissing?: (words: string | null) => void;
+  /** Told when there is a ghost to see on the stage, and when there is none again. */
+  onDrawn?: (drawn: boolean) => void;
 }) {
   const root = useRef<THREE.Group>(null);
   const body = useRef<THREE.Group>(null);
@@ -411,6 +414,11 @@ export function GhostScene({
       live = false;
     };
   }, [key]);
+
+  const drawn = scene !== null;
+  useEffect(() => {
+    onDrawn?.(drawn);
+  }, [drawn, onDrawn]);
 
   useFrame((state, delta) => {
     const t = state.clock.elapsedTime;
@@ -475,7 +483,7 @@ export function GhostScene({
       <group ref={root}>
         <group ref={body}>
           <group ref={stretch} position-y={FLOOR}>
-            {scene && <primitive object={scene} scale={HEIGHT} position-y={0.04} />}
+            {scene && <primitive object={scene} scale={GHOST_HEIGHT} position-y={0.04} />}
           </group>
         </group>
       </group>
