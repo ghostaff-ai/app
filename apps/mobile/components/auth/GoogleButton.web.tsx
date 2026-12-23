@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { View } from 'react-native';
 import { googleClientIds } from '@/lib/env';
 import { useAuth } from '@/lib/auth/AuthContext';
+import { refuseFedcmButtonWhenHidden } from '@/lib/auth/hiddenTabFedcm';
 import { makeNonce } from '@/lib/auth/nonce';
 
 // Google on the web: Google's own button plus One Tap (the "Continuar como …"
@@ -30,6 +31,7 @@ let loading: Promise<Gis> | null = null;
 function loadGis(): Promise<Gis> {
   loading ??= new Promise((resolve, reject) => {
     if (window.google?.accounts?.id) return resolve(window.google.accounts.id);
+    refuseFedcmButtonWhenHidden();
     const s = document.createElement('script');
     s.src = GIS_SRC;
     s.async = true;
