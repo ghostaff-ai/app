@@ -1,5 +1,5 @@
 import { describeError } from '@ghostaff/shared';
-import { type AccountSpaces, accountSpaces, needsFreshSignIn } from '@ghostaff/shared/services';
+import { type AccountSpaces, accountSpaces, listMyOrganizations, needsFreshSignIn } from '@ghostaff/shared/services';
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { Text, View } from 'react-native';
@@ -44,12 +44,13 @@ export function DeleteAccount({ top = 0, people = '/empresa?seccion=personas' }:
   const load = useCallback(async () => {
     if (!userId) return;
     try {
-      setSpaces(await accountSpaces(supabase, userId, organizations));
+      // Read now, not the list the app opened with: a space made or joined elsewhere since goes too, or stops it.
+      setSpaces(await accountSpaces(supabase, userId, await listMyOrganizations(supabase, userId)));
       setLoadError(null);
     } catch (e) {
       setLoadError(describeError(e).text);
     }
-  }, [userId, organizations]);
+  }, [userId]);
   // Again on the way back from a space's people, where another may have been made an owner.
   useFocusEffect(
     useCallback(() => {
@@ -124,10 +125,16 @@ export function DeleteAccount({ top = 0, people = '/empresa?seccion=personas' }:
                 title={s.name}
                 subtitle="Ver sus personas"
                 chevron
-                onPress={() => {
-                  choose(s.id);
-                  router.navigate(people);
-                }}
+                onPress={() =>
+                  void run(
+                    async () => {
+                      if (organizations.some((o) => o.id === s.id)) choose(s.id);
+                      else await enter(s.id);
+                      router.navigate(people);
+                    },
+                    (e) => describeError(e).text,
+                  )
+                }
               />
             ))}
           </ListSection>

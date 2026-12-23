@@ -22,7 +22,9 @@ jest.mock('expo-router', () => {
   const React = require('react');
   return { router: { navigate: (p: string) => mockNavigate(p), back: jest.fn() }, useFocusEffect: (f: () => void) => React.useEffect(f, [f]) };
 });
-const mockOrgs: object[] = [];
+const mockOrgs: object[] = [{ id: 't' }];
+const mockNow = [{ id: 'made-elsewhere' }];
+const mockAccountSpaces = jest.fn();
 jest.mock('@/lib/org/ActiveOrgContext', () => ({ useActiveOrg: () => ({ organizations: mockOrgs, choose: mockChoose, enter: mockEnter }) }));
 const mockUser = { id: 'u1', email: 'ana@example.com', app_metadata: { providers: [] as string[] } };
 jest.mock('@/lib/auth/AuthContext', () => ({
@@ -31,7 +33,7 @@ jest.mock('@/lib/auth/AuthContext', () => ({
 jest.mock('@/lib/accountClosing', () => ({ ...jest.requireActual('@/lib/accountClosing'), closeAccount: (id: string) => mockClose(id) }));
 jest.mock('@/components/SpaceAvatar', () => ({ SpaceAvatar: () => null }));
 jest.mock('@ghostaff/shared/services', () =>
-  require('@/test/fakeServices').fakeServices({ accountSpaces: jest.fn(async () => ({ ...mockSpaces })) }, { real: ['needsFreshSignIn'] }),
+  require('@/test/fakeServices').fakeServices({ listMyOrganizations: async () => mockNow, accountSpaces: async (...a: unknown[]) => (mockAccountSpaces(...a.slice(1)), { ...mockSpaces }) }, { real: ['needsFreshSignIn'] }),
 );
 
 beforeEach(() => {
@@ -109,4 +111,18 @@ it('held before the tabs, its people open there', async () => {
   await render(<BeforeTheTabs />);
   await fireEvent.press(await screen.findByTestId('only-owner-t'));
   expect(mockNavigate).toHaveBeenCalledWith('/personas');
+});
+
+it('tells what goes from the spaces they are in now, not from those the app opened with', async () => {
+  await open();
+  expect(mockAccountSpaces).toHaveBeenCalledWith('u1', mockNow);
+});
+
+it('opens the people of a space made elsewhere, which this device had not read', async () => {
+  mockSpaces.onlyOwner = [space('nuevo', 'Nuevo')];
+  await open();
+  await fireEvent.press(screen.getByTestId('only-owner-nuevo'));
+  expect(mockEnter).toHaveBeenCalledWith('nuevo');
+  expect(mockChoose).not.toHaveBeenCalled();
+  expect(mockNavigate).toHaveBeenCalledWith('/empresa?seccion=personas');
 });

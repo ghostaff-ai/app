@@ -40,11 +40,12 @@ jest.mock('expo-router', () => {
     mockStep = redirectTo;
     return guard ? children : null;
   };
-  Stack.Screen = ({ name }: { name: string }) => { mockScreens.push(name); return null; };
+  Stack.Screen = ({ name, options }: { name: string; options: object }) => { mockScreens.push(name); mockOptions[name] = options; return null; };
   return { Stack };
 });
 
 const mockScreens: string[] = [];
+const mockOptions: Record<string, object> = {};
 /** Where someone who isn't past the way in is sent. */
 let mockStep: string;
 let mockClosing = { day: null as string | null, known: true, error: null as string | null };
@@ -151,6 +152,9 @@ describe('an account being deleted', () => {
     expect(mockScreens).toContain('borrar-cuenta');
     // The only owner of a company with others names another there, though its tabs are closed to them.
     expect(mockScreens.includes('persona/[id]')).toBe(held === 'no AI account');
+    // Each with its own way out: on an iPhone a page over a modal has no back arrow.
+    for (const name of ['borrar-cuenta', 'personas', 'persona/[id]'].filter((n) => mockScreens.includes(n)))
+      expect(mockOptions[name]).toMatchObject({ presentation: 'modal', headerRight: expect.any(Function) });
   });
 
   it('never keeps out someone who is in a space', async () => {

@@ -1,2 +1,6 @@
+import { PersonPage } from '@/components/PersonPage';
+
 // The same page as Empresa › Personas, for an owner held before the tabs (personas.tsx).
-export { default } from '../(tabs)/empresa/persona/[id]';
+export default function PersonaAntesDeEntrar() {
+  return <PersonPage />;
+}

@@ -172,8 +172,9 @@ export default function AppLayout() {
         <Stack.Screen name="borrar-cuenta" options={{ ...modal, title: '' }} />
       </Stack.Protected>
       <Stack.Protected guard={inOrg} redirectTo={step}>
-        <Stack.Screen name="personas" options={{ title: '' }} />
-        <Stack.Screen name="persona/[id]" options={{ title: '' }} />
+        {/* Over that modal, so modals too: on an iPhone neither would have a back arrow. */}
+        <Stack.Screen name="personas" options={{ ...modal, title: '' }} />
+        <Stack.Screen name="persona/[id]" options={{ ...modal, title: '' }} />
       </Stack.Protected>
       <Stack.Protected guard={hasProfile && !closed} redirectTo={step}>
         {/* A step of the way in before any space exists, a modal after (welcome-and-spaces.md). */}
