@@ -2,7 +2,7 @@
 
 **Priority:** medium — Jaime (2026-12-23): the Plan only uses part of what it could; «necesitamos eso, darle una muy buena vuelta»
 **Gate:** none
-**Next:** build Slice 1, task by task, from «Slice 1: tasks» below
+**Next:** land Slice 1 (pnpm pr:land), then plan Slice 2 against that day's code
 **Landed:** none
 
 **Goal:** The Plan tab is the one picture of an organisation's work: what will be done, what is being done and what is finished. It is kept true by what actually happens (agents working, code reaching beta, what people say), not by people moving cards.
@@ -316,7 +316,7 @@ A task without `fuente` is visible as today.
 - `export function codePlanTitle(raw: string, plan: string): string`:
   - the first `# ` line, cut to `PLAN_LIMITS.taskTitle`;
   - else the file name, with its dashes made spaces.
-- `export function mirrorChanges(plans: CodePlan[], mirrored: MirroredTask[], taken: ReadonlySet<string>, today: string): MirrorChange[]`:
+- `export function mirrorChanges(plans: CodePlan[], mirrored: MirroredTask[], taken: ReadonlySet<string>, today: string, repo: string): MirrorChange[]` (tasks of another repo are left alone):
   - `MirroredTask` is `{ id: string; source: PlanTaskSource; state: PlanState; title: string }`.
   - `MirrorChange` is `{ kind: 'create'; id; file: PlanTaskFileChange } | { kind: 'update'; id; file: PlanTaskFileChange }`.
   - The rules:
@@ -325,8 +325,8 @@ A task without `fuente` is visible as today.
       - `creada` today, `fuente`, and the title.
       - A plan in `ideas/` with no task is not created.
     - A task whose plan changed stage or title is **updated**:
-      - it gets the new `etapa` and title;
-      - its state follows the stage (`ready` gives todo, `ongoing` gives doing), **unless it is done**: a done task's state is never changed here (Slice 2 reopens on evidence).
+      - it gets the new `etapa` and title (an idea is never read, so a move to `ideas/` keeps the title);
+      - its state changes only when the stage itself moved, and only one way: a move to `ongoing` starts a todo task. A move to `ready` never demotes a doing task (the wake is evidence; Slice 2 decides with more of it), a title change alone never touches the state, and a done task's state is never changed here (Slice 2 reopens on evidence).
     - A task whose plan is gone gets `etapa: retirado`, and its state is left alone.
     - It never writes `quien`, `hito`, `fecha` or `notas`.
 - Tests in `apps/engine/test/codePlans.test.ts`, one per rule above, plus:
@@ -367,11 +367,14 @@ A task without `fuente` is visible as today.
 `apps/engine/src/plan.ts`:
 - `updateTask`:
   - a patch with `state` for a task with a source is refused with `PlanRefusal(409, 'moves_with_code', '«…» se mueve con el código: su estado cambia con lo que llega a develop y a beta.')`;
+  - a patch with `title` is refused the same way (`«…» se mueve con el código: su título es el de su plan.`): the mirror would write the plan's title back;
   - a patch of milestone, owner, date or notes passes.
 - `deleteTask` of a task with a source is refused with `409 'moves_with_code'`: it would come back on the next mirror.
 - `answerProposals` is untouched: mirrored tasks are never proposals.
 - `updateOwnTask` with a state for a task with a source is refused with the agent's words: `Esta tarea se mueve con el código: se cerrará sola cuando su código llegue a beta. Apunta en notas lo que hiciste.` Notes still pass.
 - `startTasks` still moves a mirrored task from todo to doing: the wake's run is evidence (section 5).
+- `planWakes.ts`: no agent is woken for a hidden mirrored task. The database filters it, through the computed field `public.mirror_shown(plan_tasks)` (in Task 1's migration; `isMirrorShown`'s rule in SQL), so it takes no place in the batch and stays untold until it shows.
+- The wake's line and `actualizar_tarea`'s description tell the agent that a task from code closes itself when its code reaches beta, and that it only writes notes on it.
 - Tests in `plan.test.ts`, one per line above.
 
 ### Task 6: the app
@@ -381,12 +384,13 @@ A task without `fuente` is visible as today.
   - «Cambiar de hito» stays.
 - On the desktop:
   - dragging a mirrored card onto another column is refused;
-  - dropping it on a milestone, or on a block in «Por hito», works.
+  - dropping it on a milestone, or on a block in «Por hito», works. Dropped on another block's column, only its milestone changes (the block is outlined).
 - `TaskCard.tsx`:
   - a mirrored card shows a small code mark (Phosphor `GitBranch`, muted, 14 px) before the owner;
   - its accessibility label adds `Se mueve con el código`.
 - `plan/tarea/[id].tsx`:
   - the state control is read-only for a mirrored task, with the reason under it;
+  - the title is read-only too: it is the plan's, and the engine refuses a new one (Task 5);
   - «Eliminar» is not offered;
   - the plan's repo and file are shown as `ghostaff-ai/app · docs/plans/ongoing/plan-tab-v2.md`.
 - Tests:
@@ -397,6 +401,31 @@ A task without `fuente` is visible as today.
 - [plan-tab-v2.md](plan-tab-v2.md), section C: one line saying it is replaced by this plan.
 - [roadmap.md](../../decisions/roadmap.md), decision 4: amended as in decision 2 above, dated.
 - [architecture.md](../../architecture.md): a short «Plan from code» entry once Task 4 lands.
+
+### Built (Slice 1)
+
+On branch `feat/plan-from-code-slice1`, not landed yet; [architecture.md](../../architecture.md), «Plan from code», describes it. No organisation has a `plan_sources` row, so nothing is mirrored or seen. Where it differs from the tasks as first written (the tasks above now say what was built):
+
+- **The folder never undoes a task en marcha**, and a change of title alone never moves a state (Task 3).
+- **A hidden mirrored task wakes nobody**, filtered in the database (`mirror_shown`), and agents are told a task from code closes itself (Task 5). Nothing closes it until Slice 2.
+- **A mirrored task's title is read-only**, in the app and in the engine (Tasks 5 and 6).
+- **Every `ready/` and `ongoing/` plan is read again each time the repo's head moves**: no sha is kept per plan.
+
+### Left from Slice 1
+
+Settle before Slice 3 connects a source:
+
+- **A source that keeps failing has no back-off.** It logs an error on every tick, which would trip the engine-failing alert.
+- **Agents that read the record's files directly** (runs, `leer_registro`) can see the files of hidden mirrored tasks under `plan/tareas/`: only `listPlan`'s readers and the wake hide them. Decide this before a source exists.
+- **Each tick mints a token and reads the head once per source**, moved or not.
+
+To pick up with the slice that touches it:
+
+- **A plan moved back to `ready/` stays En marcha** until Slice 2 decides with evidence.
+- **The wake's claim does not check visibility again**, so a task hidden between `due()` and the claim, in the same tick, is still told.
+- **An unreadable task file that was never projected does not hold its plan back**, so the plan could get a second task (`-2`).
+- **A plan's title is its first `# ` line**, even one inside a code fence or front matter.
+- **No test pins** a done task moved to `ongoing/`, or a doing task moved from `ready/` to `ongoing/`.
 
 ### Slice 1: review focus (what no task's tests cover by name, and where each is pinned)
 1. **A plan file larger than the record's file limit, or binary**: its title falls back to its name (Task 3, a test with an empty body).

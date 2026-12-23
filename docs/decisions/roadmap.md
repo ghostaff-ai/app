@@ -9,6 +9,7 @@
 2. **The roadmap is milestones that group tasks.** No separate «roadmap» object.
 3. **It is a fourth tab**, simple but useful: a view of the months ahead, plus the map of tasks. This changes [three-tabs.md](three-tabs.md) (Álvaro, 2026-11-23); Álvaro agreed on 2026-12-18. In the mocks it is third: Equipo · Decisiones · Plan · Empresa.
 4. **Dirección proposes and does not create.** A task it gets from a voice note or a chat is a proposal that a person accepts with one tap. An «igual deberíamos…» is not a task, and a board full of noise stops being read. Each proposal links to what it came from (the voice note or the message), as the business brain links every answer to its source ([business-brain.md](../plans/ongoing/business-brain.md)).
+   **Amended (Jaime, 2026-12-23):** Dirección proposes what is new, and registers what is already happening. Work an agent is already doing, or that is already in develop or beta, needs nobody's yes to be on the board; no agent starts work nobody saw ([plan-sees-the-work.md](../plans/ongoing/plan-sees-the-work.md), decision 2).
 
 ## The design (Jaime, 2026-12-18)
 

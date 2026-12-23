@@ -2,7 +2,7 @@
 
 **Priority:** medium — Jaime's feedback on the Plan tab after using it (2026-12-19)
 **Gate:** none
-**Next:** see A and B on beta with Ghostaff's real plan: drag on the web, the Mover sheet on a phone, and a day of General audios whose proposals don't repeat; then design C with Jaime
+**Next:** see A and B on beta with Ghostaff's real plan: drag on the web, the Mover sheet on a phone, and a day of General audios whose proposals don't repeat (C is replaced by [plan-sees-the-work](plan-sees-the-work.md))
 **Landed:** none — A (#356) and B (#355) merged to develop on 2026-12-19; beta once develop's CI passes
 
 **Goal:** The Plan tab ([roadmap.md](../../decisions/roadmap.md)) becomes a board people actually work on: tasks move by dragging, milestones are made from the board and can be the way you look at it, and what Dirección proposes doesn't repeat what is already there.
@@ -119,7 +119,7 @@ Left: whether the prompts merge what means the same in other words shows only wi
 
 ## C — state that changes from what people say
 
-Not designed yet. The idea: when General or a chat shows a task moved on («ya tengo el documento firmado»), Dirección proposes the change of state, and a person accepts it as today's proposals are. To design with Jaime once A and B have landed.
+Replaced by [plan-sees-the-work.md](plan-sees-the-work.md) (its section 5), 2026-12-23. The idea was: when General or a chat shows a task moved on («ya tengo el documento firmado»), Dirección proposes the change of state, and a person accepts it as today's proposals are.
 
 ## Out of scope
 
