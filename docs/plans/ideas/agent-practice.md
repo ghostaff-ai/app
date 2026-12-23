@@ -2,7 +2,7 @@
 
 **Priority:** high — Jaime (2026-12-23): «esto es muy importante», though not to be built now
 **Gate:** decision:whether an outside action can ever earn autonomy (open question 1), and Álvaro's view of the whole
-**Next:** Jaime and Álvaro answer the open questions; then design the first slice, with Orgánico
+**Next:** when Jaime reopens it, start from his real case (open question 4); then the other questions with Álvaro, and the first slice, with Orgánico
 
 Jaime's idea (2026-12-23), from a voice note. **What he said** is his; **everything under «Proposal» is Claude's**, to be corrected.
 
@@ -85,6 +85,7 @@ This is where it meets [gamification.md](gamification.md): the level is earned a
 1. **Can an outside action earn autonomy at all?** Today a connector's write always waits for «Aprobar», whatever the agent's level, and [connectors.md](../ongoing/connectors.md) leaves the change as a separate decision. Until it is taken, a Finanzas at the top level still asks for every invoice, and the promise of the levels is not kept there.
 2. **Who may train an agent:** owners only, or also the person who knows that job best? Pick: an owner names its trainer. When two people teach opposite things, today the latest wins, which is wrong for taste.
 3. **The name in the app:** «Practicar», «Entrenar», «Playground». Pick: «Practicar», with the intern as the way to explain it.
+4. **A real case from Jaime, to start the design from:** a piece of Orgánico's he found bad, and what he would have told an intern sitting next to him. It shows what kind of correction a session has to be able to keep. Asked 2026-12-23; he parked the topic there («ya hablaremos»).
 
 ## A first slice, when it starts
 
