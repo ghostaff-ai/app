@@ -3,17 +3,16 @@
 import { act, render, renderHook } from '@testing-library/react-native';
 import { Loading } from '@/components/ui';
 import { usePullRefresh } from '@/lib/hooks/usePullRefresh';
-import { noteWhere, resetWaits, useLaunchTiming } from '@/lib/waits';
+import { noteWhere, resetWaits, useLaunchAside, useLaunchStep, useLaunchTiming } from '@/lib/waits';
 
 const mockCount = jest.fn();
 jest.mock('@/lib/usage', () => ({ count: (...a: unknown[]) => mockCount(...a) }));
 
-// waits.ts counts a launch from when it was loaded, with the real clock.
 let now = Date.now();
 beforeEach(() => {
   mockCount.mockClear();
-  resetWaits();
   jest.spyOn(Date, 'now').mockImplementation(() => now);
+  resetWaits();
 });
 afterEach(() => jest.restoreAllMocks());
 
@@ -55,7 +54,52 @@ describe('opening the app', () => {
     expect(mockCount.mock.calls[0]?.slice(0, 2)).toEqual(['o1', 'app_opened']);
   });
 
-  it('is not recorded when the person did something on the way (a sign-in)', async () => {
+  it('says which step took longest, and how long that one took', async () => {
+    type Way = { session: boolean; organizations: boolean; open: boolean };
+    const { rerender } = await renderHook(
+      ({ session, organizations, open }: Way) => {
+        useLaunchStep('session', session);
+        useLaunchStep('organizations', organizations);
+        useLaunchTiming(open, 'o1');
+      },
+      { initialProps: { session: true, organizations: false, open: false } },
+    );
+    now += 400;
+    await rerender({ session: false, organizations: true, open: false });
+    now += 1200;
+    await rerender({ session: false, organizations: false, open: true });
+    expect(mockCount).toHaveBeenCalledWith('o1', 'app_opened', expect.objectContaining({ step: 'organizations', step_wait: 'under_3s' }));
+  });
+
+  it('says «other» when most of it went outside the steps it knows', async () => {
+    const { rerender } = await renderHook(
+      ({ session, open }: { session: boolean; open: boolean }) => {
+        useLaunchStep('session', session);
+        useLaunchTiming(open, 'o1');
+      },
+      { initialProps: { session: true, open: false } },
+    );
+    now += 100;
+    await rerender({ session: false, open: false });
+    now += 30_000;
+    await rerender({ session: false, open: true });
+    expect(mockCount.mock.calls[0]?.[2]).toMatchObject({ step: 'other', step_wait: 'over_10s' });
+  });
+
+  it('is not recorded when the person had something to do on the way, however quick (a sign-in)', async () => {
+    const { rerender } = await renderHook(
+      ({ aside, open }: { aside: boolean; open: boolean }) => {
+        useLaunchAside(aside);
+        useLaunchTiming(open, 'o1');
+      },
+      { initialProps: { aside: true, open: false } },
+    );
+    now += 5000;
+    await rerender({ aside: false, open: true });
+    expect(mockCount).not.toHaveBeenCalled();
+  });
+
+  it('is not recorded when it took longer than anyone waits', async () => {
     now += 120_000;
     await renderHook(() => useLaunchTiming(true, 'o1'));
     expect(mockCount).not.toHaveBeenCalled();

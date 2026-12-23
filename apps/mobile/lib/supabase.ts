@@ -1,10 +1,11 @@
 import 'react-native-url-polyfill/auto';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { createClient } from '@supabase/supabase-js';
+import { createClient, type Session } from '@supabase/supabase-js';
 import Constants, { ExecutionEnvironment } from 'expo-constants';
 import * as SecureStore from 'expo-secure-store';
 import { Platform } from 'react-native';
 import { connection, watchedFetch } from './connection';
+import { asThePerson } from './auth/asThePerson';
 import { type KeyValueStore, SESSION_KEYCHAIN_SERVICE, sessionStorageKey, sharedSessionStorage } from './auth/sessionStorage';
 import { shareGroup, supabaseAnonKey, supabaseUrl } from './env';
 
@@ -35,10 +36,28 @@ function sessionStore(): KeyValueStore {
   return sharedSessionStorage(keychain, AsyncStorage);
 }
 
-export const supabase = createClient(url, supabaseAnonKey || 'not-configured', {
+const store = sessionStore();
+const storageKey = sessionStorageKey(url);
+
+/**
+ * The session as it was last kept on the device, without asking anyone whether it still holds: supabase-js's own read
+ * waits for the server first when the token is over an hour old. Null when there is none, or it can't be read.
+ */
+export async function storedSession(): Promise<Session | null> {
+  try {
+    const kept = JSON.parse((await store.getItem(storageKey)) ?? 'null') as Partial<Session> | null;
+    return kept?.access_token && kept.refresh_token && kept.user?.id ? (kept as Session) : null;
+  } catch {
+    return null;
+  }
+}
+
+const anonKey = supabaseAnonKey || 'not-configured';
+
+export const supabase = createClient(url, anonKey, {
   auth: {
-    storage: sessionStore(),
-    storageKey: sessionStorageKey(url),
+    storage: store,
+    storageKey,
     autoRefreshToken: true,
     persistSession: true,
     detectSessionInUrl: false,
@@ -46,7 +65,8 @@ export const supabase = createClient(url, supabaseAnonKey || 'not-configured', {
     flowType: 'pkce',
   },
   // How each request goes, and the live connection's pulse, say whether the service can be reached (connection.ts).
-  global: { fetch: watchedFetch(connection, true) },
+  // One held back for having no token of theirs (asThePerson.ts) was never sent, so it says nothing of that.
+  global: { fetch: asThePerson(watchedFetch(connection, true), anonKey) },
   realtime: {
     heartbeatCallback: (status) => {
       if (status === 'ok') connection.reached();

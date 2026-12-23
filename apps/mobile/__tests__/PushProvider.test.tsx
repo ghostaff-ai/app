@@ -57,6 +57,7 @@ const mockSupabase = {
 };
 // Getters: the imports above load these modules before this file's constants exist.
 jest.mock('@/lib/supabase', () => ({
+  storedSession: async () => null,
   get supabase() {
     return mockSupabase;
   },

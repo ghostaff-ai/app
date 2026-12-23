@@ -13,6 +13,7 @@ const mockOpen = jest.fn();
 const mockSignOut = jest.fn();
 const mockUser = { id: 'u1', email: 'ana@example.com', identities: [{ provider: 'google', id: 'ana', identity_data: { sub: 'ana' } }, { provider: 'apple', id: 'ana', identity_data: { sub: 'ana' } }] };
 jest.mock('@/lib/supabase', () => ({
+  storedSession: async () => null,
   supabase: {
     auth: {
       getSession: async () => ({ data: { session: { user: mockUser } } }),
