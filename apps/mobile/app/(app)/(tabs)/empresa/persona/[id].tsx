@@ -1,7 +1,7 @@
-import { type Connection, describeError, type MembershipRole } from '@ghostaff/shared';
-import { connectionsOfMember, leaveOrganization, removeMember, setMemberRole } from '@ghostaff/shared/services';
+import { type Connection, describeError, type MembershipRole, type MyOrganization } from '@ghostaff/shared';
+import { connectionsOfMember, isOutAlready, leaveOrganization, removeMember, setMemberRole } from '@ghostaff/shared/services';
 import { router, useLocalSearchParams } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ScrollView, Text, View } from 'react-native';
 import { Avatar } from '@/components/chat/Avatar';
 import { Button, ErrorText, ListRow, ListSection, Loading, Notice, ScreenTitle } from '@/components/ui';
@@ -24,9 +24,16 @@ const ROLES: { role: MembershipRole; title: string; subtitle: string }[] = [
 
 export default function Persona() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { active, enter } = useActiveOrg();
+  const { active } = useActiveOrg();
+  // Another company under the page (a push tapped, «Tus espacios») is another page: a confirmation
+  // opened for one must never act on the other.
+  return active && id ? <PersonIn key={`${active.id}:${id}`} active={active} id={id} /> : null;
+}
+
+function PersonIn({ active, id }: { active: MyOrganization; id: string }) {
+  const { enter, reload: reloadSpaces } = useActiveOrg();
   const { session } = useAuth();
-  const { members, loading, reload } = useMembers(active?.id ?? null);
+  const { members, loading, error: unread, reload } = useMembers(active.id);
   const top = useTabStackScreenTop();
   const desktop = useIsDesktop();
   // What was just chosen, shown before the database has answered.
@@ -36,9 +43,16 @@ export default function Persona() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const orgId = active?.id;
+  const here = useRef(true);
   useEffect(() => {
-    if (!orgId || !id) return;
+    here.current = true;
+    return () => {
+      here.current = false;
+    };
+  }, []);
+
+  const orgId = active.id;
+  useEffect(() => {
     let alive = true;
     // Unread, the confirmation still says that what they connected stops, without naming it.
     connectionsOfMember(supabase, orgId, id).then((c) => alive && setConnected(c), () => undefined);
@@ -47,8 +61,8 @@ export default function Persona() {
     };
   }, [orgId, id]);
 
-  if (!active) return null;
   const person = members.find((m) => m.userId === id);
+  if (!person && unread && !busy) return <Notice title="No hemos podido cargarlo" body={unread} action={<Button label="Reintentar" onPress={() => void reload()} />} />;
   if (!person) return loading || busy ? <Loading /> : <Notice title="No está en la empresa" body="Puede que haya salido, o que alguien la haya quitado." />;
   const me = person.userId === session?.user.id;
   const owner = active.role === 'owner';
@@ -62,11 +76,12 @@ export default function Persona() {
     setError(null);
     try {
       await setMemberRole(supabase, active.id, person.userId, to);
+      // It stays chosen: reading the people again may fail, and it is done all the same.
       await reload();
     } catch (e) {
+      setChosen(null);
       setError(describeError(e).text);
     } finally {
-      setChosen(null);
       setBusy(false);
     }
   };
@@ -74,14 +89,17 @@ export default function Persona() {
     setBusy(true);
     setError(null);
     try {
+      await (me ? leaveOrganization(supabase, active.id) : removeMember(supabase, active.id, person.userId)).catch((e: unknown) => {
+        if (!isOutAlready(e)) throw e;
+      });
+      // Gone from this page meanwhile: what they are looking at now stays where it is.
       if (me) {
-        await leaveOrganization(supabase, active.id);
+        if (!here.current) return reloadSpaces();
         await enter();
         router.replace('/');
       } else {
-        await removeMember(supabase, active.id, person.userId);
         await reload();
-        router.back();
+        if (here.current) router.back();
       }
     } catch (e) {
       setError(describeError(e).text);
@@ -140,5 +158,5 @@ function consequences({ me, company, connected }: { me: boolean; company: string
   const stop = names === null ? ` Lo que ${me ? 'conectaste' : 'conectó'} se desconecta.` : names.length ? ` Se desconecta lo que ${me ? 'conectaste' : 'conectó'}: ${listText(names)}.` : '';
   return me
     ? `Dejas de entrar en ${company} ahora mismo. Lo que escribiste y decidiste se queda, con tu nombre.${stop}`
-    : `Deja de entrar ahora mismo. Lo que escribió y decidió se queda, con su nombre, y los agentes que llevaba pasan a ti.${stop}`;
+    : `Deja de entrar en ${company} ahora mismo. Lo que escribió y decidió se queda, con su nombre, y los agentes que llevaba pasan a ti.${stop}`;
 }

@@ -72,6 +72,9 @@ export async function leaveOrganization(client: SupabaseClient, orgId: string): 
   if (error) throw error;
 }
 
+/** Refused because they aren't in it: asked again after an answer that never arrived, they are out already. */
+export const isOutAlready = (e: unknown): boolean => (e as { message?: unknown } | null)?.message === 'not a member of this organisation';
+
 /** An owner makes someone an owner, or a member again. */
 export async function setMemberRole(client: SupabaseClient, orgId: string, userId: string, role: MembershipRole): Promise<void> {
   const { error } = await client.rpc('set_member_role', { target_org: orgId, target_user: userId, new_role: role });

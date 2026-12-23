@@ -8,7 +8,7 @@ import { engineUrl, exportsReady } from '@/lib/env';
 import { supabase } from '@/lib/supabase';
 
 // «Descargar todo» (leave-and-export.md): everything a space has, in one ZIP the browser downloads.
-// Nothing where the environment doesn't offer it yet (lib/env.ts).
+// Only where the environment offers it (`exportsReady`, lib/env.ts).
 
 function useExport(orgId: string) {
   const [busy, setBusy] = useState(false);
@@ -28,10 +28,9 @@ function useExport(orgId: string) {
   return { busy, error, download: () => void download() };
 }
 
-/** As a row of a list. */
+/** As a row of a list. The list asks `exportsReady` first: a row that draws nothing would still count as its first. */
 export function ExportRow({ orgId }: { orgId: string }) {
   const { busy, error, download } = useExport(orgId);
-  if (!exportsReady) return null;
   return (
     <ListRow
       testID="export-all"

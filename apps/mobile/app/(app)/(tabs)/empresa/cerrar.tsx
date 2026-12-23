@@ -1,5 +1,5 @@
 import { describeError } from '@ghostaff/shared';
-import { closeOrganization, isItsName } from '@ghostaff/shared/services';
+import { isItsName } from '@ghostaff/shared/services';
 import { router } from 'expo-router';
 import { useState } from 'react';
 import { View } from 'react-native';
@@ -8,11 +8,10 @@ import { Brain, UsersThree } from '@/components/icons';
 import { KeyboardScroll } from '@/components/KeyboardScroll';
 import { Button, ErrorText, Field, ListRow, ListSection, Notice, RowIcon, ScreenTitle } from '@/components/ui';
 import { dayIfClosedNow, longDay } from '@/lib/accountClosing';
-import { refreshClosingSpaces } from '@/lib/closingSpaces';
+import { closeSpace } from '@/lib/closingSpaces';
 import { exportsReady } from '@/lib/env';
 import { DESKTOP_CONTENT_MAX_WIDTH, useIsDesktop } from '@/lib/layout';
 import { useActiveOrg } from '@/lib/org/ActiveOrgContext';
-import { supabase } from '@/lib/supabase';
 import { useTabStackScreenTop } from '@/lib/tabs';
 
 // «Cerrar {empresa}», from «Nombre y logo» (leave-and-export.md): what happens now and on the day, taking
@@ -33,14 +32,13 @@ export default function CerrarEmpresa() {
     setBusy(true);
     setError(null);
     try {
-      await closeOrganization(supabase, active.id, typed);
+      await closeSpace(active, typed);
     } catch (e) {
       setError(describeError(e).text);
       setBusy(false);
       return;
     }
     // Closed: what comes next only moves on, to its day and the way back.
-    await refreshClosingSpaces().catch(() => undefined);
     await enter().catch(() => undefined);
     router.replace(`/espacio-cerrado?id=${active.id}`);
   };

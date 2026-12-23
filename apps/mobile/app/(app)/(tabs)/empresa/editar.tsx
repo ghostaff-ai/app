@@ -6,6 +6,7 @@ import { ExportRow } from '@/components/ExportRow';
 import { Camera, ImageSquare, Trash, XCircle } from '@/components/icons';
 import { SpaceAvatar } from '@/components/SpaceAvatar';
 import { Button, ErrorText, Field, ListRow, ListSection, Notice, RowIcon, ScreenTitle } from '@/components/ui';
+import { exportsReady } from '@/lib/env';
 import { useEngine } from '@/lib/hooks/useConnections';
 import { DESKTOP_CONTENT_MAX_WIDTH, useIsDesktop } from '@/lib/layout';
 import { changeOrgLogo, removeOrgLogo } from '@/lib/myPhoto';
@@ -122,7 +123,7 @@ export default function EditarEmpresa() {
       </ListSection>
 
       <ListSection>
-        <ExportRow orgId={orgId} />
+        {exportsReady ? <ExportRow orgId={orgId} /> : null}
         <ListRow testID="close-org" leading={<RowIcon icon={XCircle} tone="danger" />} title={`Cerrar ${active.name}`} tone="danger" chevron onPress={() => router.push('/empresa/cerrar')} />
       </ListSection>
     </KeyboardScroll>
