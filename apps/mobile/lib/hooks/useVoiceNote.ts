@@ -9,8 +9,10 @@ import { forgetUnsentNote, keepUnsentNote, loadUnsentNote } from '@/lib/unsentNo
 
 // Voice notes (voice.md), as in WhatsApp (chat-like-whatsapp.md): hold the
 // mic, speak, let go; or lock it and record hands-free, with pause. The note
-// goes to the engine as audio, which keeps it and transcribes it, with how loud
-// it was (the bubble's waveform, from the recorder's metering). On a phone the
+// goes on its way as audio (lib/sendQueue.ts), to the engine that keeps it and
+// transcribes it, with how loud it was (the bubble's waveform, from the
+// recorder's metering). What stays here is a note something else stopped, or
+// one that couldn't be put on its way: the person decides. On a phone the
 // recording stays a file until it is sent or discarded: with the chat's key
 // (Composer's draftKey) it is kept where a closed app, a left chat or an ended
 // sign-in don't lose it (lib/unsentNotes.ts), and comes back when the chat
@@ -59,6 +61,8 @@ export interface RecordedNote {
   durationMs: number;
   /** How loud it was, folded to the bubble's bars; empty where the recorder gives no metering. */
   waveform: number[];
+  /** The recording on the phone, there until whoever takes the note has it; null on the web. */
+  file: string | null;
 }
 
 /** The recorder's metering (dBFS, -160 to 0) as a level from 0 to 1: speech sits between -50 and 0. */
@@ -178,13 +182,14 @@ export function useVoiceNote({ send, keepKey = null }: { send: (note: RecordedNo
    * nothing clears it. If keeping fails it stays in the cache for this screen,
    * as before there was a key.
    */
-  const toWaiting = async (note: RecordedNote, uri: string | null): Promise<Waiting> => {
+  const toWaiting = async (read: Omit<RecordedNote, 'file'>, uri: string | null): Promise<Waiting> => {
     const key = keyNow.current;
-    if (!uri || !key) return { note, file: uri, key: null };
+    if (!uri || !key) return { note: { ...read, file: uri }, file: uri, key: null };
     try {
-      return { note, file: await keepUnsentNote(key, uri, { durationMs: note.durationMs, waveform: note.waveform }), key };
+      const file = await keepUnsentNote(key, uri, { durationMs: read.durationMs, waveform: read.waveform });
+      return { note: { ...read, file }, file, key };
     } catch {
-      return { note, file: uri, key: null };
+      return { note: { ...read, file: uri }, file: uri, key: null };
     }
   };
 
@@ -218,7 +223,7 @@ export function useVoiceNote({ send, keepKey = null }: { send: (note: RecordedNo
   };
 
   /** Stops the recorder and reads the note into memory, its file still there; null when there is nothing worth keeping. */
-  const finishRecording = async (): Promise<{ note: RecordedNote; uri: string | null } | null> => {
+  const finishRecording = async (): Promise<{ note: Omit<RecordedNote, 'file'>; uri: string | null } | null> => {
     stopClock();
     // The last measure before stopping: after it the recorder reports zero.
     const durationMs = Math.max(lastMillis.current, recorder.getStatus().durationMillis || 0);
@@ -440,7 +445,7 @@ export function useVoiceNote({ send, keepKey = null }: { send: (note: RecordedNo
         if (!stored || !usable()) return;
         const { audio, mimeType } = await readRecording(stored.uri);
         if (!usable()) return;
-        hold({ note: { audio, mimeType, durationMs: stored.durationMs, waveform: stored.waveform }, file: stored.uri, key: keepKey });
+        hold({ note: { audio, mimeType, durationMs: stored.durationMs, waveform: stored.waveform, file: stored.uri }, file: stored.uri, key: keepKey });
         setError(WAITING);
       })
       .catch(() => {

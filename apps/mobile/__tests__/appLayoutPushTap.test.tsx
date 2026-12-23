@@ -18,8 +18,13 @@ const mockState = {
 };
 jest.mock('@/lib/org/ActiveOrgContext', () => ({ useActiveOrg: () => ({ ...mockState.org, reload: () => {} }) }));
 jest.mock('@/lib/profile/ProfileContext', () => ({ useProfile: () => ({ ...mockState.me, reload: () => {} }) }));
+const mockQueueStopped = jest.fn();
+const mockStartSendQueue = jest.fn((..._: unknown[]) => mockQueueStopped);
+jest.mock('@/lib/sendQueue', () => ({ startSendQueue: (...a: unknown[]) => mockStartSendQueue(...a) }));
+jest.mock('@/lib/auth/AuthContext', () => ({ useAuth: () => ({ session: { user: { id: 'ana' } } }) }));
+const mockEngine = { url: 'https://engine' };
 jest.mock('@/lib/hooks/useCountScreens', () => ({ useCountScreens: () => {} }));
-jest.mock('@/lib/hooks/useConnections', () => ({ useConnections: () => mockState.connections }));
+jest.mock('@/lib/hooks/useConnections', () => ({ useConnections: () => mockState.connections, useEngine: () => mockEngine }));
 jest.mock('@/lib/connections', () => ({ hasAiAccount: () => mockState.hasAiAccount }));
 jest.mock('@/lib/layout', () => ({ useIsDesktop: () => false }));
 jest.mock('@/lib/header', () => ({ headerFor: () => ({}) }));
@@ -95,6 +100,13 @@ describe('the (app) layout releasing a tapped push', () => {
     await render(<AppLayout />);
     expect(lastReady()).toBe(false);
   });
+});
+
+it('sends the voice notes the person has waiting, from any screen, until they leave', async () => {
+  const { unmount } = await render(<AppLayout />);
+  expect(mockStartSendQueue).toHaveBeenCalledWith('ana', mockEngine);
+  await unmount();
+  expect(mockQueueStopped).toHaveBeenCalled();
 });
 
 it('opens what another app shared at the same point as a tapped push', async () => {

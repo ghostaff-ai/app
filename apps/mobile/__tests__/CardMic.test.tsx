@@ -51,7 +51,7 @@ it('a long press records locked, and what was said goes into the note', async ()
   await act(async () => fireEvent.press(screen.getByTestId('card-mic-done')));
   expect(mockVoice.finish).toHaveBeenCalledTimes(1);
   const audio = new Blob(['x'], { type: 'audio/mp4' });
-  await act(async () => mockSend!({ audio, mimeType: 'audio/mp4', durationMs: 2000, waveform: [] }));
+  await act(async () => mockSend!({ audio, mimeType: 'audio/mp4', durationMs: 2000, waveform: [], file: null }));
   expect(mockDictate).toHaveBeenCalledWith(mockEngine, 'o1', audio, 'audio/mp4');
   expect(screen.getByTestId('note')).toHaveTextContent('cerrada: Ojo: Este mejor el lunes');
 });
@@ -59,7 +59,7 @@ it('a long press records locked, and what was said goes into the note', async ()
 it('says so when nothing was heard, and leaves the note as it was', async () => {
   mockDictate.mockResolvedValueOnce('');
   await render(<Card />);
-  await act(async () => mockSend!({ audio: new Blob(['x']), mimeType: 'audio/mp4', durationMs: 2000, waveform: [] }));
+  await act(async () => mockSend!({ audio: new Blob(['x']), mimeType: 'audio/mp4', durationMs: 2000, waveform: [], file: null }));
   expect(screen.getByText('No se ha oído nada. Prueba otra vez.')).toBeTruthy();
   expect(screen.getByTestId('note')).toHaveTextContent('cerrada: Ojo:');
 });

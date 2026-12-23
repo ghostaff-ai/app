@@ -20,7 +20,7 @@ const HOOK = preReceiveHook(ADMIN, [
 let dir: string;
 let work: string;
 const git = (cwd: string, args: string[], env: Record<string, string> = {}) =>
-  execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.test', ...args], {
+  execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.test', '-c', 'core.excludesFile=/dev/null', ...args], {
     cwd,
     env: { ...process.env, ...env },
     stdio: ['ignore', 'pipe', 'pipe'],

@@ -9,7 +9,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { supabaseChatStore } from '../src/chatStore';
 import { supabaseGeneralStore } from '../src/generalDigest';
 import { supabaseImportStore } from '../src/importNotes';
-import { supabaseVoiceNoteStore } from '../src/voiceNotes';
+import { keepNote, supabaseVoiceNoteStore } from '../src/voiceNotes';
 
 const url = process.env.SUPABASE_TEST_URL;
 const key = process.env.SUPABASE_TEST_SERVICE_KEY;
@@ -133,5 +133,18 @@ describe.skipIf(!url || !key)('an imported chat, on Postgres', () => {
     const digest = supabaseGeneralStore(admin, chat.searchMessages);
     const before = new Date(Date.parse(yesterday) - 1000).toISOString();
     expect((await digest.messagesBetween(general, before, new Date().toISOString())).map((m) => m.id)).toEqual([here.id]);
+  });
+
+  it('a note the phone sends twice with one id is one message, and keeps its audio', async () => {
+    // CI's database lane has no storage: the bucket is stood in for, the messages are real.
+    const audios = new Set<string>();
+    const voice = { ...supabaseVoiceNoteStore(admin), putAudio: async (path: string) => void audios.add(path), removeAudio: async (path: string) => void audios.delete(path) };
+    const n = { id: randomUUID(), userId: users[1]!, orgId, threadId: general, audio: new Uint8Array([1]), mimeType: 'audio/mp4', durationMs: 4000, passedOn: false };
+    const both = await Promise.all([keepNote(voice, n), keepNote(voice, n)]);
+    expect(both.map((m) => m.id)).toEqual([n.id, n.id]);
+    expect(check(await admin.from('messages').select('id').eq('id', n.id))).toHaveLength(1);
+    expect([...audios]).toEqual([`${orgId}/${general}/${n.id}.m4a`]);
+    await expect(keepNote(voice, { ...n, userId: users[0]! })).rejects.toMatchObject({ code: '23505' });
+    expect(audios.size).toBe(1);
   });
 });

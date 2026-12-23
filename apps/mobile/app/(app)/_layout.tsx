@@ -11,6 +11,7 @@ import { Button, Loading, Notice } from '@/components/ui';
 import { useAccountClosing } from '@/lib/accountClosing';
 import { hasAiAccount } from '@/lib/connections';
 import { useConnections } from '@/lib/hooks/useConnections';
+import { useSendQueue } from '@/lib/hooks/useSendQueue';
 import { useLaunchTiming } from '@/lib/waits';
 import { useCountScreens } from '@/lib/hooks/useCountScreens';
 import { useIsDesktop } from '@/lib/layout';
@@ -75,6 +76,8 @@ export default function AppLayout() {
   useOpenShare(!waiting && !error && inOrg && !needsAi);
   // Usage data (usage-data.md): a visit to a screen of the organisation, once past the way in.
   useCountScreens(!waiting && !error && inOrg && !needsAi ? (org.active?.id ?? null) : null);
+  // Voice notes on their way go from any screen, what a closed app left included (sendQueue.ts).
+  useSendQueue();
   // How long the app took to open on the person's screens (app-speed.md, step 3).
   useLaunchTiming(!waiting && !error && inOrg && !needsAi, org.active?.id ?? null);
 

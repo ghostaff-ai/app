@@ -1,7 +1,7 @@
 import { createContext, type ReactNode, useContext, useRef, useState } from 'react';
 import { type LayoutChangeEvent, Platform, Pressable, Text, type TextProps, type TextStyle, useWindowDimensions, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
-import { Check, Checks, Clock, Icon } from '@/components/icons';
+import { Check, Checks, Clock, Icon, WarningCircle } from '@/components/icons';
 import { usePalette, useScheme } from '@/lib/theme';
 
 // A message's bubble, as in WhatsApp (docs/plans/ongoing/chat-like-whatsapp.md,
@@ -144,15 +144,15 @@ export function useDoubleTap(action?: () => void): (() => void) | undefined {
   };
 }
 
-/** Yours: still being sent (a clock), sent, or read by everyone else in the chat. */
-export type Ticks = 'sending' | 'sent' | 'read';
+/** Yours: still being sent (a clock), not going by itself, sent, or read by everyone else in the chat. */
+export type Ticks = 'sending' | 'failed' | 'sent' | 'read';
 
 /** The time and your ticks, as they sit in the bubble's corner. */
 export function Stamp({ time, ticks, mine, edited, from }: { time: string; ticks?: Ticks | null; mine: boolean; edited?: boolean; /** The app it was imported from (importedFrom). */ from?: string | null }) {
   const c = usePalette();
   const tone = mine ? 'text-mine-muted' : 'text-muted opacity-70';
   return (
-    <View className="flex-row items-center" accessibilityLabel={`${from ? `De ${from}, ` : ''}${edited ? 'Editado, ' : ''}${time}${ticks === 'read' ? ', leído' : ticks === 'sent' ? ', enviado' : ticks === 'sending' ? ', enviando' : ''}`}>
+    <View className="flex-row items-center" accessibilityLabel={`${from ? `De ${from}, ` : ''}${edited ? 'Editado, ' : ''}${time}${ticks === 'read' ? ', leído' : ticks === 'sent' ? ', enviado' : ticks === 'sending' ? ', enviando' : ticks === 'failed' ? ', sin enviar' : ''}`}>
       {from ? <Text className={`mr-1 text-[11px] ${tone}`}>{from}</Text> : null}
       {edited ? <Text className={`mr-1 text-[11px] ${tone}`}>editado</Text> : null}
       <Text className={`text-[11px] ${tone}`} style={{ fontVariant: ['tabular-nums'] }}>
@@ -160,7 +160,7 @@ export function Stamp({ time, ticks, mine, edited, from }: { time: string; ticks
       </Text>
       {mine && ticks ? (
         <View className="ml-1">
-          <Icon icon={ticks === 'read' ? Checks : ticks === 'sending' ? Clock : Check} size={14} color={ticks === 'read' ? c.read : c.mineMuted} weight="bold" />
+          <Icon icon={ticks === 'read' ? Checks : ticks === 'sending' ? Clock : ticks === 'failed' ? WarningCircle : Check} size={14} color={ticks === 'read' ? c.read : ticks === 'failed' ? c.no : c.mineMuted} weight="bold" />
         </View>
       ) : null}
     </View>

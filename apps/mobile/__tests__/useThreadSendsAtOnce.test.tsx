@@ -3,7 +3,8 @@
 import type { ChatMessage } from '@ghostaff/shared';
 import { act, renderHook } from '@testing-library/react-native';
 import { isSending } from '@/lib/chat';
-import { useAgentChat, useThread } from '@/lib/hooks/useChat';
+import { useAgentChat, useDraftChat, useThread } from '@/lib/hooks/useChat';
+import { retryNote, startSendQueue } from '@/lib/sendQueue';
 
 let mockOnMessage: (m: ChatMessage) => void = () => {};
 const mockPost = jest.fn();
@@ -11,6 +12,20 @@ const mockEdit = jest.fn();
 const mockPin = jest.fn();
 let mockHistory: ChatMessage[] = [];
 
+let mockIds = 0;
+jest.mock('expo-crypto', () => ({ randomUUID: () => `n${++mockIds}` }));
+jest.mock('expo-file-system', () => {
+  class File {
+    exists = true;
+    uri = 'file:///x';
+    async copy() {}
+    delete() {}
+  }
+  class Directory {
+    create() {}
+  }
+  return { File, Directory, Paths: { document: 'file:///documents' } };
+});
 jest.mock('@/lib/supabase', () => ({ supabase: {} }));
 jest.mock('@/lib/auth/AuthContext', () => ({ useAuth: () => ({ session: { user: { id: 'me' } } }) }));
 let mockEngine: object | null = null;
@@ -73,6 +88,7 @@ const texts = (ms: ChatMessage[]) => ms.map((m) => (m.parts.find((p) => p.type =
 const settle = () => act(async () => {});
 
 beforeEach(() => {
+  globalThis.fetch = jest.fn(async () => ({ blob: async () => new Blob(['x']) })) as unknown as typeof fetch;
   jest.clearAllMocks();
   mockEngine = null;
   mockHistory = [message('old', 'Buenos días', '2026-12-21T09:00:00Z', { authorKind: 'agent', authorUserId: null, authorAgentId: 'a1', authorName: 'Secretaría' })];
@@ -323,7 +339,7 @@ describe('words sent from another screen (outbox.ts)', () => {
 });
 
 describe('a photo or a voice note shows at once while it uploads', () => {
-  const note = { audio: new Blob(['x']), mimeType: 'audio/mp4', durationMs: 4_000, waveform: [0.2, 0.8] };
+  const note = { audio: new Blob(['x']), mimeType: 'audio/mp4', durationMs: 4_000, waveform: [0.2, 0.8], file: 'file:///note.m4a' };
   const stored = (id: string, parts: ChatMessage['parts']) => ({ ...message(id, '', '2026-12-21T09:05:00Z'), parts });
 
   it('a photo, drawn from the phone, with its words, then the stored one in its place', async () => {
@@ -360,27 +376,52 @@ describe('a photo or a voice note shows at once while it uploads', () => {
     expect(result.current.messages.map((m) => m.id)).toEqual(['old']);
   });
 
-  it("a voice note in an agent's chat, with its length and waveform, not yet playable", async () => {
+  const uploads = () => {
     mockEngine = { url: 'https://engine' };
-    mockHistory = [message('m1', 'Hola', '2026-12-21T09:00:00Z')];
-    const { result } = await renderHook(() => useAgentChat('o1', 'a1'));
-    await settle();
-    // The agent's chat exists: listThreads gives none here, so the first note opens it.
     const up = later<ChatMessage>();
     mockSendVoice.mockReturnValue(up.promise);
-    let sending!: Promise<void>;
+    return up;
+  };
+  const voice = (id: string) => stored(id, [{ type: 'voice', path: `o/t1/${id}.m4a`, mediaType: 'audio/mp4', durationMs: 4_000, transcription: 'pending' }]);
+
+  it("a voice note in an agent's chat, with its length and waveform; the box is free before it is stored", async () => {
+    const up = uploads();
+    const stop = startSendQueue('me', mockEngine as never);
+    const { result } = await renderHook(() => useAgentChat('o1', 'a1'));
+    await settle();
+    // The agent's chat isn't open yet: the first note opens it.
     await act(async () => {
-      sending = result.current.sendVoice(note);
+      await result.current.sendVoice(note);
     });
     const shown = result.current.messages.at(-1)!;
     expect(isSending(shown)).toBe(true);
     expect(shown.parts[0]).toMatchObject({ type: 'voice', durationMs: 4_000, waveform: [0.2, 0.8], transcription: 'pending' });
-    expect((shown.parts[0] as unknown as { path: string }).path.startsWith('sending:')).toBe(true);
-    await act(async () => {
-      up.resolve({ ...stored('v1', [{ type: 'voice', path: 'o/t1/v1.m4a', mediaType: 'audio/mp4', durationMs: 4_000, transcription: 'pending' }]), threadId: 't1' });
-      await sending;
-    });
-    expect(result.current.messages.map((m) => m.id)).toContain('v1');
+    const id = shown.id.slice('sending:'.length);
+    await act(async () => up.resolve(voice(id)));
+    expect(result.current.messages.map((m) => m.id)).toContain(id);
     expect(result.current.messages.some(isSending)).toBe(false);
+    stop();
+  });
+
+  it('a voice note that has not gone stays in the chat, and shows once when Realtime brings it first', async () => {
+    const up = uploads();
+    mockSendVoice.mockReturnValueOnce(Promise.reject(new Error('offline')));
+    const stop = startSendQueue('me', mockEngine as never);
+    const { result } = await renderHook(() => useDraftChat('t1'));
+    await settle();
+    await act(async () => {
+      await result.current.sendVoice(note, 'old');
+    });
+    await settle();
+    const shown = result.current.messages.at(-1)!;
+    expect(isSending(shown)).toBe(true);
+    expect(shown.parts[0]).toMatchObject({ type: 'quote', messageId: 'old' });
+    const id = shown.id.slice('sending:'.length);
+    await act(async () => retryNote(id));
+    await act(async () => mockOnMessage(voice(id)));
+    expect(result.current.messages.map((m) => m.id)).toEqual(['old', id]);
+    await act(async () => up.resolve(voice(id)));
+    expect(result.current.messages.map((m) => m.id)).toEqual(['old', id]);
+    stop();
   });
 });

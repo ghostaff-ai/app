@@ -55,8 +55,8 @@ describe('sendVoiceNoteToThread (general-chat.md)', () => {
   it('posts the note to the chat, with the agents tagged before recording', async () => {
     const fetch = vi.fn(async (_url: string, _init: RequestInit) => new Response(JSON.stringify({ message: {} }), { status: 201 }));
     vi.stubGlobal('fetch', fetch);
-    await sendVoiceNoteToThread(engine, 'g 1', { audio: new Blob([]), mimeType: 'audio/mp4', durationMs: 38000, mentions: ['a1', 'a2'] });
-    expect(fetch.mock.calls[0]![0]).toBe('https://engine.test/threads/g%201/voice-notes?durationMs=38000&mention=a1&mention=a2');
+    await sendVoiceNoteToThread(engine, 'g 1', { audio: new Blob([]), mimeType: 'audio/mp4', durationMs: 38000, mentions: ['a1', 'a2'], id: 'n1' });
+    expect(fetch.mock.calls[0]![0]).toBe('https://engine.test/threads/g%201/voice-notes?durationMs=38000&mention=a1&mention=a2&id=n1');
   });
 });
 

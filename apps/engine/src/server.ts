@@ -85,6 +85,7 @@ import { nudgeInterviews } from './interviewTurns';
 import { RECORD_STORE_TOKEN_HOURS, type RunnerDeps, startAnswered, startApproved, startFills, startOnEvents, startScheduled, startWaited } from './runner';
 import { supabaseWaitStore } from './waits';
 import { bigQueryWarehouse, exportUsageDue, supabaseUsageStore } from './usageExport';
+import { signedInUser } from './signedIn';
 import { DEFAULT_TRANSCRIBE_MODEL, type GoogleRequest, liveFirst, vertexTranscriber } from './transcribe';
 import { supabaseImportStore } from './importNotes';
 import { supabaseVoiceNoteStore, transcribeLeftBehind } from './voiceNotes';
@@ -750,8 +751,7 @@ const app = createApp({
     vertex: checkVertexAs,
   },
   async userFromToken(token) {
-    const { data, error } = await admin.auth.getUser(token);
-    return error ? null : (data.user?.id ?? null);
+    return (await signedInUser(admin.auth, token))?.id ?? null;
   },
   ...(cloud ? { cloudAccount: (who: CloudIdentity) => ensureCloudAccount(cloud, who) } : {}),
   async agentGoogleAccess(orgId, agentId) {
@@ -766,8 +766,8 @@ const app = createApp({
     async callerFromToken(token) {
       const clientId = oauthClientOf(token);
       if (!clientId) return null;
-      const { data, error } = await admin.auth.getUser(token);
-      return error || !data.user ? null : { userId: data.user.id, clientId };
+      const user = await signedInUser(admin.auth, token);
+      return user ? { userId: user.id, clientId } : null;
     },
     toolsOf: (orgId) => runAgentTools(chatDeps, { orgId, accounts: null }),
     publicUrl: publicUrl.replace(/\/$/, ''),
