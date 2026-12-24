@@ -7,6 +7,7 @@ import {
   deletePlanTask,
   importTrelloToPlan,
   listPlan,
+  listTaskEvidence,
   updatePlanMilestone,
   updatePlanTask,
 } from '../src/services';
@@ -35,6 +36,7 @@ const TASK = {
   source_repo: null,
   source_plan: null,
   source_stage: null,
+  code_phase: null,
 };
 
 /** A task's row as the engine mirrors it from a plan of `repo`. */
@@ -57,16 +59,17 @@ const MILESTONE = {
 
 /** A client whose tables answer these rows, a page at a time, and that records what it was asked and filtered by. */
 function client(tables: Record<string, unknown[]>) {
-  const asked: Array<{ table: string; where: Record<string, unknown>; range: [number, number] }> = [];
+  const asked: Array<{ table: string; columns: string; where: Record<string, unknown>; range: [number, number] }> = [];
   const c = {
     from(table: string) {
       const q = {
         where: {} as Record<string, unknown>,
-        select: () => q,
+        columns: '',
+        select: (columns: string) => ((q.columns = columns), q),
         eq: (col: string, v: unknown) => ((q.where[col] = v), q),
         order: () => q,
         range: (from: number, to: number) => {
-          asked.push({ table, where: q.where, range: [from, to] });
+          asked.push({ table, columns: q.columns, where: q.where, range: [from, to] });
           const rows = (tables[table] ?? []).slice(from, to + 1);
           return { returns: async () => ({ data: rows, error: null }) };
         },
@@ -106,9 +109,16 @@ describe('listPlan', () => {
       done: null,
       agentToldAt: null,
       source: null,
+      phase: null,
       updatedAt: '2026-12-18T10:00:00Z',
     });
     expect(plan.tasks[1]!.owner).toEqual({ kind: 'person', userId: 'u-2', name: 'Beto' });
+  });
+
+  it('asks for each task’s phase and reads it', async () => {
+    const { c, asked } = client({ plan_milestones: [], plan_tasks: [{ ...mirrored('y', 'o/shown', 'ongoing'), code_phase: 'develop' }] });
+    expect((await listPlan(c, 'org-1')).tasks.map((t) => t.phase)).toEqual(['develop']);
+    expect(asked.find((a) => a.table === 'plan_tasks')!.columns.split(', ')).toEqual(expect.arrayContaining(['source_repo', 'source_plan', 'source_stage', 'code_phase']));
   });
 
   it('leaves out a task in a state this build doesn’t know, and reads an origin it doesn’t know as none', async () => {
@@ -130,6 +140,67 @@ describe('listPlan', () => {
       [0, 999],
       [1000, 1999],
     ]);
+  });
+});
+
+describe('listTaskEvidence', () => {
+  /** A client that answers each table's query with these rows and records each call of its chain. */
+  function evidence(tables: Record<string, unknown>, failing?: string) {
+    const asked: Record<string, unknown[][]> = {};
+    const c = {
+      from(table: string) {
+        const calls: unknown[][] = (asked[table] = []);
+        const answer = () => (table === failing ? { data: null, error: new Error(`no ${table}`) } : { data: tables[table] ?? null, error: null });
+        const q: Record<string, unknown> = {
+          returns: () => q,
+          maybeSingle: async () => answer(),
+          then: (ok: (v: unknown) => unknown, no: (e: unknown) => unknown) => Promise.resolve(answer()).then(ok, no),
+        };
+        for (const method of ['select', 'eq', 'contains', 'order', 'limit']) q[method] = (...args: unknown[]) => (calls.push([method, ...args]), q);
+        return q;
+      },
+    };
+    return { c: c as unknown as SupabaseClient, asked };
+  }
+
+  const where = [
+    ['eq', 'org_id', 'org-1'],
+    ['eq', 'repo', 'o/app'],
+  ];
+
+  it('reads the plan’s commits newest first, 50 at most, its pull requests open first, and its source', async () => {
+    const { c, asked } = evidence({
+      code_commits: [
+        { sha: 'b2', message: 'feat: dos (#7)', pr: 7, committed_at: '2026-12-23T10:00:00Z', reached_at: null },
+        { sha: 'a1', message: 'fix: uno', pr: null, committed_at: '2026-12-22T10:00:00Z', reached_at: '2026-12-22T11:00:00Z' },
+      ],
+      code_pulls: [{ number: 9, title: 'Tres', open: true }],
+      plan_sources: { head_branch: 'develop', done_env: 'beta' },
+    });
+    expect(await listTaskEvidence(c, 'org-1', 'o/app', 'tablero')).toEqual({
+      commits: [
+        { sha: 'b2', message: 'feat: dos (#7)', pr: 7, committedAt: '2026-12-23T10:00:00Z', reachedAt: null },
+        { sha: 'a1', message: 'fix: uno', pr: null, committedAt: '2026-12-22T10:00:00Z', reachedAt: '2026-12-22T11:00:00Z' },
+      ],
+      pulls: [{ number: 9, title: 'Tres', open: true }],
+      branch: 'develop',
+      doneEnv: 'beta',
+    });
+    expect(asked).toEqual({
+      code_commits: [['select', 'sha, message, pr, committed_at, reached_at'], ...where, ['contains', 'plans', ['tablero']], ['order', 'seq', { ascending: false }], ['limit', 50]],
+      code_pulls: [['select', 'number, title, open'], ...where, ['contains', 'plans', ['tablero']], ['order', 'open', { ascending: false }], ['order', 'number', { ascending: false }]],
+      plan_sources: [['select', 'head_branch, done_env'], ...where],
+    });
+  });
+
+  it('reads a repo with no source as no branch and beta', async () => {
+    const { c } = evidence({ code_commits: [], code_pulls: [] });
+    expect(await listTaskEvidence(c, 'org-1', 'o/app', 'tablero')).toEqual({ commits: [], pulls: [], branch: null, doneEnv: 'beta' });
+  });
+
+  it.each(['code_commits', 'code_pulls', 'plan_sources'])('fails when %s cannot be read', async (table) => {
+    const { c } = evidence({ code_commits: [], code_pulls: [] }, table);
+    await expect(listTaskEvidence(c, 'org-1', 'o/app', 'tablero')).rejects.toThrow(`no ${table}`);
   });
 });
 

@@ -5,7 +5,7 @@
 // agent clears `agent_told_at`, one that keeps its agent keeps it; rows whose file went are deleted.
 
 import { randomUUID } from 'node:crypto';
-import { listPlan } from '@ghostaff/shared/services';
+import { listPlan, listTaskEvidence } from '@ghostaff/shared/services';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createTask, type PersonAuthor, projectPlan } from '../src/plan';
@@ -176,6 +176,55 @@ describe.skipIf(!url || !key)('the plan, on Postgres', () => {
     expect((await ours()).map((s) => s.headSha)).toEqual([null, 'abc123']);
     const { data } = await admin.from('plan_sources').select('mirrored_at').eq('org_id', orgId).eq('repo', 'ghostaff-ai/web').single<{ mirrored_at: string | null }>();
     expect(data!.mirrored_at).not.toBeNull();
+  });
+
+  it('gives a mirrored task the phase of its linked code: none, the branch until it all arrives, then the environment', async () => {
+    const store = supabaseRecordStore(admin);
+    const repo = 'ghostaff-ai/fases';
+    const file = (plan: string) => `titulo: ${plan}\nestado: en-marcha\nfuente: { repo: ${repo}, plan: ${plan}, etapa: ongoing }\n`;
+    const r = fakeRepo({ 'plan/tareas/en-beta.yaml': file('en-beta'), 'plan/tareas/pendiente.yaml': file('pendiente'), 'plan/tareas/sin-codigo.yaml': file('sin-codigo') });
+    const source = await admin.from('plan_sources').insert({ org_id: orgId, repo, shown: true, head_branch: 'develop' });
+    if (source.error) throw source.error;
+    const commit = (sha: string, seq: number, plans: string[], reached_at: string | null) => ({
+      org_id: orgId,
+      repo,
+      sha,
+      seq,
+      committed_at: '2026-12-22T10:00:00+00:00',
+      author: 'Ana',
+      message: `feat: ${sha}`,
+      pr: seq,
+      plans,
+      reached_at,
+    });
+    const reached = '2026-12-22T11:00:00+00:00';
+    const commits = await admin.from('code_commits').insert([commit('a1', 1, ['en-beta', 'pendiente'], reached), commit('b2', 2, ['pendiente'], null)]);
+    if (commits.error) throw commits.error;
+    const pull = (number: number, open: boolean) => ({ org_id: orgId, repo, number, title: `PR ${number}`, head_sha: 'x', plans: ['pendiente'], open, updated_at: reached });
+    const pulls = await admin.from('code_pulls').insert([pull(3, false), pull(4, true)]);
+    if (pulls.error) throw pulls.error;
+    await projectPlan(store, r.repo, orgId, 'x');
+
+    const phases = [
+      ['en-beta', 'beta'],
+      ['pendiente', 'develop'],
+      ['sin-codigo', null],
+    ];
+    expect((await listPlan(person, orgId)).tasks.map((t) => [t.id, t.phase])).toEqual(phases);
+    expect((await listPlan(admin, orgId)).tasks.map((t) => [t.id, t.phase])).toEqual(phases);
+
+    // What the task's screen shows of that evidence, read as a member; nothing for another organisation's.
+    const evidence = await listTaskEvidence(person, orgId, repo, 'pendiente');
+    expect(evidence).toMatchObject({ branch: 'develop', doneEnv: 'beta' });
+    expect(evidence.commits.map((c) => [c.sha, c.pr, c.reachedAt !== null])).toEqual([
+      ['b2', 2, false],
+      ['a1', 1, true],
+    ]);
+    expect(evidence.pulls.map((p) => [p.number, p.open])).toEqual([
+      [4, true],
+      [3, false],
+    ]);
+    expect(await listTaskEvidence(outsider, orgId, repo, 'pendiente')).toEqual({ commits: [], pulls: [], branch: null, doneEnv: 'beta' });
   });
 
   describe('one task per plan of a repo (plan_tasks_source_plan_once)', () => {

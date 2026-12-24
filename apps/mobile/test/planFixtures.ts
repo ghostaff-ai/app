@@ -32,6 +32,7 @@ export const task = (id: string, over: Partial<PlanTask> = {}): PlanTask => ({
   done: null,
   agentToldAt: null,
   source: null,
+  phase: null,
   proposal: false,
   proposedBy: null,
   doubt: null,

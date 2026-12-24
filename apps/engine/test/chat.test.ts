@@ -3061,6 +3061,7 @@ describe('the plan in an agent’s turn (roadmap.md, PR 3)', () => {
         done: null,
         agentToldAt: null,
         source: null,
+        phase: null,
         updatedAt: '',
       },
     ],
