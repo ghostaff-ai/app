@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { PlanSourceRoad } from '@ghostaff/shared';
 import { readPlanTask, writePlanTask } from '@ghostaff/shared/record';
-import { commitLinks, commitPr, evidenceChanges, inBeta, proves, roadReachedAt, roadsFor, type CodeCommit, type PlanEvidence, type RoadRun } from '../src/codeEvidence';
-import type { MirroredTask } from '../src/codePlans';
+import { commitLinks, commitPr, evidenceChanges, inBeta, proves, roadReachedAt, roadsFor, withEvidence, type CodeCommit, type PlanEvidence, type RoadRun } from '../src/codeEvidence';
+import type { MirrorChange, MirroredTask } from '../src/codePlans';
 
 // The code behind a mirrored task (plan «Plan sees the work», slice 2): which plans a commit is linked to, which
 // roads to beta apply to it and when it got there, and what that says about the task's state.
@@ -212,5 +212,27 @@ describe('evidenceChanges', () => {
   it('gives its changes in the order of the plans’ names', () => {
     const evidence = { a: proof({ openPull: true }), b: proof({ openPull: true }) };
     expect(changes([task('b'), task('a')], evidence).map((c) => c.id)).toEqual(['a', 'b']);
+  });
+});
+
+describe('withEvidence', () => {
+  it('writes the evidence’s change over the mirror’s update of the same task, keeping what the mirror wrote', () => {
+    // The plan was renamed in its file: the mirror retitles its task; its code starts it.
+    const mirror: MirrorChange[] = [{ kind: 'update', id: 'x', file: { title: 'Plan x, renamed' } }];
+    expect(withEvidence(mirror, [task('x')], new Map([['x', proof({ lastCommitDay: '2026-12-20' })]]))).toEqual([
+      { kind: 'update', id: 'x', file: { title: 'Plan x, renamed', state: 'doing' } },
+    ]);
+  });
+
+  it('writes it over a task the mirror creates, and adds the evidence’s own for a task the mirror left alone', () => {
+    const mirror: MirrorChange[] = [{ kind: 'create', id: 'y', file: { title: 'Plan y', state: 'todo', source: { repo: REPO, plan: 'y', stage: 'ready' } } }];
+    const evidence = new Map([
+      ['x', proof({ openPull: true })],
+      ['y', proof({ openPull: true })],
+    ]);
+    expect(withEvidence(mirror, [task('x')], evidence)).toEqual([
+      { kind: 'create', id: 'y', file: { title: 'Plan y', state: 'doing', source: { repo: REPO, plan: 'y', stage: 'ready' } } },
+      { kind: 'update', id: 'x', file: { state: 'doing' } },
+    ]);
   });
 });

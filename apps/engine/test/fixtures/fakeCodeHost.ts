@@ -82,6 +82,9 @@ export function fakeCodeHost(seed: Partial<FakeCode> = {}) {
       calls++;
       return found(state.workflows[workflow], `actions/workflows/${workflow}/runs`)
         .filter((r) => r.branch === branch)
+        // Newest first by id, where GitHub sorts by `created_at`. Harmless here: a test's runs are given in the order
+        // they started, so ids grow with it, and the sync does not depend on the order: it judges each run by its
+        // `at`, commit and jobs.
         .sort((a, b) => b.id - a.id)
         .slice(0, 20)
         .map(({ id, sha, at, event }) => ({ id, sha, at, event }));

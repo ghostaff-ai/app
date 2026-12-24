@@ -83,11 +83,11 @@ export const WALK_MAX = 500;
 export const COMMITS_PER_TICK = 100;
 /** The longest a source whose evidence failed waits before the next sync, in minutes. */
 const BACK_OFF_MAX = 60;
+/** What `code_commits.message` keeps of a first line. */
+const MESSAGE_MAX = 200;
 
 /** How long a source waits after `failures` evidence syncs failed in a row, in minutes: 1, 2, 4 … 60 at most. */
 export const backOffMinutes = (failures: number) => (failures === 0 ? 0 : Math.min(2 ** (failures - 1), BACK_OFF_MAX));
-/** What `code_commits.message` keeps of a first line. */
-const MESSAGE_MAX = 200;
 
 /** A day as a task's `done` is, cut where `today` (plan.ts) cuts it. */
 const dayOf = (at: string) => madridMinute(new Date(at)).slice(0, 10);
