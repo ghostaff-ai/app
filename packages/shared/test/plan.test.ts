@@ -124,11 +124,9 @@ describe('days and months', () => {
 describe('planSourceRoads', () => {
   const road = { name: 'engine', workflow: 'ci.yml', job: 'Deploy', paths: ['apps/engine/', 'supabase/'] };
 
-  it('keeps the valid roads, one without a job whole', () => {
-    expect(planSourceRoads([road, { name: 'web', workflow: 'web.yaml', paths: ['apps/web/'] }])).toEqual({
-      roads: [road, { name: 'web', workflow: 'web.yaml', job: null, paths: ['apps/web/'] }],
-      refused: [],
-    });
+  it('keeps the valid roads', () => {
+    const web = { name: 'web', workflow: 'web.yaml', job: 'ghostaff.ai', paths: ['apps/web/'] };
+    expect(planSourceRoads([road, web])).toEqual({ roads: [road, web], refused: [] });
     expect(planSourceRoads([])).toEqual({ roads: [], refused: [] });
   });
 
@@ -140,6 +138,9 @@ describe('planSourceRoads', () => {
     ['no workflow', { ...road, name: 'x', workflow: undefined }, 'El camino «x»: `workflow` debe ser el nombre de un archivo .yml o .yaml.'],
     ['a workflow that is no YAML file', { ...road, name: 'x', workflow: 'ci.sh' }, 'El camino «x»: `workflow` debe ser el nombre de un archivo .yml o .yaml.'],
     ['a workflow given as a path', { ...road, name: 'x', workflow: '.github/workflows/ci.yml' }, 'El camino «x»: `workflow` debe ser el nombre de un archivo .yml o .yaml.'],
+    // Only a job that ran proves a road: a run whose one job was skipped may still say it succeeded.
+    ['no job', { ...road, name: 'x', job: undefined }, 'El camino «x» no tiene `job`: el job que despliega.'],
+    ['a null job', { ...road, name: 'x', job: null }, 'El camino «x» no tiene `job`: el job que despliega.'],
     ['a job that is no name', { ...road, name: 'x', job: 3 }, 'El camino «x»: `job` debe ser el nombre de un job.'],
     ['a blank job', { ...road, name: 'x', job: '' }, 'El camino «x»: `job` debe ser el nombre de un job.'],
     ['no paths', { ...road, name: 'x', paths: undefined }, 'El camino «x» no tiene rutas en `paths`.'],

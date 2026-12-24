@@ -232,7 +232,7 @@ describe('mirrorSource', () => {
 });
 
 describe('mirrorSource: what the code says', () => {
-  const ENGINE = { name: 'engine', workflow: 'ci.yml', job: null, paths: ['apps/engine/'] };
+  const ENGINE = { name: 'engine', workflow: 'ci.yml', job: 'Deploy', paths: ['apps/engine/'] };
 
   it('starts a todo task in ready/ on an open pull request, the head where it was, and reads the record only then', async () => {
     vi.spyOn(console, 'info').mockImplementation(() => {});
@@ -277,7 +277,7 @@ describe('mirrorSource: what the code says', () => {
     s.cod.state.files['docs/plans/ongoing/build-first-version.md'] = '# Build the first version\n\nDone.\n';
     await s.push({ date: '2026-12-21T10:00:00Z' });
     const coded = (await s.code.head()).sha;
-    s.gh.state.workflows['ci.yml'] = [{ id: 1, sha: coded, at: '2026-12-22T09:00:00Z', conclusion: 'success', branch: 'main' }];
+    s.gh.state.workflows['ci.yml'] = [{ id: 1, sha: coded, at: '2026-12-22T09:00:00Z', event: 'push', branch: 'main', jobs: [{ name: 'Deploy', conclusion: 'success' }] }];
     delete s.cod.state.files['docs/plans/ongoing/build-first-version.md'];
     await s.push();
 

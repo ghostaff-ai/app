@@ -5,7 +5,7 @@
 
 import type { PlanSourceRoad } from '@ghostaff/shared';
 import { madridMinute } from '@ghostaff/shared/record';
-import { type CodeCommit, commitLinks, commitPr, inBeta, type PlanEvidence, proves, roadReachedAt, roadsFor } from './codeEvidence';
+import { type CodeCommit, commitLinks, commitPr, inBeta, ofPullRequest, type PlanEvidence, proves, roadReachedAt, roadsFor } from './codeEvidence';
 import type { CodeHost } from './codeHost';
 import type { PlanSourceRow } from './codePlanMirror';
 import type { MirroredTask } from './codePlans';
@@ -165,7 +165,7 @@ async function syncPulls(store: CodeEvidenceStore, host: CodeHost, source: PlanS
 
 /**
  * Judges the runs of `road` not judged yet: those on a stored commit at `from` or later (the first commit waiting on
- * it), each once, reading its jobs for a road with a job. Returns the runs that prove it, and the road as it is to be
+ * it), each once, reading its jobs. A pull request's run is passed over unread: it deploys nothing. Returns the runs that prove it, and the road as it is to be
  * kept: the proving run at the furthest commit, when further than the one kept (a re-run of older code never moves it
  * back), and the newest completion judged; null when nothing changed. Runs judged that prove nothing are logged.
  */
@@ -180,7 +180,7 @@ async function judgeRoad(
 ): Promise<{ proofs: { seq: number; at: string }[]; road: StoredRoad | null }> {
   const { orgId, repo } = source;
   const judgedAt = kept?.judgedAt ?? null;
-  const fresh = (await host.runs(road.workflow, branch)).filter((r) => judgedAt === null || Date.parse(r.at) > Date.parse(judgedAt));
+  const fresh = (await host.runs(road.workflow, branch)).filter((r) => !ofPullRequest(r) && (judgedAt === null || Date.parse(r.at) > Date.parse(judgedAt)));
   if (!fresh.length) return { proofs: [], road: null };
   const seqs = await store.knownShas(orgId, repo, [...new Set(fresh.map((r) => r.sha))]);
   // A run on a commit not walked yet says nothing of the branch, and is judged once it is.
@@ -189,7 +189,7 @@ async function judgeRoad(
   const useful = onStored.filter((r) => seqs.get(r.sha)! >= from);
   const proving: { sha: string; seq: number; runId: number; runAt: string }[] = [];
   for (const r of useful) {
-    const jobs = road.job === null ? null : (await host.jobs(r.id)).filter((j) => j.name.startsWith(road.job!));
+    const jobs = (await host.jobs(r.id)).filter((j) => j.name.startsWith(road.job));
     if (proves({ ...r, jobs })) proving.push({ sha: r.sha, seq: seqs.get(r.sha)!, runId: r.id, runAt: r.at });
   }
   if (useful.length && !proving.length) {

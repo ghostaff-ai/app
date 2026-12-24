@@ -163,19 +163,25 @@ it("reads every page of a pull request's files", async () => {
   expect(urls).toHaveLength(2);
 });
 
-it('gives the 20 newest completed runs of a workflow on a branch, each at when it completed', async () => {
+it('gives the 20 newest completed runs of a workflow on a branch, each at when it completed and with what started it', async () => {
   const url = `/repos/${REPO}/actions/workflows/deploy.yml/runs?branch=feat%2Fx&status=completed&per_page=20`;
   const { host, urls } = fakeFetch({
     [url]: {
       body: {
         total_count: 40,
-        workflow_runs: [{ id: 9, head_sha: 'abc', created_at: '2026-12-22T10:00:00Z', updated_at: '2026-12-22T10:20:00Z', conclusion: 'success' }],
+        workflow_runs: [
+          { id: 9, head_sha: 'abc', event: 'push', created_at: '2026-12-22T10:00:00Z', updated_at: '2026-12-22T10:20:00Z', conclusion: 'success' },
+          { id: 8, head_sha: 'abd', event: 'pull_request', created_at: '2026-12-22T09:00:00Z', updated_at: '2026-12-22T09:20:00Z', conclusion: 'success' },
+        ],
       },
       // The older runs are not asked for.
       next: '/repositories/1/actions/workflows/2/runs?page=2',
     },
   });
-  expect(await host.runs('deploy.yml', 'feat/x')).toEqual([{ id: 9, sha: 'abc', at: '2026-12-22T10:20:00Z', conclusion: 'success' }]);
+  expect(await host.runs('deploy.yml', 'feat/x')).toEqual([
+    { id: 9, sha: 'abc', at: '2026-12-22T10:20:00Z', event: 'push' },
+    { id: 8, sha: 'abd', at: '2026-12-22T09:20:00Z', event: 'pull_request' },
+  ]);
   expect(urls).toEqual([`${API}${url}`]);
 });
 

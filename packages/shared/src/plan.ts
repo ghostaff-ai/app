@@ -57,8 +57,11 @@ export interface PlanSourceRoad {
   name: string;
   /** The workflow's file name (`ci.yml`). */
   workflow: string;
-  /** The jobs that prove the road, by the start of their name; null when the whole run does. */
-  job: string | null;
+  /**
+   * The jobs that prove the road, by the start of their name: a run proves it only when such jobs ran and all
+   * succeeded. Never the run as a whole, which may say it succeeded when its one job was skipped.
+   */
+  job: string;
   /** Path prefixes (`apps/engine/`), not globs. */
   paths: string[];
 }
@@ -76,12 +79,13 @@ export function planSourceRoads(raw: unknown): { roads: PlanSourceRoad[]; refuse
     // The engine keeps each road's last run by its name.
     if (roads.some((r) => r.name === name)) return refused.push(`${road} está repetido.`);
     if (typeof workflow !== 'string' || !/^[^/\\]+\.ya?ml$/.test(workflow)) return refused.push(`${road}: \`workflow\` debe ser el nombre de un archivo .yml o .yaml.`);
-    // A job that says nothing would read as the whole run, which proves less.
-    if (job !== undefined && job !== null && !text(job)) return refused.push(`${road}: \`job\` debe ser el nombre de un job.`);
+    // Only a job that ran proves a road: a run whose one job was skipped may still say it succeeded.
+    if (job === undefined || job === null) return refused.push(`${road} no tiene \`job\`: el job que despliega.`);
+    if (!text(job)) return refused.push(`${road}: \`job\` debe ser el nombre de un job.`);
     if (!Array.isArray(paths) || paths.length === 0 || !paths.every(text)) return refused.push(`${road} no tiene rutas en \`paths\`.`);
     const outside = paths.find((p) => p.startsWith('/') || p.includes('..'));
     if (outside !== undefined) return refused.push(`${road}: la ruta «${outside}» no puede empezar por «/» ni llevar «..».`);
-    roads.push({ name, workflow, job: job ?? null, paths });
+    roads.push({ name, workflow, job, paths });
   });
   return { roads, refused };
 }

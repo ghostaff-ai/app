@@ -18,7 +18,7 @@ const HEAD_BRANCH = 'develop';
 
 const ROADS: PlanSourceRoad[] = [
   { name: 'engine', workflow: 'ci.yml', job: 'Deploy', paths: ['apps/engine/', 'packages/', 'supabase/'] },
-  { name: 'web', workflow: 'web.yml', job: null, paths: ['apps/web/'] },
+  { name: 'web', workflow: 'web.yml', job: 'ghostaff.ai', paths: ['apps/web/'] },
 ];
 
 const source = (over: Partial<PlanSourceRow> = {}): PlanSourceRow => ({
@@ -231,11 +231,13 @@ describe('syncEvidence: the pull requests', () => {
 });
 
 describe('syncEvidence: the roads', () => {
-  const run = (id: number, sha: string, at: string, jobs: { name: string; conclusion: string | null }[] | undefined, conclusion: string | null = 'success') => ({
+  /** The web road's job, deployed. */
+  const WEB = [{ name: 'ghostaff.ai', conclusion: 'success' }];
+  const run = (id: number, sha: string, at: string, jobs: { name: string; conclusion: string | null }[] = WEB, event = 'push') => ({
     id,
     sha,
     at,
-    conclusion,
+    event,
     branch: HEAD_BRANCH,
     jobs,
   });
@@ -256,7 +258,7 @@ describe('syncEvidence: the roads', () => {
         { name: 'Test', conclusion: 'success' },
         { name: 'Deploy engine', conclusion: 'skipped' },
       ]),
-      run(11, 'c2', '2026-12-23T12:00:00Z', [{ name: 'Deploy engine', conclusion: 'failure' }], 'failure'),
+      run(11, 'c2', '2026-12-23T12:00:00Z', [{ name: 'Deploy engine', conclusion: 'failure' }]),
     );
     await s.sync('c2');
     expect(s.ev.state.roads.get('engine')).toEqual({ road: 'engine', proved: null, judgedAt: '2026-12-23T12:00:00Z' });
@@ -273,13 +275,13 @@ describe('syncEvidence: the roads', () => {
 
   it('never moves a road back on a later re-run of older code, and reads no run once nothing waits', async () => {
     const s = setup([commit('c1', null, ['apps/web/a.tsx']), commit('c2', 'c1', ['apps/web/b.tsx'])]);
-    s.code.state.workflows['web.yml']!.push(run(20, 'c2', '2026-12-24T08:00:00Z', undefined));
+    s.code.state.workflows['web.yml']!.push(run(20, 'c2', '2026-12-24T08:00:00Z'));
     await s.sync('c2');
     expect(s.ev.state.roads.get('web')!.proved).toMatchObject({ sha: 'c2', seq: 2, runId: 20 });
 
     // A new commit waits, and the only newer run re-ran c1's deploy.
     s.code.state.commits.push(commit('c3', 'c2', ['apps/web/c.tsx']));
-    s.code.state.workflows['web.yml']!.push(run(21, 'c1', '2026-12-24T09:00:00Z', undefined));
+    s.code.state.workflows['web.yml']!.push(run(21, 'c1', '2026-12-24T09:00:00Z'));
     await s.sync('c3');
     expect(s.ev.state.roads.get('web')!.proved).toMatchObject({ sha: 'c2', seq: 2, runId: 20 });
     expect(s.ev.state.commits.map((c) => [c.sha, c.reachedAt])).toEqual([
@@ -289,11 +291,11 @@ describe('syncEvidence: the roads', () => {
     ]);
 
     // A run on a commit that was never walked proves nothing.
-    s.code.state.workflows['web.yml']!.push(run(22, 'elsewhere', '2026-12-24T09:30:00Z', undefined));
+    s.code.state.workflows['web.yml']!.push(run(22, 'elsewhere', '2026-12-24T09:30:00Z'));
     await s.sync('c3');
     expect(s.ev.state.commits.at(-1)!.reachedAt).toBeNull();
 
-    s.code.state.workflows['web.yml']!.push(run(23, 'c3', '2026-12-24T09:40:00Z', undefined));
+    s.code.state.workflows['web.yml']!.push(run(23, 'c3', '2026-12-24T09:40:00Z'));
     await s.sync('c3');
     expect(s.ev.state.commits.at(-1)!.reachedAt).toBe('2026-12-24T09:40:00Z');
 
@@ -334,7 +336,7 @@ describe('syncEvidence: the roads', () => {
 
   it('reads no run of a road every waiting commit was already reached by', async () => {
     const s = setup([commit('c1', null, ['apps/engine/a.ts', 'apps/web/a.tsx'])]);
-    s.code.state.workflows['web.yml']!.push(run(20, 'c1', '2026-12-24T08:00:00Z', undefined));
+    s.code.state.workflows['web.yml']!.push(run(20, 'c1', '2026-12-24T08:00:00Z'));
     await s.sync('c1');
     expect(s.ev.state.roads.get('web')!.proved).toMatchObject({ sha: 'c1' });
     expect(s.ev.state.commits[0]!.reachedAt).toBeNull();
@@ -353,7 +355,7 @@ describe('syncEvidence: the roads', () => {
     ]);
 
     // The engine's road is taken out of the settings: c1 waits on the web's only, c2 on none.
-    s.code.state.workflows['web.yml']!.push(run(20, 'c1', '2026-12-24T08:00:00Z', undefined));
+    s.code.state.workflows['web.yml']!.push(run(20, 'c1', '2026-12-24T08:00:00Z'));
     const runs = vi.spyOn(s.code.host, 'runs');
     await s.sync('c2', { roads: ROADS.filter((r) => r.name !== 'engine') });
     expect(s.ev.state.commits.map((c) => [c.sha, c.reachedAt])).toEqual([
@@ -365,7 +367,7 @@ describe('syncEvidence: the roads', () => {
 
   it('dates each commit by the earliest run that proved its road at it or after, not the newest (a first walk)', async () => {
     const s = setup([commit('c1', null, ['apps/web/a.tsx']), commit('c2', 'c1', ['apps/web/b.tsx']), commit('c3', 'c2', ['apps/web/c.tsx'])]);
-    s.code.state.workflows['web.yml']!.push(run(40, 'c1', '2026-12-20T08:00:00Z', undefined), run(41, 'c3', '2026-12-23T08:00:00Z', undefined));
+    s.code.state.workflows['web.yml']!.push(run(40, 'c1', '2026-12-20T08:00:00Z'), run(41, 'c3', '2026-12-23T08:00:00Z'));
     await s.sync('c3');
     expect(s.ev.state.commits.map((c) => [c.sha, c.reachedAt])).toEqual([
       ['c1', '2026-12-20T08:00:00Z'],
@@ -375,11 +377,25 @@ describe('syncEvidence: the roads', () => {
     expect(s.ev.state.roads.get('web')).toEqual({ road: 'web', proved: { sha: 'c3', seq: 3, runId: 41, runAt: '2026-12-23T08:00:00Z' }, judgedAt: '2026-12-23T08:00:00Z' });
   });
 
+  it('takes no run of a pull request as proof, and reads none of its jobs, whatever branch it names', async () => {
+    const s = setup([commit('c1', null, ['apps/web/a.tsx'])]);
+    s.code.state.workflows['web.yml']!.push(run(50, 'c1', '2026-12-24T08:00:00Z', WEB, 'pull_request'), run(51, 'c1', '2026-12-24T08:10:00Z', WEB, 'pull_request_target'));
+    const jobs = vi.spyOn(s.code.host, 'jobs');
+    await s.sync('c1');
+    expect(s.ev.state.commits[0]!.reachedAt).toBeNull();
+    expect(jobs).not.toHaveBeenCalled();
+
+    s.code.state.workflows['web.yml']!.push(run(52, 'c1', '2026-12-24T09:00:00Z'));
+    await s.sync('c1');
+    expect(s.ev.state.commits[0]!.reachedAt).toBe('2026-12-24T09:00:00Z');
+    expect(jobs.mock.calls).toEqual([[52]]);
+  });
+
   it('logs a road whose runs can’t be read and follows the others', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const s = setup([commit('c1', null, ['apps/web/a.tsx', 'apps/engine/a.ts'])]);
     delete s.code.state.workflows['ci.yml'];
-    s.code.state.workflows['web.yml']!.push(run(30, 'c1', '2026-12-24T08:00:00Z', undefined));
+    s.code.state.workflows['web.yml']!.push(run(30, 'c1', '2026-12-24T08:00:00Z'));
 
     await s.sync('c1');
     expect(s.ev.state.roads.get('web')!.proved).toMatchObject({ sha: 'c1' });

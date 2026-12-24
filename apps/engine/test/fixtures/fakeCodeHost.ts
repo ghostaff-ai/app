@@ -19,7 +19,8 @@ export interface FakeRun {
   id: number;
   sha: string;
   at: string;
-  conclusion: string | null;
+  /** What started it: `push`, `workflow_dispatch`, `pull_request`… */
+  event: string;
   branch: string;
   /** None unless given. */
   jobs?: { name: string; conclusion: string | null }[];
@@ -68,7 +69,7 @@ export function fakeCodeHost(seed: Partial<FakeCode> = {}) {
         .filter((r) => r.branch === branch)
         .sort((a, b) => b.id - a.id)
         .slice(0, 20)
-        .map(({ id, sha, at, conclusion }) => ({ id, sha, at, conclusion })),
+        .map(({ id, sha, at, event }) => ({ id, sha, at, event })),
     jobs: async (runId) => structuredClone(found(Object.values(state.workflows).flat().find((r) => r.id === runId), `actions/runs/${runId}/jobs`).jobs ?? []),
   };
   return { host, state };

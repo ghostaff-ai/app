@@ -66,7 +66,7 @@ describe('commitPr', () => {
   });
 });
 
-const road = (name: string, ...paths: string[]): PlanSourceRoad => ({ name, workflow: 'ci.yml', job: null, paths });
+const road = (name: string, ...paths: string[]): PlanSourceRoad => ({ name, workflow: 'ci.yml', job: 'Deploy', paths });
 const ROADS = [road('engine', 'apps/engine/', 'packages/'), road('app', 'apps/mobile/', 'packages/shared/'), road('web', 'apps/web/')];
 
 describe('roadsFor', () => {
@@ -85,24 +85,32 @@ describe('roadsFor', () => {
   });
 });
 
-const run = (id: number, sha: string, over: Partial<RoadRun> = {}): RoadRun => ({ id, sha, at: `2026-12-${10 + id}T10:00:00Z`, conclusion: 'success', jobs: null, ...over });
 const job = (name: string, conclusion: string | null) => ({ name, conclusion });
+const run = (id: number, sha: string, over: Partial<RoadRun> = {}): RoadRun => ({
+  id,
+  sha,
+  at: `2026-12-${10 + id}T10:00:00Z`,
+  event: 'push',
+  jobs: [job('Deploy engine', 'success')],
+  ...over,
+});
 
 describe('proves', () => {
-  it('is a run that succeeded, for a road the whole run proves', () => {
-    expect(proves(run(1, 'a'))).toBe(true);
-    expect(proves(run(2, 'b', { conclusion: 'failure' }))).toBe(false);
-    expect(proves(run(3, 'c', { conclusion: null }))).toBe(false);
-  });
-
-  it('asks every job of a road with a job to have succeeded, whatever the run did', () => {
-    expect(proves(run(1, 'a', { conclusion: 'failure', jobs: [job('Beta (ios)', 'success'), job('Beta (android)', 'success')] }))).toBe(true);
+  it('asks every matching job to have succeeded, whatever the run says of itself', () => {
+    expect(proves(run(1, 'a', { jobs: [job('Beta (ios)', 'success'), job('Beta (android)', 'success')] }))).toBe(true);
     expect(proves(run(2, 'b', { jobs: [job('Beta (ios)', 'success'), job('Beta (android)', 'failure')] }))).toBe(false);
+    expect(proves(run(3, 'c', { jobs: [job('Deploy engine', null)] }))).toBe(false);
   });
 
   it('is not a run whose matching jobs were all skipped, or that has none', () => {
     expect(proves(run(1, 'a', { jobs: [job('Beta (ios)', 'skipped'), job('Beta (android)', 'skipped')] }))).toBe(false);
     expect(proves(run(2, 'b', { jobs: [] }))).toBe(false);
+  });
+
+  it('is never a run of a pull request: it deploys nothing, whatever branch it names', () => {
+    expect(proves(run(1, 'a', { event: 'pull_request' }))).toBe(false);
+    expect(proves(run(2, 'b', { event: 'pull_request_target' }))).toBe(false);
+    expect(proves(run(3, 'c', { event: 'workflow_dispatch' }))).toBe(true);
   });
 });
 

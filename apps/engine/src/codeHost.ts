@@ -18,9 +18,9 @@ export interface CodeHost {
   commit(sha: string): Promise<CodeCommit>;
   openPulls(): Promise<{ number: number; title: string; headSha: string; updatedAt: string }[]>;
   pullFiles(number: number): Promise<CodeCommit['files']>;
-  /** The 20 newest completed runs of a workflow (its file name) on a branch. */
+  /** The 20 newest completed runs of a workflow (its file name) on a branch, whatever started them. */
   runs(workflow: string, branch: string): Promise<Omit<RoadRun, 'jobs'>[]>;
-  jobs(runId: number): Promise<NonNullable<RoadRun['jobs']>>;
+  jobs(runId: number): Promise<RoadRun['jobs']>;
 }
 
 /** The commits one page of a history gives, GitHub's most. */
@@ -121,11 +121,11 @@ export function githubCodeHost(repo: string, token: string, f: Fetch = fetch): C
       return changed(`pulls/${number}`, await every(`pulls/${number}/files?per_page=100`, (body: GithubFile[]) => body));
     },
     async runs(workflow, branch) {
-      const { body } = await get<{ workflow_runs: { id: number; head_sha: string; updated_at: string; conclusion: string | null }[] }>(
+      const { body } = await get<{ workflow_runs: { id: number; head_sha: string; updated_at: string; event: string }[] }>(
         at(`actions/workflows/${encodeURIComponent(workflow)}/runs?branch=${encodeURIComponent(branch)}&status=completed&per_page=20`),
       );
       // A completed run is last updated when it completes.
-      return body.workflow_runs.map((r) => ({ id: r.id, sha: r.head_sha, at: r.updated_at, conclusion: r.conclusion }));
+      return body.workflow_runs.map((r) => ({ id: r.id, sha: r.head_sha, at: r.updated_at, event: r.event }));
     },
     async jobs(runId) {
       const jobs = await every(`actions/runs/${runId}/jobs?per_page=100`, (body: { jobs: { name: string; conclusion: string | null }[] }) => body.jobs);

@@ -53,15 +53,24 @@ export interface RoadRun {
   sha: string;
   /** When the run completed: GitHub's `updated_at` of a completed run. */
   at: string;
-  conclusion: string | null;
-  /** For a road with `job`, the run's jobs whose name starts with it; null for a road the whole run proves. */
-  jobs: { name: string; conclusion: string | null }[] | null;
+  /** What started it: `push`, `workflow_dispatch`, `pull_request`… */
+  event: string;
+  /** The run's jobs whose name starts with the road's `job`. */
+  jobs: { name: string; conclusion: string | null }[];
 }
 
-/** A run proves its road when it succeeded or, for a road with a job, when there are such jobs and all did. */
+/**
+ * A run started by a pull request: it ran the pull request's code, never the branch's, and deploys nothing, even
+ * when GitHub names the branch as its head (a pull request from `develop` to `main`).
+ */
+export const ofPullRequest = (run: Pick<RoadRun, 'event'>) => run.event === 'pull_request' || run.event === 'pull_request_target';
+
+/**
+ * A run proves its road when its matching jobs ran, at least one, and all succeeded. What the run says of itself is
+ * not asked: a run whose one job was skipped may say it succeeded. A pull request's run proves nothing.
+ */
 export function proves(run: RoadRun): boolean {
-  if (run.jobs === null) return run.conclusion === 'success';
-  return run.jobs.length > 0 && run.jobs.every((job) => job.conclusion === 'success');
+  return !ofPullRequest(run) && run.jobs.length > 0 && run.jobs.every((job) => job.conclusion === 'success');
 }
 
 /**
