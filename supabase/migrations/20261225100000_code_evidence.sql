@@ -36,6 +36,9 @@ create table public.code_commits (
   foreign key (org_id, repo) references public.plan_sources (org_id, repo) on delete cascade
 );
 
+-- code_phase asks for the commits linked to one plan (`plans @> array[…]`) over a history that only grows.
+create index code_commits_plans on public.code_commits using gin (plans);
+
 -- The pull requests linked to a plan.
 create table public.code_pulls (
   org_id uuid not null,

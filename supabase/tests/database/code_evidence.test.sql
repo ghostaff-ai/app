@@ -4,7 +4,7 @@
 -- and they go with their source. A mirrored task's phase (code_phase) is none without linked code, the branch's
 -- name while any linked commit hasn't arrived, and the environment's once all have.
 begin;
-select plan(38);
+select plan(39);
 
 insert into auth.users (id, email) values
   ('00000000-0000-0000-0000-00000000000a', 'ana@example.com'),
@@ -35,7 +35,7 @@ select throws_ok($$ update public.plan_sources set done_env = repeat('a', 41) $$
 select throws_ok($$ update public.plan_sources set roads = '{}' $$, '23514', null, 'roads are a list');
 select lives_ok(
   $$ update public.plan_sources set done_env = 'pre-prod-2', roads = '[{"name":"web","workflow":"web.yml","paths":["apps/web/"]}]' where repo = 'panaderia/app' $$,
-  '... of any length, and another environment may be named');
+  'a list of roads is taken, and an environment named with hyphens and digits');
 
 -- The evidence of one organisation and of the other.
 insert into public.code_commits (org_id, repo, sha, seq, committed_at, author, message) values
@@ -152,6 +152,13 @@ select is(
     (select count(*) from public.code_roads where org_id = '10000000-0000-0000-0000-000000000001'))::text),
   '(0,0,0)',
   'deleting a source deletes its evidence');
+select is(
+  (select row(
+    (select count(*) from public.code_commits where org_id = '10000000-0000-0000-0000-000000000002' and repo = 'panaderia/web'),
+    (select count(*) from public.code_pulls where org_id = '10000000-0000-0000-0000-000000000002' and repo = 'panaderia/web'),
+    (select count(*) from public.code_roads where org_id = '10000000-0000-0000-0000-000000000002' and repo = 'panaderia/web'))::text),
+  '(2,1,1)',
+  '... and none of another organisation''s source of the same repo');
 
 select * from finish();
 rollback;
