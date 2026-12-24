@@ -20,11 +20,13 @@ export const MAX_STORED = 120;
 const memory = new Map<string, unknown>();
 /** Each value in memory as the text the phone keeps: what an answer is compared with. */
 const texts = new Map<string, string>();
-/** Whose latest text isn't on the phone, its write still to come or failed. */
-const unstored = new Set<string>();
+/** The text the phone has for each entry, as far as this session knows; whoever is signed in, so a write still to come isn't lost. */
+const onPhone = new Map<string, string>();
 const inFlight = new Map<string, Promise<unknown>>();
 const listeners = new Map<string, Set<(value: unknown) => void>>();
 let owner: string | null = null;
+/** The writes to the phone, one after another. */
+let writing: Promise<void> = Promise.resolve();
 
 const forgets = new Set<() => void>();
 /** Something else kept in memory for the signed-in person (links.ts), forgotten with what is here: `forget` drops it. */
@@ -34,7 +36,6 @@ export function onForget(forget: () => void): void {
 function forgetMemory(): void {
   memory.clear();
   texts.clear();
-  unstored.clear();
   inFlight.clear();
   forgets.forEach((forget) => forget());
 }
@@ -49,8 +50,14 @@ export function setCacheOwner(userId: string | null): void {
 /** Forgets everything kept, in memory and on the phone: on sign-out. */
 export async function clearCache(): Promise<void> {
   forgetMemory();
-  const keys = (await AsyncStorage.getAllKeys()).filter((k) => k.startsWith(PREFIX));
-  if (keys.length) await AsyncStorage.multiRemove(keys);
+  // After the writes under way, or one would put back what this takes away.
+  const cleared = writing.then(async () => {
+    onPhone.clear();
+    const keys = (await AsyncStorage.getAllKeys()).filter((k) => k.startsWith(PREFIX));
+    if (keys.length) await AsyncStorage.multiRemove(keys);
+  });
+  writing = cleared.catch(() => undefined);
+  await cleared;
 }
 
 const scoped = (key: string) => (owner ? `${owner}:${key}` : null);
@@ -72,13 +79,12 @@ export async function readCache<T>(key: string): Promise<T | undefined> {
     const value = JSON.parse(raw) as T;
     memory.set(k, value);
     texts.set(k, raw);
+    onPhone.set(k, raw);
     return value;
   } catch {
     return undefined;
   }
 }
-
-let writing: Promise<void> = Promise.resolve();
 
 /**
  * Keeps `value` for `key`, and tells every screen showing it. Returns what is kept: the object from before when
@@ -92,7 +98,6 @@ export function writeCache<T>(key: string, value: T): T {
   if (!same) {
     memory.set(k, value);
     texts.set(k, text);
-    unstored.add(k);
     listeners.get(k)?.forEach((l) => l(value));
   }
   // One write at a time, so the index isn't read and written by two at once. A full phone only loses the copy.
@@ -104,15 +109,17 @@ export function writeCache<T>(key: string, value: T): T {
 async function store(k: string, text: string): Promise<void> {
   const raw = await AsyncStorage.getItem(INDEX);
   const before = raw ? (JSON.parse(raw) as string[]) : [];
-  if (unstored.has(k) || !before.includes(k)) {
+  if (onPhone.get(k) !== text || !before.includes(k)) {
+    // Not known while it is written: a write that fails is tried again by the next answer.
+    onPhone.delete(k);
     await AsyncStorage.setItem(PREFIX + k, text);
-    // A newer text is still to be written by its own turn.
-    if (texts.get(k) === text) unstored.delete(k);
+    onPhone.set(k, text);
   }
   if (before[before.length - 1] === k) return;
   const index = [...before.filter((x) => x !== k), k];
   const dropped = index.splice(0, Math.max(0, index.length - MAX_STORED));
   await AsyncStorage.setItem(INDEX, JSON.stringify(index));
+  dropped.forEach((d) => onPhone.delete(d));
   if (dropped.length) await AsyncStorage.multiRemove(dropped.map((d) => PREFIX + d));
 }
 

@@ -186,6 +186,26 @@ describe('an answer that says the same as what is kept', () => {
     expect(await written(() => writeCache('agents:o1', team()))).toEqual([PHONE]);
   });
 
+  it('one still to be written when the person changes reaches the phone all the same', async () => {
+    writeCache('agents:o1', team());
+    await cacheWritten();
+    const next = [{ id: 'a1', name: 'Finanzas' }];
+    writeCache('agents:o1', next);
+    setCacheOwner('bea');
+    await cacheWritten();
+    expect(await AsyncStorage.getItem(PHONE)).toBe(JSON.stringify(next));
+  });
+
+  it('signing out leaves nothing on the phone, a write under way included, and what comes after is written', async () => {
+    writeCache('agents:o1', team());
+    await clearCache();
+    await cacheWritten();
+    expect((await AsyncStorage.getAllKeys()).filter((k) => k.startsWith('ghostaff.cache.'))).toEqual([]);
+    writeCache('agents:o1', team());
+    await cacheWritten();
+    expect(await AsyncStorage.getItem(PHONE)).toBe(JSON.stringify(team()));
+  });
+
   it('is new again once everything was forgotten', async () => {
     writeCache('agents:o1', team());
     await cacheWritten();

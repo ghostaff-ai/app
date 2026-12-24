@@ -294,8 +294,8 @@ export function useDeck(orgId: string | null, userId: string | null = null) {
   const [error, setError] = useState<string | null>(null);
   const { reload: reloadInbox } = inbox;
 
-  // The cards the person asked their agent about («Preguntaste»); a nicety, so a failure shows none. Read with the deck
-  // and not after it: asking changes nothing in the open decisions.
+  // The cards the person asked their agent about («Preguntaste»); a nicety, so a failure leaves those known. Read with
+  // the deck and not after it: asking changes nothing in the open decisions.
   const [asked, setAsked] = useState<ReadonlySet<string>>(new Set());
   // The latest read: one for another organisation, or from before, that lands late is dropped.
   const askedTurn = useRef(0);
@@ -304,7 +304,7 @@ export function useDeck(orgId: string | null, userId: string | null = null) {
     if (!orgId || !userId) return;
     void listAskedDecisions(supabase, orgId, userId)
       .then((s) => mine === askedTurn.current && setAsked(s))
-      .catch(() => mine === askedTurn.current && setAsked(new Set()));
+      .catch(() => undefined);
   }, [orgId, userId]);
   useEffect(() => {
     readAsked();
@@ -312,6 +312,7 @@ export function useDeck(orgId: string | null, userId: string | null = null) {
     const stopBack = connection.onBack(readAsked);
     return () => {
       askedTurn.current++;
+      setAsked(new Set());
       stop();
       stopBack();
     };

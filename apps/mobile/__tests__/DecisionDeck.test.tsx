@@ -283,6 +283,15 @@ describe('useDeck', () => {
       expect(result.current.cards[0]).toBe(cards[0]);
     });
 
+    it('stays as it was when it cannot be read again', async () => {
+      mockAsked.mockImplementation(async () => new Set(['b']));
+      const { result } = await renderHook(() => useDeck('o', 'u'));
+      await waitFor(() => expect(asked(result)).toEqual(['b']));
+      mockAsked.mockImplementation(async () => Promise.reject(new Error('offline')));
+      await act(() => result.current.reload());
+      expect(asked(result)).toEqual(['b']);
+    });
+
     it("a late answer for another organisation isn't taken", async () => {
       const { result, rerender } = await open();
       let late!: (s: ReadonlySet<string>) => void;
