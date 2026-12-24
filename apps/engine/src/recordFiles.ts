@@ -16,8 +16,33 @@ export const MAX_RECORD_TEXT_BYTES = 1024 * 1024;
 /** The longest path the copy keeps (`record_files.path`'s check); a longer one is left out and named. */
 export const MAX_RECORD_PATH = 1024;
 
-/** How many blobs a sync fetches at once. */
-const FETCH_AT_ONCE = 8;
+/** How many files a sync reads at once from one organisation's record: GitHub limits calls in flight. */
+export const FETCH_AT_ONCE = 8;
+
+/**
+ * `fn` over `items`, `atOnce` at a time at most, the results in the items' order. After a failure nothing new
+ * starts, and it throws the earliest failed item's error once what was in flight has ended: whoever catches it
+ * and goes on reading never adds to calls still open.
+ */
+export async function mapAtOnce<T, R>(items: readonly T[], atOnce: number, fn: (item: T) => Promise<R>): Promise<R[]> {
+  const out = new Array<R>(items.length);
+  let next = 0;
+  const failures: { at: number; error: unknown }[] = [];
+  const worker = async () => {
+    while (!failures.length && next < items.length) {
+      const at = next++;
+      try {
+        out[at] = await fn(items[at]!);
+      } catch (error) {
+        failures.push({ at, error });
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(atOnce, items.length) }, worker));
+  const [first] = failures.sort((a, b) => a.at - b.at);
+  if (first) throw first.error;
+  return out;
+}
 
 /** How much a sync hands the store in one write: rows and bytes of text. */
 const SAVE_ROWS = 100;
@@ -88,15 +113,13 @@ export async function projectRecord(store: RecordFilesStore, repo: RecordRepo, o
   let binaries = 0;
   let big = 0;
   for (let i = 0; i < changed.length; i += FETCH_AT_ONCE) {
-    const read = await Promise.all(
-      changed.slice(i, i + FETCH_AT_ONCE).map(async (f): Promise<RecordFile> => {
-        // Over the limit by the tree's own size: listed, never fetched.
-        if (f.size !== null && f.size > MAX_RECORD_TEXT_BYTES) return { path: f.path, content: null, sha: f.sha, size: f.size, updatedBy: null };
-        const blob = await repo.blobBytes(f.sha);
-        const content = blob.length > MAX_RECORD_TEXT_BYTES ? null : textOf(blob);
-        return { path: f.path, content, sha: f.sha, size: blob.length, updatedBy: null };
-      }),
-    );
+    const read = await mapAtOnce(changed.slice(i, i + FETCH_AT_ONCE), FETCH_AT_ONCE, async (f): Promise<RecordFile> => {
+      // Over the limit by the tree's own size: listed, never fetched.
+      if (f.size !== null && f.size > MAX_RECORD_TEXT_BYTES) return { path: f.path, content: null, sha: f.sha, size: f.size, updatedBy: null };
+      const blob = await repo.blobBytes(f.sha);
+      const content = blob.length > MAX_RECORD_TEXT_BYTES ? null : textOf(blob);
+      return { path: f.path, content, sha: f.sha, size: blob.length, updatedBy: null };
+    });
     for (const r of read) {
       if (r.content === null) {
         if (r.size > MAX_RECORD_TEXT_BYTES) big++;

@@ -12,6 +12,7 @@
 import { randomBytes } from 'node:crypto';
 import { Readable } from 'node:stream';
 import type { ReadableStream as WebReadable } from 'node:stream/web';
+import { FETCH_AT_ONCE, mapAtOnce } from './recordFiles';
 import type { HookApi } from './recordPush';
 import type { RecordCommit, RecordRepo } from './recordSync';
 
@@ -118,9 +119,8 @@ export function forgejoRepo(cfg: ForgejoConfig, repo: string, f: Fetch = fetch):
     },
     async files(dir, ref) {
       const list = await entry(dir, ref);
-      const out = [];
-      for (const e of Array.isArray(list) ? list : []) if (e.type === 'file') out.push({ name: e.name, content: await blob(e.sha) });
-      return out;
+      const files = (Array.isArray(list) ? list : []).filter((e) => e.type === 'file');
+      return mapAtOnce(files, FETCH_AT_ONCE, async (e) => ({ name: e.name, content: await blob(e.sha) }));
     },
     async file(path, ref) {
       const e = await entry(path, ref);

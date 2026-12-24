@@ -42,6 +42,22 @@ describe('names', () => {
 });
 
 describe('forgejoRepo', () => {
+  it('reads a folder’s files eight at once, in the folder’s order', async () => {
+    const names = Array.from({ length: 20 }, (_, i) => `f${String(i).padStart(2, '0')}.yaml`);
+    let open = 0;
+    let most = 0;
+    const slow = (async (input: string | URL) => {
+      const sha = /\/git\/blobs\/(.+)$/.exec(String(input))?.[1];
+      if (!sha) return new Response(JSON.stringify(names.map((name) => ({ type: 'file', name, sha: name }))));
+      most = Math.max(most, ++open);
+      await new Promise((r) => setTimeout(r, 2 * (10 - open)));
+      open--;
+      return new Response(JSON.stringify({ encoding: 'base64', content: Buffer.from(sha).toString('base64') }));
+    }) as typeof fetch;
+    expect(await forgejoRepo(CFG, 'records/x', slow).files('por-decidir', 'head1')).toEqual(names.map((name) => ({ name, content: name })));
+    expect(most).toBe(8);
+  });
+
   const repo = 'records/org-1';
   const base = {
     'GET /repos/records/org-1': () => ({ body: { default_branch: 'main' } }),
