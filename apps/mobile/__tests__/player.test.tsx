@@ -77,7 +77,7 @@ jest.mock('@/lib/hooks/useChat', () => {
 let mockAvatars: Record<string, string> = {};
 jest.mock('@/lib/avatars', () => ({
   useAvatars: () => ({ pathOf: (id: string) => mockAvatars[id] ?? null, reload: () => {} }),
-  usePhotoUrl: (path: string | null) => (path ? `https://photos.test/${path}` : null),
+  usePhoto: (path: string | null) => ({ url: path ? `https://photos.test/${path}` : null, failed: () => {} }),
 }));
 const mockSave = jest.fn(async (..._: unknown[]) => ({ positionMs: 0, heard: false, lang: null }));
 const mockDecision = jest.fn(async (..._: unknown[]) => ({ id: 'd1', question: '¿Qué hacemos con los torneos con premio?' }));

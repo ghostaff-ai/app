@@ -41,7 +41,7 @@ jest.mock('@/lib/hooks/usePrograms', () => ({
     reload: async () => {},
   }),
 }));
-jest.mock('@/lib/avatars', () => ({ usePhotoUrl: () => null }));
+jest.mock('@/lib/avatars', () => ({ usePhoto: () => ({ url: null, failed: () => {} }) }));
 
 beforeEach(() => {
   mockPath = '/';

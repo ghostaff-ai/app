@@ -1,7 +1,7 @@
 import type { MyOrganization } from '@ghostaff/shared';
 import { Image, Text, View } from 'react-native';
 import { Icon, User } from '@/components/icons';
-import { usePhotoUrl } from '@/lib/avatars';
+import { usePhoto } from '@/lib/avatars';
 import { useProfile } from '@/lib/profile/ProfileContext';
 import { usePalette } from '@/lib/theme';
 
@@ -12,11 +12,11 @@ import { usePalette } from '@/lib/theme';
 export function SpaceAvatar({ space, size = 28 }: { space: Pick<MyOrganization, 'name' | 'kind' | 'logoPath'>; size?: number }) {
   const c = usePalette();
   const { profile } = useProfile();
-  const url = usePhotoUrl(space.kind === 'company' ? space.logoPath : profile?.avatarPath);
+  const { url, failed } = usePhoto(space.kind === 'company' ? space.logoPath : profile?.avatarPath);
   return (
     <View style={{ width: size, height: size }} className="items-center justify-center overflow-hidden rounded-full bg-ink">
       {url ? (
-        <Image testID="space-photo" source={{ uri: url }} style={{ width: size, height: size }} resizeMode="cover" accessibilityIgnoresInvertColors />
+        <Image testID="space-photo" source={{ uri: url }} style={{ width: size, height: size }} resizeMode="cover" onError={failed} accessibilityIgnoresInvertColors />
       ) : space.kind === 'personal' ? (
         <Icon icon={User} size={size * 0.55} color={c.surface} weight="bold" />
       ) : (

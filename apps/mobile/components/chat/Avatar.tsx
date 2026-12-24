@@ -1,5 +1,5 @@
 import { Image, Text, View } from 'react-native';
-import { useAvatars, usePhotoUrl } from '@/lib/avatars';
+import { useAvatars, usePhoto } from '@/lib/avatars';
 import { personColour } from '@/lib/chat';
 
 export function initials(name: string): string {
@@ -10,7 +10,7 @@ export function initials(name: string): string {
 /** A person's face: their profile photo, or their initials on their colour until they set one. */
 export function Avatar({ name, id, size = 28, path }: { name: string; id: string; size?: number; path?: string | null }) {
   const { pathOf } = useAvatars();
-  const url = usePhotoUrl(path ?? pathOf(id));
+  const { url, failed } = usePhoto(path ?? pathOf(id));
   return (
     <View
       accessibilityElementsHidden
@@ -19,7 +19,7 @@ export function Avatar({ name, id, size = 28, path }: { name: string; id: string
       className="items-center justify-center overflow-hidden"
     >
       {url ? (
-        <Image testID="avatar-photo" source={{ uri: url }} style={{ width: size, height: size }} resizeMode="cover" />
+        <Image testID="avatar-photo" source={{ uri: url }} style={{ width: size, height: size }} resizeMode="cover" onError={failed} />
       ) : (
         <Text style={{ fontSize: size * 0.4 }} className="font-semibold text-white">
           {initials(name)}

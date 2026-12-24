@@ -50,7 +50,8 @@ pictures could tell it was the same photo.
 - Each message keeps its handlers and its list of reactions (`useMessageActions`).
 - The cards' controls go only to messages with such a card (`cardControls`).
 - Every picture's link is kept 50 of its 60 minutes and shared by all who draw it (`lib/links.ts`): the chat's photos,
-  quotes, Archivos, covers and faces. It is forgotten on signing out, and asked again if it ran out on screen.
+  quotes, Archivos, covers and faces. It is also there after reopening the app: the newest hundred stay on the phone,
+  no longer than those 50 minutes. It is forgotten on signing out, and asked again if it doesn't open.
 - A message read again that says the same stays the very object it was (`merge` in `useChat.ts`), and only the first
   read and those after a dropped connection ask for the whole page: the rest ask for the newest 40, and for the page
   when the oldest of those isn't on screen (`__tests__/useThreadCatchUp.test.tsx`).
