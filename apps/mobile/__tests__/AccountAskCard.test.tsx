@@ -44,7 +44,7 @@ const controls = (over: Partial<AskControls> = {}): AskControls => ({
   accountIn: jest.fn(async () => null),
   connectBank: jest.fn(async () => ({ text: 'Conectado.', ok: true })),
   offered: () => undefined,
-  offerPassword: () => false,
+  offerPassword: async () => false,
   ...over,
 });
 

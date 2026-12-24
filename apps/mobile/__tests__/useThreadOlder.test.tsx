@@ -2,7 +2,7 @@
 // (chat-import.md) writes thousands behind them: the chat reads them once it settles, with no gap.
 import type { ChatMessage } from '@ghostaff/shared';
 import { act, renderHook } from '@testing-library/react-native';
-import { addMessage, useThread } from '@/lib/hooks/useChat';
+import { addMessage, useDraftChat, useThread } from '@/lib/hooks/useChat';
 
 const start = Date.parse('2026-12-01T00:00:00Z');
 /** The nth message of the chat, a minute after the one before; `importKey` when it was imported. */
@@ -46,6 +46,8 @@ describe('useThread and a long history', () => {
     mockAll = range(0, 450);
     const { result } = await renderHook(() => useThread('t1'));
     await settle();
+    expect(ids(result.current.messages)).toEqual(ids(range(410, 450)));
+    await act(async () => result.current.loadOlder!());
     expect(ids(result.current.messages)).toEqual(ids(range(150, 450)));
     await act(async () => {
       result.current.loadOlder!();
@@ -56,10 +58,54 @@ describe('useThread and a long history', () => {
     expect(result.current.loadOlder).toBeUndefined();
   });
 
+  it('has the first page read, and shows all of it only when asked for', async () => {
+    mockAll = range(0, 200);
+    const { result } = await renderHook(() => useThread('t1'));
+    await settle();
+    expect(result.current.messages).toHaveLength(40);
+    mockList.mockClear();
+    await act(async () => result.current.loadOlder!());
+    expect(ids(result.current.messages)).toEqual(ids(range(0, 200)));
+    expect(mockList).not.toHaveBeenCalled();
+    expect(result.current.loadOlder).toBeUndefined();
+  });
+
+  it('keeps out of the list a change to one that waits, and shows it with it', async () => {
+    mockAll = range(0, 200);
+    const { result } = await renderHook(() => useThread('t1'));
+    await settle();
+    const edited = { ...msg(100), editedAt: '2026-12-02T00:00:00Z' };
+    await act(async () => mockArrives(edited));
+    expect(ids(result.current.messages)).toEqual(ids(range(160, 200)));
+    await act(async () => result.current.loadOlder!());
+    expect(result.current.messages[100]).toEqual(edited);
+  });
+
+  it('keeps out a change to one further back than all it has read, which would leave a gap', async () => {
+    mockAll = range(0, 700);
+    const { result } = await renderHook(() => useThread('t1'));
+    await settle();
+    await act(async () => mockArrives({ ...msg(100), editedAt: '2026-12-02T00:00:00Z' }));
+    await act(async () => result.current.loadOlder!());
+    expect(ids(result.current.messages)).toEqual(ids(range(361, 700)));
+  });
+
+  it('goes to one that waits without reading, and with no gap', async () => {
+    mockAll = range(0, 700);
+    const { result } = await renderHook(() => useThread('t1'));
+    await settle();
+    mockList.mockClear();
+    await act(async () => expect(await result.current.reach('m450')).toBe(true));
+    expect(ids(result.current.messages)).toEqual(ids(range(400, 700)));
+    expect(mockList).not.toHaveBeenCalled();
+  });
+
   it('loads one written at the same instant as the oldest, when the page ended between the two', async () => {
     mockAll = [{ ...msg(1), id: 'twin' }, ...range(1, 301)];
     const { result } = await renderHook(() => useThread('t1'));
     await settle();
+    expect(ids(result.current.messages)).not.toContain('twin');
+    await act(async () => result.current.loadOlder!());
     expect(ids(result.current.messages)).not.toContain('twin');
     await act(async () => result.current.loadOlder!());
     expect(result.current.messages).toHaveLength(301);
@@ -70,6 +116,15 @@ describe('useThread and a long history', () => {
     const at = (id: string, createdAt: string) => ({ ...msg(0), id, createdAt });
     const list = [at('b', '2026-03-01T10:00:00.001+00:00'), at('c', '2026-03-01T10:00:00.002+00:00'), at('a', '2026-03-01T10:00:00+00:00')].reduce(addMessage, [] as ChatMessage[]);
     expect(ids(list)).toEqual(['a', 'b', 'c']);
+  });
+
+  it("lets a draft's conversation go back to its first message too", async () => {
+    mockAll = range(0, 60);
+    const { result } = await renderHook(() => useDraftChat('t1'));
+    await settle();
+    expect(result.current.messages).toHaveLength(40);
+    await act(async () => result.current.loadOlder!());
+    expect(result.current.messages).toHaveLength(60);
   });
 
   it('has nothing older in a short chat', async () => {
@@ -104,6 +159,25 @@ describe('useThread and a long history', () => {
     await act(async () => mockArrives(msg(1, 'telegram:user1:1')));
     expect(result.current.messages).toHaveLength(300);
     expect(result.current.loadOlder).toBeDefined();
+    expect(mockList).not.toHaveBeenCalled();
+  });
+
+  it('reads an import that lands among what it shows of a longer chat, and no further back', async () => {
+    jest.useFakeTimers();
+    mockAll = range(1000, 1100);
+    const { result } = await renderHook(() => useThread('t1'));
+    await settle();
+    mockList.mockClear();
+    const among = { ...msg(1080, 'telegram:user1:1'), id: 'among' };
+    mockAll = [msg(1, 'telegram:user1:2'), ...range(1000, 1081), among, ...range(1081, 1100)];
+    await act(async () => mockArrives(among));
+    await act(async () => void jest.advanceTimersByTime(2_000));
+    expect(ids(result.current.messages)).toEqual([...ids(range(1060, 1081)), 'among', ...ids(range(1081, 1100))]);
+    expect(result.current.loadOlder).toBeDefined();
+    // One older than all it shows waits behind, as the rest of them.
+    await act(async () => mockArrives(msg(1, 'telegram:user1:2')));
+    await act(async () => void jest.advanceTimersByTime(2_000));
+    expect(ids(result.current.messages)).not.toContain('m1');
     expect(mockList).not.toHaveBeenCalled();
   });
 

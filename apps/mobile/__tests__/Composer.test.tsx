@@ -765,7 +765,7 @@ describe('an app password pasted in the box (mail-from-direccion.md)', () => {
   beforeEach(() => jest.clearAllMocks());
 
   it('is never sent: it leaves the box and goes to the mail card', async () => {
-    const onPassword = jest.fn(() => true);
+    const onPassword = jest.fn(async () => true);
     await render(<Composer placeholder="Escribe aquí" names={names} onSend={onSend} onPassword={onPassword} />);
     await fireEvent.changeText(screen.getByLabelText('Escribe aquí'), `toma ${PASSWORD}`);
     await press('Enviar');
@@ -777,7 +777,7 @@ describe('an app password pasted in the box (mail-from-direccion.md)', () => {
   });
 
   it('with no card to take it, says how to connect the mail, and still sends nothing', async () => {
-    await render(<Composer placeholder="Escribe aquí" names={names} onSend={onSend} onPassword={() => false} />);
+    await render(<Composer placeholder="Escribe aquí" names={names} onSend={onSend} onPassword={async () => false} />);
     await fireEvent.changeText(screen.getByLabelText('Escribe aquí'), PASSWORD);
     await press('Enviar');
     await settle();
@@ -786,7 +786,7 @@ describe('an app password pasted in the box (mail-from-direccion.md)', () => {
   });
 
   it('sends ordinary words as always', async () => {
-    await render(<Composer placeholder="Escribe aquí" names={names} onSend={onSend} onPassword={() => true} />);
+    await render(<Composer placeholder="Escribe aquí" names={names} onSend={onSend} onPassword={async () => true} />);
     await fireEvent.changeText(screen.getByLabelText('Escribe aquí'), 'para esta casa hace falta luz');
     await press('Enviar');
     await settle();

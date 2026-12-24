@@ -145,7 +145,7 @@ describe('an agent asking for MyInvestor in the chat', () => {
     accountIn: jest.fn(async () => null),
     connectBank: jest.fn(async () => null),
     offered: () => undefined,
-    offerPassword: () => false,
+    offerPassword: async () => false,
     ...over,
   });
 

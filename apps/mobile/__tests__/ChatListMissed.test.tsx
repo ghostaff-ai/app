@@ -36,3 +36,36 @@ it('counts what arrives while reading back, and not what loads above', async () 
   await view.rerender(<ChatList {...props} messages={[msg(1), msg(2), msg(3), msg(10), msg(11), msg(12), { ...msg(13), importKey: 'telegram:user1:1' }]} />);
   expect(screen.getByLabelText('Ir al final, 1 nuevos')).toBeOnTheScreen();
 });
+
+describe('the messages before the oldest loaded', () => {
+  const scroll = (y: number) => act(async () => mockScroll({ nativeEvent: { contentOffset: { y }, contentSize: { height: 5000 }, layoutMeasurement: { height: 500 } } }));
+  const open = async () => {
+    const reach = jest.fn();
+    const props = { me: 'u', openedAt: null, readByAll: null, renderMessage: () => null, onReachStart: reach };
+    const view = await render(<ChatList {...props} messages={[msg(10), msg(11)]} />);
+    return { reach, more: () => view.rerender(<ChatList {...props} messages={[msg(1), msg(10), msg(11)]} />) };
+  };
+  const finger = () => act(async () => (mockProps.onScrollBeginDrag as () => void)());
+
+  it('are asked for as the person comes near it, once, and again with a new oldest', async () => {
+    const { reach, more } = await open();
+    await finger();
+    await scroll(3000);
+    expect(reach).not.toHaveBeenCalled();
+    await scroll(1900);
+    await scroll(1800);
+    expect(reach).toHaveBeenCalledTimes(1);
+    await more();
+    await scroll(1700);
+    expect(reach).toHaveBeenCalledTimes(2);
+  });
+
+  it('are not when the list moves by itself, nor at the newest', async () => {
+    const { reach } = await open();
+    await scroll(1000);
+    expect(reach).not.toHaveBeenCalled();
+    await finger();
+    await act(async () => mockScroll({ nativeEvent: { contentOffset: { y: 900 }, contentSize: { height: 1450 }, layoutMeasurement: { height: 500 } } }));
+    expect(reach).not.toHaveBeenCalled();
+  });
+});

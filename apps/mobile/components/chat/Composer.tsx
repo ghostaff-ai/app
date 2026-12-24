@@ -93,7 +93,7 @@ export function Composer({
   /** Where what is typed and not sent is kept (drafts.ts); without it, nothing is. */
   draftKey?: string | null;
   /** Hands an app password taken out of the box to the chat's mail card; false when there is none to take it. */
-  onPassword?: (password: string) => boolean;
+  onPassword?: (password: string) => Promise<boolean>;
   /** Each new value puts the cursor in the box, keyboard up: a reply was just started, to be written there (as in WhatsApp). */
   focusKey?: string | null;
   /** Fewer characters than a message takes: a decision's answer. */
@@ -212,7 +212,7 @@ export function Composer({
     if (found.length) {
       change(rest.replace(/[ \t]{2,}/g, ' ').trim());
       setPasswordNote(
-        onPassword?.(found[0]!)
+        (await onPassword?.(found[0]!))
           ? 'Eso es una contraseña: no la he enviado. Está en la tarjeta del correo, en su campo seguro.'
           : 'Eso parece una contraseña: no la he enviado. Para conectar tu correo, pídeselo a Dirección: te abre una tarjeta segura.',
       );

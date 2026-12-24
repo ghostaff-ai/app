@@ -266,6 +266,7 @@ function Drafting({ draftId }: { draftId: string }) {
           jumpRef={jumpRef}
           startAt={startAt}
           onStarted={onStarted}
+          onReachStart={chat.loadOlder}
           renderMessage={renderMessage}
         />
       )}

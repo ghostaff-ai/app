@@ -2292,7 +2292,7 @@ export function messageFromRow(r: MessageRow): ChatMessage {
 
 export const MESSAGE_COLUMNS = 'id, thread_id, author_kind, author_user, author_agent, author_name, parts, state, steps, step_items, routine_id, reply_to, edited_at, deleted_at, retry_at, stopped_at, import_key, short_of, short_answer, ping, created_at';
 
-/** How many messages a chat opens with, and how many more it loads each time the person scrolls to its top. */
+/** How many messages a chat reads as it opens (its list begins with fewer, useChat.ts), and how many more each time the person scrolls to its top. */
 export const CHAT_PAGE = 300;
 
 /**

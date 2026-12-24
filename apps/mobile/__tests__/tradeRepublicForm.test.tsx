@@ -337,7 +337,7 @@ describe('an agent asking for Trade Republic in the chat', () => {
     accountIn: jest.fn(async () => null),
     connectBank: jest.fn(async () => null),
     offered: () => undefined,
-    offerPassword: () => false,
+    offerPassword: async () => false,
     ...over,
   });
 

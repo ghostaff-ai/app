@@ -24,6 +24,8 @@ import { usePalette } from '@/lib/theme';
 const AWAY = 160;
 /** Closer to the end than this, the person was at the end, and is put back there rather than where they were. */
 const AT_END = 8;
+/** Reading back, the messages before the oldest loaded are asked for this many screens before the person gets to it. */
+const AHEAD = 4;
 /** Reading back, what is opened on screen (a transcript) grows down from where it is. Left to itself, a list that follows its end holds the last row instead and pushes what the person touched up. */
 const KEEP_FIRST = { data: true, size: true, anchor: 'start' } as const;
 export type RenderMessage = (row: Extract<ChatRow, { kind: 'message' }>, ticks: Ticks | null) => ReactNode;
@@ -54,7 +56,7 @@ export function ChatList({
   startAt?: string;
   /** It has gone to `startAt`. */
   onStarted?: () => void;
-  /** The person scrolled up to the oldest message loaded: load the ones before. */
+  /** The person is scrolling up to the oldest message loaded: load the ones before. */
   onReachStart?: () => void;
   /** How much of the list's end is covered by what floats over it (ChatDock): the newest message stays above it. */
   bottomInset?: number;
@@ -173,6 +175,8 @@ export function ChatList({
     }, []),
   );
 
+  /** The oldest message there was when the ones before it were asked for ahead of time: once for each. */
+  const askedBefore = useRef<string | null>(null);
   const onScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
     // Hidden, what the list reports isn't where the person is.
     if (!focused.current) return;
@@ -181,7 +185,12 @@ export function ChatList({
     const isAway = below > AWAY;
     left.current = { atEnd: below <= AT_END, offset: contentOffset.y, anchor: list.current?.anchorVisibleContent({ hold: false }) };
     setAway(isAway);
-    if (Date.now() - touchedAt.current < DAY_PILL_MS) day.current?.scrolled();
+    if (Date.now() - touchedAt.current >= DAY_PILL_MS) return;
+    day.current?.scrolled();
+    const oldest = messages[0]?.id ?? null;
+    if (!isAway || !onReachStart || askedBefore.current === oldest || contentOffset.y > AHEAD * layoutMeasurement.height) return;
+    askedBefore.current = oldest;
+    onReachStart();
   };
 
   const ticksOf = (m: ChatMessage): Ticks | null => {
