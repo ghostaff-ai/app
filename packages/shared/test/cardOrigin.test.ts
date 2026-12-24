@@ -1,6 +1,6 @@
 import { createClient } from '@supabase/supabase-js';
 import { describe, expect, it } from 'vitest';
-import { actionCardFromRow, cardOrigin, decisionFromRow, decisionMessage, type DecisionRow, listMessagesBackTo, proposalCardFromRow } from '../src/services';
+import { actionCardFromRow, cardOrigin, decisionFromRow, decisionMessage, type DecisionRow, getMessage, listMessagesBackTo, proposalCardFromRow } from '../src/services';
 
 // Where a card started and the conversation around it (card-screen.md, PR 4).
 
@@ -92,6 +92,16 @@ describe('cardOrigin', () => {
     const { client } = recordingClient([[message('m9', '2026-12-07T09:59:59Z'), message('m8', '2026-12-07T09:50:00Z')]]);
     const v = await cardOrigin(client, { threadId: 't1', before: '2026-12-07T10:00:00Z' });
     expect(v).toMatchObject({ threadId: 't1', messageId: 'm9' });
+  });
+});
+
+describe('one message of a thread', () => {
+  it('is read by its id within its thread, and null when it is not there or not seen', async () => {
+    const { client, urls } = recordingClient([message('m1', '2026-12-01T10:00:00Z'), null]);
+    expect(await getMessage(client, 't1', 'm1')).toMatchObject({ id: 'm1', threadId: 't1', authorName: 'Finanzas' });
+    expect(urls[0]!.searchParams.get('id')).toBe('eq.m1');
+    expect(urls[0]!.searchParams.get('thread_id')).toBe('eq.t1');
+    expect(await getMessage(client, 't1', 'm2')).toBeNull();
   });
 });
 

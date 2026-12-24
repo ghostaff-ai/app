@@ -4,10 +4,11 @@
 // (docs/incidents/2026-11-30-chat-reply-missed.md). After the person writes, the chat reads
 // its messages again a few times while it waits for the answer, so a lost event costs
 // seconds, not the reply.
-import type { ChatMessage } from '@ghostaff/shared';
+import { type ChatMessage, TEXTS } from '@ghostaff/shared';
 import { act, renderHook } from '@testing-library/react-native';
 import { connection } from '@/lib/connection';
 import { useThread } from '@/lib/hooks/useChat';
+import { replyFailed } from '@/lib/replyFailures';
 
 const mine: ChatMessage = {
   id: 'm1',
@@ -109,6 +110,27 @@ describe('useThread after the person writes', () => {
     });
     expect(mockList.mock.calls.length).toBe(reads);
   });
+});
+
+it('no longer says there was no connection once it is back, whatever could not be read', async () => {
+  jest.useFakeTimers();
+  const real = globalThis.fetch;
+  const { result } = await renderHook(() => useThread('t1'));
+  await act(async () => {});
+  // A card's reply that couldn't start, or older messages: not the read that `load` repeats.
+  await act(async () => replyFailed('t1', TEXTS.network));
+  expect(result.current.error).toBe(TEXTS.network);
+  globalThis.fetch = (async () => {
+    throw new TypeError('Failed to fetch');
+  }) as unknown as typeof fetch;
+  await act(async () => {
+    connection.doubt();
+    await jest.advanceTimersByTimeAsync(5_000);
+  });
+  await act(async () => connection.reached());
+  expect(result.current.error).toBeNull();
+  globalThis.fetch = real;
+  jest.useRealTimers();
 });
 
 it('reads again when the service is back, and no longer says it could not', async () => {

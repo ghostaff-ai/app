@@ -9,7 +9,7 @@ import { EmojiPicker } from '@/components/chat/EmojiPicker';
 import { clock, LiveWave } from '@/components/chat/RecordingBar';
 import { UnsentNotePlayer } from '@/components/chat/UnsentNotePlayer';
 import { ArrowUp, Camera, CaretLeft, CaretUp, Eye, FileText, Icon, ImageSquare, LockSimple, Microphone, Paperclip, Pause, PaperPlaneRight, Smiley, Trash } from '@/components/icons';
-import { Announced } from '@/components/ui';
+import { Announced, Button } from '@/components/ui';
 import type { AttachKind, ReadyFile } from '@/lib/attach';
 import { tap } from '@/lib/haptics';
 import { holdMove, holdRelease } from '@/lib/hold';
@@ -595,6 +595,23 @@ export function ReadOnlyComposer({ note }: { note: string | null }) {
       <View className="flex-row items-center justify-center rounded-3xl bg-theirs px-4 py-3">
         <Icon icon={Eye} size={18} color={c.muted} weight="regular" />
         <Text className="ml-2 text-center text-footnote text-muted">Solo lectura{note ? `. ${note}` : ''}</Text>
+      </View>
+    </View>
+  );
+}
+
+/** In the text box's place while whether the person may write isn't known: its shape as it is read, and why with `onRetry` once it couldn't be. */
+export function UnknownComposer({ onRetry }: { onRetry: (() => void) | null }) {
+  const insets = useSafeAreaInsets();
+  return (
+    <View className="px-4 pt-3" style={{ paddingBottom: Math.max(16, insets.bottom) }}>
+      <View className="min-h-[52px] flex-row flex-wrap items-center justify-center gap-x-3 rounded-3xl bg-theirs px-4 py-1">
+        {onRetry ? (
+          <>
+            <Text className="shrink text-center text-footnote text-muted">No hemos podido comprobar si puedes escribir aquí.</Text>
+            <Button label="Reintentar" variant="plain" size="small" onPress={onRetry} />
+          </>
+        ) : null}
       </View>
     </View>
   );

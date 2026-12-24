@@ -5,6 +5,7 @@ import { ActivityIndicator, FlatList, Pressable, Text, TextInput, View } from 'r
 import { Icon, MagnifyingGlass, X } from '@/components/icons';
 import { Button, ErrorText } from '@/components/ui';
 import { dayLabel, timeOf } from '@/lib/chat';
+import { MESSAGE_GONE, NOT_REACHED } from '@/lib/hooks/useGoToMessage';
 import { useChatSearch } from '@/lib/hooks/useChatSearch';
 import { usePalette } from '@/lib/theme';
 
@@ -38,10 +39,10 @@ export function ChatSearch({
     setGoing(id);
     setNotGone(null);
     const problem = await onPick(id).then(
-      (there) => (there ? null : 'Ese mensaje ya no está en el chat.'),
+      (there) => (there ? null : MESSAGE_GONE),
       (e: unknown) => {
         console.warn('[chat] going to a message', e);
-        return 'No hemos podido ir a ese mensaje. Prueba de nuevo.';
+        return NOT_REACHED;
       },
     );
     if (latest.current !== id) return;

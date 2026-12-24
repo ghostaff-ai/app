@@ -1,13 +1,23 @@
+import { saysNoConnection } from '@ghostaff/shared';
 import { Linking, Platform, Pressable, Text, View } from 'react-native';
 import { Announced } from '@/components/ui';
+import { useTrouble } from '@/lib/connection';
 import { CAMERA_DENIED } from '@/lib/hooks/useMessageActions';
 
+/** Leaves out what the app's own line already says on top of every screen (ConnectionLine): that there is no connection. */
+export function useUnsaid(): (text: string | null) => string | null {
+  const trouble = useTrouble();
+  return (text) => (text && trouble && saysNoConnection(text) ? null : text);
+}
+
 /**
- * A chat's error line, above the box. A refused camera gets «Abrir ajustes»
+ * A chat's error line, above the box: the first of `texts` the line on top doesn't say already. A refused camera gets «Abrir ajustes»
  * beside it on a phone (Android stops asking after the second «No permitir»,
  * iOS after the first), so turning it on is one tap away.
  */
-export function ChatError({ text }: { text: string | null }) {
+export function ChatError({ texts }: { texts: Array<string | null> }) {
+  const unsaid = useUnsaid();
+  const text = texts.map(unsaid).find((t) => t !== null);
   if (!text) return null;
   const settings = text === CAMERA_DENIED && Platform.OS !== 'web';
   return (

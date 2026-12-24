@@ -28,3 +28,46 @@ it('goes to the last one picked', async () => {
   await act(async () => arrive.m2!(true));
   expect(result.current).toMatchObject({ searching: false, startAt: 'm2' });
 });
+
+describe('a quote or the pinned message', () => {
+  const start = async (inList: string[]) => {
+    arrive = {};
+    const onError = jest.fn();
+    const { result } = await renderHook(() => useGoToMessage(reach, undefined, onError));
+    const went = jest.fn((id: string) => inList.includes(id));
+    result.current.jumpRef.current = went;
+    return { result, onError, went };
+  };
+
+  it('goes at once to one that is loaded', async () => {
+    const { result, went } = await start(['m1']);
+    await act(async () => result.current.jumpTo('m1'));
+    expect(went).toHaveBeenCalledWith('m1');
+    expect(arrive).toEqual({});
+    expect(result.current.startAt).toBeUndefined();
+  });
+
+  it('loads the chat back to one that is not', async () => {
+    const { result, onError } = await start([]);
+    await act(async () => result.current.jumpTo('m1'));
+    await act(async () => arrive.m1!(true));
+    expect(result.current.startAt).toBe('m1');
+    expect(onError).not.toHaveBeenCalled();
+  });
+
+  it('says so when it is no longer there', async () => {
+    const { result, onError } = await start([]);
+    await act(async () => result.current.jumpTo('m1'));
+    await act(async () => arrive.m1!(false));
+    expect(onError).toHaveBeenCalledWith('Ese mensaje ya no está en el chat.');
+  });
+
+  it('closes the search to go to it, whose list is not on screen', async () => {
+    const { result, went } = await start(['m1']);
+    await act(async () => result.current.setSearching(true));
+    await act(async () => result.current.jumpTo('m1'));
+    expect(went).not.toHaveBeenCalled();
+    await act(async () => arrive.m1!(true));
+    expect(result.current).toMatchObject({ searching: false, startAt: 'm1' });
+  });
+});

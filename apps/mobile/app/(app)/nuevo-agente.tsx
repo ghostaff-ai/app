@@ -2,7 +2,7 @@ import { AGENT_EXAMPLES, canStartDraft, describeError } from '@ghostaff/shared';
 import { agentHello, createAgentDraft, decideAction, isMainAgent, startAgentDraft, tryAgentDraft } from '@ghostaff/shared/services';
 import { router, Stack, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useHeaderHeight } from 'expo-router/react-navigation';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ScrollView, Text, View } from 'react-native';
 import { ChatError } from '@/components/chat/ChatError';
 import { ChatList, type RenderMessage } from '@/components/chat/ChatList';
@@ -19,6 +19,8 @@ import { useAgentDraft } from '@/lib/hooks/useAgentDraft';
 import { useAgents } from '@/lib/hooks/useAgents';
 import { letAgentAnswer, useDraftChat, useMembers, writingReply } from '@/lib/hooks/useChat';
 import { useEngine } from '@/lib/hooks/useConnections';
+import { useActionError } from '@/lib/hooks/useActionError';
+import { useGoToMessage } from '@/lib/hooks/useGoToMessage';
 import { useGuideCards } from '@/lib/hooks/useGuideCards';
 import { useMessageActions } from '@/lib/hooks/useMessageActions';
 import type { RecordedNote } from '@/lib/hooks/useVoiceNote';
@@ -126,11 +128,10 @@ function Drafting({ draftId }: { draftId: string }) {
   const { items: agents, reload: reloadAgents } = useAgents(orgId);
   const { members } = useMembers(orgId);
   const chat = useDraftChat(draft?.threadId ?? null);
-  const [actionError, setActionError] = useState<string | null>(null);
+  const [actionError, setActionError] = useActionError();
   const [starting, setStarting] = useState(false);
   const [trying, setTrying] = useState(false);
-  const jump = useRef<((id: string) => void) | null>(null);
-  const jumpTo = useCallback((id: string) => jump.current?.(id), []);
+  const { startAt, onStarted, jumpRef, jumpTo } = useGoToMessage(chat.reach, undefined, setActionError);
 
   // While the conversation is on screen, its pushes aren't shown.
   const { setOnScreen } = usePush();
@@ -177,6 +178,7 @@ function Drafting({ draftId }: { draftId: string }) {
     me,
     canWrite: true,
     pinned: chat.pinned,
+    pinnedOlder: chat.pinnedOlder,
     agents: [],
     send: chat.send,
     sendVoice: engine ? chat.sendVoice : undefined,
@@ -261,11 +263,13 @@ function Drafting({ draftId }: { draftId: string }) {
           me={me}
           openedAt={chat.openedAt}
           readByAll={chat.readByAll}
-          jumpRef={jump}
+          jumpRef={jumpRef}
+          startAt={startAt}
+          onStarted={onStarted}
           renderMessage={renderMessage}
         />
       )}
-      <ChatError text={chat.error ?? actionError} />
+      <ChatError texts={[chat.error, actionError]} />
       <View className="px-4 pb-1 pt-2">
         <View className="flex-row gap-3">
           <View className="flex-1">

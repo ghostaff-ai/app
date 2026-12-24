@@ -2330,6 +2330,13 @@ export async function searchMessages(client: SupabaseClient, threadId: string, q
   return { found, next: last && found.length === SEARCH_PAGE ? { createdAt: last.createdAt, id: last.id } : null };
 }
 
+/** One message of a thread, whatever its age (the pinned one). Null when it isn't in this thread, or the person doesn't see it. */
+export async function getMessage(client: SupabaseClient, threadId: string, messageId: string): Promise<ChatMessage | null> {
+  const { data, error } = await client.from('messages').select(MESSAGE_COLUMNS).eq('id', messageId).eq('thread_id', threadId).maybeSingle<MessageRow>();
+  if (error) throw error;
+  return data ? messageFromRow(data) : null;
+}
+
 /**
  * A thread's messages from `messageId` up to `before`, oldest first: what the chat loads back to a message older
  * than its window (listMessages), so a card's «Ver en el chat» or its search can go to it. Those of the moment

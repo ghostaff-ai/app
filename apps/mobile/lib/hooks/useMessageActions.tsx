@@ -61,7 +61,9 @@ export function useMessageActions(opts: {
   sendFiles?: (files: ReadyFile[], caption: string, quoted?: string | null) => Promise<void>;
   /** Which chat this is, where one screen can turn into another's: what was picked for one never goes to the other. */
   chat?: string | null;
-  /** Scrolls the list to a message (ChatList's jumpTo). The same function on every render, or the messages draw again. */
+  /** The pinned message when it isn't among `messages`, being older than the ones loaded. */
+  pinnedOlder?: ChatMessage | null;
+  /** Goes to a message, loading the chat back to it if need be (useGoToMessage). The same function on every render, or the messages draw again. */
   jumpTo: (messageId: string) => void;
   onError: (e: string) => void;
 }) {
@@ -339,7 +341,8 @@ export function useMessageActions(opts: {
     }
   };
 
-  const pinnedMessage = pinned ? messages.find((m) => m.id === pinned && !m.deletedAt) ?? null : null;
+  const pinnedNow = pinned ? (messages.find((m) => m.id === pinned) ?? (opts.pinnedOlder?.id === pinned ? opts.pinnedOlder : null)) : null;
+  const pinnedMessage = pinnedNow && !pinnedNow.deletedAt ? pinnedNow : null;
   const pinnedBar: ReactNode = pinnedMessage ? (
     <PinnedBar message={pinnedMessage} onPress={() => jumpTo(pinnedMessage.id)} onUnpin={canWrite ? () => void actions.pin(null).catch(fail) : undefined} />
   ) : null;

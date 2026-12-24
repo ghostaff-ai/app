@@ -1,7 +1,7 @@
 import { render, screen, fireEvent } from '@testing-library/react-native';
 import { Linking } from 'react-native';
 import { router } from 'expo-router';
-import { Markdown } from '@/components/chat/Markdown';
+import { hasTable, Markdown } from '@/components/chat/Markdown';
 
 jest.mock('expo-router', () => ({ Link: jest.requireActual('../test/routerLink').Link, router: { push: jest.fn() } }));
 const mockOpenFile = jest.fn(async () => {});
@@ -177,6 +177,34 @@ describe('Markdown', () => {
     await render(<Markdown text={'| a | b |\n|---|---|\n| 1 | 2 |'} names={[]} />);
     expect(allText()).toContain('1');
     expect(allText()).toContain('b');
+  });
+
+  it('draws a table as rows and columns, without its bars and dashes', async () => {
+    await render(<Markdown text={'| Día | Ventas |\n|---|---:|\n| Lunes | **1.240** |\n| Martes | |'} names={[]} />);
+    for (const cell of ['Día', 'Ventas', 'Lunes', '1.240', 'Martes']) expect(screen.getByText(cell, { includeHiddenElements: true })).toBeTruthy();
+    expect(allText()).not.toMatch(/\||---|\*\*/);
+    expect(screen.getByLabelText('Día: Lunes, Ventas: 1.240')).toBeTruthy();
+    expect(screen.getByLabelText('Día: Martes, Ventas: —')).toBeTruthy();
+    expect(screen.getByText('Ventas', { includeHiddenElements: true })).toHaveStyle({ textAlign: 'right' });
+  });
+
+  it('keeps a link in a table one that opens, not swallowed by its row', async () => {
+    const open = jest.spyOn(Linking, 'openURL').mockResolvedValue();
+    await render(<Markdown text={'| Qué |\n|---|\n| [web](https://ghostaff.ai) |'} names={[]} />);
+    expect(screen.queryByLabelText(/Qué: web/)).toBeNull();
+    await fireEvent.press(screen.getByText('web'));
+    expect(open).toHaveBeenCalledWith('https://ghostaff.ai');
+    open.mockRestore();
+  });
+
+  it.each([
+    ['| a | b |\n|---|---|\n| 1 | 2 |', true],
+    ['Hola\n\na | b\n:-- | --:\n1 | 2', true],
+    ['uno | dos', false],
+    ['Título\n---\nmás', false],
+    ['```\n| a |\n|---|\n```', false],
+  ])('knows whether %j holds a table, which takes the bubble whole', (text, has) => {
+    expect(hasTable(text)).toBe(has);
   });
 
   it('renders headings, quotes, code and rules without leaking markers', async () => {

@@ -1,4 +1,5 @@
 import { describeError } from '@ghostaff/shared';
+import { useUnsaid } from '@/components/chat/ChatError';
 import type { Agent, ChatMessage } from '@ghostaff/shared';
 import { agentJob, answerPhotoProposal } from '@ghostaff/shared/services';
 import { router, useFocusEffect } from 'expo-router';
@@ -78,6 +79,7 @@ export function AgentPage({
     void reloadCollections();
   }, [refreshKey, reloadOverview, reloadCollections]);
 
+  const unsaid = useUnsaid();
   const asks = useMemo(() => (chatError ? [] : pendingWidgetAsks(messages, agent.id, new Date())), [chatError, messages, agent.id]);
   // Read on each tick, not only when a message arrives: the minutes are what end it.
   const lately = askedLately(messages, new Date());
@@ -173,7 +175,7 @@ export function AgentPage({
           </View>
         </View>
       ) : null}
-      <ErrorText>{chatError ?? (answerError && !proposal ? answerError : null)}</ErrorText>
+      <ErrorText>{unsaid(chatError) ?? (answerError && !proposal ? answerError : null)}</ErrorText>
     </ScrollView>
   );
 }

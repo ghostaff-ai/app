@@ -18,7 +18,7 @@ import { createContext, type ReactNode, useContext, useState } from 'react';
 import { type LayoutChangeEvent, Pressable, Text, View } from 'react-native';
 import Svg, { Circle, Line, Polyline, Rect, Text as SvgText } from 'react-native-svg';
 import { verdictTones } from '@/components/photo/verdict';
-import { SideScroll } from '@/components/SideScroll';
+import { TableGrid } from '@/components/TableGrid';
 import { shortTime } from '@/lib/chat';
 import { shortDate } from '@/lib/format';
 import { tap } from '@/lib/haptics';
@@ -337,32 +337,7 @@ function TableView({ b }: { b: TableBlock }) {
       <Text accessibilityRole="header" className="mb-2 text-footnote font-semibold text-ink">
         {b.title}
       </Text>
-      {/* More than fit on a phone scroll sideways, with the indicator saying there are more. */}
-      <SideScroll contentContainerClassName="min-w-full">
-        <View className="flex-1">
-          <View className="flex-row border-b border-line pb-1.5" importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
-            {b.header.map((h, j) => (
-              <Text key={j} className="min-w-[96px] flex-1 pr-2 text-caption font-semibold text-muted">
-                {h}
-              </Text>
-            ))}
-          </View>
-          {b.rows.map((r, i) => (
-            <View
-              key={i}
-              className={`flex-row py-1.5 ${i > 0 ? 'border-t border-line' : ''}`}
-              accessible
-              accessibilityLabel={r.map((cell, j) => `${b.header[j] ?? ''}: ${cell || '—'}`).join(', ')}
-            >
-              {r.map((cell, j) => (
-                <Text key={j} className="min-w-[96px] flex-1 pr-2 text-footnote text-ink">
-                  {cell}
-                </Text>
-              ))}
-            </View>
-          ))}
-        </View>
-      </SideScroll>
+      <TableGrid header={b.header} rows={b.rows} labels={b.rows.map((r) => r.map((cell, j) => `${b.header[j] ?? ''}: ${cell || '—'}`).join(', '))} />
     </Card>
   );
 }
