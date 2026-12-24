@@ -24,6 +24,8 @@ import { usePalette } from '@/lib/theme';
 const AWAY = 160;
 /** Closer to the end than this, the person was at the end, and is put back there rather than where they were. */
 const AT_END = 8;
+/** Reading back, what is opened on screen (a transcript) grows down from where it is. Left to itself, a list that follows its end holds the last row instead and pushes what the person touched up. */
+const KEEP_FIRST = { data: true, size: true, anchor: 'start' } as const;
 export type RenderMessage = (row: Extract<ChatRow, { kind: 'message' }>, ticks: Ticks | null) => ReactNode;
 
 export function ChatList({
@@ -211,12 +213,12 @@ export function ChatList({
             <View className={item.key === flash ? 'bg-sunk' : ''}>{renderMessage(item, ticksOf(item.message))}</View>
           )
         }
-        estimatedItemSize={64}
+        estimatedItemSize={115}
         extraData={listExtra}
         alignItemsAtEnd
         initialScrollAtEnd
         maintainScrollAtEnd
-        maintainVisibleContentPosition
+        maintainVisibleContentPosition={KEEP_FIRST}
         onScroll={onScroll}
         onStartReached={onReachStart}
         onScrollBeginDrag={() => {

@@ -14,7 +14,7 @@ const mockMsg = (n: number): ChatMessage =>
 const mockAll = Array.from({ length: 700 }, (_, n) => mockMsg(n));
 
 /** What the screen hands the list: its rows, and what to do at the top. Nothing is drawn. */
-let mockListProps: { data: { key: string }[]; onStartReached?: () => void };
+let mockListProps: { data: { key: string }[]; onStartReached?: () => void; maintainVisibleContentPosition?: unknown };
 const mockGoes = jest.fn();
 jest.mock('@legendapp/list/react-native', () => {
   const React = require('react');
@@ -192,4 +192,9 @@ it('going to one of the first messages asks for no more above, which would move 
   await open(Chat, { m: 'm6' });
   expect(shown()).toEqual(mockAll.map((m) => m.id));
   expect(mockListProps.onStartReached).toBeUndefined();
+});
+
+it('holds the first message on screen, so a transcript opened while reading back grows down', async () => {
+  await open(Chat);
+  expect(mockListProps.maintainVisibleContentPosition).toEqual({ data: true, size: true, anchor: 'start' });
 });
