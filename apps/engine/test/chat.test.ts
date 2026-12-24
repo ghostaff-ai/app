@@ -3844,6 +3844,25 @@ describe('a reply as it is written', () => {
     expect(t.updates[0]).toEqual({ id: expect.any(String), steps: [reading, writing], text: 'Vamos bien.' });
   });
 
+  it('a reply that fails while a write is in flight still keeps the step it failed on', async () => {
+    const t = reply(
+      0,
+      async ({ onText, onTool }) => {
+        onText('Miro tu calendario.');
+        onTool('google_calendar_list_events', {});
+        throw new Error('model down');
+      },
+      looking,
+    );
+    const update = t.chatDeps.chat.updateReply;
+    t.chatDeps.chat.updateReply = async (id, patch) => {
+      await pause(5);
+      await update(id, patch);
+    };
+    await t.run();
+    expect(t.updates.at(-1)).toMatchObject({ state: 'failed', steps: [reading, writing, { text: 'Mirando el calendario', kind: 'calendar' }] });
+  });
+
   it('writes nothing more once it is stopped, not even what it had waiting', async () => {
     const t = reply(40, async ({ onText, signal }) => {
       onText('Empiezo');

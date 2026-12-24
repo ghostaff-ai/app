@@ -1441,7 +1441,7 @@ async function writeReply(
     log.error('engine.chat.reply.failed', { error: nameOnly(e) });
     await live.close();
     const said = text.trim() ? `${text.trim()}\n\n${FAILED}` : FAILED;
-    await deps.chat.updateReply(replyId, { ...withCards(said), state: 'failed' }).catch(() => {});
+    await deps.chat.updateReply(replyId, { ...withCards(said), steps, state: 'failed' }).catch(() => {});
     return { text: said, ok: false };
   } finally {
     if (watch) clearInterval(watch);
