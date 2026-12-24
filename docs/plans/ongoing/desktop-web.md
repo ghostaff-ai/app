@@ -56,6 +56,15 @@ What every visit to `/app` downloads before it shows anything: `index.html`'s sc
 - **The URL polyfill is the phones' only** (`lib/urlPolyfill.native.ts`).
 - **Held by** `__tests__/webFirstLoad.test.ts` (the imports, on each pull request) and `scripts/check-first-load.mjs` (the build itself).
 
+**After a deploy**, which is most visits (`develop` is published many times a day), the browser keeps the packages and downloads only our code (2026-12-24). Two pieces, both only in the hosted build:
+
+- **Each module's number comes from its path** (`scripts/web-module-ids.js`, used by `metro.config.js` when `WEB_BASE_URL` is set), with the packages in a range of their own. Metro counts modules in order, so one new file used to change every package's code. These numbers are longer: 19 KB more on a visit with nothing kept. Two files with one number stop the build.
+- **`scripts/finish-web-build.mjs <folder>`, after the export**, moves the packages out of `__common` and `entry` into `__vendor-<hash>.js`, and has `index.html` ask at once for Equipo's files and the headings' font, which were found one after another. `expo-constants` stays with our code: it carries the app's config. A build it doesn't recognise makes it fail and is left untouched (`__tests__/finishWebBuild.test.ts`). An export without this step works as before.
+
+Measured between two builds of commits 13 hours apart, whose `__vendor` file had the same name: the first visit after the deploy downloads 243 KB of JavaScript instead of 726, and the team shows in 0.57 s instead of 1.32 on an emulated 4G, 0.34 instead of 0.84 on wifi (medians of 5). With nothing kept it is 1.43 s instead of 1.81 on 4G.
+
+`scripts/smoke-web-build.mjs <folder>` then opens the build in a headless browser, cut off from the network, and fails unless the sign-in screen shows without errors. It needs Chrome or Chromium, which GitHub's ubuntu runners have. ghostaff-ai/web's `scripts/build-with-app.sh` has to call both scripts for ghostaff.ai to have this.
+
 Expo's granular splitting (`experiments.chunking`, SDK 58, experimental) was measured and left off: signed out it saves 211 KB more (770 → 559 KB of code), but the signed-in team takes 66 files instead of 7 for 95 KB less, and an agent's chat downloads 35 KB more in 93 files. What is left in the first load, raw: Expo Router 459 KB, react-native-web 308, the icons 283 (every weight of each), react-dom 209, react-resizable-panels 177 (used on a desktop only), the services 172, the chat's list 170, Supabase's sign-in 129, the brands' logos 36.
 
 ## Order
