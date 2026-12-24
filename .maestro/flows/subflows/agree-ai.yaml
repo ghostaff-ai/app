@@ -1,0 +1,10 @@
+appId: ${APP_ID}
+name: Say yes to the AI getting your data, the last step before the tabs
+---
+# Once per person (docs/plans/ongoing/public-release.md). The seeded company's owners said it already (scripts/e2e/seed.sh).
+- extendedWaitUntil:
+    visible:
+      id: "ai-consent-agree"
+    timeout: 60000
+- tapOn:
+    id: "ai-consent-agree"

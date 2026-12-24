@@ -10,6 +10,7 @@ interface Extra {
   google?: GoogleClientIds;
   e2e?: boolean;
   shareGroup?: string;
+  legalSite?: string;
 }
 
 /** Google sign-in's OAuth client ids for this env (public; see app.config.ts). */
@@ -35,3 +36,5 @@ export const EXPORTS_READY: Record<AppEnv, boolean> = { dev: true, beta: true, p
 export const exportsReady = EXPORTS_READY[appEnv] && !!engineUrl;
 /** The iPhone's App Group shared with the share extension (share-sheet.md); empty where there is none. */
 export const shareGroup = extra.shareGroup ?? '';
+/** Where the privacy policy and the terms are, or null while this environment has no site serving them (app.config.ts). */
+export const LEGAL = extra.legalSite ? { privacy: `${extra.legalSite}/privacidad`, terms: `${extra.legalSite}/terminos` } : null;

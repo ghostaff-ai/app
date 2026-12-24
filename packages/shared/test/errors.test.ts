@@ -49,6 +49,7 @@ describe('describeError', () => {
 
   it("says our functions' own messages in Spanish", () => {
     expect(describeError(pg('54000', 'too many organisations')).text).toBe('Ya tienes demasiados espacios.');
+    expect(describeError(pg('54000', 'too many reports today')).text).toBe('Hoy ya has denunciado muchos mensajes. Prueba mañana.');
     expect(describeError(pg('23505', 'already a member')).text).toBe('Esa persona ya está en la empresa.');
     expect(describeError(pg('42501', 'only an owner invites')).text).toBe('Solo quien es propietario puede hacerlo.');
     expect(describeError(pg('P0002', 'decision not found'))).toEqual({ kind: 'notFound', text: TEXTS.notFound, retry: false });

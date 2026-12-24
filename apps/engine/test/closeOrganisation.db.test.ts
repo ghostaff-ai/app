@@ -52,6 +52,8 @@ const STARTS_NOTHING: Record<string, string> = {
   closedPurged: 'the deletion itself',
   accountsPurged: 'the deletion of accounts',
   leadsForgotten: 'only deletes',
+  reportsTold: 'tells Ghostaff’s own space, never the closed one',
+  reportsForgotten: 'only deletes',
   questionsHeld: 'goes by memberships: there are none',
   pushes: 'closing drops what was waiting, and nothing new is said',
   usage: 'counts, for Ghostaff',

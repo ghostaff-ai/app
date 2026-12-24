@@ -710,7 +710,7 @@ export const MessageView = memo(function MessageView({
           <AgentAudio key={a.path} part={a} author={message.authorName} />
         ))}
         {files.map((f) => (
-          <FileBubble key={f.path} part={f} mine={false} />
+          <FileBubble key={f.path} part={f} mine={false} onHold={message.state === 'working' ? undefined : onMenu} />
         ))}
         {actions.map((a) => (
           // An action is decided once the agent has finished writing its message.
@@ -802,7 +802,7 @@ export const MessageView = memo(function MessageView({
       {proposalQuote ? <ProposalQuote part={proposalQuote} mine={mine} /> : null}
       {quoteBlocks(mine)}
       {files.map((f) => (
-        <FileBubble key={f.path} part={f} mine={mine} />
+        <FileBubble key={f.path} part={f} mine={mine} onHold={onMenu} />
       ))}
       {!voice && firstLink(text) ? <LinkCard url={firstLink(text)!} mine={mine} /> : null}
       {content}

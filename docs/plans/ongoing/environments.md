@@ -2,7 +2,7 @@
 
 **Priority:** high — production will hold customers' AI keys and mailboxes; today the only engine talks to the beta database, and deploys are run by hand
 **Gate:** blocked:a founder readies production's Supabase and lands `develop` into `main` (the first release, decided: production up empty); both stay a founder's
-**Next:** a founder resumes production's Supabase if the dashboard says it is paused (below) and does what `bash scripts/check-release.sh prod` names, until it says ready; then lands `develop` into `main`, and CI brings production up. Production holds no organisation yet: Órdago stays on beta and its move is a later sitting, rehearsed on a production that already works. Opening the app to the public is another release, in [public-release.md](../ideas/public-release.md)
+**Next:** a founder resumes production's Supabase if the dashboard says it is paused (below) and does what `bash scripts/check-release.sh prod` names, until it says ready; then lands `develop` into `main`, and CI brings production up. Production holds no organisation yet: Órdago stays on beta and its move is a later sitting, rehearsed on a production that already works. Opening the app to the public is another release, in [public-release.md](public-release.md)
 
 Jaime (2026-11-22): one Google Cloud project and one Supabase per environment, set up as Órdago's: merge to `develop` brings up beta, merge to `main` brings up production. Front 1 of [ordago-as-customer.md](ordago-as-customer.md). It replaces the proposal in [build-first-version.md](build-first-version.md#environments-beta-and-production) of 2026-11-15.
 

@@ -48,6 +48,15 @@ describe('a file in the chat', () => {
     expect(screen.getByLabelText('Foto foto.jpg, ver en grande')).toBeTruthy();
   });
 
+  it('opens its message’s menu when held, a photo or a document: it takes the touch from the bubble', async () => {
+    const onHold = jest.fn();
+    await render(<FileBubble part={{ type: 'document', path: 'o/t/m/foto.jpg', mediaType: 'image/jpeg', name: 'foto.jpg', size: 90_000 }} mine={false} onHold={onHold} />);
+    await fireEvent(screen.getByLabelText('Foto foto.jpg, ver en grande'), 'longPress');
+    await render(<FileBubble part={{ type: 'document', path: 'o/t/m/presupuesto.pdf', mediaType: 'application/pdf', name: 'presupuesto.pdf', size: 240_000 }} mine={false} onHold={onHold} />);
+    await fireEvent(screen.getByLabelText('Abrir presupuesto.pdf, 234 kB'), 'longPress');
+    expect(onHold).toHaveBeenCalledTimes(2);
+  });
+
   describe('the clip offers a document, photos or the camera', () => {
     const original = Platform.OS;
     afterEach(() => {

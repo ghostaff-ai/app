@@ -1,6 +1,6 @@
 import type { ChatMessage } from '@ghostaff/shared';
 import { reactionChips } from '@ghostaff/shared';
-import { fireEvent, render, screen } from '@testing-library/react-native';
+import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { MessageView } from '@/components/chat/Message';
 import { actionsFor, MessageMenu } from '@/components/chat/MessageMenu';
 
@@ -9,6 +9,12 @@ import { actionsFor, MessageMenu } from '@/components/chat/MessageMenu';
 jest.mock('@/components/chat/DecisionInChat', () => ({ DecisionInChat: () => null, DecisionQuote: () => null }));
 jest.mock('@/lib/hooks/useChat', () => ({ voiceNoteLink: async () => 'x' }));
 jest.mock('expo-audio', () => ({ useAudioPlayer: () => ({}), useAudioPlayerStatus: () => ({ playing: false, currentTime: 0, duration: 0 }), setAudioModeAsync: jest.fn() }));
+
+const mockFile = jest.fn();
+jest.mock('@/components/chat/FileBubble', () => {
+  const actual = jest.requireActual('@/components/chat/FileBubble');
+  return { ...actual, FileBubble: (props: { onHold?: () => void }) => { mockFile(props); return actual.FileBubble(props); } };
+});
 
 const msg = (p: Partial<ChatMessage> = {}): ChatMessage => ({
   id: 'm1',
@@ -41,17 +47,96 @@ describe('the message menu', () => {
   it('reacts, takes your reaction away when picked again, and asks before deleting', async () => {
     const onReact = jest.fn();
     const onAction = jest.fn();
-    await render(<MessageMenu message={msg()} actions={['reply', 'delete']} myReaction="👍" canReact onReact={onReact} onAction={onAction} onClose={jest.fn()} />);
+    await render(<MessageMenu message={msg()} actions={['reply', 'delete']} myReaction="👍" canReact onReact={onReact} onAction={onAction} onReport={async () => {}} onClose={jest.fn()} />);
     await fireEvent.press(screen.getByLabelText('Reaccionar con ❤️'));
     expect(onReact).toHaveBeenLastCalledWith('❤️');
-    await render(<MessageMenu message={msg()} actions={['reply', 'delete']} myReaction="👍" canReact onReact={onReact} onAction={onAction} onClose={jest.fn()} />);
+    await render(<MessageMenu message={msg()} actions={['reply', 'delete']} myReaction="👍" canReact onReact={onReact} onAction={onAction} onReport={async () => {}} onClose={jest.fn()} />);
     await fireEvent.press(screen.getByLabelText('Reaccionar con 👍'));
     expect(onReact).toHaveBeenLastCalledWith(null);
-    await render(<MessageMenu message={msg()} actions={['reply', 'delete']} myReaction={null} canReact onReact={onReact} onAction={onAction} onClose={jest.fn()} />);
+    await render(<MessageMenu message={msg()} actions={['reply', 'delete']} myReaction={null} canReact onReact={onReact} onAction={onAction} onReport={async () => {}} onClose={jest.fn()} />);
     await fireEvent.press(screen.getByLabelText('Eliminar'));
     expect(onAction).not.toHaveBeenCalled();
     await fireEvent.press(screen.getByLabelText('Eliminar para todos'));
     expect(onAction).toHaveBeenCalledWith('delete');
+  });
+});
+
+it('shows the held message small: a photo as a reply names it, words as they are', async () => {
+  const menu = (m: ChatMessage) => <MessageMenu message={m} actions={['reply']} myReaction={null} canReact onReact={jest.fn()} onAction={jest.fn()} onReport={async () => {}} onClose={jest.fn()} />;
+  await render(menu(msg({ parts: [{ type: 'document', path: 'file:///x.png', name: 'x.png', mediaType: 'image/png', size: 1 }] })));
+  expect(screen.getByText('Foto', { includeHiddenElements: true })).toBeTruthy();
+  expect(screen.getByTestId('quote-photo', { includeHiddenElements: true })).toBeTruthy();
+  await render(menu(msg()));
+  expect(screen.getByText('Mañana abro yo', { includeHiddenElements: true })).toBeTruthy();
+  expect(screen.queryByText('Foto', { includeHiddenElements: true })).toBeNull();
+});
+
+it('opens its menu when its photo or document is held, a person’s or an agent’s', async () => {
+  const onMenu = jest.fn();
+  const parts: ChatMessage['parts'] = [{ type: 'document', path: 'o/t/m/lista.pdf', name: 'lista.pdf', mediaType: 'application/pdf', size: 2400 }];
+  const agent = { authorKind: 'agent' as const, authorUserId: null, authorAgentId: 'a1', authorName: 'Pedidos' };
+  const hold = async (m: ChatMessage) => {
+    await render(<MessageView message={m} mine={false} showAuthor names={[]} onMenu={onMenu} />);
+    // What the file itself was given: on a phone it takes the touch, which never reaches the bubble around it.
+    mockFile.mock.calls.at(-1)[0].onHold?.();
+  };
+  await hold(msg({ parts }));
+  expect(onMenu).toHaveBeenCalledTimes(1);
+  await hold(msg({ parts, ...agent }));
+  expect(onMenu).toHaveBeenCalledTimes(2);
+});
+
+describe('reporting an agent’s message', () => {
+  const agents = (p: Partial<ChatMessage> = {}) => msg({ authorKind: 'agent', authorUserId: null, authorAgentId: 'a1', authorName: 'Pedidos', ...p });
+  const menu = (message: ChatMessage, onReport: (id: string, why: string) => Promise<void>, onClose = jest.fn()) => (
+    <MessageMenu message={message} actions={['copy', 'report']} myReaction={null} canReact onReact={jest.fn()} onAction={jest.fn()} onReport={onReport} onClose={onClose} />
+  );
+
+  it('is offered to whoever reads it, for what an agent finished and never for what a person wrote', () => {
+    const reader = { me: 'bea', canWrite: false, pinned: false, canForward: false };
+    expect(actionsFor(agents(), reader)).toEqual(['copy', 'select', 'report']);
+    expect(actionsFor(agents({ parts: [{ type: 'document', path: 'p', name: 'x.png', mediaType: 'image/png', size: 1 }] }), reader)).toEqual(['report']);
+    expect(actionsFor(agents({ state: 'working' }), reader)).not.toContain('report');
+    expect(actionsFor(agents({ deletedAt: new Date().toISOString() }), reader)).toEqual([]);
+    expect(actionsFor(msg(), { ...reader, me: 'ana' })).not.toContain('report');
+  });
+
+  it('says what goes before anything is sent, and sends the reason picked', async () => {
+    const onReport = jest.fn(async () => {});
+    await render(menu(agents(), onReport));
+    await fireEvent.press(screen.getByLabelText('Denunciar'));
+    expect(screen.getByText('Al elegir, mandas a Ghostaff el texto de este mensaje, el motivo, y desde qué cuenta y espacio. Nada más del chat.')).toBeTruthy();
+    expect(onReport).not.toHaveBeenCalled();
+    await fireEvent.press(screen.getByLabelText('Es peligroso'));
+    expect(onReport).toHaveBeenCalledWith('m1', 'dangerous');
+    expect(screen.getByText('Gracias. Lo revisaremos.')).toBeTruthy();
+  });
+
+  it('says its photos and files don’t go, when it has some', async () => {
+    await render(menu(agents({ parts: [{ type: 'document', path: 'p', name: 'x.png', mediaType: 'image/png', size: 1 }] }), async () => {}));
+    await fireEvent.press(screen.getByLabelText('Denunciar'));
+    expect(screen.getByText(/De sus fotos, archivos o tarjetas, solo que los lleva\. Nada más del chat\./)).toBeTruthy();
+  });
+
+  it('thanks at once, and gives the reasons back with why when it didn’t go', async () => {
+    let refuse: (e: unknown) => void = () => {};
+    await render(menu(agents(), () => new Promise((_, no) => { refuse = no; })));
+    await fireEvent.press(screen.getByLabelText('Denunciar'));
+    await fireEvent.press(screen.getByLabelText('Es ofensivo'));
+    expect(screen.getByTestId('report-sent')).toBeTruthy();
+    await act(async () => refuse({ code: '54000', message: 'too many reports today' }));
+    expect(screen.getByText('Hoy ya has denunciado muchos mensajes. Prueba mañana.')).toBeTruthy();
+    expect(screen.getByLabelText('Es ofensivo')).toBeTruthy();
+  });
+
+  it('sends nothing on «Cancelar»', async () => {
+    const onReport = jest.fn(async () => {});
+    const onClose = jest.fn();
+    await render(menu(agents(), onReport, onClose));
+    await fireEvent.press(screen.getByLabelText('Denunciar'));
+    await fireEvent.press(screen.getByText('Cancelar'));
+    expect(onClose).toHaveBeenCalled();
+    expect(onReport).not.toHaveBeenCalled();
   });
 });
 

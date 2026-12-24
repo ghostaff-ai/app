@@ -2,10 +2,12 @@ import { MAIN_AGENT_NAME } from '@ghostaff/shared';
 import { useState } from 'react';
 import { ScrollView } from 'react-native';
 import { Avatar } from '@/components/chat/Avatar';
-import { Bell, Camera, ImageSquare, InstagramLogo, SignOut, Trash, WhatsappLogo } from '@/components/icons';
+import { Bell, Camera, FileText, ImageSquare, InstagramLogo, LockSimple, SignOut, Trash, WhatsappLogo } from '@/components/icons';
+import { openLegal } from '@/components/LegalLinks';
 import { ListRow, ListSection, RowIcon, ScreenTitle } from '@/components/ui';
 import { useAuth } from '@/lib/auth/AuthContext';
 import { useAvatars } from '@/lib/avatars';
+import { LEGAL } from '@/lib/env';
 import { useChannel } from '@/lib/hooks/useChannel';
 import { useEngine } from '@/lib/hooks/useConnections';
 import { DESKTOP_CONTENT_MAX_WIDTH, useIsDesktop } from '@/lib/layout';
@@ -16,7 +18,8 @@ import { useTabStackScreenTop } from '@/lib/tabs';
 
 // «Tu cuenta», from the space's logo (empresa-sections.md, decision 3): what is
 // yours in every space rather than the company's. Your name, email and photo, your notifications, your
-// WhatsApp and Instagram linked to Ghostaff's (whatsapp-instagram-channels.md), signing out and, last, deleting it.
+// WhatsApp and Instagram linked to Ghostaff's (whatsapp-instagram-channels.md), the privacy
+// policy and the terms, signing out and, last, deleting it.
 
 export default function Cuenta() {
   const top = useTabStackScreenTop();
@@ -107,6 +110,13 @@ export default function Cuenta() {
       {/* Ghostaff's WhatsApp number and Instagram account: what you forward there reaches Dirección. Each only when the engine has it. */}
       <ChannelSection channel="whatsapp" state={whatsapp} />
       <ChannelSection channel="instagram" state={instagram} />
+
+      {LEGAL ? (
+        <ListSection>
+          <ListRow testID="open-privacy" leading={<RowIcon icon={LockSimple} />} title="Privacidad" chevron onPress={() => openLegal(LEGAL!.privacy)} />
+          <ListRow testID="open-terms" leading={<RowIcon icon={FileText} />} title="Términos" chevron onPress={() => openLegal(LEGAL!.terms)} />
+        </ListSection>
+      ) : null}
 
       <ListSection>
         <ListRow testID="sign-out" leading={<RowIcon icon={SignOut} tone="danger" />} title="Cerrar sesión" tone="danger" onPress={() => void signOut()} />

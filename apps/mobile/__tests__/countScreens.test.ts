@@ -6,7 +6,7 @@ import { join, relative } from 'path';
 
 const APP = join(__dirname, '..', 'app', '(app)');
 // The way in, counted by the tables it writes, not as visits.
-const NOT_COUNTED = new Set(['/bienvenida', '/cuenta-cerrada', '/borrar-cuenta', '/personas', '/persona/x', '/espacio-cerrado', '/empezar', '/crear-empresa', '/unirme']);
+const NOT_COUNTED = new Set(['/bienvenida', '/cuenta-cerrada', '/datos-ia', '/borrar-cuenta', '/personas', '/persona/x', '/espacio-cerrado', '/empezar', '/crear-empresa', '/unirme']);
 
 function routes(dir: string): string[] {
   return readdirSync(dir).flatMap((name) => {

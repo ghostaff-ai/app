@@ -34,7 +34,7 @@ const textSize = (fontScale: number) => {
 beforeEach(() => textSize(1));
 
 const noop = async () => {};
-const actions = { edit: noop, remove: noop, react: noop, pin: noop, forward: async () => 'x' };
+const actions = { edit: noop, remove: noop, react: noop, pin: noop, forward: async () => 'x', report: async () => {} };
 
 describe('replying', () => {
   const setup = () =>

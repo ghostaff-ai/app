@@ -1,19 +1,21 @@
-import type { ChatMessage } from '@ghostaff/shared';
-import { messageText } from '@ghostaff/shared';
+import type { ChatMessage, ReportReason } from '@ghostaff/shared';
+import { messageText, quotePart } from '@ghostaff/shared';
 import { useState } from 'react';
 import { Modal, Pressable, Text, View } from 'react-native';
 import { ModalTouch } from '@/components/ModalTouch';
 import { EmojiPicker, QUICK_REACTIONS } from '@/components/chat/EmojiPicker';
-import { ArrowUUpLeft, Copy, CursorText, Icon, PencilSimple, PushPin, ShareFat, Trash } from '@/components/icons';
+import { QuotedPicture, QuotedWhat } from '@/components/chat/Quoted';
+import { ReportMessage } from '@/components/chat/ReportMessage';
+import { ArrowUUpLeft, Copy, CursorText, Flag, Icon, PencilSimple, PushPin, ShareFat, Trash } from '@/components/icons';
 import { useColorVars, usePalette } from '@/lib/theme';
 
 // What a held message offers, as in WhatsApp (docs/plans/ongoing/chat-like-whatsapp.md,
 // phase 2): six quick reactions and any other emoji, then Responder, Copiar,
 // Seleccionar texto (to copy only a part, SelectText), Reenviar a un agente,
 // Fijar, and on your own, Editar (15 minutes, text only) and Eliminar (for
-// everyone, after a confirmation).
+// everyone, after a confirmation). An agent's has Denunciar, to Ghostaff (public-release.md).
 
-export type MenuAction = 'reply' | 'copy' | 'select' | 'forward' | 'pin' | 'unpin' | 'edit' | 'delete';
+export type MenuAction = 'reply' | 'copy' | 'select' | 'forward' | 'pin' | 'unpin' | 'edit' | 'delete' | 'report';
 
 const EDIT_WINDOW_MS = 15 * 60_000;
 
@@ -29,6 +31,7 @@ export function actionsFor(m: ChatMessage, opts: { me?: string; canWrite: boolea
   if (opts.canWrite) out.push(opts.pinned ? 'unpin' : 'pin');
   if (mine && !voice && (opts.now ?? Date.now()) - Date.parse(m.createdAt) < EDIT_WINDOW_MS) out.push('edit');
   if (mine) out.push('delete');
+  if (m.authorKind === 'agent' && m.state !== 'working') out.push('report');
   return out;
 }
 
@@ -41,9 +44,10 @@ const LABELS: Record<MenuAction, string> = {
   unpin: 'Desfijar',
   edit: 'Editar',
   delete: 'Eliminar',
+  report: 'Denunciar',
 };
 
-const ICONS = { reply: ArrowUUpLeft, copy: Copy, select: CursorText, forward: ShareFat, pin: PushPin, unpin: PushPin, edit: PencilSimple, delete: Trash };
+const ICONS = { reply: ArrowUUpLeft, copy: Copy, select: CursorText, forward: ShareFat, pin: PushPin, unpin: PushPin, edit: PencilSimple, delete: Trash, report: Flag };
 
 export function MessageMenu({
   message,
@@ -52,6 +56,7 @@ export function MessageMenu({
   canReact,
   onReact,
   onAction,
+  onReport,
   onClose,
 }: {
   message: ChatMessage | null;
@@ -61,6 +66,8 @@ export function MessageMenu({
   canReact: boolean;
   onReact: (emoji: string | null) => void;
   onAction: (a: MenuAction) => void;
+  /** Sends the report; what goes is said before a reason is picked. */
+  onReport: (messageId: string, why: ReportReason) => Promise<void>;
   onClose: () => void;
 }) {
   const c = usePalette();
@@ -68,9 +75,11 @@ export function MessageMenu({
   const themed = useColorVars();
   const [more, setMore] = useState(false);
   const [sure, setSure] = useState(false);
+  const [reporting, setReporting] = useState(false);
   const close = () => {
     setMore(false);
     setSure(false);
+    setReporting(false);
     onClose();
   };
   const react = (e: string) => {
@@ -107,14 +116,11 @@ export function MessageMenu({
               </View>
             ) : null}
             {message ? (
-              <View className="mb-2 rounded-2xl bg-card px-3 py-2" accessibilityElementsHidden>
-                <Text className="text-footnote font-semibold text-muted">{message.authorName}</Text>
-                <Text className="text-base text-ink" numberOfLines={4}>
-                  {message.parts.some((p) => p.type === 'voice') ? 'Nota de voz' : messageText(message.parts)}
-                </Text>
-              </View>
+              <Held message={message} />
             ) : null}
-            {sure ? (
+            {reporting && message ? (
+              <ReportMessage message={message} onReport={(why) => onReport(message.id, why)} onClose={close} />
+            ) : sure ? (
               <View className="overflow-hidden rounded-2xl bg-card">
                 <Text className="px-4 pt-3 text-base text-ink">¿Eliminar este mensaje para todos?</Text>
                 <View className="flex-row justify-end gap-2 p-2">
@@ -146,6 +152,10 @@ export function MessageMenu({
                         setSure(true);
                         return;
                       }
+                      if (a === 'report') {
+                        setReporting(true);
+                        return;
+                      }
                       onAction(a);
                       close();
                     }}
@@ -161,5 +171,26 @@ export function MessageMenu({
         </Pressable>
       </ModalTouch>
     </Modal>
+  );
+}
+
+/** The message held, small: its words, and what else it carries as a reply names it («Foto», with the photo). */
+function Held({ message }: { message: ChatMessage }) {
+  const quote = quotePart(message);
+  const voice = quote.kind === 'voice';
+  const words = voice ? 'Nota de voz' : quote.text;
+  return (
+    <View className="mb-2 flex-row items-center overflow-hidden rounded-2xl bg-card" accessibilityElementsHidden>
+      <View className="flex-1 px-3 py-2">
+        <Text className="text-footnote font-semibold text-muted">{message.authorName}</Text>
+        {voice ? null : <QuotedWhat quote={{ ...quote, text: '' }} lines={1} />}
+        {words ? (
+          <Text className="text-base text-ink" numberOfLines={4}>
+            {words}
+          </Text>
+        ) : null}
+      </View>
+      <QuotedPicture quote={quote} />
+    </View>
   );
 }

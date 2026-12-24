@@ -12,7 +12,7 @@ jest.mock('@/lib/hooks/useDecisions', () => ({ onInboxChange: () => () => {}, op
 jest.mock('@/lib/attach', () => ({ pickToAttach: jest.fn(), MAX_FILE_BYTES: 25 * 1024 * 1024 }));
 
 const none = async () => {};
-const actions = { edit: none, remove: none, react: none, pin: none, forward: async () => 'x' };
+const actions = { edit: none, remove: none, react: none, pin: none, forward: async () => 'x', report: async () => {} };
 
 it('says the file could not be attached when the picker fails, and sends nothing', async () => {
   jest.mocked(pickToAttach).mockRejectedValue(new Error('MissingCurrentViewControllerException'));

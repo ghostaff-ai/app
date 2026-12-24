@@ -54,6 +54,8 @@ let mockStep: string;
 let mockPath = '/';
 let mockClosing = { day: null as string | null, known: true, error: null as string | null };
 jest.mock('@/lib/accountClosing', () => ({ useAccountClosing: () => ({ ...mockClosing, reload: () => {} }) }));
+let mockConsent = { agreed: true, known: true, error: null as string | null };
+jest.mock('@/lib/aiConsent', () => ({ useAiConsent: () => ({ ...mockConsent, reload: () => {} }) }));
 const mockClosingSpaces = { mine: [] as object[], known: true, error: null as string | null };
 jest.mock('@/lib/closingSpaces', () => ({ useClosingSpaces: () => ({ ...mockClosingSpaces, reload: () => {} }) }));
 
@@ -64,6 +66,7 @@ beforeEach(() => {
   mockScreens.length = 0;
   mockPath = '/';
   mockClosing = { day: null, known: true, error: null };
+  mockConsent = { agreed: true, known: true, error: null };
   mockClosingSpaces.mine = [];
   mockClosingSpaces.known = true;
   mockState.org = { loading: false, error: null, active: { id: 'org-1', name: 'Órdago', role: 'owner' }, organizations: [{}] };
@@ -129,6 +132,56 @@ describe('the (app) layout releasing a tapped push', () => {
   });
 });
 
+describe('the yes to the AI getting their data', () => {
+  it('is asked of anyone in a space, owner or not, before the tabs, a push, a link or what was shared', async () => {
+    mockConsent.agreed = false;
+    for (const role of ['owner', 'member']) {
+      mockScreens.length = 0;
+      mockState.org.active = { id: 'org-1', name: 'Órdago', role };
+      await render(<AppLayout />);
+      expect(mockScreens).toContain('datos-ia');
+      expect(mockScreens).not.toContain('(tabs)');
+      expect(mockScreens).toContain('borrar-cuenta');
+      expect(mockStep).toBe('/datos-ia');
+      expect(lastReady()).toBe(false);
+      expect(mockOpenShare.mock.calls.at(-1)?.[0]).toBe(false);
+      expect(mockHeldLink.mock.calls.at(-1)?.[0]).toBe('named');
+    }
+  });
+
+  it('comes after an owner connects the AI, which it names', async () => {
+    mockConsent.agreed = false;
+    mockState.hasAiAccount = false;
+    await render(<AppLayout />);
+    expect(mockScreens).toContain('conectar-ia');
+    expect(mockScreens).not.toContain('datos-ia');
+  });
+
+  it('is never asked again of who said it', async () => {
+    await render(<AppLayout />);
+    expect(mockScreens).toContain('(tabs)');
+    expect(mockScreens).not.toContain('datos-ia');
+  });
+
+  it('waits to know, and when it can’t be read lets them in to what they have and sends nothing', async () => {
+    mockStartSendQueue.mockClear();
+    mockConsent = { agreed: false, known: false, error: null };
+    await render(<AppLayout />);
+    expect(mockScreens).toEqual([]);
+    mockConsent.error = 'sin red';
+    await render(<AppLayout />);
+    expect(mockScreens).toContain('(tabs)');
+    expect(mockStartSendQueue).not.toHaveBeenCalled();
+  });
+
+  it('keeps what waits to be sent until then', async () => {
+    mockStartSendQueue.mockClear();
+    mockConsent.agreed = false;
+    await render(<AppLayout />);
+    expect(mockStartSendQueue).not.toHaveBeenCalled();
+  });
+});
+
 it('sends the voice notes the person has waiting, from any screen, until they leave', async () => {
   const { unmount } = await render(<AppLayout />);
   expect(mockStartSendQueue).toHaveBeenCalledWith('ana', mockEngine);
@@ -143,6 +196,21 @@ it('opens what another app shared at the same point as a tapped push', async () 
   mockState.me.profile = { fullName: 'Jaime' };
   await render(<AppLayout />);
   expect(mockOpenShare.mock.calls.at(-1)?.[0]).toBe(true);
+});
+
+it('holds a push and what was shared until the last step has left the screen, or it would replace them', async () => {
+  const both = () => [lastReady(), mockOpenShare.mock.calls.at(-1)?.[0]];
+  for (const done of ['/datos-ia', '/conectar-ia/anthropic']) {
+    mockPath = done;
+    await render(<AppLayout />);
+    expect(both()).toEqual([false, false]);
+  }
+  // Open from inside too, where nothing takes the person off them.
+  for (const open of ['/', '/crear-empresa', '/unirme', '/espacio-cerrado']) {
+    mockPath = open;
+    await render(<AppLayout />);
+    expect(both()).toEqual([true, true]);
+  }
 });
 
 describe('a link opened before being let in', () => {
@@ -172,7 +240,7 @@ describe('a link opened before being let in', () => {
   });
 
   it('waits for a finished step to leave, or the step would replace it', async () => {
-    for (const done of ['/entrar', '/bienvenida', '/empezar', '/crear-empresa', '/unirme', '/conectar-ia/anthropic']) {
+    for (const done of ['/entrar', '/bienvenida', '/empezar', '/crear-empresa', '/unirme', '/conectar-ia/anthropic', '/datos-ia']) {
       mockPath = done;
       expect(await stage()).toEqual(['loading', 'ana']);
     }

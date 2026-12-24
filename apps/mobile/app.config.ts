@@ -51,6 +51,12 @@ const engineUrlPerEnv: Record<Env, string> = {
 };
 const engineUrl = process.env[`ENGINE_URL_${suffix}`] || engineUrlPerEnv[env];
 
+// The site that serves /privacidad and /terminos, linked at sign-in, in «Tu cuenta» and in «Tus datos y la IA»
+// (docs/plans/ongoing/public-release.md). Empty shows no link: the pages are not published yet. Once they are, it is
+// https://ghostaff.ai here, for each env that shows them. Local dev sets LEGAL_SITE_DEV.
+const legalSitePerEnv: Record<Env, string> = { dev: '', beta: '', prod: '' };
+const legalSite = process.env[`LEGAL_SITE_${suffix}`] || legalSitePerEnv[env];
+
 // The App Group the app shares with its share extension (targets/share,
 // docs/plans/ongoing/share-sheet.md): the session in the keychain, the spaces
 // to share to in its defaults, the extension's uploads in its container.
@@ -264,6 +270,7 @@ const config: ExpoConfig = {
     // The end-to-end tests' build (scripts/e2e/android.sh sets E2E=1).
     e2e: process.env.E2E === '1',
     shareGroup,
+    legalSite,
   },
 };
 

@@ -34,3 +34,4 @@ export * from './chatMarks';
 export * from './autonomy';
 export * from './chatImport';
 export * from './appearance';
+export * from './storeRequirements';

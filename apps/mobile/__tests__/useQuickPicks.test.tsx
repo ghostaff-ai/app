@@ -164,7 +164,7 @@ describe('quick answers with the message actions', () => {
     const ma = useMessageActions({
       messages: [mine, last],
       reactions: [],
-      actions: { edit, remove: jest.fn(), react: jest.fn(), pin: jest.fn(), forward: jest.fn() },
+      actions: { edit, remove: jest.fn(), react: jest.fn(), pin: jest.fn(), forward: jest.fn(), report: jest.fn() },
       me: 'ana',
       canWrite: true,
       pinned: null,

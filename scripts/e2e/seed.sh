@@ -39,6 +39,7 @@ cmd_seed() {
   # One owner per flow: mailpit-code.js reads the last code mailed to an address.
   sync_cli add-member --org "$slug" --email "$decider" --name "Ana E2E" --role owner
   sync_cli add-member --org "$slug" --email "$chatter" --name "Bea E2E" --role owner
+  node "$ROOT/scripts/e2e/agreed.mjs" "$slug"
   sync_cli por-decidir --org "$slug" --record "$FIXTURE"
   printf 'SEED_SLUG=%s\nSEED_COMPANY=%s\nDECIDER_EMAIL=%s\nCHAT_EMAIL=%s\n' "$slug" "$company" "$decider" "$chatter"
 }
@@ -53,6 +54,7 @@ cmd_smooth() (
   node "$ROOT/scripts/e2e/smooth-company.mjs" decisions "$copy"
   sync_cli add-org --slug e2e-smooth --name "Gestoría E2E"
   sync_cli add-member --org e2e-smooth --email e2e-smooth@ghostaff.test --name "Eva E2E" --role member
+  node "$ROOT/scripts/e2e/agreed.mjs" e2e-smooth
   sync_cli por-decidir --org e2e-smooth --record "$copy"
   node "$ROOT/scripts/e2e/smooth-company.mjs" chat
 )

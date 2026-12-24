@@ -39,6 +39,7 @@ name: An owner gives Dirección a routine from the clock on her chat
       SERVICE_ROLE_KEY: ${SERVICE_ROLE_KEY}
 - stopApp
 - launchApp
+- runFlow: ../subflows/agree-ai.yaml
 - extendedWaitUntil:
     visible:
       id: "agent-secretaria"
