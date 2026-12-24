@@ -204,6 +204,9 @@ it('ships the platform’s diseno how-to in a form both harnesses read', () => {
   expect(skills.map((s) => s.name)).toEqual(['diseno']);
   expect(skills[0]!.body).toContain('mcp__ghostaff__generar_imagen');
   expect(skills[0]!.body).toContain('identidad.md');
+  // Chromium picks the format from the extension: a cover leaves as a JPEG, text and logos as PNG (agent-images.md).
+  expect(skills[0]!.body).toContain('--screenshot=/tmp/pieza.jpg');
+  expect(skills[0]!.body).toMatch(/\*\*`\.png`\*\* para lo que es solo texto/);
 });
 
 it('reads the record’s instructions where Claude Code does, with the files they name', () => {

@@ -31,6 +31,8 @@ interface Seen {
   calls: { url: string; headers: Record<string, string>; body: unknown }[];
 }
 
+const googleAnswer = (mimeType: string) => ({ status: 200, data: { candidates: [{ content: { parts: [{ inlineData: { mimeType, data: b64 } }] } }] } });
+
 function deps(o: { project?: string | null; cap?: number; used?: number; key?: string | null; token?: string | null; answer?: { status: number; data: unknown } } = {}) {
   const seen: Seen = { claims: [], finished: [], posted: [], calls: [] };
   let used = o.used ?? 0;
@@ -88,7 +90,7 @@ describe('which maker an organisation gets', () => {
 });
 
 describe('generating under the cap', () => {
-  const req = { prompt: 'Una portada morada', aspect: '1:1' as const, title: 'Portada' };
+  const req = { prompt: 'Una portada morada', aspect: '1:1' as const, format: 'png' as const, title: 'Portada' };
 
   it('claims a place with the maker and prompt, makes it, keeps it, and marks it done where it is kept', async () => {
     const { d, seen } = deps();
@@ -138,28 +140,56 @@ describe('what each maker is asked', () => {
   it('Google: the EU region, the project, the aspect, as the account’s token', async () => {
     const { d, seen } = deps();
     const maker = googleImageMaker(d.call!, 'tok', 'ordago-agents');
-    const out = await maker.make('Un gato', '9:16');
+    const out = await maker.make('Un gato', '9:16', 'png');
     expect(out).toEqual({ bytes: PNG, mediaType: 'image/png' });
     expect(seen.calls[0]!.url).toBe('https://europe-west4-aiplatform.googleapis.com/v1/projects/ordago-agents/locations/europe-west4/publishers/google/models/gemini-2.5-flash-image:generateContent');
     expect(seen.calls[0]!.headers.Authorization).toBe('Bearer tok');
     expect(seen.calls[0]!.body).toMatchObject({ contents: [{ parts: [{ text: 'Un gato' }] }], generationConfig: { responseModalities: ['IMAGE'], imageConfig: { aspectRatio: '9:16' } } });
+    expect(seen.calls[0]!.body).not.toHaveProperty('generationConfig.imageConfig.imageOutputOptions');
+  });
+
+  it('Google asked for a jpg: JPEG in the request, and what it answers with is what it is', async () => {
+    const { d, seen } = deps({ answer: googleAnswer('image/jpeg') });
+    expect((await googleImageMaker(d.call!, 'tok', 'ordago-agents').make('Un gato', '1:1', 'jpg')).mediaType).toBe('image/jpeg');
+    expect(seen.calls[0]!.body).toMatchObject({ generationConfig: { imageConfig: { aspectRatio: '1:1', imageOutputOptions: { mimeType: 'image/jpeg', compressionQuality: 90 } } } });
+    // A model that ignores the format still hands over a PNG named as one.
+    expect((await googleImageMaker(deps().d.call!, 'tok', 'ordago-agents').make('Un gato', '1:1', 'jpg')).mediaType).toBe('image/png');
+  });
+
+  it('a Google model that refuses the format is asked once more without it, and a PNG request never twice', async () => {
+    const { d, seen } = deps();
+    const refusing: HttpCall = async (url, init) => {
+      const res = await d.call!(url, init);
+      return init.body.includes('imageOutputOptions') ? { status: 400, data: {} } : res;
+    };
+    expect((await googleImageMaker(refusing, 'tok', 'p').make('Un gato', '1:1', 'jpg')).mediaType).toBe('image/png');
+    expect(seen.calls).toHaveLength(2);
+    const bad = deps({ answer: { status: 400, data: {} } });
+    await expect(googleImageMaker(bad.d.call!, 'tok', 'p').make('Un gato', '1:1', 'png')).rejects.toThrow('vertex answered 400');
+    expect(bad.seen.calls).toHaveLength(1);
   });
 
   it('Google refusing the account: the agent hears which role to ask for', async () => {
     const { d } = deps({ answer: { status: 403, data: {} } });
-    await expect(googleImageMaker(d.call!, 'tok', 'ordago-agents').make('x', '1:1')).rejects.toThrow(/roles\/aiplatform.user/);
+    await expect(googleImageMaker(d.call!, 'tok', 'ordago-agents').make('x', '1:1', 'png')).rejects.toThrow(/roles\/aiplatform.user/);
   });
 
   it('Google answering with no image: a refusal to reword it', async () => {
     const { d } = deps({ answer: { status: 200, data: { candidates: [{ content: { parts: [{ text: 'no' }] } }] } } });
-    await expect(googleImageMaker(d.call!, 'tok', 'p-1234').make('x', '1:1')).rejects.toBeInstanceOf(ImageRefusal);
+    await expect(googleImageMaker(d.call!, 'tok', 'p-1234').make('x', '1:1', 'png')).rejects.toBeInstanceOf(ImageRefusal);
   });
 
   it('OpenAI: its model and a size for the aspect, with the organisation’s key', async () => {
     const { d, seen } = deps();
-    await openAiImageMaker(d.call!, 'sk-x').make('Un perro', '16:9');
+    await openAiImageMaker(d.call!, 'sk-x').make('Un perro', '16:9', 'png');
     expect(seen.calls[0]!.headers.Authorization).toBe('Bearer sk-x');
     expect(seen.calls[0]!.body).toEqual({ model: 'gpt-image-1', prompt: 'Un perro', size: '1536x1024', n: 1 });
+  });
+
+  it('OpenAI asked for a jpg: JPEG in the request and in what comes back', async () => {
+    const { d, seen } = deps();
+    expect(await openAiImageMaker(d.call!, 'sk-x').make('Un perro', '1:1', 'jpg')).toEqual({ bytes: PNG, mediaType: 'image/jpeg' });
+    expect(seen.calls[0]!.body).toMatchObject({ output_format: 'jpeg', output_compression: 90 });
   });
 });
 
@@ -168,7 +198,9 @@ describe('the request', () => {
     expect(() => readImageRequest({})).toThrow(ImageRefusal);
     expect(() => readImageRequest({ descripcion: 'x', proporcion: '2:1' })).toThrow(ImageRefusal);
     expect(() => readImageRequest({ descripcion: 'x'.repeat(4001) })).toThrow(ImageRefusal);
-    expect(readImageRequest({ descripcion: ' Una portada ', titulo: 'La/Mesa' })).toEqual({ prompt: 'Una portada', aspect: '1:1', title: 'La-Mesa' });
+    expect(readImageRequest({ descripcion: ' Una portada ', titulo: 'La/Mesa' })).toEqual({ prompt: 'Una portada', aspect: '1:1', format: 'png', title: 'La-Mesa' });
+    expect(readImageRequest({ descripcion: 'x', formato: 'jpg' }).format).toBe('jpg');
+    expect(() => readImageRequest({ descripcion: 'x', formato: 'gif' })).toThrow(/formato/);
   });
 });
 
@@ -178,9 +210,18 @@ describe('the tools', () => {
     const tools = imageTools(d, agent, 'thread-1');
     expect(tools.writes(GENERATE_IMAGE, {})).toBe(false);
     const out = await tools.run(GENERATE_IMAGE, { descripcion: 'Portada de La Mesa', titulo: 'Portada La Mesa' });
-    expect(out).toEqual({ content: 'Hecha: «Portada La Mesa» está en esta conversación.', isError: false });
+    expect(out).toEqual({ content: 'Hecha: «Portada La Mesa.png» está en esta conversación.', isError: false });
     expect(seen.posted.map((p) => [p.threadId, p.title])).toEqual([['thread-1', 'Portada La Mesa']]);
     expect(await tools.run(GENERATE_IMAGE, {})).toMatchObject({ isError: true, content: expect.stringContaining('descripcion') });
+  });
+
+  it('a jpg is a jpg by name, in the chat and in a run: an agent sets a cover by that name', async () => {
+    const answer = googleAnswer('image/jpeg');
+    const input = { descripcion: 'x', titulo: 'Portada', formato: 'jpg' };
+    const chat = deps({ answer });
+    expect((await imageTools(chat.d, agent, 't').run(GENERATE_IMAGE, input)).content).toContain('«Portada.jpg»');
+    expect(chat.seen.posted[0]!.image.mediaType).toBe('image/jpeg');
+    expect(await runImageTools(deps({ answer }).d, agent, 'run-1').run(GENERATE_IMAGE, input)).toMatchObject({ file: { name: 'Portada.jpg' } });
   });
 
   it('a maker that throws tells the agent it failed, never what it threw', async () => {

@@ -46,7 +46,7 @@ export function mediaFormat(): string {
   return (
     `\`medios\` (opcional, hasta ${MEDIA_LIMIT}): los vídeos y las imágenes que hay que ver para responder. Ghostaff los enseña ahí mismo, sin salir de la app. ` +
     'Una lista de direcciones, cada una `gs://bucket/fichero` (.mp4, .mov, .jpg, .png, .webp o .gif, en un bucket que la cuenta de la organización pueda leer), ' +
-    '`imagen:<nombre>` (una imagen que tú has puesto en tu chat, por su nombre: `imagen:Portada La Mesa.png`) o la de una publicación pública de Instagram. ' +
+    '`imagen:<nombre>` (una imagen que tú has puesto en tu chat, por su nombre: `imagen:Portada La Mesa.jpg`) o la de una publicación pública de Instagram. ' +
     'Si hay algo que ver, ponlo siempre aquí: nunca mandes a nadie a otra web a verlo.'
   );
 }
