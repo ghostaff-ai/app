@@ -1,7 +1,7 @@
 -- Importing a chat into General (20261213400000_chat_import.sql): only an owner of the organisation, each
 -- message once, and as history: no push, no unread mark, no daily summary.
 begin;
-select plan(39);
+select plan(38);
 
 insert into auth.users (id, email) values
   ('00000000-0000-0000-0000-00000000000a', 'ana@example.com'),
@@ -125,13 +125,6 @@ select is((select unread from public.my_threads('10000000-0000-0000-0000-0000000
 reset role;
 select is((select c->>'value' from jsonb_array_elements(public.usage_day(((now() - interval '3 days') at time zone 'Europe/Madrid')::date)->'counts') c
            where c->>'metric' = 'messages_person'), '1', 'which counts what was written here');
-
--- Looking for a person's @name in all that was imported took a second and a half per 20,000 messages.
-update public.messages set parts = '[{"type": "text", "text": "nada"}]', author_user = null where import_key is not null;
-set local role authenticated;
-select is((select following from public.my_threads('10000000-0000-0000-0000-000000000001') where kind = 'general'), true,
-  'General is everyone''s to follow, without reading it');
-reset role;
 
 -- The engine's voice notes ---------------------------------------------------------------------
 select is(

@@ -50,7 +50,8 @@ select results_eq(
 set local request.jwt.claims = '{"sub": "00000000-0000-0000-0000-00000000000d", "role": "authenticated"}';
 select is((select count(*) from public.messages), 2::bigint, 'a member who reads the agent reads everyone''s messages');
 select results_eq(
-  $$ select id, unread, following from public.my_threads('10000000-0000-0000-0000-000000000001') where kind = 'agent' $$,
+  $$ select id, unread, public.follows_thread(id, '00000000-0000-0000-0000-00000000000d')
+     from public.my_threads('10000000-0000-0000-0000-000000000001') where kind = 'agent' $$,
   $$ values ((select id from ids where name = 'chat'), true, false) $$,
   '... sees the chat in the list, unread, not yet followed');
 select throws_ok(
@@ -64,9 +65,9 @@ select throws_ok(
   '42501', null, 'nobody without a level writes to an agent');
 
 set local request.jwt.claims = '{"sub": "00000000-0000-0000-0000-00000000000b", "role": "authenticated"}';
-select results_eq(
-  $$ select following from public.my_threads('10000000-0000-0000-0000-000000000001') where kind = 'agent' $$,
-  $$ values (true) $$, 'who wrote in the chat follows it');
+select is(
+  public.follows_thread((select id from ids where name = 'chat'), '00000000-0000-0000-0000-00000000000b'),
+  true, 'who wrote in the chat follows it');
 select lives_ok(
   $$ select public.post_message((select id from ids where name = 'chat'), '¿Cerramos octubre?') $$,
   'a member who talks to the agent writes in its chat');

@@ -30,7 +30,7 @@ function databaseFunctions(): Set<string> {
     // In order: a function a later statement drops no longer exists (hire_secretaria, replaced by
     // hire_main_agent), and one dropped then created again (invite_member) still does.
     const sql = readFileSync(join(MIGRATIONS, f), 'utf8');
-    for (const m of sql.matchAll(/(create\s+(?:or\s+replace\s+)?|drop\s+(?:if\s+exists\s+)?)function\s+public\.([a-z_0-9]+)/gi)) {
+    for (const m of sql.matchAll(/(create\s+(?:or\s+replace\s+)?|drop\s+(?:if\s+exists\s+)?)function\s+(?:public|private)\.([a-z_0-9]+)/gi)) {
       if (m[1]!.toLowerCase().startsWith('drop')) names.delete(m[2]!);
       else names.add(m[2]!);
     }
@@ -42,6 +42,12 @@ describe('what the main agent may change (agent-settings.md)', () => {
   it('has every database function classified, so no setting ships without that choice', () => {
     const missing = [...databaseFunctions()].filter((n) => !(n in DATABASE_FUNCTIONS));
     expect(missing, 'add each to DATABASE_FUNCTIONS in packages/shared/src/services/settings.ts').toEqual([]);
+  });
+
+  it('keeps what the policies ask, in the schema private, out of the API', () => {
+    const config = readFileSync(join(MIGRATIONS, '../config.toml'), 'utf8');
+    const served = config.match(/^schemas = (\[.*\])$/m);
+    expect(JSON.parse(served![1]!)).toEqual(['public', 'graphql_public', 'health']);
   });
 
   it('names only functions that exist', () => {

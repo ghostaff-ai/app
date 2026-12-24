@@ -635,8 +635,6 @@ export interface ChatThread {
   /** When the newest message is a voice note, its length: General's row says «Nota de voz · 0:38», not its transcript. */
   lastVoiceMs: number | null;
   unread: boolean;
-  /** The person wrote, read or was @mentioned in it: a reply reaches their phone. */
-  following: boolean;
 }
 
 export interface OrgMember {

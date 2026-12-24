@@ -71,7 +71,6 @@ const general: ChatThread = {
   lastText: 'hola',
   lastVoiceMs: null,
   unread: true,
-  following: true,
 };
 
 beforeEach(() => {
