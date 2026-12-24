@@ -72,6 +72,12 @@ export interface PendingInvitation {
  */
 export type Answer = 'ok' | 'no' | 'nota';
 
+/**
+ * How long whoever answered a decision can take it back: the database refuses it after (unanswer_decision), the app
+ * stops offering it, and no sync hands the answer to the agent before. undoSeconds.test.ts holds the database to this figure.
+ */
+export const UNDO_SECONDS = 30;
+
 export interface DecisionAnswer {
   answer: Answer;
   byName: string;

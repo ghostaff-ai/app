@@ -31,7 +31,7 @@ The direction is **«A calm desk»**: one ghost greets you with one sentence; un
 5. **Five fixed parts:** the question, one quoted source, the sources, «Con el sí / Con el no», and the agent's recommendation. They are optional fields in por-decidir (`recomienda`, `con_si`, `con_no`, `cita`, `fuentes`, plus `vence`), added to [Órdago's README](https://github.com/ordago-app/business/blob/main/por-decidir/README.md) on 2026-11-17; `contexto` stays required and folds behind «Todo el contexto».
 6. The main button **names the action** (`recomienda`), next to «No» and «Preguntar».
 7. **No swipe** to answer. **Reversed on 2026-11-23**: swipe right takes the pick, left is «later», never «no» ([three-tabs.md](../../decisions/three-tabs.md), decision 7).
-8. An answer can be **taken back until the agent has it** (until the sync writes it into the record), only by whoever gave it.
+8. An answer can be **taken back for 30 seconds**, until the agent has it, only by whoever gave it (founder, 2026-12-24; before, until the next sync wrote it into the record).
 9. A correction becomes a rule the way Órdago does it: the agent proposes it as its own decision, the person edits and signs.
 10. Earned autonomy shows as a **10-step bar on each decision** («6 de 10 OK seguidos sin corregir») and a ladder per kind on the agent's page.
 11. What agents did alone: **one folded line on Hoy**, «Hecho sin ti», opening to a list with undo for a day. **Gone with Hoy on 2026-11-23**: it shows in each person's chat with the agent ([three-tabs.md](../../decisions/three-tabs.md), decisions 2 and 12).

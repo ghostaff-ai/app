@@ -579,7 +579,15 @@ export async function answerDecision(client: SupabaseClient, input: AnswerInput)
   return decisionFromRow(data);
 }
 
-/** Takes back an answer given in the app, while the agent does not have it yet. */
+/**
+ * Tells the engine that a decision was just answered, so its agent goes on once the answer can no longer be taken back
+ * instead of at the engine's next round. That round is still behind it: a call that fails only costs the wait.
+ */
+export async function decisionAnswered(engine: EngineAccess, decisionId: string): Promise<void> {
+  await callEngine(engine, 'POST', `/decisions/${decisionId}/answered`);
+}
+
+/** Takes back an answer given in the app, in the seconds the database allows it (UNDO_SECONDS). */
 export async function unanswerDecision(client: SupabaseClient, decisionId: string): Promise<Decision> {
   const { data, error } = await client.rpc('unanswer_decision', { decision_id: decisionId }).select(DECISION_COLUMNS).single<DecisionRow>();
   if (error) throw error;

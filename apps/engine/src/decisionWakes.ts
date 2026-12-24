@@ -2,9 +2,10 @@
 //
 // A decision an agent asked with `pedir_decision` (decisionAsks.ts) points at the message it was asked in
 // (`origin_message`). Once it is answered and the answer is in the record (`written_back_at`: from then on the
-// person can no longer take it back), the tick gives the agent one turn of its own in that chat, to go on with what
-// depended on it. Whatever the path of the answer (the deck, the card in the chat, the record itself), the
-// decision is claimed once (`agent_woken_at`, set in one statement), so each answer wakes its agent at most once.
+// person can no longer take it back), the sync queued for it (recordPush.ts), or the tick, gives the agent one turn of
+// its own in that chat, to go on with what depended on it. Whatever the path of the answer (the deck, the card in the
+// chat, the record itself), the decision is claimed once (`agent_woken_at`, set in one statement), so each answer wakes
+// its agent at most once.
 
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { tellsNothing } from '@ghostaff/shared/services';
@@ -34,8 +35,8 @@ export interface AnsweredDecision {
 }
 
 export interface DecisionWakeStore {
-  /** Answered decisions an agent asked in a chat, oldest answer first, not yet claimed. */
-  due(limit: number): Promise<AnsweredDecision[]>;
+  /** Answered decisions an agent asked in a chat, oldest answer first, not yet claimed; `orgId`: only that organisation's. */
+  due(limit: number, orgId?: string): Promise<AnsweredDecision[]>;
   /** Claims them in one statement; returns the ids this call claimed (none when another got there first). */
   claim(ids: string[]): Promise<string[]>;
 }
@@ -64,14 +65,14 @@ export function wakeLine(briefs: DecisionBrief[], mayBeDone: boolean, handed: st
 }
 
 /**
- * On the tick: one turn for each agent whose decisions were answered, in the chat it asked them in, as the person who
- * answered (or, answered in the record, as the person it was talking to), while they can still talk there. A busy
+ * On the tick, and after a queued sync for `orgId` alone: one turn for each agent whose decisions were answered, in the
+ * chat it asked them in, as the person who answered (or, answered in the record, as the person it was talking to), while they can still talk there. A busy
  * chat is tried again on the next tick; a decision that can wake nobody is claimed and passed over. Returns the turns
  * written.
  */
-export async function wakeAnswered(deps: ChatDeps, store: DecisionWakeStore): Promise<number> {
+export async function wakeAnswered(deps: ChatDeps, store: DecisionWakeStore, orgId?: string): Promise<number> {
   const groups = new Map<string, AnsweredDecision[]>();
-  for (const d of await store.due(BATCH)) {
+  for (const d of await store.due(BATCH, orgId)) {
     const key = `${d.threadId}/${d.agentId}`;
     groups.set(key, [...(groups.get(key) ?? []), d]);
   }
@@ -191,8 +192,8 @@ async function claimDecisions(admin: SupabaseClient, ids: string[]): Promise<str
 /** The store over Supabase with the service role. */
 export function supabaseWakeStore(admin: SupabaseClient): DecisionWakeStore {
   return {
-    async due(limit) {
-      const { data, error } = await admin
+    async due(limit, orgId) {
+      let q = admin
         .from('decisions')
         .select(
           'id, agent_id, question, recommendation, options, recommended_option, answer, answer_option, answered_by, answered_by_name, answer_note, closed_at, to_do, origin:messages!origin_message(thread_id, reply_to, thread:threads!thread_id(owner:agents!agent_id(reports_to_agent))), ' +
@@ -203,7 +204,9 @@ export function supabaseWakeStore(admin: SupabaseClient): DecisionWakeStore {
         .not('written_back_at', 'is', null)
         .not('origin_message', 'is', null)
         .not('agent_id', 'is', null)
-        .is('agent_woken_at', null)
+        .is('agent_woken_at', null);
+      if (orgId) q = q.eq('org_id', orgId);
+      const { data, error } = await q
         .order('answered_at', { ascending: true })
         .limit(limit)
         .returns<DueRow[]>();
@@ -212,9 +215,9 @@ export function supabaseWakeStore(admin: SupabaseClient): DecisionWakeStore {
       const asked = [...new Set(rows.map((r) => r.origin!.reply_to).filter((id): id is string => !!id))];
       const askers = new Map<string, string>();
       if (asked.length) {
-        const q = await admin.from('messages').select('id, author_user').in('id', asked).eq('author_kind', 'person').returns<{ id: string; author_user: string | null }[]>();
-        if (q.error) throw q.error;
-        for (const m of q.data ?? []) if (m.author_user) askers.set(m.id, m.author_user);
+        const people = await admin.from('messages').select('id, author_user').in('id', asked).eq('author_kind', 'person').returns<{ id: string; author_user: string | null }[]>();
+        if (people.error) throw people.error;
+        for (const m of people.data ?? []) if (m.author_user) askers.set(m.id, m.author_user);
       }
       // A boss in its helper's chat was answering the helper, not a person: it acts for the person at its top (bossWakes.ts).
       const tops = new Map<string, string | null>();
@@ -254,8 +257,8 @@ export interface AnsweredInRecord {
 }
 
 export interface RunWakeStore {
-  /** Those answers once written into the record, oldest answer first. */
-  due(limit: number): Promise<AnsweredInRecord[]>;
+  /** Those answers once written into the record, oldest answer first; `orgId`: only that organisation's. */
+  due(limit: number, orgId?: string): Promise<AnsweredInRecord[]>;
   /** Claims them in one statement; returns the ids this call claimed (none when another got there first). */
   claim(ids: string[]): Promise<string[]>;
   /** Gives back a claim that started nothing (another run of the agent got there first), for the next tick. */
@@ -265,8 +268,8 @@ export interface RunWakeStore {
 /** The store over Supabase with the service role. */
 export function supabaseRunWakeStore(admin: SupabaseClient): RunWakeStore {
   return {
-    async due(limit) {
-      const { data, error } = await admin
+    async due(limit, orgId) {
+      let q = admin
         .from('decisions')
         .select(`id, agent_id, question, recommendation, options, recommended_option, answer, answer_option, answered_by, answered_by_name, answer_note, closed_at, to_do, ${openOrg('decisions')}`)
         .is(...ORG_IS_OPEN)
@@ -275,7 +278,9 @@ export function supabaseRunWakeStore(admin: SupabaseClient): RunWakeStore {
         .not('written_back_at', 'is', null)
         .is('origin_message', null)
         .not('agent_id', 'is', null)
-        .is('agent_woken_at', null)
+        .is('agent_woken_at', null);
+      if (orgId) q = q.eq('org_id', orgId);
+      const { data, error } = await q
         .order('answered_at', { ascending: true })
         .limit(limit)
         .returns<Omit<DueRow, 'origin'>[]>();

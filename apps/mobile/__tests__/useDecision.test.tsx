@@ -13,6 +13,7 @@ jest.mock('@ghostaff/shared/services', () => ({
   getDecision: () => mockGet(),
   answerDecision: () => mockAnswer(),
   unanswerDecision: () => mockUnanswer(),
+  decisionAnswered: async () => {},
   okStreak: async () => 0,
 }));
 jest.mock('@/lib/supabase', () => ({ supabase: {} }));

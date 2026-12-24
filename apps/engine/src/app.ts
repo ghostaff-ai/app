@@ -70,8 +70,8 @@ import {
   updateTask,
 } from './plan';
 import type { RecordRepo } from './recordSync';
-import { MAX_PUSH_BODY, PUSH_HOSTS, type PushHost, type RecordPushDeps, receivePush, syncPushed } from './recordPush';
-import { type FileStore, type IncomingFile, sameSender, sendFile, sendFileToAgent } from './files';
+import { answerGiven, MAX_PUSH_BODY, PUSH_HOSTS, type PushHost, type RecordPushDeps, receivePush, syncPushed } from './recordPush';
+import { type FileStore, type IncomingFile, isUuid, sameSender, sendFile, sendFileToAgent } from './files';
 import { shareWithAgent } from './shares';
 import { answerBatch, type ChannelApi, type ChannelStore, type Inbound, receive, type ReplyRequest } from './channels/inbox';
 import { parseInstagramWebhook } from './channels/instagram';
@@ -932,6 +932,13 @@ export function createApp(deps: AppDeps) {
 
   // Answers when the reply is written: Cloud Run keeps the CPU only while a request is open.
   app.post('/threads/:id/reply', async (c) => c.json(await replyInThread(deps.chat, c.get('userId'), c.req.param('id'), c.get('accessToken'))));
+
+  // The person has just answered a decision: its agent goes on once it can no longer be taken back (recordPush.ts).
+  app.post('/decisions/:id/answered', async (c) => {
+    const id = c.req.param('id');
+    if (!deps.recordPush || !isUuid(id)) throw new Refusal(404, 'not_found', 'no such decision');
+    return c.json(await answerGiven(deps.recordPush, c.get('userId'), id));
+  });
 
   // The agents a comment on an episode tags answer under it; as above, once they have.
   app.post('/episode-comments/:id/answer', async (c) => {

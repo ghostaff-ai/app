@@ -11,6 +11,8 @@ import { startOf } from '@/lib/zoom';
 const mockOpen = jest.fn<Promise<Decision[]>, [string[]]>();
 const mockAnswer = jest.fn(async () => {});
 let mockInbox: () => void = () => {};
+const mockEngine = { url: 'http://engine' };
+jest.mock('@/lib/hooks/useConnections', () => ({ useEngine: () => mockEngine }));
 jest.mock('@/lib/hooks/useDecisions', () => ({
   onInboxChange: (f: () => void) => {
     mockInbox = f;
@@ -46,7 +48,7 @@ it('answers the one open decision of the message replied to, and posts nothing',
   await waitFor(() => expect(result.current.answering).toBe(true));
   expect(result.current.attach).toBeUndefined();
   await act(async () => result.current.send('El jueves, que hay feria'));
-  expect(mockAnswer).toHaveBeenCalledWith('d1', 'El jueves, que hay feria');
+  expect(mockAnswer).toHaveBeenCalledWith(mockEngine, 'd1', 'El jueves, que hay feria');
   expect(send).not.toHaveBeenCalled();
   expect(result.current.answering).toBe(false);
 });
@@ -62,7 +64,7 @@ it('waits to know whether it answers one before sending', async () => {
     found([decision]);
     await sent;
   });
-  expect(mockAnswer).toHaveBeenCalledWith('d1', 'El jueves');
+  expect(mockAnswer).toHaveBeenCalledWith(mockEngine, 'd1', 'El jueves');
   expect(send).not.toHaveBeenCalled();
 });
 
@@ -88,7 +90,7 @@ it('sends nothing when it could not be read', async () => {
   // Back online, the same words go.
   mockOpen.mockResolvedValue([decision]);
   await act(async () => result.current.send('Sí'));
-  expect(mockAnswer).toHaveBeenCalledWith('d1', 'Sí');
+  expect(mockAnswer).toHaveBeenCalledWith(mockEngine, 'd1', 'Sí');
   expect(send).not.toHaveBeenCalled();
 });
 

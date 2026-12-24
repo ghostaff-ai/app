@@ -997,11 +997,11 @@ export function answeredText(decisions: AnsweredInRecord[]): string {
  * pull requests share holds it back, its answers wait for a later tick; an agent not on our runner (a chat agent, a
  * legacy job) or an organisation that cannot run it now has them passed over: its next run reads them in the record.
  */
-export async function startAnswered(chat: ChatDeps, deps: JobDeps, store: RunWakeStore): Promise<number> {
+export async function startAnswered(chat: ChatDeps, deps: JobDeps, store: RunWakeStore, orgId?: string): Promise<number> {
   const runner = deps.runner;
   if (!runner) return 0;
   const byAgent = new Map<string, AnsweredInRecord[]>();
-  for (const d of await store.due(ANSWERS_BATCH)) byAgent.set(d.agentId, [...(byAgent.get(d.agentId) ?? []), d]);
+  for (const d of await store.due(ANSWERS_BATCH, orgId)) byAgent.set(d.agentId, [...(byAgent.get(d.agentId) ?? []), d]);
   let started = 0;
   for (const [agentId, group] of byAgent) {
     const ids = group.map((d) => d.id);
