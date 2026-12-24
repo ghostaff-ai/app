@@ -807,3 +807,38 @@ stood up in a jagged saw-tooth, and cutting the part down for the phone made it 
   instead of 0.62. The microphone stays in front of the face and covers no eye.
 - Both hats are cut to 16,000 triangles for the phone instead of 8,000 (`light_agent.py`), so
   the brim and ribbon kept from Tripo stay smooth.
+
+## Round 21: seven body parts smoothed and set right (2026-12-24)
+
+Álvaro: «THE JACKET HAS SOME noise too, its not too smooth. the band is not properly entering the
+evilla of the camera … teh sash is going better but i want the inner circle of teh flower to be
+more regular circle. the lab coat is way better within the arms, but there are still some noise
+there … the glasses band are good, it may be better to move them a bit closer to the body. the
+stethoscope is way better, but we should tilt it a bit so its more centered. in the travel
+pillow there is some noise too».
+
+- **Jacket**: most of its noise was its colour. Tripo's picture had patches of other shades on
+  its faces, which no averaging in the picture can join across. Its zip, at the phone's size, read
+  as a jagged fringe down the opening. It is smoothed whole (`polish` 12, which also takes the
+  zip away), pushed back out of the body (`push`) and given one colour (`flat`).
+- **Camera**: each strap end goes into the camera (`strap_sink`), through a metal eyelet round
+  the strap where it goes in (`lug_style` `eyelet`). Before, the end sat on top of a small
+  upright ring. Two other options are on the page for Álvaro: `block`, the end inside a small
+  metal block, and no lug with `strap_sink` alone. A flat ring above the corner was dropped,
+  as it floated beside the strap.
+- **Sash**: the rosette's middle is made again as a true circle (`button`: where its middle is
+  seen from the front once fitted, and its radius), as proud as the old one and its edge
+  going back to the petals. It is placed by hand: found from the held patch, its middle went
+  to the ribbon's tails, which stand further out.
+- **Lab coat**: its specks were colour too, and it is given one colour (`flat`). Where its arm
+  showed through the sleeve in dents, the sleeve is eased off the arm (`sleeves_clear`, both coats):
+  a push per point, smoothed over the sleeve before it is applied. The sleeves'
+  cut at |x| = 0.3 runs down the coat's side, and its stray triangles went with the sleeve and
+  hung below it. Each sleeve is now only its largest piece (`sleeves_whole`), and the strays
+  are dropped. Pushing the sleeves off the arms made spikes. A few small spikes are still left
+  at the armpits.
+- **Glasses chain**: 8 mm nearer the body (`gap` 0.012). 14 mm (0.006) is on the page too.
+- **Stethoscope**: turned 15 degrees and moved 1.2 cm across, so its chest piece hangs under
+  the middle of the neck. 8 and 22 degrees are on the page.
+- **Travel pillow**: smoothed 80 times instead of 40. Making its surface again (a voxel
+  remesh) left specks along its side.
