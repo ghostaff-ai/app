@@ -3589,3 +3589,159 @@ describe('a boss handles what its helper needs (agents-under-agents.md, decision
     }
   });
 });
+
+describe('how long an agent’s first word waits on the database', () => {
+  const direccion: ChatAgent = { id: AGENT, orgId: ORG, name: 'Dirección', slug: 'direccion', ghost: 'secretaria', department: 'direccion', isMain: true, runner: 'chat' };
+  const memStore = { memoryIndex: async () => [], memory: async () => null, latestMemory: async () => [], searchMemory: async () => [], saveMemory: async () => {}, forgetMemory: async () => {} };
+  /** A connected thing with one reading tool, `name`. */
+  const having = (name: string): AgentTools => ({ ...NO_TOOLS, specs: [{ name, description: name, input_schema: { type: 'object', properties: {} } }] });
+
+  /** Dirección with everything a turn reads, every call of a store counted by `call`. */
+  function full(call: (name: string) => Promise<void>, opts: Parameters<typeof setup>[0] = {}) {
+    const t = setup({
+      agent: direccion,
+      asPerson: () => fakeSupabase({}).client,
+      interviews: fakeInterviews([interview({ orgId: ORG })]),
+      memory: { store: memStore, repoFor: async () => ({}) as RecordRepo, memberName: async () => 'Ana' },
+      plan: { store: {} as never, read: async () => ({ milestones: [], tasks: [] }) },
+      guidedToolsFor: async () => having('guiada'),
+      mailToolsFor: async () => having('correo'),
+      financeToolsFor: async () => having('banco'),
+      healthToolsFor: async () => having('salud'),
+      links: linkTools(),
+      ...opts,
+    });
+    const d = t.chatDeps;
+    d.autonomy = { levels: async () => [{ kind: 'tray:gastos', level: 'veto' }] };
+    const counted = <T extends object>(store: T, only?: string[]): T => {
+      for (const [k, f] of Object.entries(store)) {
+        if (typeof f !== 'function' || (only && !only.includes(k))) continue;
+        (store as Record<string, unknown>)[k] = async (...args: unknown[]) => {
+          await call(k);
+          return (f as (...a: unknown[]) => unknown).apply(store, args);
+        };
+      }
+      return store;
+    };
+    counted(d.chat);
+    counted(d.interviews!);
+    counted(d.autonomy);
+    d.memory = { ...d.memory!, store: counted({ ...memStore }) };
+    counted(d.memory, ['repoFor']);
+    counted(d.plan!, ['read']);
+    counted(d, ['toolsFor', 'guidedToolsFor', 'mailToolsFor', 'financeToolsFor', 'healthToolsFor']);
+    return t;
+  }
+  const specs = (a: unknown) => (a as { tools: AgentTools }).tools.specs;
+
+  /** Calls made together share a wait; one made once they are back is another. */
+  function waits() {
+    const made: string[][] = [];
+    let open: Promise<void> | null = null;
+    return {
+      made,
+      call: (name: string) => {
+        if (!open) {
+          made.push([]);
+          open = new Promise((r) =>
+            setImmediate(() => {
+              open = null;
+              r();
+            }),
+          );
+        }
+        made.at(-1)!.push(name);
+        return open;
+      },
+    };
+  }
+
+  it('waits four times, one after another, before the model is asked', async () => {
+    const w = waits();
+    let before = -1;
+    const t = full(w.call, {
+      write: async ({ onText }) => {
+        before = w.made.length;
+        onText('Vamos bien.');
+      },
+    });
+    await t.call('ana', `/threads/${THREAD}/reply`);
+    // The chat and whether they may write in it; who answers what; the reply's row; what its turn reads.
+    expect(before, JSON.stringify(w.made)).toBe(4);
+    expect(w.made[0]!.sort()).toEqual(['thread', 'threadLevelFor']);
+    expect(w.made[2]!.sort()).toEqual(['resetNudges', 'startReply']);
+    expect(t.updates.at(-1)).toMatchObject({ state: 'done', text: 'Vamos bien.' });
+  });
+
+  it('is told the same, in the same order, whatever read comes back first: or the prompt is never cached', async () => {
+    const asked = async (delay: (nth: number) => number) => {
+      let nth = 0;
+      const t = full(() => new Promise((r) => setTimeout(r, delay(nth++))));
+      await t.call('ana', `/threads/${THREAD}/reply`);
+      return { system: t.asked[0]!.system, tools: specs(t.asked[0]).map((s) => s.name) };
+    };
+    const inOrder = await asked(() => 0);
+    const reversed = await asked((nth) => Math.max(0, 40 - nth));
+    expect(reversed).toEqual(inOrder);
+    const kinds = ['correo', 'banco', 'salud', 'guiada', 'settings_remove_agent', 'read_link', INTERVIEW_TOOL, 'memory_view', PLAN_PROPOSE_TOOL];
+    expect(inOrder.tools.filter((name) => kinds.includes(name))).toEqual(kinds);
+    expect(inOrder.system).toContain('Lo de tu bandeja `gastos`');
+  });
+
+  it('writes nothing for someone who may not write there, though both are read together', async () => {
+    const made: string[] = [];
+    const t = full(async (name) => void made.push(name));
+    expect((await t.call('bea', `/threads/${THREAD}/reply`)).status).toBe(403);
+    expect(made.sort()).toEqual(['thread', 'threadLevelFor']);
+    expect((await t.call('ana', '/threads/30000000-0000-0000-0000-0000000000ff/reply')).status).toBe(404);
+    expect(made).not.toContain('startReply');
+  });
+
+  it('a read that fails ends the reply as failed, and the chat is free again', async () => {
+    let broken = true;
+    const t = full(async (name) => {
+      if (name === 'conversation' && broken) throw new Error('database down');
+    });
+    expect((await t.call('ana', `/threads/${THREAD}/reply`)).status).toBe(500);
+    expect(t.updates).toEqual([expect.objectContaining({ state: 'failed', text: expect.any(String) })]);
+    expect(t.asked).toEqual([]);
+    broken = false;
+    expect(await t.chatDeps.chat.startReply(t.threads[0]!, direccion, [])).not.toBeNull();
+  });
+
+  it('so does one of an agent brought in', async () => {
+    let conversations = 0;
+    const t = setup({
+      agent: direccion,
+      asPerson: () => fakeSupabase({}).client,
+      jobs: {} as JobDeps,
+      levels: { ana: 'talk', 'ana/redes': 'talk' },
+      write: async ({ tools, onText }) => {
+        await tools.run(BRING_TOOL, { agente: 'Redes', encargo: 'Tres posts' });
+        onText('Se lo he pedido a Redes.');
+      },
+    });
+    const read = t.chatDeps.chat.conversation;
+    t.chatDeps.chat.conversation = async (thread, agentId) => {
+      if (agentId === REDES && ++conversations) throw new Error('database down');
+      return read(thread, agentId);
+    };
+    expect((await t.call('ana', `/threads/${THREAD}/reply`)).status).toBe(500);
+    expect(conversations).toBe(1);
+    expect(t.updates.at(-1)).toMatchObject({ id: expect.stringContaining('Redes'), state: 'failed' });
+  });
+
+  it('accounts that cannot be read fail the reply, also when another read fails first', async () => {
+    const t = full(async (name) => {
+      if (name === 'aiAccounts') throw new Error('database down');
+    });
+    expect((await t.call('ana', `/threads/${THREAD}/reply`)).status).toBe(200);
+    expect(t.updates.at(-1)).toMatchObject({ state: 'failed' });
+
+    const both = full(async (name) => {
+      if (name === 'aiAccounts' || name === 'conversation') throw new Error('database down');
+    });
+    expect((await both.call('ana', `/threads/${THREAD}/reply`)).status).toBe(500);
+    expect(both.updates.at(-1)).toMatchObject({ state: 'failed' });
+  });
+});

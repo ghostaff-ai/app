@@ -804,23 +804,26 @@ export function cutAt(messages: ChatMessage[], askedId: string): ChatMessage[] {
  * what came before and the latest messages, never the whole conversation, with
  * what became of the decisions in them.
  */
-async function turnsOf(
-  deps: ChatDeps,
-  threadId: string,
-  agentId: string,
-  askedId?: string,
-  /** `files`: name what reached it (filingNote); `note`: a line of the engine's for this turn (the interview's). */
-  opts: { files?: boolean; note?: string | null } = {},
-): Promise<ChatTurn[]> {
+async function turnsOf(deps: ChatDeps, threadId: string, agentId: string, askedId?: string): Promise<ChatTurn[]> {
+  return (await conversationOf(deps, threadId, agentId, askedId)).turns;
+}
+
+/** The same, with the messages it was made from: what `closeTurns` names the files from. */
+async function conversationOf(deps: ChatDeps, threadId: string, agentId: string, askedId?: string): Promise<{ turns: ChatTurn[]; latest: ChatMessage[] }> {
   const { summary, messages } = await deps.chat.conversation(threadId, agentId);
   const latest = windowOf(askedId ? cutAt(messages, askedId) : messages);
   const ids = decisionIds(latest.map((m) => m.parts));
   const briefs = ids.length && deps.decisions ? await deps.decisions.briefs(ids).catch(() => new Map<string, DecisionBrief>()) : new Map<string, DecisionBrief>();
   const turns = toTurns(latest, agentId, briefs, summary);
   await withFiles(deps, turns, latest);
-  const notes = [opts.files ? filingNote(latest) : null, opts.note ?? null].filter((n): n is string => !!n);
+  return { turns, latest };
+}
+
+/** Ends a person's turn with the engine's own lines: `files`, naming what reached the agent (filingNote), then `notes`. */
+function closeTurns({ turns, latest }: { turns: ChatTurn[]; latest: ChatMessage[] }, files: boolean, ...notes: (string | null)[]): ChatTurn[] {
+  const lines = [files ? filingNote(latest) : null, ...notes].filter((n): n is string => !!n);
   const last = turns[turns.length - 1];
-  if (notes.length && last?.role === 'user') last.content += `\n\n${notes.join('\n\n')}`;
+  if (lines.length && last?.role === 'user') last.content += `\n\n${lines.join('\n\n')}`;
   return turns;
 }
 
@@ -936,7 +939,11 @@ async function requireTalk(deps: ChatDeps, agentId: string, userId: string) {
 
 /** Talking to the agent is not enough: the conversation must be one the person may write in (not someone else's private one). */
 async function requireTalkIn(deps: ChatDeps, threadId: string, userId: string) {
-  if ((await deps.chat.threadLevelFor(threadId, userId)) !== 'talk') throw new Refusal(403, 'not_allowed', 'you may not write in this conversation');
+  requireTalkLevel(await deps.chat.threadLevelFor(threadId, userId));
+}
+
+function requireTalkLevel(level: Level) {
+  if (level !== 'talk') throw new Refusal(403, 'not_allowed', 'you may not write in this conversation');
 }
 
 /**
@@ -984,9 +991,13 @@ async function writeReply(
     /** The weekly review, where the organisation has it: the agents it read, for `proponer_trabajo` (workProposals.ts). */
     workFor?: WorkContext['agents'];
   },
+  /** The step its row was started with (startReply), so it is not written again. */
   first: StepItem = READING,
-  /** A person's message waits for it (answerWaiting): every account at its limit pauses it instead of failing it. */
-  opts: { pauseAtLimit?: boolean } = {},
+  /**
+   * `pauseAtLimit`: a person's message waits for it (answerWaiting): every account at its limit pauses it instead of
+   * failing it. `accounts`: the organisation's AI accounts for this agent, already being read.
+   */
+  opts: { pauseAtLimit?: boolean; accounts?: Promise<AiAccount[]> } = {},
 ): Promise<{ text: string; ok: boolean; stopped?: boolean; /** Proposals it made: action cards and decisions it asked. */ cards?: number }> {
   // Every reply may search the conversation it answers in (context.ts).
   const tools = mergeTools(conversationTools(deps.chat, who.threadId, agent.id), given);
@@ -1291,12 +1302,11 @@ async function writeReply(
     },
   };
   try {
-    const accounts = await deps.chat.aiAccounts(agent.orgId, agent.model);
+    const accounts = await (opts.accounts ?? deps.chat.aiAccounts(agent.orgId, agent.model));
     if (accounts.length === 0) {
       await deps.chat.updateReply(replyId, { text: NO_ACCOUNT, steps: [step('Buscando una cuenta de IA', 'settings')], state: 'done' });
       return { text: NO_ACCOUNT, ok: false };
     }
-    await deps.chat.updateReply(replyId, { steps });
     // Every account at its limit before a word: the limits each one reported, to say when it is back.
     const limitsMet: Limits[] = [];
     // The first account answers; the next one only if it fails before writing a word or running a tool.
@@ -1478,9 +1488,15 @@ async function orgReach(deps: ChatDeps, orgId: string) {
   }> => {
     const accessToken = asker?.accessToken;
     const userId = asker?.userId ?? null;
-    // The mailboxes, with this reply's chat for a file saved from one, the finance providers and the health history.
-    // Reading them failing must not cost the reply.
-    const [mail, finance, health] = await Promise.all([
+    // The main agent's interview of its space, in its own chat (interview.ts): its tools, and where it stands.
+    const interviewing = !!deps.interviews && isMainAgent(who) && !place && !thread?.draftId && !!userId;
+    const memory = deps.memory && record ? (isMainAgent(who) ? 'write' : 'read') : undefined;
+    // Its own store, read at the start of every turn (agent-context.md PR 2); not reading it costs the store, not the reply.
+    const own: MemoryPlace | null = deps.memory && record && who.slug ? { agentId: who.id, slug: who.slug } : null;
+    // Everything this turn reads, at once: a person waits for its first word. Each read failing costs what it brings,
+    // never the reply, which has already started.
+    const [mail, finance, health, guided, interview, companyFiles, ownFiles, planBlock, autonomy] = await Promise.all([
+      // The mailboxes, with this reply's chat for a file saved from one.
       deps.mailToolsFor
         ? deps.mailToolsFor(orgId, thread ? { threadId: thread.id, agent: who } : undefined).catch((e: unknown) => {
             log.error('engine.chat.mailTools.failed', { error: nameOnly(e) });
@@ -1489,18 +1505,39 @@ async function orgReach(deps: ChatDeps, orgId: string) {
         : NO_TOOLS,
       financeTools(deps, orgId),
       healthTools(deps, orgId),
+      // A guided access is this agent's own identity in the app: only it gets the tool, whatever agents.accounts says.
+      deps.guidedToolsFor
+        ? deps.guidedToolsFor(orgId, who.id).catch((e: unknown) => {
+            log.error('engine.chat.guidedTools.failed', { error: nameOnly(e) });
+            return NO_TOOLS;
+          })
+        : null,
+      deps.interviews && interviewing
+        ? deps.interviews.get(orgId).catch((e: unknown) => {
+            log.error('engine.chat.interview.read.failed', { error: nameOnly(e) });
+            return null;
+          })
+        : null,
+      // The organisation's memory: most answers need no memory_search round trip.
+      deps.memory && memory
+        ? deps.memory.store.latestMemory(orgId, COMPANY_STORE, COMPANY_MEMORY_FILES + 1).catch((e: unknown) => {
+            log.error('engine.chat.companyMemory.read.failed', { error: nameOnly(e) });
+            return null;
+          })
+        : null,
+      deps.memory && own
+        ? readOwnMemory(deps.memory.store, orgId, own).catch((e: unknown) => {
+            log.error('engine.chat.ownMemory.read.failed', { error: nameOnly(e) });
+            return { files: null, more: false };
+          })
+        : null,
+      // The plan (roadmap.md, PR 3): every agent reads where it stands.
+      deps.plan ? readPlanBlock(deps.plan, orgId, who.id) : '',
+      readAutonomy(deps.autonomy, who.id),
     ]);
     // Every agent may draw its numbers in its message (messageBlocks.ts), and read its person's health where it may.
     let mine = mergeAll(mergeTools(BLOCKS_TOOLS, restrictTo(mergeAll(tools, mail, finance), who.accounts)), health);
-    // A guided access is this agent's own identity in the app: only it gets the tool, whatever agents.accounts says.
-    // Reading them failing must not cost the reply, which has already started.
-    if (deps.guidedToolsFor) {
-      const guided = await deps.guidedToolsFor(orgId, who.id).catch((e: unknown) => {
-        log.error('engine.chat.guidedTools.failed', { error: nameOnly(e) });
-        return NO_TOOLS;
-      });
-      mine = mergeTools(mine, guided);
-    }
+    if (guided) mine = mergeTools(mine, guided);
     // Settings read as whoever asked; in a turn nobody asked for (a routine's), the members-only view below.
     const asked = !!deps.asPerson && !!accessToken;
     const settings = isMainAgent(who) && asked;
@@ -1555,17 +1592,7 @@ async function orgReach(deps: ChatDeps, orgId: string) {
     if (deps.guides && userId) mine = mergeTools(mine, GUIDE_TOOLS);
     if (deps.decisions) mine = mergeTools(mine, DECISION_TOOLS);
     if (deps.links) mine = mergeTools(mine, deps.links);
-    // The main agent's interview of its space, in its own chat (interview.ts): its tools, and where it stands.
-    const interviewing = !!deps.interviews && isMainAgent(who) && !place && !thread?.draftId && !!userId;
-    let interview: Interview | null = null;
-    if (deps.interviews && interviewing && userId) {
-      // Not reading it costs the interview's line, not the reply.
-      interview = await deps.interviews.get(orgId).catch((e: unknown) => {
-        log.error('engine.chat.interview.read.failed', { error: nameOnly(e) });
-        return null;
-      });
-      mine = mergeTools(mine, interviewTools(deps.interviews, { orgId, kind: org.kind, userId }));
-    }
+    if (deps.interviews && interviewing && userId) mine = mergeTools(mine, interviewTools(deps.interviews, { orgId, kind: org.kind, userId }));
     // Proposing a way in, in its own chat (waysIn.ts), to someone who wrote: never on a routine's turn nobody is
     // in front of (its card could be deleted with a SIN NOVEDAD, or arrive unasked), nor in the middle of the interview.
     const proposing = interviewing && asked && !!deps.waysIn && !!userId;
@@ -1580,26 +1607,8 @@ async function orgReach(deps: ChatDeps, orgId: string) {
       };
       mine = mergeTools(mine, wayTools(deps.waysIn, { orgId, kind: org.kind, userId, interviewing: inInterview, now: deps.now ?? Date.now }));
     }
-    const memory = deps.memory && record ? (isMainAgent(who) ? 'write' : 'read') : undefined;
-    // Its own store, read at the start of every turn (agent-context.md PR 2); not reading it costs the store, not the reply.
-    const own: MemoryPlace | null = deps.memory && record && who.slug ? { agentId: who.id, slug: who.slug } : null;
-    // The organisation's memory, read at the start of every turn too: most answers need no memory_search round trip.
-    let companyMemory: string[] | undefined;
-    if (deps.memory && memory) {
-      const files = await deps.memory.store.latestMemory(orgId, COMPANY_STORE, COMPANY_MEMORY_FILES + 1).catch((e: unknown) => {
-        log.error('engine.chat.companyMemory.read.failed', { error: nameOnly(e) });
-        return null;
-      });
-      companyMemory = companyMemoryLines(files && files.slice(0, COMPANY_MEMORY_FILES), !!files && files.length > COMPANY_MEMORY_FILES);
-    }
-    let ownMemory: string[] | undefined;
-    if (deps.memory && own) {
-      const { files, more } = await readOwnMemory(deps.memory.store, orgId, own).catch((e: unknown) => {
-        log.error('engine.chat.ownMemory.read.failed', { error: nameOnly(e) });
-        return { files: null, more: false };
-      });
-      ownMemory = ownMemoryLines(own, files, more);
-    }
+    const companyMemory = deps.memory && memory ? companyMemoryLines(companyFiles && companyFiles.slice(0, COMPANY_MEMORY_FILES), !!companyFiles && companyFiles.length > COMPANY_MEMORY_FILES) : undefined;
+    const ownMemory = own && ownFiles ? ownMemoryLines(own, ownFiles.files, ownFiles.more) : undefined;
     if (deps.memory && record && memory) mine = mergeTools(mine, memoryTools(deps.memory, record, { orgId, agentName: who.name, canWrite: memory === 'write', userId, own }));
     // The whole record, read from its copy (every-agent-answers-in-chat.md PR 3): what a run of this agent clones, without the container.
     const reads = !!deps.recordReader && !!memory;
@@ -1618,8 +1627,7 @@ async function orgReach(deps: ChatDeps, orgId: string) {
     if (deps.collections && record && who.slug) {
       mine = mergeTools(mine, collectionTools(deps.collections, record, { orgId, agentId: who.id, agentName: who.name, slug: who.slug, userId }));
     }
-    // The plan (roadmap.md, PR 3): every agent reads where it stands; one with a folder proposes to it and moves its own tasks.
-    const planBlock = deps.plan ? await readPlanBlock(deps.plan, orgId, who.id) : '';
+    // An agent with a folder proposes to the plan and moves its own tasks.
     const plans = !!deps.plan && !!record && !!who.slug;
     if (deps.plan && record && who.slug) mine = mergeTools(mine, planTools(deps.plan, record, { orgId, agentId: who.id, slug: who.slug, name: who.name }, isMainAgent(who)));
     // Its programmes in Escuchar (escuchar.md): it publishes audios already in its chat as an episode.
@@ -1658,7 +1666,7 @@ async function orgReach(deps: ChatDeps, orgId: string) {
       images,
       ...(plans ? { planTools: isMainAgent(who) ? ('main' as const) : ('agent' as const) } : {}),
       plan: planBlock,
-      autonomy: await readAutonomy(deps.autonomy, who.id),
+      autonomy,
       quick: interviewing,
       ways: proposing,
       building,
@@ -1719,12 +1727,12 @@ export function waitingRuns(messages: ChatMessage[]): WaitingRun[] {
  */
 export async function replyInThread(deps: ChatDeps, userId: string, threadId: unknown, accessToken?: string): Promise<{ replied: boolean }> {
   if (!isUuid(threadId)) throw new Refusal(400, 'bad_request', 'thread must be a uuid');
-  const thread = await deps.chat.thread(threadId);
+  const [thread, level] = await Promise.all([deps.chat.thread(threadId), deps.chat.threadLevelFor(threadId, userId)]);
   if (!thread) throw new Refusal(404, 'not_found', 'thread not found');
-  await requireTalkIn(deps, thread.id, userId);
+  requireTalkLevel(level);
   // The app asks for a reply after each message: in General, others are told before the agents it calls on answer.
   if (!thread.agentId) deps.afterPersonWrite?.();
-  return answerWaiting(deps, thread, { userId, accessToken });
+  return answerWaiting(deps, thread, { userId, accessToken }, level);
 }
 
 /** How many answers one request writes at most: the rest wait for the next. */
@@ -1744,21 +1752,33 @@ export async function answerWaiting(
   deps: ChatDeps,
   thread: ChatThreadHead,
   caller?: { userId: string; accessToken?: string },
+  /** The caller's level in `thread`, when it was just read. */
+  callerLevel?: Level,
 ): Promise<{ replied: boolean }> {
   // General has no agent of its own: those @mentioned answer in their own chats (general-chat.md, decision 8).
   if (!thread.agentId) return passMentions(deps, thread, caller);
-  const agent = await deps.chat.agent(thread.agentId);
+  const recent = () => deps.chat.recentMessages(thread.id, 40);
+  const [agent, { names, orgName, kind, agents, reachOf }, firstMessages] = await Promise.all([deps.chat.agent(thread.agentId), orgReach(deps, thread.orgId), recent()]);
   if (!agent) throw new Refusal(404, 'not_found', 'agent not found');
 
-  const { names, orgName, kind, agents, reachOf } = await orgReach(deps, thread.orgId);
-  const canTalk = new Map<string, boolean>();
+  const canTalk = new Map<string, boolean>(caller && callerLevel ? [[caller.userId, callerLevel === 'talk']] : []);
   const talks = async (userId: string) => {
     if (!canTalk.has(userId)) canTalk.set(userId, (await deps.chat.threadLevelFor(thread.id, userId)) === 'talk');
     return canTalk.get(userId)!;
   };
+  /**
+   * What the turn of a reply just started needs, read together. A read that fails ends the reply (beforeWriting), but
+   * for the accounts': writeReply waits for them, and says so itself.
+   */
+  const readTurn = async <T>(replyId: string, who: ChatAgent, read: () => Promise<T>): Promise<{ accounts: Promise<AiAccount[]>; read: T }> => {
+    const accounts = deps.chat.aiAccounts(who.orgId, who.model);
+    accounts.catch(() => {}); // Not awaited yet if another read fails first.
+    return { accounts, read: await beforeWriting(deps, replyId, read) };
+  };
   let replied = false;
+  let nudgesReset: Promise<void> = Promise.resolve();
   rounds: for (let round = 0; round < ROUNDS; round++) {
-    const messages = await deps.chat.recentMessages(thread.id, 40);
+    const messages = round === 0 ? firstMessages : await recent();
     // An empty chat is a new agent's first one: it introduces itself to whoever opened it.
     if (messages.length === 0) {
       if (!caller) break;
@@ -1767,16 +1787,17 @@ export async function answerWaiting(
       const opens = isMainAgent(agent) && !!deps.interviews && (await beginInterview(deps.interviews, thread.orgId, caller.userId));
       const replyId = await deps.chat.startReply(thread, agent, [INTRODUCING]);
       if (!replyId) break;
-      const mine = await reachOf(agent, undefined, caller);
+      const { accounts, read: mine } = await readTurn(replyId, agent, () => reachOf(agent, undefined, caller));
       const first: ModelTurn = opens ? { role: 'user', content: openingTurn(orgName, kind) } : introTurn(orgName);
-      await writeReply(deps, replyId, agent, mine.system, [first], mine.tools, { threadId: thread.id, userId: caller.userId }, INTRODUCING);
+      await writeReply(deps, replyId, agent, mine.system, [first], mine.tools, { threadId: thread.id, userId: caller.userId }, INTRODUCING, { accounts });
       replied = true;
       continue;
     }
     const waiting = waitingRuns(messages);
     if (round === 0 && waiting.length && isMainAgent(agent) && deps.interviews && !thread.draftId) {
       // Someone wrote in Dirección's chat: the interview's morning nudges count again from none (interviewTurns.ts).
-      await deps.interviews.resetNudges(thread.orgId).catch((e: unknown) => log.error('engine.chat.interview.update.failed', { error: nameOnly(e) }));
+      // Written beside the reply's row, and done before the turn reads the interview.
+      nudgesReset = deps.interviews.resetNudges(thread.orgId).catch((e: unknown) => log.error('engine.chat.interview.update.failed', { error: nameOnly(e) }));
     }
     for (const run of waiting) {
       const history = messages.slice(0, run.upTo + 1);
@@ -1789,7 +1810,7 @@ export async function answerWaiting(
       for (const who of responders) {
         // An agent the asker may not talk to stays out of it.
         if (who.id !== agent.id && (await deps.chat.levelFor(who.id, run.authorId)) !== 'talk') continue;
-        const replyId = await deps.chat.startReply(thread, who, [READING], { replyTo: asked.id });
+        const replyId = await deps.chat.startReply(thread, who, [READING], { replyTo: asked.id }).finally(() => nudgesReset);
         if (!replyId) break rounds; // a reply is being written; what waits is answered once it ends
         if (who.runner === 'ordago_job' && deps.jobs) {
           // Its job answers when it ends (POST /runs/report); the message stays «working» until then.
@@ -1798,9 +1819,17 @@ export async function answerWaiting(
           break rounds;
         }
         // Read now, so a second agent reads the first one's answer too; never what was written after the message it answers.
-        const mine = await reachOf(who, placeIn(thread, who, agent), { userId: run.authorId, accessToken: token, askedId: asked.id }, thread);
-        const said = await writeReply(deps, replyId, who, mine.system, await turnsOf(deps, thread.id, who.id, asked.id, { files: mine.files, note: [mine.note, who.id === agent.id ? short : null].filter(Boolean).join('\n\n') || null }), mine.tools, { threadId: thread.id, userId: run.authorId, askedId: asked.id }, undefined, {
+        const { accounts, read } = await readTurn(replyId, who, () =>
+          Promise.all([
+            reachOf(who, placeIn(thread, who, agent), { userId: run.authorId, accessToken: token, askedId: asked.id }, thread),
+            conversationOf(deps, thread.id, who.id, asked.id),
+          ]),
+        );
+        const [mine, conversation] = read;
+        const turns = closeTurns(conversation, mine.files, mine.note, who.id === agent.id ? short : null);
+        const said = await writeReply(deps, replyId, who, mine.system, turns, mine.tools, { threadId: thread.id, userId: run.authorId, askedId: asked.id }, undefined, {
           pauseAtLimit: true,
+          accounts,
         });
         await summarizeIfLong(deps, thread, who);
         replied = true;
@@ -1810,16 +1839,23 @@ export async function answerWaiting(
           const broughtId = await deps.chat.startReply(thread, bring.agent, [READING_BRIEF], { replyTo: asked.id });
           if (broughtId) {
             // With the chat, so one on our runner can go deep from there.
-            const theirs = await reachOf(bring.agent, placeIn(thread, bring.agent, agent) ?? { broughtInto: who.name }, { userId: run.authorId, accessToken: token }, thread);
+            const { accounts, read } = await readTurn(broughtId, bring.agent, () =>
+              Promise.all([
+                reachOf(bring.agent, placeIn(thread, bring.agent, agent) ?? { broughtInto: who.name }, { userId: run.authorId, accessToken: token }, thread),
+                turnsOf(deps, thread.id, bring.agent.id, asked.id),
+              ]),
+            );
+            const [theirs, turns] = read;
             await writeReply(
               deps,
               broughtId,
               bring.agent,
               `${theirs.system}\n${broughtWithBrief(who.name, bring.brief)}`,
-              await turnsOf(deps, thread.id, bring.agent.id, asked.id),
+              turns,
               theirs.tools,
               { threadId: thread.id, userId: run.authorId },
               READING_BRIEF,
+              { accounts },
             );
           }
         }
@@ -1829,6 +1865,7 @@ export async function answerWaiting(
     }
     break;
   }
+  await nudgesReset;
   if (replied) await deps.chat.touchThread(thread.id).catch(() => {});
   return { replied };
 }
