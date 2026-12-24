@@ -375,9 +375,11 @@ export function useThread(threadId: string | null, reachBack?: string, hidden = 
       threadId,
       (m) => {
         if (!alive) return;
-        if (m.importKey && !messagesNow.current.some((x) => x.id === m.id)) return imported(m);
+        const shown = messagesNow.current.some((x) => x.id === m.id);
+        if (m.importKey && !shown) return imported(m);
         setMessages((list) => addMessage(list, m));
-        markRead.now();
+        // Not at each piece of a reply being written: it is marked as it starts and as it ends.
+        if (!shown || m.state !== 'working') markRead.now();
       },
       () => {
         if (dropped) owed++;
