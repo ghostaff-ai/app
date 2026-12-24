@@ -255,13 +255,13 @@
       "id": "lab-coat",
       "slot": "body",
       "name": "Bata de laboratorio",
-      "object": "a short white lab coat shown alone and empty, laid out flat facing the viewer like a T-pose, its two sleeves held straight out to the sides and slightly down, open front with lapels, a breast pocket with a pen, white and glossy",
+      "object": "a short white lab coat shown alone and empty, seen from the front, its two short sleeves pointing forward towards the viewer and down at about 45 degrees, as if worn by someone reaching both arms forward, open front with lapels, a breast pocket with a pen, white and glossy",
       "why": "I+D and Datos, the analyst",
       "how": "wear",
       "status": "in-app",
       "from": "agent",
-      "picture": 3,
-      "note": "Made again on 2026-12-22 from picture 3 (sleeves held out); the first model, sleeves hanging straight down, is lab-coat-v1.glb in Drive ghosts/2-tripo/."
+      "picture": 6,
+      "note": "Made again on 2026-12-23 from picture 6 (sleeves pointing forward and down, as the ghost's arms do); before it, picture 3 (sleeves held out) is lab-coat-v2.glb and the first model, sleeves hanging straight down, lab-coat-v1.glb, both in Drive ghosts/2-tripo/."
     },
     {
       "id": "lightbulb",
