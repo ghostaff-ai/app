@@ -1647,9 +1647,9 @@ export interface OutgoingFile {
   height?: number;
   /**
    * The message's id, a uuid made here: sent again with the same one, it is stored once, and the agent's reply is
-   * asked for apart (askAgent), as for words. Without it, the engine answers once the agent has replied.
+   * asked for apart (askAgent), as for words.
    */
-  id?: string;
+  id: string;
   /** Whose it is, by their account: refused (`other_account`) when somebody else is signed in by the time it goes. */
   sender?: string;
 }
@@ -1659,21 +1659,20 @@ export async function sendFileToThread(engine: EngineAccess, threadId: string, f
   return postFile(engine, `/threads/${encodeURIComponent(threadId)}/files`, file);
 }
 
-/** The same to an agent, opening its chat if nobody has written there yet; always with an id. */
-export async function sendFileToAgent(engine: EngineAccess, agentId: string, file: OutgoingFile & { id: string }): Promise<ChatMessage> {
+/** The same to an agent, opening its chat if nobody has written there yet. */
+export async function sendFileToAgent(engine: EngineAccess, agentId: string, file: OutgoingFile): Promise<ChatMessage> {
   return postFile(engine, `/agents/${encodeURIComponent(agentId)}/files`, file);
 }
 
 async function postFile(engine: EngineAccess, path: string, file: OutgoingFile): Promise<ChatMessage> {
-  const q = new URLSearchParams();
-  if (file.id) q.set('id', file.id);
+  const q = new URLSearchParams({ id: file.id });
   if (file.sender) q.set('sender', file.sender);
   if (file.quote) q.set('quote', file.quote);
   if (file.width && file.height) {
     q.set('width', String(Math.round(file.width)));
     q.set('height', String(Math.round(file.height)));
   }
-  const { message } = await sendToEngine<{ message: ChatMessage }>(engine, 'POST', `${path}${q.size ? `?${q}` : ''}`, {
+  const { message } = await sendToEngine<{ message: ChatMessage }>(engine, 'POST', `${path}?${q}`, {
     type: file.mediaType,
     data: file.data,
     headers: { 'X-File-Name': encodeURIComponent(file.name), ...(file.caption ? { 'X-Caption': encodeURIComponent(file.caption) } : {}) },
@@ -2369,7 +2368,7 @@ export interface OutgoingWords {
   /** The chat, or the agent whose chat it opens. */
   to: { threadId: string } | { agentId: string };
   /** Whose it is, by their account: refused (28000) when somebody else is signed in by the time it goes. */
-  sender: string;
+  sender?: string;
   quote?: string | null;
   decisionId?: string;
   /** The title of the agent's photo proposal. */
@@ -2397,7 +2396,7 @@ export async function sendWords(client: SupabaseClient, words: OutgoingWords): P
       body: words.body,
       target_thread: 'threadId' in words.to ? words.to.threadId : null,
       target_agent: 'agentId' in words.to ? words.to.agentId : null,
-      sender: words.sender,
+      sender: words.sender ?? null,
       quoted: words.quote ?? null,
       about_decision: words.decisionId ?? null,
       about_proposal: words.proposal ?? null,
@@ -2405,27 +2404,6 @@ export async function sendWords(client: SupabaseClient, words: OutgoingWords): P
     })
     .single<MessageRow>();
   if (error) throw new DatabaseCallError(error.code ?? '', status, error.message);
-  return messageFromRow(data);
-}
-
-/** Writes to an agent in its chat, opening the chat with the first message. */
-export async function chatWith(client: SupabaseClient, agentId: string, body: string): Promise<ChatMessage> {
-  const { data, error } = await client.rpc('chat_with', { target_agent: agentId, body }).single<MessageRow>();
-  if (error) throw error;
-  return messageFromRow(data);
-}
-
-/** «Preguntar» on a decision: writes to the agent that asked, in its chat, with the decision quoted. */
-export async function askAboutDecision(client: SupabaseClient, decisionId: string, body: string): Promise<ChatMessage> {
-  const { data, error } = await client.rpc('ask_about_decision', { target_decision: decisionId, body }).single<MessageRow>();
-  if (error) throw error;
-  return messageFromRow(data);
-}
-
-/** Writing about a photo proposal from its card (card-screen.md, PRs 2 and 3): writes to its agent, in its chat, with the proposal quoted. */
-export async function askAboutProposal(client: SupabaseClient, agentId: string, title: string, body: string): Promise<ChatMessage> {
-  const { data, error } = await client.rpc('ask_about_proposal', { target_agent: agentId, title, body }).single<MessageRow>();
-  if (error) throw error;
   return messageFromRow(data);
 }
 
@@ -2445,13 +2423,6 @@ export async function listAskedDecisions(client: SupabaseClient, orgId: string, 
   const ids = new Set<string>();
   for (const m of data ?? []) for (const p of m.parts) if (isDecisionQuotePart(p)) ids.add(p.decisionId);
   return ids;
-}
-
-/** Writes in a chat as the signed-in person; with `quoted`, replying to that message of it. */
-export async function postMessage(client: SupabaseClient, threadId: string, body: string, quoted?: string | null): Promise<ChatMessage> {
-  const { data, error } = await client.rpc('post_message', { target_thread: threadId, body, quoted: quoted ?? null }).single<MessageRow>();
-  if (error) throw error;
-  return messageFromRow(data);
 }
 
 /** Changes the words of your own text message, within 15 minutes. */

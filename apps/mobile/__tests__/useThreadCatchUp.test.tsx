@@ -33,10 +33,6 @@ jest.mock('expo-router', () => ({ useFocusEffect: () => {} }));
 jest.mock('@ghostaff/shared/services', () => require('@/test/fakeServices').fakeServices({
   getThread: async () => ({ id: 't1', agentId: 'a1' }),
   listMessages: () => mockList(),
-  postMessage: async () => {
-    mockStored = [mine];
-    return mine;
-  },
   markThreadRead: async () => {},
   myReadMark: async () => null,
   readByAllUntil: async () => null,
@@ -59,7 +55,9 @@ describe('useThread after the person writes', () => {
   it('shows the reply even when its live event is lost', async () => {
     const { result } = await renderHook(() => useThread('t1'));
     await act(async () => {});
-    await act(async () => result.current.send('Prepara el turno'));
+    // Stored: the queue hands it to the chat (sendQueue.ts).
+    mockStored = [mine];
+    await act(async () => result.current.add(mine));
     // The agent answers; Realtime never tells the app.
     mockStored = [mine, reply];
     await act(async () => {
@@ -70,7 +68,7 @@ describe('useThread after the person writes', () => {
 
   it('waits for the reply in a chat the first message opened', async () => {
     const { result, rerender } = await renderHook(({ id }: { id: string | null }) => useThread(id), { initialProps: { id: null as string | null } });
-    // useAgentChat: chat_with opened the thread; the hook learns its id after.
+    // useAgentChat: the message opened the thread; the hook learns its id after.
     await act(async () => result.current.expectReply());
     mockStored = [mine];
     await rerender({ id: 't1' });
@@ -85,7 +83,9 @@ describe('useThread after the person writes', () => {
   it('stops reading again once the wait is over', async () => {
     const { result } = await renderHook(() => useThread('t1'));
     await act(async () => {});
-    await act(async () => result.current.send('Prepara el turno'));
+    // Stored: the queue hands it to the chat (sendQueue.ts).
+    mockStored = [mine];
+    await act(async () => result.current.add(mine));
     await act(async () => {
       await jest.advanceTimersByTimeAsync(5 * 60_000);
     });
@@ -99,7 +99,9 @@ describe('useThread after the person writes', () => {
   it('stops reading again when the thread closes', async () => {
     const { result, unmount } = await renderHook(() => useThread('t1'));
     await act(async () => {});
-    await act(async () => result.current.send('Prepara el turno'));
+    // Stored: the queue hands it to the chat (sendQueue.ts).
+    mockStored = [mine];
+    await act(async () => result.current.add(mine));
     const reads = mockList.mock.calls.length;
     await unmount();
     await act(async () => {

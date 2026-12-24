@@ -7,7 +7,6 @@ import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } fro
 import { AgentPicker, AnswerBar, PinnedBar, ReplyBar } from '@/components/chat/ChatBars';
 import { actionsFor, type MenuAction, MessageMenu } from '@/components/chat/MessageMenu';
 import { SelectText } from '@/components/chat/SelectText';
-import type { OutgoingFile } from '@ghostaff/shared/services';
 import { type Attached, type AttachKind, MAX_FILE_BYTES, pickToAttach, type ReadyFile } from '@/lib/attach';
 import { isSending } from '@/lib/chat';
 import { answersInChat } from '@/lib/deck';
@@ -57,9 +56,8 @@ export function useMessageActions(opts: {
   sendVoice?: (note: RecordedNote, tagged: string[], quoted?: string | null) => Promise<void>;
   /** Turns a spoken answer to a decision into words, which the person sees before sending them. */
   dictate?: (orgId: string, note: RecordedNote) => Promise<string>;
-  /** Sends a photo or a document (phase 3); without it there is no clip. */
-  /** Shows it at once, drawn from `localUri` while it uploads; rejects if it couldn't go. */
-  sendFile?: (file: OutgoingFile, localUri?: string) => Promise<void>;
+  /** Sends photos or documents (phase 3), the words and the quote with the first; without it there is no clip. */
+  sendFiles?: (files: ReadyFile[], caption: string, quoted?: string | null) => Promise<void>;
   /** Which chat this is, where one screen can turn into another's: what was picked for one never goes to the other. */
   chat?: string | null;
   /** Scrolls the list to a message (ChatList's jumpTo). The same function on every render, or the messages draw again. */
@@ -210,19 +208,20 @@ export function useMessageActions(opts: {
   const replyNow = useRef(replyTo);
   replyNow.current = replyTo;
   /**
-   * A message, replying to the one quoted: the quote leaves the box at once with the words (the chat shows the
-   * message being sent), and comes back with them if sending fails and nothing else is quoted by then.
+   * Sends something new, replying to the message quoted: the quote leaves the box at once with it (the chat shows it
+   * on its way, sendQueue.ts), and comes back if nothing was sent and nothing else is quoted by then.
    */
-  const sendReplying = async (body: string) => {
+  const withQuote = async (go: (quoted: string | null) => Promise<void>) => {
     const quoted = replyTo;
     if (quoted) setReplyTo(null);
     try {
-      await opts.send(body, quoted?.id ?? null);
+      await go(quoted?.id ?? null);
     } catch (e) {
       if (quoted && !replyNow.current) setReplyTo(quoted);
       throw e;
     }
   };
+  const sendReplying = (body: string) => withQuote((quoted) => opts.send(body, quoted));
 
   /** The box's send: the edit of the message being edited, or a message replying to the one quoted. */
   const send = useCallback(
@@ -277,7 +276,6 @@ export function useMessageActions(opts: {
    * The clip and the camera: what is picked waits inside the box, above the words (AttachedFiles); picking again
    * adds to it. «Enviar» sends each file, the first with the words and replying to what is quoted.
    */
-  const [sending, setSending] = useState(false);
   const chat = opts.chat ?? null;
   const [waiting, setWaiting] = useState<{ chat: string | null; files: ReadyFile[] }>({ chat, files: [] });
   const picked = waiting.chat === chat ? waiting.files : [];
@@ -295,7 +293,7 @@ export function useMessageActions(opts: {
   };
   const attach = useMemo(
     () =>
-      opts.sendFile
+      opts.sendFiles
         ? async (kind: AttachKind) => {
             let got: Attached;
             try {
@@ -313,31 +311,18 @@ export function useMessageActions(opts: {
           }
         : undefined,
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [opts.sendFile, onError, chat],
+    [opts.sendFiles, onError, chat],
   );
   const sendPicked = async (caption: string) => {
     const files = picked;
-    if (!files.length || !opts.sendFile || sending) return;
-    // They leave the box at once and each shows in the chat as it goes (AGENTS.md, «It feels instant»). One that
-    // fails comes back to the box with those after it, and why; the first, with its quote and its words too.
-    const quoted = replyTo;
+    if (!files.length || !opts.sendFiles) return;
+    // They leave the box at once and wait in the chat; back in it only if they couldn't be sent at all.
     setWaiting({ chat, files: [] });
-    setReplyTo(null);
-    setSending(true);
-    let i = 0;
     try {
-      for (; i < files.length; i++) {
-        const { uri, ...file } = files[i]!;
-        await opts.sendFile({ ...file, quote: i === 0 ? quoted?.id ?? null : null, caption: i === 0 && caption ? caption : undefined }, uri);
-      }
+      await withQuote((quoted) => opts.sendFiles!(files, caption, quoted));
     } catch (e) {
-      if (i === 0 && quoted && !replyNow.current) setReplyTo(quoted);
-      setWaiting((w) => (w.chat === chat ? { chat, files: [...files.slice(i), ...w.files] } : w));
-      // Rejecting gives the box its words back: past the first file, they went.
-      if (i === 0) throw e;
-      fail(e);
-    } finally {
-      setSending(false);
+      setWaiting((w) => (w.chat === chat ? { chat, files: [...files, ...w.files] } : w));
+      throw e;
     }
   };
 
@@ -400,7 +385,6 @@ export function useMessageActions(opts: {
     maxLength: answering ? MAX_ANSWER : undefined,
     // A file answers nothing.
     attach: answering ? undefined : attach,
-    sendingFiles: sending,
     /** For the Composer: what was picked, waiting in the box; out of it while it edits a message or answers a decision. */
     attached:
       picked.length && !editing && !answering
@@ -411,7 +395,7 @@ export function useMessageActions(opts: {
      * the box. False when this chat can't take files (the words still go in the box).
      */
     offer: (files: ReadyFile[], text: string): boolean => {
-      const takes = files.length > 0 && !!opts.sendFile;
+      const takes = files.length > 0 && !!opts.sendFiles;
       if (takes) show(files);
       if (text) setDictated({ key: `shared-${Date.now()}`, text });
       return takes || !files.length;

@@ -4,7 +4,6 @@ import type { Typing } from '@ghostaff/shared/services';
 import {
   askAgent,
   CHAT_PAGE,
-  chatWith,
   deleteMessage,
   editMessage,
   forwardToAgent,
@@ -25,9 +24,6 @@ import {
   myAgentLevels,
   myReadMark,
   readByAllUntil,
-  postMessage,
-  type OutgoingFile,
-  sendFileToThread,
   stopReply,
   subscribeToThread,
   type ThreadHead,
@@ -38,11 +34,11 @@ import { useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { AppState } from 'react-native';
 import { useAuth } from '../auth/AuthContext';
-import { isSending, SENDING } from '../chat';
-import { onOutbox, type Outgoing } from '../outbox';
-import { onReplyFailed } from '../replyFailures';
-import { type Destination, enqueueNote, onNoteStored, queuedNotes, type QueuedNote, subscribeToQueue } from '../sendQueue';
+import type { ReadyFile } from '../attach';
+import { SENDING } from '../chat';
 import { connection } from '../connection';
+import { onReplyFailed, REPLY_FAILED } from '../replyFailures';
+import { type Destination, enqueueFiles, enqueueNote, enqueueWords, knowAgentChat, localUriOf, onStored, type QueuedItem, queuedItems, subscribeToQueue } from '../sendQueue';
 import { peekCache, readCache, useCached, writeCache } from '../cache';
 import { supabase } from '../supabase';
 import { useEngine } from './useConnections';
@@ -119,107 +115,82 @@ export function addMessage(list: ChatMessage[], m: ChatMessage): ChatMessage[] {
   return next.sort(byTime);
 }
 
-let sent = 0;
+/** What a queued item will hold once stored, drawn from the device meanwhile. */
+function queuedParts(item: QueuedItem): MessagePart[] {
+  const quote: MessagePart[] = item.quote ? [item.quote.part] : [];
+  if (item.kind === 'voice')
+    return [...quote, { type: 'voice', path: `${SENDING}${item.id}`, mediaType: item.mimeType, durationMs: item.durationMs, transcription: 'pending', waveform: item.waveform }];
+  if (item.kind === 'file') {
+    const size = item.width && item.height ? { width: item.width, height: item.height } : {};
+    const doc = { type: 'document', path: localUriOf(item) ?? `${SENDING}${item.id}`, mediaType: item.mediaType, name: item.name, size: item.size, ...size };
+    return [...quote, doc, ...(item.caption ? [{ type: 'text', text: item.caption }] : [])];
+  }
+  const { about } = item;
+  if (about && 'decisionId' in about) quote.push({ type: 'decision_quote', decisionId: about.decisionId, question: about.question });
+  if (about && 'proposal' in about) quote.push({ type: 'proposal_quote', agentId: item.dest.slice('agent:'.length), title: about.proposal });
+  return [...quote, { type: 'text', text: item.body }];
+}
 
-/** A message of yours with these parts as it will show once stored; last in the chat, whatever this phone's clock says. */
-export function pendingMessage(threadId: string, me: string | null, parts: MessagePart[], after: ChatMessage | undefined): ChatMessage {
+/** What is on its way as it will show once stored; `failed` when it won't go by itself. Last in the chat, whatever this phone's clock says. */
+export function queuedMessage(item: QueuedItem, threadId: string, after: ChatMessage | undefined): ChatMessage {
   const last = after ? Date.parse(after.createdAt) + 1 : 0;
   return {
-    id: `${SENDING}${++sent}`,
+    id: `${SENDING}${item.id}`,
     threadId,
     authorKind: 'person',
-    authorUserId: me,
+    authorUserId: item.owner,
     authorAgentId: null,
     authorName: '',
-    parts,
-    state: 'done',
+    parts: queuedParts(item),
+    state: item.state === 'failed' ? 'failed' : 'done',
     steps: [],
-    createdAt: new Date(Math.max(Date.now(), last)).toISOString(),
+    createdAt: new Date(Math.max(Date.parse(item.at), last)).toISOString(),
   };
 }
 
-/** How a reply quotes `quoted`, as post_message writes it. */
-const quoteOf = (quoted: ChatMessage | null | undefined): MessagePart[] =>
-  quoted ? [quotePart(quoted)] : [];
-
-/** Your words as they will show once stored, with the message they quote. */
-export function sendingMessage(threadId: string, me: string | null, body: string, quoted: ChatMessage | null, after: ChatMessage | undefined): ChatMessage {
-  return pendingMessage(threadId, me, [...quoteOf(quoted), { type: 'text', text: body }], after);
-}
-
-/** A voice note on its way as it will show once stored: its length and waveform, its transcript to come. `failed` when it won't go by itself. */
-export function queuedMessage(n: QueuedNote, threadId: string, after: ChatMessage | undefined): ChatMessage {
-  const voice = { type: 'voice', path: `${SENDING}${n.id}`, mediaType: n.mimeType, durationMs: n.durationMs, transcription: 'pending', waveform: n.waveform };
-  const m = pendingMessage(threadId, n.owner, [...(n.quote ? [n.quote.part] : []), voice], after);
-  const last = after ? Date.parse(after.createdAt) + 1 : 0;
-  return { ...m, id: `${SENDING}${n.id}`, state: n.state === 'failed' ? 'failed' : 'done', createdAt: new Date(Math.max(Date.parse(n.at), last)).toISOString() };
-}
-
-/** A photo or a document as it will show once stored, drawn from where it is on the phone (`local`) meanwhile. */
-export function sendingFile(threadId: string, me: string | null, file: OutgoingFile, local: string | null, quoted: ChatMessage | null, after: ChatMessage | undefined): ChatMessage {
-  const m = pendingMessage(threadId, me, [], after);
-  const doc = { type: 'document', path: local ?? m.id, mediaType: file.mediaType, name: file.name, size: file.data.size, ...(file.width && file.height ? { width: file.width, height: file.height } : {}) };
-  return { ...m, parts: [...quoteOf(quoted), doc, ...(file.caption ? [{ type: 'text', text: file.caption }] : [])] };
-}
+const NOT_SIGNED_IN = 'No hay sesión: vuelve a entrar.';
 
 /**
- * Adds a message as addMessage does; one of yours new to the list also takes the place of its copy still being
- * sent, when Realtime brings it before post_message answers.
+ * Sending to a chat (sendQueue.ts): `messages` with what is on its way after them, and how to send. Each send shows at
+ * once and goes by itself until it is stored, when `stored` is told; it only rejects when nothing was sent. One the
+ * chat already has, by its id, isn't shown twice: Realtime may bring it before the answer comes.
  */
-export function settle(list: ChatMessage[], m: ChatMessage): ChatMessage[] {
-  if (m.authorKind === 'person' && !list.some((x) => x.id === m.id)) {
-    const text = messageText(m.parts);
-    const copy = list.findIndex((x) => isSending(x) && x.authorUserId === m.authorUserId && messageText(x.parts) === text);
-    if (copy >= 0) list = list.filter((_, i) => i !== copy);
-  }
-  return addMessage(list, m);
-}
-
-/**
- * What another screen is sending to `dest` (outbox.ts: a card's words, Cerebro's question), as messages being sent.
- * Once stored, each is handed to `arrived`; a failure, to `failed`.
- */
-function useOutgoing(dest: string | null, me: string | null, arrived: (m: ChatMessage) => void, failed: (message: string) => void): ChatMessage[] {
-  const [items, setItems] = useState<Outgoing[]>([]);
-  const on = useRef({ arrived, failed });
-  on.current = { arrived, failed };
-  useEffect(() => {
-    setItems([]);
-    if (!dest) return;
-    return onOutbox(dest, { changed: setItems, arrived: (m) => on.current.arrived(m), failed: (e) => on.current.failed(e) });
-  }, [dest]);
-  return useMemo(() => items.map((i) => ({ ...sendingMessage('', me, i.body, null, undefined), id: `${SENDING}${i.key}`, createdAt: i.at })), [items, me]);
-}
-
-/** The chat with what is on its way to it after it, each once: one Realtime already brought isn't shown twice. */
-export function withOutgoing(messages: ChatMessage[], outgoing: ChatMessage[]): ChatMessage[] {
-  if (!outgoing.length) return messages;
-  const waiting = outgoing.filter(
-    (o) => !messages.some((m) => m.authorKind === 'person' && m.authorUserId === o.authorUserId && !isSending(m) && messageText(m.parts) === messageText(o.parts) && Date.parse(m.createdAt) >= Date.parse(o.createdAt) - 60_000),
-  );
-  return waiting.length ? [...messages, ...waiting] : messages;
-}
-
-/**
- * The chat with the voice notes on their way to `dest` after it (sendQueue.ts). One the chat already has, by its id,
- * isn't shown twice: Realtime may bring it before the engine answers.
- */
-function useWithQueued(dest: Destination | null, threadId: string | null, me: string | null, messages: ChatMessage[], stored: (m: ChatMessage) => void): ChatMessage[] {
-  const queue = useSyncExternalStore(subscribeToQueue, queuedNotes, queuedNotes);
+function useSending(dest: Destination | null, threadId: string | null, messages: ChatMessage[], stored: (m: ChatMessage) => void) {
+  const me = useAuth().session?.user.id ?? null;
+  const queue = useSyncExternalStore(subscribeToQueue, queuedItems, queuedItems);
+  // An agent's chat may be written to by its own id too, before it was known whose it is (a card's words).
+  const byThread = threadId ? (`thread:${threadId}` as const) : null;
   const on = useRef(stored);
   on.current = stored;
-  useEffect(() => (dest ? onNoteStored(dest, (m) => on.current(m)) : undefined), [dest]);
-  return useMemo(() => {
-    const waiting = queue.filter((n) => n.dest === dest && n.owner === me && !messages.some((m) => m.id === n.id));
+  useEffect(() => {
+    const stops = [...new Set([dest, byThread])].map((d) => (d ? onStored(d, (m) => on.current(m)) : () => {}));
+    return () => stops.forEach((stop) => stop());
+  }, [dest, byThread]);
+  const shown = useMemo(() => {
+    const waiting = queue.filter((n) => (n.dest === dest || n.dest === byThread) && n.owner === me && !messages.some((m) => m.id === n.id));
     return waiting.reduce((list, n) => [...list, queuedMessage(n, threadId ?? '', list[list.length - 1])], messages);
-  }, [queue, dest, threadId, me, messages]);
-}
+  }, [queue, dest, byThread, threadId, me, messages]);
 
-/** What a queued note quotes, of the messages on screen. */
-const quoteIn = (messages: ChatMessage[], id: string | null | undefined): QueuedNote['quote'] => {
-  const quoted = id ? messages.find((m) => m.id === id) : undefined;
-  return quoted ? { id: quoted.id, part: quotePart(quoted) } : null;
-};
+  const now = useRef(messages);
+  now.current = messages;
+  const sends = useMemo(() => {
+    const to = () => {
+      if (!me || !dest) throw new Error(NOT_SIGNED_IN);
+      return [me, dest] as const;
+    };
+    /** What is quoted, of the messages on screen. */
+    const quoteOf = (id: string | null | undefined) => {
+      const quoted = id ? now.current.find((m) => m.id === id) : undefined;
+      return quoted ? { id: quoted.id, part: quotePart(quoted) } : null;
+    };
+    return {
+      send: async (body: string, quoted?: string | null) => enqueueWords(...to(), body, { quote: quoteOf(quoted) }),
+      sendFiles: async (files: ReadyFile[], caption: string, quoted?: string | null) => enqueueFiles(...to(), files, { caption, quote: quoteOf(quoted) }),
+      sendVoice: async (note: RecordedNote, mentions: string[] = [], quoted?: string | null) => enqueueNote(...to(), note, { mentions, quote: quoteOf(quoted) }),
+    };
+  }, [me, dest]);
+  return { messages: shown, ...sends };
+}
 
 /**
  * The agent's reply being written now, if any (the newest «working» one): the composer can stop it. Never General's
@@ -262,7 +233,7 @@ function merge(more: ChatMessage[], live: ChatMessage[]): ChatMessage[] {
 
 /**
  * One thread, live: its messages, new ones as anyone writes them, marked read
- * while the person can see it. `send` writes as the signed-in person.
+ * while the person can see it. What the person sends goes apart (useSending).
  * `expectReply` reads the messages again a few times (CATCH_UP_MS); for a thread
  * that isn't open yet, once it is. With `reachBack`, a message older than the
  * latest ones it loads (a card's «Ver en el chat», card-screen.md), it loads
@@ -288,7 +259,7 @@ export function useThread(threadId: string | null, reachBack?: string, hidden = 
 
   useEffect(() => {
     if (!threadId || fresh !== threadId) return;
-    const ms = messages.filter((m) => m.threadId === threadId && !isSending(m));
+    const ms = messages.filter((m) => m.threadId === threadId);
     if (!ms.length) return;
     const t = setTimeout(() => writeCache(keptMessages(threadId), ms.slice(-KEPT_MESSAGES)), KEEP_AFTER_MS);
     return () => clearTimeout(t);
@@ -328,8 +299,8 @@ export function useThread(threadId: string | null, reachBack?: string, hidden = 
           setHead(h);
           if (first && kept.size) {
             const fetched = new Set(ms.map((m) => m.id));
-            setMessages((live) => ms.reduce(settle, live.filter((m) => !kept.has(m.id) || fetched.has(m.id))));
-          } else setMessages((live) => ms.reduce(settle, live));
+            setMessages((live) => ms.reduce(addMessage, live.filter((m) => !kept.has(m.id) || fetched.has(m.id))));
+          } else setMessages((live) => ms.reduce(addMessage, live));
           if (first) setHasOlder(ms.length >= CHAT_PAGE);
           if (h) writeCache(keptHead(threadId), h);
           first = false;
@@ -370,7 +341,7 @@ export function useThread(threadId: string | null, reachBack?: string, hidden = 
       (m) => {
         if (!alive) return;
         if (m.importKey && !messagesNow.current.some((x) => x.id === m.id)) return imported(m);
-        setMessages((list) => settle(list, m));
+        setMessages((list) => addMessage(list, m));
         markRead.now();
       },
       () => void load(),
@@ -473,80 +444,6 @@ export function useThread(threadId: string | null, reachBack?: string, hidden = 
   }, [threadId]);
 
   const engine = useEngine();
-  const me = useAuth().session?.user.id ?? null;
-  /** What is being sent, one after another, so they arrive in the order they were written. */
-  const sending = useRef<Promise<unknown>>(Promise.resolve());
-  /**
-   * Shows your message at once, marked as being sent, and stores it; resolves once stored. On a failure it leaves
-   * the chat and the promise rejects, so the box can give the words back.
-   */
-  const send = useCallback(
-    (body: string, quoted?: string | null): Promise<void> => {
-      if (!threadId) return Promise.resolve();
-      const now = messagesNow.current;
-      const local = sendingMessage(threadId, me, body, quoted ? (now.find((m) => m.id === quoted) ?? null) : null, now[now.length - 1]);
-      setMessages((list) => [...list, local]);
-      const posted = sending.current.catch(() => {}).then(() => postMessage(supabase, threadId, body, quoted));
-      sending.current = posted;
-      return posted.then(
-        (m) => {
-          // Another chat opened meanwhile: this one's message doesn't go in its list.
-          if (threadNow.current === threadId) setMessages((list) => addMessage(list.filter((x) => x.id !== local.id), m));
-          // The agent's reply arrives through Realtime as it is written.
-          if (engine) letAgentAnswer(engine, threadId, setError);
-          expectReply();
-        },
-        (e: unknown) => {
-          setMessages((list) => list.filter((x) => x.id !== local.id));
-          throw e;
-        },
-      );
-    },
-    [threadId, me, engine, expectReply],
-  );
-
-  /**
-   * Shows `local` at once while `store` stores it (AGENTS.md, «It feels instant»): the stored message takes its
-   * place, or it leaves the chat if storing fails, and the promise rejects.
-   */
-  const showWhile = useCallback(
-    async (local: ChatMessage, store: () => Promise<ChatMessage>): Promise<ChatMessage> => {
-      setMessages((list) => [...list, local]);
-      try {
-        const m = await store();
-        if (threadNow.current === local.threadId) setMessages((list) => addMessage(list.filter((x) => x.id !== local.id), m));
-        expectReply();
-        return m;
-      } catch (e) {
-        setMessages((list) => list.filter((x) => x.id !== local.id));
-        throw e;
-      }
-    },
-    [expectReply],
-  );
-  const quoted = (id: string | null | undefined) => (id ? (messagesNow.current.find((m) => m.id === id) ?? null) : null);
-  const last = () => messagesNow.current[messagesNow.current.length - 1];
-
-  /**
-   * A photo or a document to this chat (files.ts); the agent answers it as a message. It shows at once, drawn
-   * from `localUri` (where it is on the phone) until it is uploaded.
-   */
-  const sendFile = useCallback(
-    async (file: OutgoingFile, localUri?: string) => {
-      if (!engine || !threadId) throw new Error('not signed in');
-      // On the web the picked file has no uri: drawn from its bytes, let go once the stored one shows.
-      const made = !localUri && file.mediaType.startsWith('image/') && typeof URL.createObjectURL === 'function' ? URL.createObjectURL(file.data) : null;
-      const local = sendingFile(threadId, me, file, localUri ?? made, quoted(file.quote), last());
-      try {
-        await showWhile(local, () => sendFileToThread(engine, threadId, file));
-      } finally {
-        if (made) URL.revokeObjectURL(made);
-      }
-    },
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [engine, threadId, me, showWhile],
-  );
-
   /**
    * Changes a message on screen at once, and puts it back as it was if what the server is asked fails. Only if it
    * is still as this left it: Realtime may have brought a later version meanwhile.
@@ -602,7 +499,7 @@ export function useThread(threadId: string | null, reachBack?: string, hidden = 
     [threadId, engine, head?.pinnedMessage, changeAtOnce],
   );
 
-  /** Shows a message the engine wrote for the person (a voice note) without waiting for Realtime; its answer is awaited too. */
+  /** Shows a message just stored for the person without waiting for Realtime; its answer is awaited too. */
   const add = useCallback(
     (m: ChatMessage) => {
       setMessages((list) => addMessage(list, m));
@@ -611,7 +508,6 @@ export function useThread(threadId: string | null, reachBack?: string, hidden = 
     [expectReply],
   );
 
-  const outgoing = useOutgoing(threadId ? `thread:${threadId}` : null, me, add, setError);
   const readByAll = useReadByAll(threadId, messages.length, onScreen);
 
   /**
@@ -631,9 +527,7 @@ export function useThread(threadId: string | null, reachBack?: string, hidden = 
     [writingId],
   );
 
-  const shown = useMemo(() => withOutgoing(messages, outgoing), [messages, outgoing]);
-
-  return { head, messages: shown, error, send, add, expectReply, openedAt, readByAll, reactions, actions, sendFile, stop, loadOlder: hasOlder ? loadOlder : undefined, reach };
+  return { head, messages, error, add, expectReply, openedAt, readByAll, reactions, actions, stop, loadOlder: hasOlder ? loadOlder : undefined, reach };
 }
 
 /**
@@ -757,13 +651,13 @@ export const voiceNoteLink = (path: string) => voiceNoteUrl(supabase, path);
  * thread live. Only a failure to reach the engine is reported.
  */
 export function letAgentAnswer(engine: EngineAccess, threadId: string, onError?: (e: string) => void) {
-  askAgent(engine, threadId).catch(() => onError?.('El agente no ha podido contestar ahora. Prueba de nuevo en un momento.'));
+  askAgent(engine, threadId).catch(() => onError?.(REPLY_FAILED));
 }
 
 /**
  * An agent's one chat, live, shared by everyone who may see the agent
  * (group-chat-per-agent.md), with what the agent did on its own in it too. The
- * first message opens the chat; `send` writes in it and asks the agent to answer.
+ * first message, of whatever kind, opens the chat; the agent is asked to answer each.
  */
 export function useAgentChat(orgId: string | null, agentId: string | null, reachBack?: string, hidden = false) {
   const fetch = useCallback(() => listThreads(supabase, orgId!, agentId!), [orgId, agentId]);
@@ -772,11 +666,7 @@ export function useAgentChat(orgId: string | null, agentId: string | null, reach
   const chatId = threads[0]?.id ?? opened;
   const chat = useThread(chatId, reachBack, hidden);
   const engine = useEngine();
-  const me = useAuth().session?.user.id ?? null;
-  const [error, setError] = useState<string | null>(null);
-  /** The first message, on screen while chat_with opens the chat with it. */
-  const [first, setFirst] = useState<ChatMessage | null>(null);
-  // Written to this agent on another screen (a card, Cerebro): it may open the chat.
+  // The first message opens the chat.
   const arrived = useCallback(
     (m: ChatMessage) => {
       chat.add(m);
@@ -784,41 +674,11 @@ export function useAgentChat(orgId: string | null, agentId: string | null, reach
     },
     [chat.add],
   );
-  const outgoing = useOutgoing(agentId ? `agent:${agentId}` : null, me, arrived, setError);
-
-  const send = useCallback(
-    async (body: string, quoted?: string | null) => {
-      if (chatId) return chat.send(body, quoted);
-      if (!agentId) return;
-      const local = sendingMessage('', me, body, null, undefined);
-      setFirst(local);
-      try {
-        const m = await chatWith(supabase, agentId, body);
-        chat.add(m);
-        setOpened(m.threadId);
-        if (engine) letAgentAnswer(engine, m.threadId, setError);
-      } finally {
-        setFirst((f) => (f === local ? null : f));
-      }
-    },
-    [chatId, chat.send, chat.add, agentId, engine, me],
-  );
-
-  const dest = agentId ? (`agent:${agentId}` as const) : null;
-  const messages = useWithQueued(dest, chatId, me, chat.messages, arrived);
-
-  /**
-   * A voice note (voice.md): shown at once and on its way until the engine stores it, opening the chat with the first
-   * one (sendQueue.ts); then it is transcribed and the agent answers, both arriving live. A failed transcript shows on
-   * the note itself.
-   */
-  const sendVoice = useCallback(
-    async (note: RecordedNote, mentions: string[] = [], quote?: string | null) => {
-      if (!me || !dest) throw new Error('not signed in');
-      await enqueueNote(me, dest, note, { mentions, quote: quoteIn(chat.messages, quote) });
-    },
-    [me, dest, chat.messages],
-  );
+  useEffect(() => {
+    if (chatId && agentId) knowAgentChat(chatId, agentId);
+  }, [chatId, agentId]);
+  // By the agent even once its chat is open, so what it opened with and what comes after wait in one line.
+  const { messages, ...sending } = useSending(agentId ? `agent:${agentId}` : null, chatId, chat.messages, arrived);
 
   const retryTranscript = useCallback(
     async (messageId: string) => {
@@ -831,20 +691,18 @@ export function useAgentChat(orgId: string | null, agentId: string | null, reach
   return {
     chatId,
     // Until its messages are in (or the phone's copy of them, or the first one being sent), not the empty chat's welcome.
-    loading: !first && !outgoing.length && messages === chat.messages && ((loading && threads.length === 0) || (chatId !== null && chat.head === undefined && chat.messages.length === 0)),
-    messages: withOutgoing(first && !chatId ? [first] : messages, outgoing),
+    loading: messages === chat.messages && ((loading && threads.length === 0) || (chatId !== null && chat.head === undefined && chat.messages.length === 0)),
+    messages,
+    ...sending,
     openedAt: chat.openedAt,
     readByAll: chat.readByAll,
     reactions: chat.reactions,
     actions: chat.actions,
     pinned: chat.head?.pinnedMessage ?? null,
-    sendFile: chat.sendFile,
     stop: chat.stop,
     loadOlder: chat.loadOlder,
     reach: chat.reach,
-    error: error ?? chat.error,
-    send,
-    sendVoice,
+    error: chat.error,
     retryTranscript,
     reload,
   };
@@ -863,17 +721,7 @@ export function useGeneralChat(orgId: string | null) {
   const chat = useThread(chatId);
   const engine = useEngine();
 
-  const me = useAuth().session?.user.id ?? null;
-  const dest = chatId ? (`thread:${chatId}` as const) : null;
-  const messages = useWithQueued(dest, chatId, me, chat.messages, chat.add);
-
-  const sendVoice = useCallback(
-    async (note: RecordedNote, mentions: string[], quote?: string | null) => {
-      if (!me || !dest) throw new Error('not signed in');
-      await enqueueNote(me, dest, note, { mentions, quote: quoteIn(chat.messages, quote) });
-    },
-    [me, dest, chat.messages],
-  );
+  const { messages, ...sending } = useSending(chatId ? `thread:${chatId}` : null, chatId, chat.messages, chat.add);
 
   const retryTranscript = useCallback(
     async (messageId: string) => {
@@ -888,18 +736,16 @@ export function useGeneralChat(orgId: string | null) {
     loading: (loading && !general) || (chatId !== null && chat.head === undefined),
     missing: !loading && general === null,
     messages,
+    ...sending,
     openedAt: chat.openedAt,
     readByAll: chat.readByAll,
     reactions: chat.reactions,
     actions: chat.actions,
     pinned: chat.head?.pinnedMessage ?? null,
-    sendFile: chat.sendFile,
     stop: chat.stop,
     loadOlder: chat.loadOlder,
     reach: chat.reach,
     error: chat.error,
-    send: chat.send,
-    sendVoice,
     retryTranscript,
   };
 }
@@ -912,17 +758,7 @@ export function useDraftChat(threadId: string | null) {
   const chat = useThread(threadId);
   const engine = useEngine();
 
-  const me = useAuth().session?.user.id ?? null;
-  const dest = threadId ? (`thread:${threadId}` as const) : null;
-  const messages = useWithQueued(dest, threadId, me, chat.messages, chat.add);
-
-  const sendVoice = useCallback(
-    async (note: RecordedNote, quote?: string | null) => {
-      if (!me || !dest) throw new Error('not signed in');
-      await enqueueNote(me, dest, note, { quote: quoteIn(chat.messages, quote) });
-    },
-    [me, dest, chat.messages],
-  );
+  const { messages, ...sending } = useSending(threadId ? `thread:${threadId}` : null, threadId, chat.messages, chat.add);
 
   const retryTranscript = useCallback(
     async (messageId: string) => {
@@ -935,17 +771,15 @@ export function useDraftChat(threadId: string | null) {
   return {
     loading: threadId !== null && chat.head === undefined,
     messages,
+    ...sending,
     openedAt: chat.openedAt,
     readByAll: chat.readByAll,
     reactions: chat.reactions,
     actions: chat.actions,
     pinned: chat.head?.pinnedMessage ?? null,
-    sendFile: chat.sendFile,
     stop: chat.stop,
     error: chat.error,
-    send: chat.send,
     expectReply: chat.expectReply,
-    sendVoice,
     retryTranscript,
   };
 }

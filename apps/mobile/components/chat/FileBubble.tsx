@@ -1,5 +1,5 @@
 import { type DocumentPart, isPhotoType } from '@ghostaff/shared';
-import { isLocalPath } from '@/lib/chat';
+import { isLocalPath, SENDING } from '@/lib/chat';
 import { useState } from 'react';
 import { ActivityIndicator, Image, Pressable, Text, View } from 'react-native';
 import { fileColour } from '@/components/chat/fileColours';
@@ -19,7 +19,7 @@ export function usePhotoLink(path: string): { url: string | null; failed: () => 
   const local = isLocalPath(path);
   const link = useSignedLink('documents', local ? null : path);
   if (!local) return link;
-  return { url: path.startsWith('sending:') ? null : path, failed: () => {} };
+  return { url: path.startsWith(SENDING) ? null : path, failed: () => {} };
 }
 
 export function FileBubble({ part, mine }: { part: DocumentPart; mine: boolean }) {
@@ -67,6 +67,8 @@ function DocumentCard({ part, mine }: { part: DocumentPart; mine: boolean }) {
   const ext = extensionOf(part.name);
   return (
     <Pressable
+      // On its way, there is no link to open yet.
+      disabled={isLocalPath(part.path)}
       accessibilityRole="button"
       accessibilityLabel={`Abrir ${part.name}, ${sizeLabel(part.size)}`}
       onPress={() => {

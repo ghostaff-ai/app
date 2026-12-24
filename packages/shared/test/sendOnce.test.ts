@@ -39,7 +39,7 @@ describe('sendFileToThread and sendFileToAgent', () => {
     await sendFileToAgent(engine, 'a 1', { ...file, id: 'm1', sender: 'u1', quote: 'q' });
     expect(fetch.mock.calls[0]![0]).toBe('https://engine.test/agents/a%201/files?id=m1&sender=u1&quote=q&width=10&height=20');
     expect(fetch.mock.calls[0]![1].headers).toMatchObject({ 'X-File-Name': 'a%C3%B1o.jpg' });
-    await sendFileToThread(engine, 't1', { data: file.data, mediaType: 'text/plain', name: 'a.txt' });
-    expect(fetch.mock.calls[1]![0]).toBe('https://engine.test/threads/t1/files');
+    await sendFileToThread(engine, 't1', { data: file.data, mediaType: 'text/plain', name: 'a.txt', id: 'm2' });
+    expect(fetch.mock.calls[1]![0]).toBe('https://engine.test/threads/t1/files?id=m2');
   });
 });

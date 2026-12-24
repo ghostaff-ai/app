@@ -15,7 +15,7 @@ import { tap } from '@/lib/haptics';
 import { holdMove, holdRelease } from '@/lib/hold';
 import { useGrowingTextarea } from '@/lib/hooks/useGrowingTextarea';
 import { DENIED, type RecordedNote, useVoiceNote } from '@/lib/hooks/useVoiceNote';
-import { loadDraft, onDraftGivenBack, peekDraft, saveDraft } from '@/lib/drafts';
+import { loadDraft, peekDraft, saveDraft } from '@/lib/drafts';
 import { useColorVars, usePalette } from '@/lib/theme';
 
 // Where a person writes in a chat, as in WhatsApp (docs/plans/ready/
@@ -58,7 +58,6 @@ export function Composer({
   above,
   prefill,
   onAttach,
-  attaching,
   attached,
   onTyping,
   draftKey,
@@ -70,7 +69,7 @@ export function Composer({
   placeholder: string;
   /** What @ can complete to. */
   names: string[];
-  /** Resolves once sent. A new message leaves the box at once; a rejection gives its words back, so nothing is lost. */
+  /** A new message leaves the box at once and waits in the chat until it goes (sendQueue.ts). A rejection means it wasn't sent, and gives its words back. */
   onSend: (text: string) => Promise<void>;
   autoFocus?: boolean;
   /**
@@ -84,8 +83,6 @@ export function Composer({
   prefill?: { key: string; text: string } | null;
   /** The clip, whose sheet has the camera too (chat-like-whatsapp.md, phase 3); without it there is none. */
   onAttach?: (kind: AttachKind) => void;
-  /** Files going out: the clip waits. */
-  attaching?: boolean;
   /**
    * What was picked and waits in the box: «Enviar» sends it, with the words if there are any, instead of `onSend`.
    * A rejection means nothing went, and gives the words back.
@@ -153,14 +150,6 @@ export function Composer({
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [prefill?.key]);
-  // Words sent from another screen that didn't go (outbox.ts): back in the box, unless something is being written.
-  useEffect(() => {
-    if (!draftKey) return;
-    return onDraftGivenBack(draftKey, (t) => {
-      if (!editing.current && !textNow.current.trim()) change(t);
-    });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [draftKey]);
   // Another chat, or this one opened again: its draft, read from the phone the first time.
   const typed = useRef(false);
   useEffect(() => {
@@ -213,7 +202,7 @@ export function Composer({
   const query = mentionQuery(text);
   const suggestions = query === null ? [] : mentionSuggestions(query, names);
   const hasText = text.trim().length > 0 && tags === null;
-  const ready = attached ? !attaching && !busy : hasText && !busy;
+  const ready = !busy && (!!attached || hasText);
   const micMode = onVoiceNote !== undefined && !hasText && !attached;
 
   const send = async () => {
@@ -248,8 +237,8 @@ export function Composer({
       }
       return;
     }
-    // A message leaves the box at once, as in WhatsApp: the chat shows it being sent. If it fails, its words come
-    // back, unless something new is being written by then.
+    // A message leaves the box at once, as in WhatsApp: the chat shows it on its way. If it couldn't even be put
+    // there, its words come back, unless something new is being written by then.
     const from = draftKey;
     change('');
     voice.clearError();
@@ -509,15 +498,9 @@ export function Composer({
             />
             {onAttach ? (
               <View className="flex-row">
-                {attaching ? (
-                  <View className="h-[52px] w-11 items-center justify-center">
-                    <ActivityIndicator color={c.muted} />
-                  </View>
-                ) : (
-                  <Pressable accessibilityRole="button" accessibilityLabel="Adjuntar" onPress={() => setSheet(true)} hitSlop={4} className="h-[52px] w-11 items-center justify-center active:opacity-60">
-                    <Icon icon={Paperclip} size={26} color={c.muted} />
-                  </Pressable>
-                )}
+                <Pressable accessibilityRole="button" accessibilityLabel="Adjuntar" onPress={() => setSheet(true)} hitSlop={4} className="h-[52px] w-11 items-center justify-center active:opacity-60">
+                  <Icon icon={Paperclip} size={26} color={c.muted} />
+                </Pressable>
               </View>
             ) : null}
             </View>

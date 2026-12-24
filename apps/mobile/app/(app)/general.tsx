@@ -49,7 +49,7 @@ export default function General() {
   const { items: agents, reload: reloadAgents } = useAgents(orgId);
   const { members } = useMembers(orgId);
   const { levels } = useMyLevels(orgId);
-  const { chatId, messages, openedAt, readByAll, reactions, actions, pinned, sendFile, stop, loadOlder, reach, loading, missing, error, send, sendVoice, retryTranscript } = useGeneralChat(orgId);
+  const { chatId, messages, openedAt, readByAll, reactions, actions, pinned, sendFiles, stop, loadOlder, reach, loading, missing, error, send, sendVoice, retryTranscript } = useGeneralChat(orgId);
   const [actionError, setActionError] = useState<string | null>(null);
   const { searching, setSearching, startAt, onStarted, pick } = useGoToMessage(reach);
   // How tall the composer and what floats with it is, for the messages to end above it.
@@ -115,7 +115,7 @@ export default function General() {
     dictate: engine ? (org, note) => dictateNote(engine, org, note.audio, note.mimeType) : undefined,
     jumpTo,
     onError: setActionError,
-    sendFile: engine ? sendFile : undefined,
+    sendFiles: engine ? sendFiles : undefined,
   });
 
   const { itemProps } = ma;
@@ -247,7 +247,6 @@ export default function General() {
               focusKey={ma.focusKey}
               maxLength={ma.maxLength}
               onAttach={ma.attach ? (k) => void ma.attach!(k) : undefined}
-              attaching={ma.sendingFiles}
               attached={ma.attached}
               onTyping={typing.say}
               draftKey={me && orgId ? draftKey(me, orgId, 'general') : null}

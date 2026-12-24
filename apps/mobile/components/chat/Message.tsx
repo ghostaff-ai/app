@@ -22,6 +22,7 @@ import { WorkingSteps } from '@/components/chat/working/WorkingSteps';
 import { isPausedReply } from '@/components/chat/working/steps';
 import { MessageBlocks } from '@/components/chat/MessageBlocks';
 import { MessageSources } from '@/components/chat/MessageSources';
+import { OnItsWay, useHeldUp } from '@/components/chat/OnItsWay';
 import { VoiceNote } from '@/components/chat/VoiceNote';
 import { Avatar } from '@/components/chat/Avatar';
 import { AgentAudio } from '@/components/chat/AgentAudio';
@@ -586,6 +587,7 @@ export const MessageView = memo(function MessageView({
 }) {
   const inChatOf = useChatAgent();
   const c = usePalette();
+  const heldUp = useHeldUp(message.id);
   // A hand-off's card replaces its text part, which is only there for builds that do not know the card.
   const browser = message.parts.find(isBrowserPart);
   const text = browser ? '' : messageText(message.parts);
@@ -763,7 +765,7 @@ export const MessageView = memo(function MessageView({
   ) : (
     text ? <Body text={text} names={names} className={`text-base leading-[22px] text-ink`} /> : null
   );
-  if (!voice && !files.length && !quote && !quoteParts.length && !forwards.length && !firstLink(text) && emojiOnly(text)) {
+  if (!voice && !files.length && !heldUp && !quote && !quoteParts.length && !forwards.length && !firstLink(text) && emojiOnly(text)) {
     return (
       <EmojiMessage
         text={text.trim()}
@@ -790,7 +792,7 @@ export const MessageView = memo(function MessageView({
       nameColour={colour}
       avatar={<Avatar name={message.authorName} id={message.authorUserId ?? message.authorName} />}
       stamp={voice ? undefined : <Stamp {...stamped} mine={mine} />}
-      stampFloat={!voice && !!text}
+      stampFloat={!voice && !!text && !heldUp}
       accessibilityLabel={`${mine ? 'Tú' : message.authorName}: ${voice ? 'nota de voz' : files.length ? `${files.map((f) => f.name).join(', ')}${text ? `. ${text}` : ''}` : text}. ${stampWords(stamped)}`}
       below={below}
       onLongPress={onMenu}
@@ -804,6 +806,7 @@ export const MessageView = memo(function MessageView({
       ))}
       {!voice && firstLink(text) ? <LinkCard url={firstLink(text)!} mine={mine} /> : null}
       {content}
+      {!voice && heldUp ? <OnItsWay messageId={message.id} /> : null}
     </Bubble>
   );
   return onReply ? <SwipeToReply onReply={onReply}>{bubble}</SwipeToReply> : bubble;

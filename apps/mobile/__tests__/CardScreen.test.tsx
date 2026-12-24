@@ -78,7 +78,7 @@ describe('an action on its screen', () => {
     await fireEvent.changeText(footer.getByLabelText('Escríbele a Redes'), 'Mejor mañana');
     await fireEvent.press(footer.getByLabelText('Enviar a Redes'));
     await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/conversacion/t1'));
-    expect(mockWrite).toHaveBeenCalledWith({ url: 'http://engine' }, action, 'Mejor mañana', expect.any(Function));
+    expect(mockWrite).toHaveBeenCalledWith('me', action, 'Mejor mañana');
     expect(mockAnswerCard).not.toHaveBeenCalled();
   });
 
@@ -136,7 +136,7 @@ describe('a photo proposal on its screen', () => {
     await fireEvent.changeText(screen.getByLabelText('Escríbele a Dirección'), '¿Qué es esto?');
     await fireEvent.press(screen.getByLabelText('Enviar a Dirección'));
     await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/chat/g2'));
-    expect(mockWrite).toHaveBeenCalledWith({ url: 'http://engine' }, proposal, '¿Qué es esto?', expect.any(Function));
+    expect(mockWrite).toHaveBeenCalledWith('me', proposal, '¿Qué es esto?');
   });
 });
 

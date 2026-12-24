@@ -17,7 +17,7 @@ export interface ReadyFile {
   data: Blob;
   mediaType: string;
   name: string;
-  /** Where it is on the device, to show it before it goes; none on the web, where it is drawn from `data`. */
+  /** Where it is on the device, to show it and to keep a copy until it goes; none on the web, which has only `data`. */
   uri?: string;
   width?: number;
   height?: number;
@@ -56,7 +56,7 @@ export async function pickToAttach(kind: AttachKind): Promise<Attached> {
     const mediaType = asset.mimeType || 'application/octet-stream';
     // A photo picked as a file is still a photo: it goes as one.
     if (/^image\/(jpeg|png|webp|heic)$/.test(mediaType)) return { files: [await readyPhoto(asset.uri, 0)] };
-    return { files: [{ data: asset.file ?? (await blobOf(asset.uri)), mediaType, name: asset.name }] };
+    return { files: [{ data: asset.file ?? (await blobOf(asset.uri)), mediaType, name: asset.name, uri: Platform.OS === 'web' ? undefined : asset.uri }] };
   }
   if (kind === 'camera') {
     const permission = await ImagePicker.requestCameraPermissionsAsync();

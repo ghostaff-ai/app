@@ -57,24 +57,3 @@ export async function forgetDrafts(userId: string): Promise<void> {
   const keys = (await AsyncStorage.getAllKeys()).filter((k) => k.startsWith(`${PREFIX}${userId}:`));
   if (keys.length) await AsyncStorage.multiRemove(keys);
 }
-
-const givenBack = new Map<string, Set<(text: string) => void>>();
-
-/**
- * Words that could not be sent to a chat from another screen (outbox.ts) back in its box: kept as its draft when
- * it has none, and put in the box on screen when it is empty. Never over something already written.
- */
-export function giveBackDraft(key: string, text: string): void {
-  if (!(memory.get(key) ?? '').trim()) saveDraft(key, text);
-  for (const l of givenBack.get(key) ?? []) l(text);
-}
-
-/** Listens for words given back to this chat's box; returns how to stop. */
-export function onDraftGivenBack(key: string, listener: (text: string) => void): () => void {
-  const set = givenBack.get(key) ?? new Set();
-  set.add(listener);
-  givenBack.set(key, set);
-  return () => {
-    set.delete(listener);
-  };
-}
