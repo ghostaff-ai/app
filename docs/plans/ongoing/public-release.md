@@ -1,10 +1,12 @@
 # Opening Ghostaff to the public: what the stores ask that the app doesn't have
 
 **Priority:** high — a store can refuse the app without these
-**Gate:** decision:Álvaro sees the pictures of items 1 to 3 before they land
-**Next:** on his yes, land items 1 to 3; then item 4, whose native change needs a new beta build in people's hands; 5 to 7 once production is up ([environments.md](environments.md))
+**Gate:** decision:the next change that needs a new native build, which item 4 goes with
+**Next:** land item 4 ([#478](https://github.com/ghostaff-ai/app/pull/478), a draft) with that change; the row that takes the permission back, before sending to Apple; 5 to 7 once production is up ([environments.md](environments.md))
 
-Production coming up empty needs none of this. Checked in the code on 2026-12-24. Álvaro approved 1 to 4 that day, «as long as the product keeps working as it is».
+Production coming up empty needs none of this. Checked in the code on 2026-12-24. Álvaro approved 1 to 4 that day, «as long as the product keeps working as it is», and items 1 to 3 as built after seeing their pictures.
+
+**He expects to restyle these screens.** Each one's words and layout are in one file: `app/(app)/datos-ia.tsx` (the permission), `components/chat/ReportMessage.tsx` (reporting) and `components/LegalLinks.tsx` (the links). Changing how they look or read asks nobody for permission again; only `AI_CONSENT_VERSION` does.
 
 ## In the app, and people see it
 
@@ -28,7 +30,7 @@ Later, before each is offered to anyone: a consent screen for health data, which
 - **Only the app asks.** The engine reads nothing of it: scheduled work, long jobs, WhatsApp and app versions from before go on as they were. On a database from before the table, the app asks nobody.
 - What another app shares into Ghostaff on an iPhone goes without opening the app, so the spaces to share to are handed over only once the person has agreed, and taken back when we know they haven't.
 - **When their yes can't be read** (no network the first time after the update), the app waits five seconds, then lets them in to what the phone kept. What they write, say or attach in a chat waits on the phone, and the app goes on asking by itself (after 3 s, then twice as long each time, up to a minute, and on coming back to it) until it is known; then the screen asks. Only the chats' queue waits: for that while a few other things still go, as they did before this step existed (a new agent's first message, forwarding to an agent, an answer to a card, dictation, retrying a voice note's text, tagging an agent in a comment, Dirección's hello).
-- **Not built:** taking the permission back. Apple's 5.1.1(ii) asks for an easy way to withdraw consent; today it is leaving the space or deleting the account. A founder's to decide.
+- **Needed before sending to Apple, not built:** a row in «Tu cuenta» to take the permission back. Apple's 5.1.1(ii) asks for an easy way to withdraw consent; today it is leaving the space or deleting the account.
 
 ## How a report works (item 2)
 
