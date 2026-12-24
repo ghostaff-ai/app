@@ -78,6 +78,19 @@ describe('the organisations', () => {
     expect(result.current.active?.name).toBe('Órdago SL');
   });
 
+  it('stay the same object when the database says the same', async () => {
+    writeCache('organizations', [org('o1', 'Órdago')]);
+    await relaunch();
+    let answer!: (v: MyOrganization[]) => void;
+    mockOrgs = () => new Promise((r) => (answer = r));
+    const { result } = await renderHook(() => useActiveOrg(), { wrapper });
+    await settle();
+    const shown = result.current;
+    expect(shown.active?.id).toBe('o1');
+    await act(async () => answer([org('o1', 'Órdago')]));
+    expect(result.current).toBe(shown);
+  });
+
   it('stay on screen when the refresh fails', async () => {
     writeCache('organizations', [org('o1', 'Órdago')]);
     await relaunch();
@@ -125,6 +138,18 @@ describe('the profile', () => {
     await settle();
     expect(result.current.loading).toBe(false);
     expect(result.current.profile).toMatchObject({ name: 'Ana' });
+  });
+
+  it('stays the same object when the database says the same', async () => {
+    writeCache('profile', { userId: 'ana', name: 'Ana' });
+    await relaunch();
+    let answer!: (v: Profile | null) => void;
+    mockProfile = () => new Promise((r) => (answer = r));
+    const { result } = await renderHook(() => useProfile(), { wrapper });
+    await settle();
+    const shown = result.current;
+    await act(async () => answer({ userId: 'ana', name: 'Ana' } as unknown as Profile));
+    expect(result.current).toBe(shown);
   });
 
   it('waits for the database when the person has none yet', async () => {

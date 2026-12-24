@@ -76,9 +76,9 @@ export function ActiveOrgProvider({ children }: { children: ReactNode }) {
       .then(([orgs, id]) => {
         answered = true;
         if (!alive) return;
-        open(orgs, id);
+        // Those on screen stay when the database says the same.
+        open(writeCache(ORGS_KEY, orgs), id);
         setError(null);
-        writeCache(ORGS_KEY, orgs);
       })
       // With what was kept on screen, a failed refresh leaves it there: the screens below say when they can't read.
       .catch((e: unknown) => {

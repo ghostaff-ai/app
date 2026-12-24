@@ -55,9 +55,9 @@ export function ProfileProvider({ children }: { children: ReactNode }) {
       .then((p) => {
         answered = true;
         if (!alive) return;
-        setProfile(p);
+        // The one on screen stays when the database says the same.
+        setProfile(p && writeCache(PROFILE_KEY, p));
         setError(null);
-        if (p) writeCache(PROFILE_KEY, p);
       })
       // With what was kept on screen, a failed refresh leaves it there: the screens below say when they can't read.
       .catch((e: unknown) => {

@@ -6,17 +6,27 @@ import { connection } from './connection';
 // What the app last read, kept so a screen shows it at once and refreshes underneath (app-speed.md, step 2):
 // in memory for this session, and on the phone (the browser's storage on the web) for the next launch. One
 // person's at a time: keys carry who is signed in (setCacheOwner), and signing out wipes it all (clearCache).
-// Only reads are kept; every write still goes to the database, and the next read replaces what is here.
+// Only reads are kept; every write still goes to the database, and the next read replaces what is here. A read that
+// says the same as what is kept replaces nothing: the same object stays, so no screen redraws for it.
 
 const PREFIX = 'ghostaff.cache.';
 const INDEX = `${PREFIX}index`;
-/** At most this many entries stay on the phone, the least recently written dropped first: Android's storage stops at 6 MB. */
-const MAX_STORED = 60;
+/**
+ * At most this many entries stay on the phone, the least recently read from the database dropped first: about 2 MB (a
+ * chat takes four, some 50 KB). Android's storage stops at 6 MB, and on the web the session lives in the same one.
+ */
+export const MAX_STORED = 120;
 
 const memory = new Map<string, unknown>();
+/** Each value in memory as the text the phone keeps: what an answer is compared with. */
+const texts = new Map<string, string>();
+/** The text the phone has for each entry, as far as this session knows; whoever is signed in, so a write still to come isn't lost. */
+const onPhone = new Map<string, string>();
 const inFlight = new Map<string, Promise<unknown>>();
 const listeners = new Map<string, Set<(value: unknown) => void>>();
 let owner: string | null = null;
+/** The writes to the phone, one after another. */
+let writing: Promise<void> = Promise.resolve();
 
 const forgets = new Set<() => void>();
 /** Something else kept in memory for the signed-in person (links.ts), forgotten with what is here: `forget` drops it. */
@@ -25,6 +35,7 @@ export function onForget(forget: () => void): void {
 }
 function forgetMemory(): void {
   memory.clear();
+  texts.clear();
   inFlight.clear();
   forgets.forEach((forget) => forget());
 }
@@ -39,8 +50,14 @@ export function setCacheOwner(userId: string | null): void {
 /** Forgets everything kept, in memory and on the phone: on sign-out. */
 export async function clearCache(): Promise<void> {
   forgetMemory();
-  const keys = (await AsyncStorage.getAllKeys()).filter((k) => k.startsWith(PREFIX));
-  if (keys.length) await AsyncStorage.multiRemove(keys);
+  // After the writes under way, or one would put back what this takes away.
+  const cleared = writing.then(async () => {
+    onPhone.clear();
+    const keys = (await AsyncStorage.getAllKeys()).filter((k) => k.startsWith(PREFIX));
+    if (keys.length) await AsyncStorage.multiRemove(keys);
+  });
+  writing = cleared.catch(() => undefined);
+  await cleared;
 }
 
 const scoped = (key: string) => (owner ? `${owner}:${key}` : null);
@@ -61,46 +78,61 @@ export async function readCache<T>(key: string): Promise<T | undefined> {
     if (raw === null || memory.has(k)) return memory.get(k) as T | undefined;
     const value = JSON.parse(raw) as T;
     memory.set(k, value);
+    texts.set(k, raw);
+    onPhone.set(k, raw);
     return value;
   } catch {
     return undefined;
   }
 }
 
-let writing: Promise<void> = Promise.resolve();
-
-/** Keeps `value` for `key`, and tells every screen showing it. */
-export function writeCache<T>(key: string, value: T): void {
+/**
+ * Keeps `value` for `key`, and tells every screen showing it. Returns what is kept: the object from before when
+ * `value` says the same, and then nobody is told. A screen shows what this returns.
+ */
+export function writeCache<T>(key: string, value: T): T {
   const k = scoped(key);
-  if (!k) return;
-  memory.set(k, value);
-  listeners.get(k)?.forEach((l) => l(value));
+  if (!k) return value;
+  const text = JSON.stringify(value);
+  const same = memory.has(k) && texts.get(k) === text;
+  if (!same) {
+    memory.set(k, value);
+    texts.set(k, text);
+    listeners.get(k)?.forEach((l) => l(value));
+  }
   // One write at a time, so the index isn't read and written by two at once. A full phone only loses the copy.
-  writing = writing.then(() => store(k, value)).catch(() => undefined);
+  writing = writing.then(() => store(k, text)).catch(() => undefined);
+  return same ? (memory.get(k) as T) : value;
 }
 
-async function store(k: string, value: unknown): Promise<void> {
-  const index = ((await AsyncStorage.getItem(INDEX).then((r) => (r ? (JSON.parse(r) as string[]) : []))) ?? []).filter((x) => x !== k);
-  index.push(k);
+/** Puts `k` last among those to drop, and writes its text unless the phone has it. */
+async function store(k: string, text: string): Promise<void> {
+  const raw = await AsyncStorage.getItem(INDEX);
+  const before = raw ? (JSON.parse(raw) as string[]) : [];
+  if (onPhone.get(k) !== text || !before.includes(k)) {
+    // Not known while it is written: a write that fails is tried again by the next answer.
+    onPhone.delete(k);
+    await AsyncStorage.setItem(PREFIX + k, text);
+    onPhone.set(k, text);
+  }
+  if (before[before.length - 1] === k) return;
+  const index = [...before.filter((x) => x !== k), k];
   const dropped = index.splice(0, Math.max(0, index.length - MAX_STORED));
-  await AsyncStorage.setItem(PREFIX + k, JSON.stringify(value));
   await AsyncStorage.setItem(INDEX, JSON.stringify(index));
+  dropped.forEach((d) => onPhone.delete(d));
   if (dropped.length) await AsyncStorage.multiRemove(dropped.map((d) => PREFIX + d));
 }
 
 /** Waits for the writes to the phone started so far (tests). */
 export const cacheWritten = () => writing;
 
-/** Runs `fetch` for `key`, once however many screens ask at the same time, and keeps its answer. */
+/** Runs `fetch` for `key`, once however many screens ask at the same time, and keeps its answer: what was kept, if it says the same. */
 export function fetchShared<T>(key: string, fetch: () => Promise<T>): Promise<T> {
   const k = scoped(key) ?? key;
   const running = inFlight.get(k) as Promise<T> | undefined;
   if (running) return running;
   const p = fetch()
-    .then((value) => {
-      writeCache(key, value);
-      return value;
-    })
+    .then((value) => writeCache(key, value))
     .finally(() => {
       if (inFlight.get(k) === p) inFlight.delete(k);
     });

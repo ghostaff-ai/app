@@ -294,12 +294,37 @@ export function useDeck(orgId: string | null, userId: string | null = null) {
   const [error, setError] = useState<string | null>(null);
   const { reload: reloadInbox } = inbox;
 
+  // The cards the person asked their agent about («Preguntaste»); a nicety, so a failure leaves those known. Read with
+  // the deck and not after it: asking changes nothing in the open decisions.
+  const [asked, setAsked] = useState<ReadonlySet<string>>(new Set());
+  // The latest read: one for another organisation, or from before, that lands late is dropped.
+  const askedTurn = useRef(0);
+  const readAsked = useCallback(() => {
+    const mine = ++askedTurn.current;
+    if (!orgId || !userId) return;
+    void listAskedDecisions(supabase, orgId, userId)
+      .then((s) => mine === askedTurn.current && setAsked(s))
+      .catch(() => undefined);
+  }, [orgId, userId]);
+  useEffect(() => {
+    readAsked();
+    const stop = onInboxChange(readAsked);
+    const stopBack = connection.onBack(readAsked);
+    return () => {
+      askedTurn.current++;
+      setAsked(new Set());
+      stop();
+      stopBack();
+    };
+  }, [readAsked]);
+
   const reload = useCallback(async () => {
     if (!orgId) return;
+    readAsked();
     const [snoozes] = await Promise.all([fetchAside(orgId), reloadInbox()]);
     setAside(snoozes);
     setGone(new Set(inFlight.current));
-  }, [orgId, reloadInbox]);
+  }, [orgId, reloadInbox, readAsked]);
 
   // What was put aside last time comes with the deck kept on the phone, so those cards don't flash in before the read.
   useEffect(() => {
@@ -315,19 +340,6 @@ export function useDeck(orgId: string | null, userId: string | null = null) {
       alive = false;
     };
   }, [orgId]);
-
-  // The cards the person asked their agent about («Preguntaste»); a nicety, so a failure shows none.
-  const [asked, setAsked] = useState<ReadonlySet<string>>(new Set());
-  useEffect(() => {
-    if (!orgId || !userId) return;
-    let alive = true;
-    void listAskedDecisions(supabase, orgId, userId)
-      .then((s) => alive && setAsked(s))
-      .catch(() => alive && setAsked(new Set()));
-    return () => {
-      alive = false;
-    };
-  }, [orgId, userId, inbox.decisions]);
 
   const cards = useMemo(() => withPassed(deckOf(inbox.decisions, aside, { showAside, gone }), passed), [inbox.decisions, aside, showAside, gone, passed]);
   const later = useMemo(() => cardsAside(inbox.decisions, aside), [inbox.decisions, aside]);
