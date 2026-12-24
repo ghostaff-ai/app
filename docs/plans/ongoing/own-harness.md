@@ -2,7 +2,7 @@
 
 **Priority:** high — Álvaro (2026-12-16): an organisation that has only OpenAI must be able to use Ghostaff
 **Gate:** none
-**Next:** a founder's yes to [the web search trial](#the-web-search-trial) with Productor, which makes La Mesa too since 2026-12-17; then an audio job. Both are what keeps it on Claude Code
+**Next:** an audio job of Productor's (it makes La Mesa too) on our loop: with [the web search trial](#the-web-search-trial) done, that is what keeps it on Claude Code. For Legal, reaching the BOE
 
 **Goal:** every agent, chatting or on a long job, runs on whichever AI account its organisation connected. The why is in [own-harness](../../decisions/own-harness.md).
 
@@ -53,7 +53,7 @@ ChatGPT plans stay on OpenAI's waitlist ([llm-connectors.md](llm-connectors.md))
 
 ## Web search on our loop
 
-*Built on 2026-12-24, tried only against stand-ins for both makers, and on for no agent. Prices, names and limits read that day in each maker's documentation: Anthropic's [web search](https://platform.claude.com/docs/en/agents-and-tools/tool-use/web-search-tool), [web fetch](https://platform.claude.com/docs/en/agents-and-tools/tool-use/web-fetch-tool) and [pricing](https://platform.claude.com/docs/en/about-claude/pricing); OpenAI's [web search](https://developers.openai.com/api/docs/guides/tools-web-search) and [pricing](https://developers.openai.com/api/docs/pricing).*
+*Built on 2026-12-24, [tried that day](#the-web-search-trial) on Anthropic's real search (OpenAI's only against a stand-in), and on for no agent. Prices, names and limits read that day in each maker's documentation: Anthropic's [web search](https://platform.claude.com/docs/en/agents-and-tools/tool-use/web-search-tool), [web fetch](https://platform.claude.com/docs/en/agents-and-tools/tool-use/web-fetch-tool) and [pricing](https://platform.claude.com/docs/en/about-claude/pricing); OpenAI's [web search](https://developers.openai.com/api/docs/guides/tools-web-search) and [pricing](https://developers.openai.com/api/docs/pricing).*
 
 **`WebSearch` is one of our loop's own tools.** Each call is a separate small request to the maker of the key the run already has, holding only the query, with that maker's search tool on. What comes back to the job is text and a list of addresses. The job's conversation never holds a maker's search blocks, so the loop, the summary and the saved session stay as they are, and both makers look alike.
 
@@ -98,18 +98,38 @@ ChatGPT plans stay on OpenAI's waitlist ([llm-connectors.md](llm-connectors.md))
 
 ### The web search trial
 
-Approved by Álvaro on 2026-12-24, as long as the product keeps working as it is. Two jobs of Productor's run on our loop, and nothing else of its moves: our loop has not made an audio, and La Mesa (Mondays) and its own job (Wednesdays) need one. `HARNESS_TRIAL_RUNS` (`scripts/env.sh`) names each job by its agent and the hash of its note, and the job starts as a wait of the agent's with that note (`agents.wake_at`, `wake_note`), which starts with `[Prueba de nuestro bucle]`. One with the mark that the list doesn't name does not start. Such a run takes only the key with the monthly credit, gets no tool that writes, runs commands or reaches an account, no secrets, and posts nothing: its report is in its row and its transcript.
+Approved by Álvaro on 2026-12-24, as long as the product keeps working as it is. Two jobs of Productor's ran on our loop, and nothing else of its moved: our loop has not made an audio, and La Mesa (Mondays) and its own job (Wednesdays) need one. `HARNESS_TRIAL_RUNS` (`scripts/env.sh`) names each job by its agent and the hash of its note, and the job starts as a wait of the agent's with that note (`agents.wake_at`, `wake_note`), which starts with `[Prueba de nuestro bucle]`. One with the mark that the list doesn't name does not start. Such a run takes only the key with the monthly credit, gets no tool that writes, runs commands or reaches an account, no secrets, and posts nothing: its report is in its row and its transcript.
 
-1. **One question** with a known answer in the BOE: five searches at most. It shows that the maker's search answers as its documentation says, that `ai_usage` has its line, and that a page opens. About USD 0.50.
-2. **A fact-check** of the last script or episode against the web, changing nothing: every claim with its address. About USD 3 to 5: the same job without the web cost 2.57 and 3.39 on 2026-12-16, and 30 searches add 0.30 plus what they read.
+**Result, 2026-12-24: the search, the citing and the books work; the BOE and the Agencia Tributaria did not open.** USD 1.89 in all, paid by the Team credit's key: `claude-opus-5-5`, and USD 0.15 of it the searches on `claude-haiku-5-5`.
 
-Stop at USD 8. It is right if every address cited exists and says what is claimed, checked by hand; and the count of pages refused by the address rule says whether that rule is too strict. OpenAI's side waits for a key: `gpt-6-luna` with web search has not had one real call.
+| | One question, its answer in the BOE | Fact-check of La Mesa of 21 December |
+|---|---|---|
+| Cost | USD 0.50 | USD 1.40 |
+| Searches made, and paid for in `ai_usage` (from its cost) | 3, 3 | 9, 9 |
+| Pages asked for / opened / with text that served | 10 / 0 / 0 | 21 / 6 / 3 |
+| Refused by the address rule | 1 | 1 |
+| Time | 5 min | 6 min |
+
+- **What it cites from pages it opened is true**, looked up by hand: the eight sentences from Google's help, and the four from articles 1.1 and 1.2 of the law, which are in the BOE's own text too. A fifth, on who is liable, it gave as an unopened search result without its address, and the BOE words it differently (article 28 c). Job 1's answer (article 42.3, one to fifty million euros) is right, though it said it could not confirm it. No claim was given as checked that wasn't: the rest came back as «sin comprobar», with the reason. Its account of its own tries was off by one (it said three on the law's page; they were two).
+- **The BOE and the Agencia Tributaria never answered** from the runner: 16 attempts and 2, each given up after 10 seconds, while Google's help, `gestiona.comunidad.madrid` (its menus, not the law) and `www.bocm.es` answered in the same run. The same code reads the BOE's page from a laptop in 0.1 s. Likely those sites drop connections from Google Cloud's addresses; `[unknown: not proven, nor whether Claude Code's own WebFetch gets through from the same container]`. `madrid.org`, noticias.juridicas and iberley answered 403. So what rests on state law or tax could not be checked at its source: seven of the twelve claims, the six on gambling law and the VAT, stayed unchecked.
+- **The address rule is not too strict**: the two it refused were dated variants of a BOE address that the model put together itself (`&tn=1&p=20221103`, `&tn=1&p=20230101`). Two cases are few.
+- Nothing else moved: no message, no commit, no decision, and Productor's waits and timetable as they were.
+
+What to fix, in this order:
+
+1. **Reach the BOE and the Agencia Tributaria.** My pick: when a page's connection fails, ask the maker's own fetch (Anthropic's web fetch, from its network; the same address rule first), after one real call shows it gets through. A paid exit address outside Google Cloud is the other way, and costs money.
+2. **Say why a page did not open.** `WebFetch` says «fetch failed»; the cause (no connection in 10 seconds) is in the error and lost, and the model tried the same page again.
+3. **Read a PDF's text.** Madrid's bulletin, where its laws are, answered with one, and the tool refused it, advising `curl` to a job without `Bash`.
+4. **A how-to our loop cannot read**: `hablar-con-agente` in Órdago's record has a description with a colon that is not valid YAML, so Productor would lose it here. Quote it there.
+5. **Say when a page's text is not all of it.** knowledgecake keeps the law as data inside a script: we gave the first articles as if they were the whole, and an `offset` past the end says «página vacía».
+
+OpenAI's side waits for a key: `gpt-6-luna` with web search has not had one real call.
 
 ## The Claude Team plan's API credit
 
 USD 200 a month, lost if unused, for Ghostaff and Órdago (Álvaro, 2026-12-16). Chat spends it once its key is the first account in each organisation's list. **Long jobs wait for our own harness**: Álvaro turned down Claude Code on the key as a stopgap, so steps 3 and 4 come first. The trial in step 4 spends it too.
 
-**Who stays on it** (Álvaro, 2026-12-17): Comunidad, Finanzas and Producto run on the key while it has credit, and on the Claude subscriptions once it is spent. La Mesa, Productor and Legal are back on the subscriptions until our loop searches the web and has made an audio.
+**Who stays on it** (Álvaro, 2026-12-17): Comunidad, Finanzas and Producto run on the key while it has credit, and on the Claude subscriptions once it is spent. La Mesa, Productor and Legal are back on the subscriptions: the first two until our loop has made an audio, Legal until it also opens the BOE ([the web search trial](#the-web-search-trial)).
 
 **Spent by itself** (Álvaro, 2026-12-20): an owner tells the engine the key carries the credit, USD 200 renewing on the 20th at 00:14 Madrid (`settings_ai_credit`). With the accounts picked by «La que tenga más uso libre» it then goes before the subscriptions only while it is behind its month's pace, and the agents in this trial that fill spare credit (`fills_spare`) get extra runs on it while it is at least 10 points behind, so the month ends near zero instead of with credit lost. What it spent is counted from our own `ai_usage` since it last renewed: it misses the other users of the same credit (homelab's reviewer, the Desarrollo agent, local sessions), so it can look further behind than it is; Anthropic then refuses the key and the run moves on as below. Exact readings need an Admin key, which this individual Console account cannot make: Álvaro is asking Anthropic support whether setting it up as an organisation keeps the Team credit linked.
 
