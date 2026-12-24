@@ -2244,7 +2244,7 @@ describe("the organisation's memory in the chat (business-brain.md)", () => {
     const writable = {
       head: async () => ({ branch: 'main', sha: 'h1' }),
       file: async () => null,
-      commit: async () => true,
+      commit: async () => 'h2',
     } as unknown as RecordRepo;
     const withSlug: ChatAgent = { ...finanzas, slug: 'finanzas' };
     const yaml = 'bloques: []\npropuesta:\n  motivo: Ver quién debe.\n  bloque:\n    tipo: cifra\n    titulo: Pendiente de cobro\n    valor: 3\n';

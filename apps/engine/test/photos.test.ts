@@ -110,7 +110,7 @@ describe('people’s widget settings in the sync (widget-look.md)', () => {
       async commit(_h: unknown, changes: RecordChange[], message: string) {
         for (const c of changes) if (c.content !== null) files[c.path] = c.content;
         commits.push({ files: changes, message });
-        return true;
+        return `c${commits.length}`;
       },
     } as unknown as RecordRepo;
     return { r, commits, files };

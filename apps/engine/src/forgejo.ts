@@ -109,13 +109,18 @@ export function forgejoRepo(cfg: ForgejoConfig, repo: string, f: Fetch = fetch):
       'GET',
       at(`/contents${path ? `/${path.split('/').map(encodeURIComponent).join('/')}` : ''}?ref=${encodeURIComponent(ref)}`),
     );
+  const defaultBranch = async () => {
+    const r = await call<{ default_branch: string }>('GET', at(''));
+    if (!r) throw new ForgejoError(404, repo);
+    return r.default_branch;
+  };
+  let branch: string | null = null;
   return {
     async head() {
-      const r = await call<{ default_branch: string }>('GET', at(''));
-      if (!r) throw new ForgejoError(404, repo);
-      const b = await call<{ commit: { id: string } }>('GET', at(`/branches/${encodeURIComponent(r.default_branch)}`));
+      const name = (branch ??= await defaultBranch());
+      const b = await call<{ commit: { id: string } }>('GET', at(`/branches/${encodeURIComponent(name)}`));
       if (!b) throw new ForgejoError(404, 'head');
-      return { branch: r.default_branch, sha: b.commit.id };
+      return { branch: name, sha: b.commit.id };
     },
     async files(dir, ref) {
       const list = await entry(dir, ref);
@@ -140,7 +145,8 @@ export function forgejoRepo(cfg: ForgejoConfig, repo: string, f: Fetch = fetch):
     blob,
     blobBytes,
     // Each file carries the sha it had at `head`, so Forgejo refuses (409) the commit if any of them
-    // changed since; files the commit does not touch may have moved, which a GitHub record would refuse.
+    // changed since; files the commit does not touch may have moved, which a GitHub record would refuse:
+    // the commit's own sha is the one it answers with, its parent maybe newer than `head`.
     async commit(head, files, message) {
       const ops = [];
       for (const x of files) {
@@ -152,12 +158,13 @@ export function forgejoRepo(cfg: ForgejoConfig, repo: string, f: Fetch = fetch):
           ops.push(sha ? { operation: 'update', path: x.path, sha, content: b64(x.content) } : { operation: 'create', path: x.path, content: b64(x.content) });
         }
       }
-      if (!ops.length) return true;
+      if (!ops.length) return head.sha;
       try {
-        await call('POST', at('/contents'), { branch: head.branch, message, files: ops });
-        return true;
+        const made = await call<{ commit: { sha: string } }>('POST', at('/contents'), { branch: head.branch, message, files: ops });
+        if (!made?.commit?.sha) throw new Error(`Forgejo gave no sha for its commit on ${repo}`);
+        return made.commit.sha;
       } catch (e) {
-        if (e instanceof ForgejoError && (e.status === 409 || e.status === 422)) return false;
+        if (e instanceof ForgejoError && (e.status === 409 || e.status === 422)) return null;
         throw e;
       }
     },
