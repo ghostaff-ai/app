@@ -62,7 +62,7 @@ case "${1:-}" in
     # Off: the site posts to beta, where the founders' space is, while production is paused.
     export LEADS_ORG=
     # Public by design. TODO: copy it from supabase.com/dashboard, project ghostaff-prod (krhhndjjqmmkzjmwwazv), Settings,
-    # API Keys, Legacy, anon, or from EAS's `production` SUPABASE_ANON_KEY_PROD. Empty keeps the live view off.
+    # API Keys, Legacy, anon, or from EAS's `production` SUPABASE_ANON_KEY_PROD. Empty stops a deploy to production (scripts/check-auth-settings.sh).
     export SUPABASE_ANON_KEY=
     ;;
   *)
@@ -94,8 +94,12 @@ export GITHUB_APP_ID="5864166"
 export INSTAGRAM_APP_ID=""
 export TIKTOK_CLIENT_KEY=""
 
-# On a laptop, the gcloud configuration signed in as ghostaff.ai@gmail.com; in CI, whatever the auth
-# step set up.
-if [ -z "${CI:-}" ]; then
-  export CLOUDSDK_ACTIVE_CONFIG_NAME=${CLOUDSDK_ACTIVE_CONFIG_NAME:-ghostaff-prod}
+# On a laptop, the gcloud configuration signed in as ghostaff.ai@gmail.com, `ghostaff` on Álvaro's machine and
+# `ghostaff-prod` on Jaime's; in CI, whatever the auth step set up.
+if [ -z "${CI:-}" ] && [ -z "${CLOUDSDK_ACTIVE_CONFIG_NAME:-}" ]; then
+  if [ -f "${CLOUDSDK_CONFIG:-$HOME/.config/gcloud}/configurations/config_ghostaff" ]; then
+    export CLOUDSDK_ACTIVE_CONFIG_NAME=ghostaff
+  else
+    export CLOUDSDK_ACTIVE_CONFIG_NAME=ghostaff-prod
+  fi
 fi

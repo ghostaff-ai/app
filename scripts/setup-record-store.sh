@@ -92,7 +92,7 @@ else
   sed -e "s|__REGISTRY__|$REGISTRY|g" -e "s|__IMAGE__|$IMAGE|g" -e "s|__IP__|$IP|g" -e "s|__ADMIN__|$ADMIN|g" \
     scripts/record-store/cloud-init.yaml >"$INIT"
   gcloud compute instances create "$VM" --zone "$ZONE" --project "$P" \
-    --machine-type e2-small --image-family cos-stable --image-project cos-cloud \
+    --machine-type e2-micro --image-family cos-stable --image-project cos-cloud \
     --boot-disk-size 10GB --boot-disk-type pd-balanced \
     --disk "name=$DISK,device-name=forgejo-data,mode=rw,boot=no,auto-delete=no" \
     --network "$NETWORK" --private-network-ip "$IP" --no-address --tags record-store \

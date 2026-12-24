@@ -8,6 +8,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 # shellcheck source=scripts/env.sh
 . scripts/env.sh "$1"
+[ -n "$SUPABASE_ANON_KEY" ] || { echo "check-auth-settings: no SUPABASE_ANON_KEY for $1 in scripts/env.sh, so nothing can be checked" >&2; exit 1; }
 off=$(curl -fsS --max-time 20 --retry 3 "$SUPABASE_URL/auth/v1/settings" -H "apikey: $SUPABASE_ANON_KEY" | jq -r '.mailer_autoconfirm')
 if [ "$off" != false ]; then
   echo "check-auth-settings: «Confirm email» is off in $1 (mailer_autoconfirm: $off). Turn it on in Supabase's dashboard, with the code in its «Confirm signup» email (docs/plans/ongoing/environments.md)." >&2

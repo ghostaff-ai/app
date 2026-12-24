@@ -53,12 +53,6 @@ case "$1" in
     ;;
   upload | check)
     mode=$1
-    # ghostaff.ai@gmail.com's gcloud configuration: `ghostaff-prod` on Jaime's Mac, `ghostaff` on Álvaro's machine
-    if [ "$mode" = upload ] && [ -z "${CLOUDSDK_ACTIVE_CONFIG_NAME:-}" ]; then
-      for c in ghostaff-prod ghostaff; do
-        if gcloud config configurations list --format='value(name)' 2>/dev/null | grep -qx "$c"; then export CLOUDSDK_ACTIVE_CONFIG_NAME=$c; break; fi
-      done
-    fi
     # shellcheck source=env.sh
     source "$here/env.sh" "$2"
     public="$SUPABASE_URL/storage/v1/object/public/$bucket"
