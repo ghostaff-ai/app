@@ -8,6 +8,8 @@ import { log } from './log';
 type Fetch = typeof fetch;
 
 export interface CodeHost {
+  /** A branch and the commit at its head; the repo's default branch when `branch` is null. */
+  head(branch: string | null): Promise<{ branch: string; sha: string }>;
   commit(sha: string): Promise<CodeCommit>;
   openPulls(): Promise<{ number: number; title: string; headSha: string; updatedAt: string }[]>;
   pullFiles(number: number): Promise<CodeCommit['files']>;
@@ -69,6 +71,12 @@ export function githubCodeHost(repo: string, token: string, f: Fetch = fetch): C
   };
 
   return {
+    async head(branch) {
+      const name = branch ?? (await get<{ default_branch: string }>(`${GITHUB_API}/repos/${repo}`)).body.default_branch;
+      // A branch's name may hold slashes (`release/1.0`), which the ref's path keeps.
+      const ref = name.split('/').map(encodeURIComponent).join('/');
+      return { branch: name, sha: (await get<{ object: { sha: string } }>(at(`git/ref/heads/${ref}`))).body.object.sha };
+    },
     async commit(sha) {
       let first: GithubCommit | undefined;
       // Every page repeats the commit; only its files go on.

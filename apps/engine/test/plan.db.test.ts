@@ -168,14 +168,21 @@ describe.skipIf(!url || !key)('the plan, on Postgres', () => {
     // The tick's sources, and the head it mirrored.
     const sources = supabasePlanSourceStore(admin);
     const ours = async () => (await sources.sources()).filter((s) => s.orgId === orgId);
+    const settings = { branch: null, roads: [], doneEnv: 'beta' };
     expect(await ours()).toEqual([
-      { orgId, repo: 'ghostaff-ai/app', plansDir: 'docs/plans', shown: false, headSha: null },
-      { orgId, repo: 'ghostaff-ai/web', plansDir: 'docs/plans', shown: true, headSha: null },
+      { orgId, repo: 'ghostaff-ai/app', plansDir: 'docs/plans', shown: false, headSha: null, ...settings },
+      { orgId, repo: 'ghostaff-ai/web', plansDir: 'docs/plans', shown: true, headSha: null, ...settings },
     ]);
-    await sources.mirrored(orgId, 'ghostaff-ai/web', 'abc123');
+    await sources.mirrored(orgId, 'ghostaff-ai/web', { branch: 'develop', sha: 'abc123' });
     expect((await ours()).map((s) => s.headSha)).toEqual([null, 'abc123']);
-    const { data } = await admin.from('plan_sources').select('mirrored_at').eq('org_id', orgId).eq('repo', 'ghostaff-ai/web').single<{ mirrored_at: string | null }>();
+    const { data } = await admin
+      .from('plan_sources')
+      .select('mirrored_at, head_branch')
+      .eq('org_id', orgId)
+      .eq('repo', 'ghostaff-ai/web')
+      .single<{ mirrored_at: string | null; head_branch: string | null }>();
     expect(data!.mirrored_at).not.toBeNull();
+    expect(data!.head_branch).toBe('develop');
   });
 
   it('gives a mirrored task the phase of its linked code: none, the branch until it all arrives, then the environment', async () => {

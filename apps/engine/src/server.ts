@@ -56,7 +56,7 @@ import { type ForgejoConfig, forgejoAdmin } from './forgejo';
 import { lessonOrgs, reviewDue, supabaseLessonStore } from './lessons';
 import { localCronSeconds, startLocalCron } from './localCron';
 import { provisionRecords } from './recordProvision';
-import { recordAgentsOf, supabaseMemoryStore, supabasePlanSourceStore, supabaseRecordFiles, supabaseRecordReader, supabaseRecordStore } from './recordStore';
+import { recordAgentsOf, supabaseCodeEvidenceStore, supabaseMemoryStore, supabasePlanSourceStore, supabaseRecordFiles, supabaseRecordReader, supabaseRecordStore } from './recordStore';
 import { supabaseQuestionStore } from './recordSources';
 import { canReach, chatMemory, openDecision, recordRepoOf, removeDecisionFile, type RecordSyncDeps, syncAll, syncOrg } from './recordSync';
 import { cloudTasksQueue, ensurePushHooks, inlineQueue, type RecordPushDeps } from './recordPush';
@@ -513,6 +513,7 @@ const recordPush: RecordPushDeps = {
 };
 const githubRecordToken = githubAppId && githubAppKey ? freshRepoToken(async () => ({ appId: githubAppId, privateKey: githubAppKey })) : null;
 const planSourceStore = supabasePlanSourceStore(admin);
+const codeEvidenceStore = supabaseCodeEvidenceStore(admin);
 const voiceStore = supabaseVoiceNoteStore(admin);
 const routineStore = supabaseRoutineStore(admin);
 const wakeStore = supabaseWakeStore(admin);
@@ -653,8 +654,8 @@ const cron = {
           }),
         fallback: 0,
       },
-      // The code repos' plans, as tasks of the organisation's plan, each time a repo's head moves (codePlanMirror.ts).
-      codePlans: { run: () => mirrorAll(planDeps, planSourceStore, codeReach(recordSync, githubRecordToken)), fallback: 0 },
+      // The code repos' plans, as tasks of the organisation's plan, and what their code says of each (codePlanMirror.ts).
+      codePlans: { run: () => mirrorAll(planDeps, planSourceStore, codeEvidenceStore, codeReach(recordSync, githubRecordToken)), fallback: 0 },
       // A bank's consent that ends within a week: whoever connected it is told once, by day; one over turns failing (banks.ts).
       bankConsents: { run: () => warnExpiringBanks({ store: banks.store, notices }, new Date()), fallback: null },
       // Trade Republic logins nobody confirmed in ten minutes, and their secret half in the vault (brokers.ts).

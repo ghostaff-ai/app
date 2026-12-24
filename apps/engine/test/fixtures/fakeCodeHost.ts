@@ -1,5 +1,5 @@
 // A code repo's GitHub in memory (CodeHost), refusing what GitHub refuses as codeHost.ts would: a commit it does not
-// hold with a 422, an unknown pull request, workflow or run with a 404 (both as GitHub answers them). What it holds is
+// hold with a 422, an unknown branch, pull request, workflow or run with a 404 (as GitHub answers them). What it holds is
 // in `state`, which a test changes between two ticks.
 
 import type { CodeCommit } from '../../src/codeEvidence';
@@ -26,6 +26,9 @@ export interface FakeRun {
 }
 
 export interface FakeCode {
+  /** The repo's default branch, and the commit at the head of each branch. */
+  defaultBranch: string;
+  heads: Record<string, string>;
   commits: CodeCommit[];
   /** The open ones. */
   pulls: FakePull[];
@@ -34,12 +37,16 @@ export interface FakeCode {
 }
 
 export function fakeCodeHost(seed: Partial<FakeCode> = {}) {
-  const state: FakeCode = { commits: [], pulls: [], workflows: {}, ...seed };
+  const state: FakeCode = { defaultBranch: 'develop', heads: {}, commits: [], pulls: [], workflows: {}, ...seed };
   const found = <T>(value: T | undefined, what: string, status = 404): T => {
     if (value === undefined) throw new GithubRefused(what, status);
     return value;
   };
   const host: CodeHost = {
+    head: async (branch) => {
+      const name = branch ?? state.defaultBranch;
+      return { branch: name, sha: found(state.heads[name], `git/ref/heads/${name}`) };
+    },
     commit: async (sha) => structuredClone(found(state.commits.find((c) => c.sha === sha), `commits/${sha}`, 422)),
     openPulls: async () => state.pulls.map(({ files: _files, ...pull }) => ({ ...pull })).sort((a, b) => a.number - b.number),
     pullFiles: async (number) => structuredClone(found(state.pulls.find((p) => p.number === number), `pulls/${number}/files`).files),

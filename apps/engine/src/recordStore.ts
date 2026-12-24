@@ -3,9 +3,11 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { applySync, type ExternalSyncRow, markWrittenBack, setDecisionProblems, type SyncAgent } from '@ghostaff/shared/record';
 import type { DecisionRow } from '@ghostaff/shared/services';
-import { memoryPath, photoForOlderApps, type PlanSourceStage, type WidgetSettings } from '@ghostaff/shared';
+import { memoryPath, photoForOlderApps, planSourceRoads, type PlanSourceStage, type PlanState, type WidgetSettings } from '@ghostaff/shared';
 import { type MemoryPlace, type MemoryStore, placeDir } from './memory';
+import { type CodeEvidenceStore, planEvidence, type StoredPull, type StoredRoad } from './codeEvidenceSync';
 import type { PlanSourceRow, PlanSourceStore } from './codePlanMirror';
+import { log } from './log';
 import type { RecordFilesStore } from './recordFiles';
 import type { RecordReader } from './recordTools';
 import type { RecordAgent } from './recordProvision';
@@ -790,7 +792,16 @@ export function supabaseRecordReader(db: SupabaseClient): RecordReader {
   };
 }
 
-type PlanSourceDbRow = { org_id: string; repo: string; plans_dir: string; shown: boolean; head_sha: string | null };
+type PlanSourceDbRow = {
+  org_id: string;
+  repo: string;
+  plans_dir: string;
+  shown: boolean;
+  head_sha: string | null;
+  branch: string | null;
+  roads: unknown;
+  done_env: string;
+};
 
 /** The code repos whose plans the organisations' plans mirror (codePlanMirror.ts); a closing organisation's are left out. */
 export function supabasePlanSourceStore(db: SupabaseClient): PlanSourceStore {
@@ -799,17 +810,164 @@ export function supabasePlanSourceStore(db: SupabaseClient): PlanSourceStore {
       const rows = await allRows<PlanSourceDbRow>((from, to) =>
         db
           .from('plan_sources')
-          .select('org_id, repo, plans_dir, shown, head_sha, organizations!inner(closes_on)')
+          .select('org_id, repo, plans_dir, shown, head_sha, branch, roads, done_env, organizations!inner(closes_on)')
           .is('organizations.closes_on', null)
           .order('org_id')
           .order('repo')
           .range(from, to),
       );
-      return rows.map((r): PlanSourceRow => ({ orgId: r.org_id, repo: r.repo, plansDir: r.plans_dir, shown: r.shown, headSha: r.head_sha }));
+      return rows.map((r): PlanSourceRow => {
+        const { roads, refused } = planSourceRoads(r.roads);
+        if (refused.length) log.warn('engine.plan.evidence.road', { orgId: r.org_id, repo: r.repo, refused });
+        return { orgId: r.org_id, repo: r.repo, plansDir: r.plans_dir, shown: r.shown, headSha: r.head_sha, branch: r.branch, roads, doneEnv: r.done_env };
+      });
     },
-    async mirrored(orgId, repo, headSha) {
-      const { error } = await db.from('plan_sources').update({ head_sha: headSha, mirrored_at: new Date().toISOString() }).eq('org_id', orgId).eq('repo', repo);
+    async mirrored(orgId, repo, head) {
+      const { error } = await db
+        .from('plan_sources')
+        .update({ head_sha: head.sha, head_branch: head.branch, mirrored_at: new Date().toISOString() })
+        .eq('org_id', orgId)
+        .eq('repo', repo);
       if (error) throw error;
+    },
+  };
+}
+
+type CodePullDbRow = { number: number; title: string; head_sha: string; plans: string[]; open: boolean; updated_at: string };
+type CodeRoadDbRow = { road: string; sha: string; seq: number; run_id: number; run_at: string };
+
+/** A source's code evidence (codeEvidenceSync.ts): its commits, pull requests and roads, which only the engine writes. */
+export function supabaseCodeEvidenceStore(db: SupabaseClient): CodeEvidenceStore {
+  const IN = 100;
+  const pullFromRow = (p: CodePullDbRow): StoredPull => ({ number: p.number, title: p.title, headSha: p.head_sha, plans: p.plans, open: p.open, updatedAt: p.updated_at });
+  return {
+    async knownShas(orgId, repo, shas) {
+      const out = new Map<string, number>();
+      for (let i = 0; i < shas.length; i += IN) {
+        const { data, error } = await db
+          .from('code_commits')
+          .select('sha, seq')
+          .eq('org_id', orgId)
+          .eq('repo', repo)
+          .in('sha', shas.slice(i, i + IN))
+          .returns<Array<{ sha: string; seq: number }>>();
+        if (error) throw error;
+        for (const r of data ?? []) out.set(r.sha, Number(r.seq));
+      }
+      return out;
+    },
+    async lastSeq(orgId, repo) {
+      const { data, error } = await db
+        .from('code_commits')
+        .select('seq')
+        .eq('org_id', orgId)
+        .eq('repo', repo)
+        .order('seq', { ascending: false })
+        .limit(1)
+        .maybeSingle<{ seq: number }>();
+      if (error) throw error;
+      return data ? Number(data.seq) : null;
+    },
+    async mirroredRows(orgId, repo) {
+      const rows = await allRows<{ record_id: string; title: string; state: PlanState; done: string | null; source_plan: string; source_stage: PlanSourceStage }>((from, to) =>
+        db
+          .from('plan_tasks')
+          .select('record_id, title, state, done, source_plan, source_stage')
+          .eq('org_id', orgId)
+          .eq('source_repo', repo)
+          .order('record_id')
+          .range(from, to),
+      );
+      return rows.map((t) => ({ id: t.record_id, source: { repo, plan: t.source_plan, stage: t.source_stage }, state: t.state, title: t.title, done: t.done }));
+    },
+    async addCommits(orgId, repo, branch, rows) {
+      // First: a task's phase names the branch (code_phase), and gives none while it is null.
+      const source = await db.from('plan_sources').update({ head_branch: branch }).eq('org_id', orgId).eq('repo', repo);
+      if (source.error) throw source.error;
+      const { error } = await db.from('code_commits').insert(
+        rows.map((c) => ({
+          org_id: orgId,
+          repo,
+          sha: c.sha,
+          seq: c.seq,
+          committed_at: c.committedAt,
+          author: c.author,
+          message: c.message,
+          pr: c.pr,
+          plans: c.plans,
+          roads: c.roads,
+          reached_at: c.reachedAt,
+        })),
+      );
+      if (error) throw error;
+    },
+    async pulls(orgId, repo) {
+      const rows = await allRows<CodePullDbRow>((from, to) =>
+        db
+          .from('code_pulls')
+          .select('number, title, head_sha, plans, open, updated_at')
+          .eq('org_id', orgId)
+          .eq('repo', repo)
+          .eq('open', true)
+          .order('number')
+          .range(from, to),
+      );
+      return rows.map(pullFromRow);
+    },
+    async savePulls(orgId, repo, rows) {
+      const { error } = await db.from('code_pulls').upsert(
+        rows.map((p) => ({ org_id: orgId, repo, number: p.number, title: p.title, head_sha: p.headSha, plans: p.plans, open: p.open, updated_at: p.updatedAt })),
+        { onConflict: 'org_id,repo,number' },
+      );
+      if (error) throw error;
+    },
+    async pending(orgId, repo) {
+      const rows = await allRows<{ sha: string; seq: number; roads: string[] }>((from, to) =>
+        db.from('code_commits').select('sha, seq, roads').eq('org_id', orgId).eq('repo', repo).is('reached_at', null).order('seq').range(from, to),
+      );
+      return rows.map((r) => ({ sha: r.sha, seq: Number(r.seq), roads: r.roads }));
+    },
+    async roads(orgId, repo) {
+      const { data, error } = await db
+        .from('code_roads')
+        .select('road, sha, seq, run_id, run_at')
+        .eq('org_id', orgId)
+        .eq('repo', repo)
+        .order('road')
+        .returns<CodeRoadDbRow[]>();
+      if (error) throw error;
+      return (data ?? []).map((r): StoredRoad => ({ road: r.road, sha: r.sha, seq: Number(r.seq), runId: Number(r.run_id), runAt: r.run_at }));
+    },
+    async saveRoad(orgId, repo, road) {
+      const { error } = await db
+        .from('code_roads')
+        .upsert({ org_id: orgId, repo, road: road.road, sha: road.sha, seq: road.seq, run_id: road.runId, run_at: road.runAt }, { onConflict: 'org_id,repo,road' });
+      if (error) throw error;
+    },
+    async reached(orgId, repo, shas, at) {
+      for (let i = 0; i < shas.length; i += IN) {
+        const { error } = await db
+          .from('code_commits')
+          .update({ reached_at: at })
+          .eq('org_id', orgId)
+          .eq('repo', repo)
+          .in('sha', shas.slice(i, i + IN))
+          .is('reached_at', null);
+        if (error) throw error;
+      }
+    },
+    async evidence(orgId, repo) {
+      // Only the linked: a commit or pull request with no plan says nothing of any.
+      const commits = await allRows<{ plans: string[]; seq: number; committed_at: string; reached_at: string | null }>((from, to) =>
+        db.from('code_commits').select('plans, seq, committed_at, reached_at').eq('org_id', orgId).eq('repo', repo).neq('plans', '{}').order('seq').range(from, to),
+      );
+      const pulls = await allRows<Pick<CodePullDbRow, 'plans' | 'open'>>((from, to) =>
+        db.from('code_pulls').select('plans, open').eq('org_id', orgId).eq('repo', repo).eq('open', true).neq('plans', '{}').order('number').range(from, to),
+      );
+      return planEvidence(
+        commits.map((c) => ({ plans: c.plans, seq: Number(c.seq), committedAt: c.committed_at, reachedAt: c.reached_at })),
+        pulls,
+      );
     },
   };
 }

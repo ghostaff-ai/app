@@ -64,13 +64,17 @@ function proves(run: RoadRun): boolean {
   return run.jobs.length > 0 && run.jobs.every((job) => job.conclusion === 'success');
 }
 
+/** Runs the last completed first: the order reachedRoad takes them in. */
+export function newestRuns<R extends Pick<RoadRun, 'id' | 'at'>>(runs: R[]): R[] {
+  return [...runs].sort((a, b) => Date.parse(b.at) - Date.parse(a.at) || b.id - a.id);
+}
+
 /**
  * The last completed run that proves a road on a stored commit (`seqOf` gives its place on the branch): one on a sha that
  * was not walked says nothing of where the branch got to.
  */
 export function reachedRoad(runs: RoadRun[], seqOf: (sha: string) => number | null): RoadRun | null {
-  const newest = [...runs].sort((a, b) => Date.parse(b.at) - Date.parse(a.at) || b.id - a.id);
-  return newest.find((run) => proves(run) && seqOf(run.sha) !== null) ?? null;
+  return newestRuns(runs).find((run) => proves(run) && seqOf(run.sha) !== null) ?? null;
 }
 
 /**
@@ -115,4 +119,31 @@ export function evidenceChanges(tasks: MirroredTask[], evidence: ReadonlyMap<str
     }
     return [];
   });
+}
+
+/** A task as a change leaves it: a created one from its file, an updated one with the fields the change writes. */
+function changed(task: MirroredTask | undefined, c: MirrorChange): MirroredTask {
+  const f = c.file;
+  return {
+    id: c.id,
+    source: f.source ?? task!.source,
+    state: f.state ?? task!.state,
+    title: f.title ?? task!.title,
+    done: f.done !== undefined ? f.done : (task?.done ?? null),
+  };
+}
+
+/**
+ * The mirror's changes, then the evidence's over the tasks as the mirror left them (the ones it creates too), as one
+ * change per task: the evidence's fields written over the mirror's. `tasks` are the ones `mirror` was made from.
+ */
+export function withEvidence(mirror: MirrorChange[], tasks: MirroredTask[], evidence: ReadonlyMap<string, PlanEvidence>): MirrorChange[] {
+  const left = new Map(tasks.map((t) => [t.id, t]));
+  for (const c of mirror) left.set(c.id, changed(left.get(c.id), c));
+  const out = new Map(mirror.map((c) => [c.id, c]));
+  for (const e of evidenceChanges([...left.values()], evidence)) {
+    const c = out.get(e.id);
+    out.set(e.id, c ? { ...c, file: { ...c.file, ...e.file } } : e);
+  }
+  return [...out.values()];
 }

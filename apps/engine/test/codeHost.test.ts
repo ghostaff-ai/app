@@ -42,6 +42,25 @@ const gitCommit = (over: { author?: unknown; files?: unknown[] } = {}) => ({
   ...over,
 });
 
+describe('head', () => {
+  it('reads the default branch’s head, or a branch named, slashes kept in its ref', async () => {
+    const { host, urls } = fakeFetch({
+      [`/repos/${REPO}`]: { body: { default_branch: 'develop' } },
+      [`/repos/${REPO}/git/ref/heads/develop`]: { body: { object: { sha: 'd1' } } },
+      [`/repos/${REPO}/git/ref/heads/release/1.0`]: { body: { object: { sha: 'r1' } } },
+    });
+    expect(await host.head(null)).toEqual({ branch: 'develop', sha: 'd1' });
+    expect(await host.head('release/1.0')).toEqual({ branch: 'release/1.0', sha: 'r1' });
+    expect(urls).toEqual([`${API}/repos/${REPO}`, `${API}/repos/${REPO}/git/ref/heads/develop`, `${API}/repos/${REPO}/git/ref/heads/release/1.0`]);
+  });
+
+  it('throws GithubRefused for a branch that does not exist', async () => {
+    const { host } = fakeFetch({});
+    await expect(host.head('nope')).rejects.toMatchObject({ status: 404 });
+    await expect(host.head('nope')).rejects.toBeInstanceOf(GithubRefused);
+  });
+});
+
 describe('commit', () => {
   it('reads the commit, dated when it was committed, a renamed file with its old path', async () => {
     const { host, urls, headers } = fakeFetch({
