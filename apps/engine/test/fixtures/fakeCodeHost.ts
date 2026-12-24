@@ -1,0 +1,55 @@
+// A code repo's GitHub in memory (CodeHost), refusing what GitHub refuses as codeHost.ts would: a commit it does not
+// hold with a 422, an unknown pull request, workflow or run with a 404 (both as GitHub answers them). What it holds is
+// in `state`, which a test changes between two ticks.
+
+import type { CodeCommit } from '../../src/codeEvidence';
+import type { CodeHost } from '../../src/codeHost';
+import { GithubRefused } from '../../src/githubApp';
+
+export interface FakePull {
+  number: number;
+  title: string;
+  headSha: string;
+  updatedAt: string;
+  files: CodeCommit['files'];
+}
+
+/** A completed run: there is no other kind here, as `runs` gives no other. */
+export interface FakeRun {
+  id: number;
+  sha: string;
+  at: string;
+  conclusion: string | null;
+  branch: string;
+  /** None unless given. */
+  jobs?: { name: string; conclusion: string | null }[];
+}
+
+export interface FakeCode {
+  commits: CodeCommit[];
+  /** The open ones. */
+  pulls: FakePull[];
+  /** The runs of each workflow the repo has, by file name. */
+  workflows: Record<string, FakeRun[]>;
+}
+
+export function fakeCodeHost(seed: Partial<FakeCode> = {}) {
+  const state: FakeCode = { commits: [], pulls: [], workflows: {}, ...seed };
+  const found = <T>(value: T | undefined, what: string, status = 404): T => {
+    if (value === undefined) throw new GithubRefused(what, status);
+    return value;
+  };
+  const host: CodeHost = {
+    commit: async (sha) => structuredClone(found(state.commits.find((c) => c.sha === sha), `commits/${sha}`, 422)),
+    openPulls: async () => state.pulls.map(({ files: _files, ...pull }) => ({ ...pull })).sort((a, b) => a.number - b.number),
+    pullFiles: async (number) => structuredClone(found(state.pulls.find((p) => p.number === number), `pulls/${number}/files`).files),
+    runs: async (workflow, branch) =>
+      found(state.workflows[workflow], `actions/workflows/${workflow}/runs`)
+        .filter((r) => r.branch === branch)
+        .sort((a, b) => b.id - a.id)
+        .slice(0, 20)
+        .map(({ id, sha, at, conclusion }) => ({ id, sha, at, conclusion })),
+    jobs: async (runId) => structuredClone(found(Object.values(state.workflows).flat().find((r) => r.id === runId), `actions/runs/${runId}/jobs`).jobs ?? []),
+  };
+  return { host, state };
+}
