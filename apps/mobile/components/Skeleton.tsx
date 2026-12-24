@@ -112,6 +112,20 @@ export function EmptyShapes() {
   );
 }
 
+/** The rows of a list that are on their way, inside its `ListSection`: a name and a line under it. */
+export function RowShapes() {
+  return (
+    <Skeleton>
+      {[0, 1].map((i) => (
+        <View key={i} className="px-4 py-3">
+          <Line height={24} bar={14} width={i ? '30%' : '40%'} />
+          <Line height={20} bar={10} width="55%" />
+        </View>
+      ))}
+    </Skeleton>
+  );
+}
+
 /** Equipo: General, the filters and an agent per card, as the board lays them out; `cell` is a card's place in the desktop's grid. */
 export function TeamShapes({ desktop, cell }: { desktop: boolean; cell?: ViewStyle }) {
   const row = desktop ? { width: '100%' as const, padding: 6 } : undefined;

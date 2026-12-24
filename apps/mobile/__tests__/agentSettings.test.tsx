@@ -1,5 +1,7 @@
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import AjustesDelAgente from '@/app/(app)/agente/[id]/ajustes';
+import { clearCache, setCacheOwner, writeCache } from '@/lib/cache';
+import { getAgent, listAgents, listMembers, listRoutines, setAgentFillsSpare } from '@ghostaff/shared/services';
 import { seenLine, toolsLine, whenLine } from '@/lib/agentSheet';
 
 // An agent's sheet, opened from its chat's header (agent-sheet.md).
@@ -11,6 +13,7 @@ let mockChatError: string | null = null;
 let mockDesktop = false;
 let mockMain = false;
 let mockAgentChange: Record<string, unknown> = {};
+// The rest of the team, beside the agent itself.
 let mockTeamAgents: unknown[] | 'fail' = [];
 let mockParams: { id: string; thread?: string } = { id: 'a1' };
 // Signed in as Bea, whom the agent answers to, unless a test says otherwise.
@@ -49,12 +52,13 @@ jest.mock('expo-router', () => ({
   Link: jest.requireActual('../test/routerLink').Link, router: { push: jest.fn(), dismissTo: jest.fn() },
   Stack: { Screen: () => null },
   // Once, as on arriving at the screen.
-  useFocusEffect: (f: () => void) => require('react').useEffect(() => f(), []),
+  useFocusEffect: (f: () => void) => require('react').useEffect(() => f(), [f]),
   useLocalSearchParams: () => mockParams,
 }));
 jest.mock('@/lib/org/ActiveOrgContext', () => ({ useActiveOrg: () => ({ active: { id: 'o1', role: mockRole } }) }));
 const mockReload = jest.fn();
 jest.mock('@/lib/hooks/useChat', () => ({
+  ...jest.requireActual('@/lib/hooks/useChat'),
   useMyLevels: () => ({ levels: { a1: mockLevel }, reload: mockReload }),
   useChatMembers: () => ({
     members: mockChatError
@@ -75,17 +79,18 @@ jest.mock('@/lib/auth/AuthContext', () => ({ useAuth: () => ({ session: { user: 
 // agentJob lives in settings.ts, which loads after the fake is asked for: given here.
 jest.mock('@ghostaff/shared/services', () => ({
   ...require('@/test/fakeServices').fakeServices({
-    getAgent: async () => ({ ...agent, isMain: mockMain, ...mockAgentChange }),
-    listMembers: async () => {
+    getAgent: jest.fn(async () => ({ ...agent, isMain: mockMain, ...mockAgentChange })),
+    listMembers: jest.fn(async () => {
       if (mockFailMembers) throw new Error('boom');
       return members;
-    },
-    listRoutines: async () => [{ id: 'r1', title: 'Cierre', paused: false, kind: 'monthly', weekdays: [], monthDay: 2, hour: 9, minute: 0 }],
+    }),
+    listRoutines: jest.fn(async () => [{ id: 'r1', title: 'Cierre', paused: false, kind: 'monthly', weekdays: [], monthDay: 2, hour: 9, minute: 0 }]),
     listAgentAccess: async () => access,
-    listAgents: async () => {
+    listAgents: jest.fn(async () => {
       if (mockTeamAgents === 'fail') throw new Error('boom');
-      return mockTeamAgents;
-    },
+      return [{ ...agent, isMain: mockMain, ...mockAgentChange }, ...mockTeamAgents];
+    }),
+    setAgentFillsSpare: jest.fn(async () => {}),
     listAgentRules: async () => mockRules,
     listAgentAutonomy: async () => {
       if (mockAutonomy === 'fail') throw new Error('boom');
@@ -99,6 +104,13 @@ jest.mock('@ghostaff/shared/services', () => ({
   }),
   agentJob: () => 'Lleva las cuentas',
 }));
+
+// What is read is kept per person: each test starts with nothing kept.
+beforeEach(() => setCacheOwner('u2'));
+afterEach(async () => {
+  setCacheOwner(null);
+  await clearCache();
+});
 
 describe('an agent’s sheet', () => {
   beforeEach(() => jest.requireMock('expo-router').router.push.mockClear());
@@ -168,7 +180,7 @@ describe('an agent’s sheet', () => {
     mockFailMembers = true;
     try {
       await render(<AjustesDelAgente />);
-      expect(await screen.findAllByText('No se ha podido leer')).toHaveLength(2);
+      expect(await screen.findAllByText('No se ha podido leer')).toHaveLength(1);
       expect(screen.queryByText('Nadie todavía')).toBeNull();
       expect(screen.queryByText('Solo cuando se lo piden')).toBeNull();
     } finally {
@@ -289,6 +301,64 @@ describe('an agent’s sheet', () => {
   });
 });
 
+describe('opening at once (app-speed.md)', () => {
+  const never = () => new Promise<never>(() => {});
+  beforeEach(() => {
+    mockRole = 'owner';
+    mockLevel = 'talk';
+    jest.mocked(getAgent).mockClear();
+  });
+
+  it('shows the kept agent with its people and tasks before any request answers', async () => {
+    writeCache('agents:o1', [agent]);
+    writeCache('members:o1', members);
+    writeCache('routines:o1:a1', []);
+    jest.mocked(listAgents).mockImplementationOnce(never);
+    jest.mocked(listMembers).mockImplementationOnce(never);
+    jest.mocked(listRoutines).mockImplementationOnce(never);
+    await render(<AjustesDelAgente />);
+    expect(screen.getByText('Cuentas')).toBeOnTheScreen();
+    expect(screen.getByTestId('agent-reports-to')).toHaveTextContent(/Bea/);
+    expect(screen.getByText('Cada lunes, 9:30')).toBeOnTheScreen();
+    expect(getAgent).not.toHaveBeenCalled();
+  });
+
+  it('leaves blank the lines it has nothing kept for, until they are read', async () => {
+    writeCache('agents:o1', [{ ...agent, schedule: null }]);
+    jest.mocked(listAgents).mockImplementationOnce(never);
+    jest.mocked(listMembers).mockImplementationOnce(never);
+    jest.mocked(listRoutines).mockImplementationOnce(never);
+    await render(<AjustesDelAgente />);
+    expect(screen.getByText('Cuentas')).toBeOnTheScreen();
+    expect(screen.queryByText('Nadie todavía')).toBeNull();
+    expect(screen.queryByText('Solo cuando se lo piden')).toBeNull();
+  });
+
+  it('keeps a switch where it was put while an older read of the team is on its way', async () => {
+    writeCache('agents:o1', [agent]);
+    let answer: (team: never[]) => void = () => {};
+    jest.mocked(listAgents).mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)));
+    await render(<AjustesDelAgente />);
+    const on = () => screen.getByTestId('agent-fills-spare').props.value;
+    await act(async () => fireEvent(screen.getByTestId('agent-fills-spare'), 'valueChange', true));
+    expect(setAgentFillsSpare).toHaveBeenLastCalledWith({}, 'a1', true);
+    // The read after the change, held too, so only the older one has answered.
+    let reread: (team: never[]) => void = () => {};
+    jest.mocked(listAgents).mockImplementationOnce(() => new Promise((resolve) => (reread = resolve)));
+    await act(async () => answer([agent] as never[]));
+    expect(on()).toBe(true);
+    await act(async () => reread([{ ...agent, fillsSpare: true }] as never[]));
+    expect(on()).toBe(true);
+  });
+
+  it('puts the switch back and says why when the database refuses', async () => {
+    jest.mocked(setAgentFillsSpare).mockRejectedValueOnce(new Error('boom'));
+    await render(<AjustesDelAgente />);
+    await act(async () => fireEvent(await screen.findByTestId('agent-fills-spare'), 'valueChange', true));
+    expect(screen.getByTestId('agent-fills-spare').props.value).toBe(false);
+  });
+});
+
 describe('what an agent decides alone, on its sheet (approvals-and-autonomy.md)', () => {
   it('says it in a line, of this agent only, and opens it for anyone who sees it', async () => {
     mockRole = 'member';
@@ -348,7 +418,7 @@ describe('the sheet’s lines', () => {
     it('shows no «A su cargo» to a member when nobody is under it', async () => {
       mockRole = 'member';
       mockLevel = 'read';
-      mockTeamAgents = [{ ...agent }];
+      mockTeamAgents = [];
       await render(<AjustesDelAgente />);
       expect(await screen.findByText('Bea')).toBeOnTheScreen();
       expect(screen.queryByText('A su cargo')).toBeNull();
@@ -368,7 +438,7 @@ describe('the sheet’s lines', () => {
       mockRole = 'member';
       mockLevel = 'read';
       mockAgentChange = { reportsTo: null, reportsToAgent: 'd1' };
-      mockTeamAgents = [{ ...agent, ...mockAgentChange }, { id: 'd1', orgId: 'o1', name: 'Dirección', ghost: 'secretaria', runner: 'chat', reportsTo: 'u1', reportsToAgent: null }];
+      mockTeamAgents = [{ id: 'd1', orgId: 'o1', name: 'Dirección', ghost: 'secretaria', runner: 'chat', reportsTo: 'u1', reportsToAgent: null }];
       await render(<AjustesDelAgente />);
       expect(await screen.findByText('Dirección')).toBeOnTheScreen();
       expect(screen.getByText(/le llega primero a Dirección/)).toBeOnTheScreen();
@@ -377,7 +447,7 @@ describe('the sheet’s lines', () => {
     it('lists its helpers, each opening its chat, and lets an owner put someone under it', async () => {
       mockRole = 'owner';
       mockLevel = 'talk';
-      mockTeamAgents = [{ ...agent }, correo];
+      mockTeamAgents = [correo];
       await render(<AjustesDelAgente />);
       await fireEvent.press(await screen.findByText('Correo'));
       expect(jest.requireMock('expo-router').router.push).toHaveBeenCalledWith('/chat/h1');

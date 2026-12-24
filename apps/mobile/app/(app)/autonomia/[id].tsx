@@ -1,11 +1,11 @@
 import { type AgentAutonomy, AUTONOMY_NAMES, type AutonomyLevel, describeError, HIGH_STAKES_WAITS } from '@ghostaff/shared';
-import type { Agent } from '@ghostaff/shared';
-import { type AgentRule, endAgentRule, getAgent, listAgentAutonomy, listAgentRules, setAgentAutonomy } from '@ghostaff/shared/services';
+import { type AgentRule, endAgentRule, listAgentAutonomy, listAgentRules, setAgentAutonomy } from '@ghostaff/shared/services';
 import { Stack, useLocalSearchParams } from 'expo-router';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ScrollView, Text, View } from 'react-native';
 import { shortDate, todayIso } from '@/lib/format';
 import { Button, ErrorText, ListRow, ListSection, Loading, Notice } from '@/components/ui';
+import { useAgent } from '@/lib/hooks/useAgents';
 import { useActiveOrg } from '@/lib/org/ActiveOrgContext';
 import { supabase } from '@/lib/supabase';
 
@@ -36,7 +36,10 @@ function heading(k: AgentAutonomy): string {
 export default function Autonomia() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { active } = useActiveOrg();
-  const [agent, setAgent] = useState<Agent | null | undefined>(undefined);
+  const { agent, error: unread } = useAgent(id, active?.id ?? null);
+  // Read at the same time as the agent, from the organisation on screen; again only if the agent is another's.
+  const orgId = agent?.orgId ?? active?.id ?? null;
+  const [readOrg, setReadOrg] = useState<string | null>(null);
   const [kinds, setKinds] = useState<AgentAutonomy[] | null>(null);
   const [rules, setRules] = useState<AgentRule[]>([]);
   // The rule asked about before it ends; those on their way out, already off the screen; why one could not be ended.
@@ -51,30 +54,28 @@ export default function Autonomia() {
   const saved = useRef(new Map<string, AutonomyLevel | null>());
   const saving = useRef(new Map<string, Promise<void>>());
 
-  const load = useCallback(async () => {
-    if (!id) return;
-    try {
-      const a = await getAgent(supabase, id);
-      setAgent(a);
-      if (!a) return;
-      const [all, signed] = await Promise.all([listAgentAutonomy(supabase, a.orgId), listAgentRules(supabase, a.orgId)]);
-      const mine = all.filter((k) => k.agentId === a.id);
-      setRules(signed.filter((r) => r.agentId === a.id));
-      saved.current = new Map(mine.map((k) => [k.kind, k.level]));
-      setKinds(mine);
-      setError(null);
-    } catch (e) {
-      setError(describeError(e).text);
-      setAgent((a) => a ?? null);
-    }
-  }, [id]);
-
   useEffect(() => {
-    void load();
-  }, [load]);
+    if (!id || !orgId) return;
+    let current = true;
+    setKinds(null);
+    setError(null);
+    Promise.all([listAgentAutonomy(supabase, orgId), listAgentRules(supabase, orgId)])
+      .then(([all, signed]) => {
+        if (!current) return;
+        const mine = all.filter((k) => k.agentId === id);
+        setRules(signed.filter((r) => r.agentId === id));
+        saved.current = new Map(mine.map((k) => [k.kind, k.level]));
+        setKinds(mine);
+      })
+      .catch((e) => current && setError(describeError(e).text))
+      .finally(() => current && setReadOrg(orgId));
+    return () => {
+      current = false;
+    };
+  }, [id, orgId]);
 
-  if (agent === undefined || (agent && kinds === null && !error)) return <Loading />;
-  if (!agent || !kinds) return <Notice title="No hemos podido abrir esto" body={error ?? undefined} />;
+  if (agent === undefined || (agent && readOrg !== agent.orgId)) return <Loading />;
+  if (!agent || !kinds) return <Notice title="No hemos podido abrir esto" body={error ?? unread ?? undefined} />;
   // Whoever set_agent_autonomy lets choose: an owner of the agent's company.
   const owner = active?.role === 'owner' && active.id === agent.orgId;
 

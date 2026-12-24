@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react-native';
 import Autonomia from '@/app/(app)/autonomia/[id]';
+import { listAgentAutonomy, listAgents } from '@ghostaff/shared/services';
 
 // How much one agent decides alone, opened from its sheet (approvals-and-autonomy.md PR 2).
 
@@ -7,6 +8,9 @@ let mockRole: 'owner' | 'member' = 'owner';
 let mockKinds: unknown[] = [];
 let mockRefuse = false;
 let mockRules: unknown[] = [];
+// The agent when it is another organisation's, so not in the list of the one on screen; and whose the kinds are.
+let mockElsewhere: unknown = null;
+let mockKindsOrg = 'o1';
 const mockEnd = jest.fn(async (..._a: unknown[]) => {});
 // When set, each save waits here until the test settles it.
 let mockHeld: { resolve: () => void; reject: (e: unknown) => void }[] | null = null;
@@ -26,8 +30,9 @@ jest.mock('@/lib/org/ActiveOrgContext', () => ({ useActiveOrg: () => ({ active: 
 jest.mock('@/lib/supabase', () => ({ supabase: {} }));
 jest.mock('@ghostaff/shared/services', () =>
   require('@/test/fakeServices').fakeServices({
-    getAgent: async () => agent,
-    listAgentAutonomy: async () => mockKinds,
+    listAgents: jest.fn(async (_c: unknown, orgId: string) => (orgId === 'o1' ? [agent] : [mockElsewhere])),
+    getAgent: async () => mockElsewhere,
+    listAgentAutonomy: jest.fn(async (_c: unknown, orgId: string) => (orgId === mockKindsOrg ? mockKinds : [])),
     listAgentRules: async () => mockRules,
     endAgentRule: (...a: unknown[]) => mockEnd(...a),
     setAgentAutonomy: async (...args: unknown[]) => {
@@ -117,6 +122,30 @@ describe('the rules an owner signed for it', () => {
 });
 
 describe('what an agent decides alone', () => {
+  it('reads what it decides without waiting for the agent', async () => {
+    let answer: (team: never[]) => void = () => {};
+    jest.mocked(listAgents).mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
+    await render(<Autonomia />);
+    expect(listAgentAutonomy).toHaveBeenLastCalledWith({}, 'o1');
+    expect(screen.queryByText('Bandeja «Piezas»')).toBeNull();
+    await act(async () => answer([agent] as never[]));
+    expect(screen.getByText('Bandeja «Piezas»')).toBeOnTheScreen();
+  });
+
+  it('of an agent of another organisation, reads them there', async () => {
+    jest.mocked(listAgents).mockResolvedValueOnce([]);
+    mockElsewhere = { ...agent, orgId: 'o2' };
+    mockKindsOrg = 'o2';
+    try {
+      await render(<Autonomia />);
+      expect(await screen.findByText('Bandeja «Piezas»')).toBeOnTheScreen();
+      expect(screen.queryByTestId('autonomy-tray:piezas-alone')).toBeNull();
+    } finally {
+      mockElsewhere = null;
+      mockKindsOrg = 'o1';
+    }
+  });
+
   it('lists each kind of this agent by its real name, and says a decision of high importance always waits', async () => {
     await render(<Autonomia />);
     expect(await screen.findByText('Bandeja «Piezas»')).toBeOnTheScreen();

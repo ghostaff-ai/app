@@ -1,10 +1,13 @@
 import { describeError } from '@ghostaff/shared';
-import type { Agent, AgentAccess, AgentLevel } from '@ghostaff/shared';
-import { getAgent, listAgentAccess, setAgentAccess } from '@ghostaff/shared/services';
+import type { AgentAccess, AgentLevel } from '@ghostaff/shared';
+import { listAgentAccess, setAgentAccess } from '@ghostaff/shared/services';
 import { Stack, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { ScrollView } from 'react-native';
+import { RowShapes } from '@/components/Skeleton';
 import { ErrorText, LEVEL_NAMES, LevelPicker, ListRow, ListSection, Loading, Notice } from '@/components/ui';
+import { useAgent } from '@/lib/hooks/useAgents';
+import { useActiveOrg } from '@/lib/org/ActiveOrgContext';
 import { supabase } from '@/lib/supabase';
 
 // Who may use one agent (team-chat.md, decisions 6 and 7): each member of the
@@ -13,20 +16,18 @@ import { supabase } from '@/lib/supabase';
 
 export default function Acceso() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const [agent, setAgent] = useState<Agent | null | undefined>(undefined);
-  const [people, setPeople] = useState<AgentAccess[]>([]);
+  const { active } = useActiveOrg();
+  const { agent, error: unread } = useAgent(id, active?.id ?? null);
+  const [people, setPeople] = useState<AgentAccess[] | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     if (!id) return;
     try {
-      const [a, access] = await Promise.all([getAgent(supabase, id), listAgentAccess(supabase, id)]);
-      setAgent(a);
-      setPeople(access);
+      setPeople(await listAgentAccess(supabase, id));
       setError(null);
     } catch (e) {
       setError(describeError(e).text);
-      setAgent((a) => a ?? null);
     }
   }, [id]);
 
@@ -34,12 +35,13 @@ export default function Acceso() {
     void load();
   }, [load]);
 
-  if (agent === undefined) return <Loading />;
-  if (!agent) return <Notice title="Solo quien es propietario de la empresa puede ver esto" body={error ?? undefined} />;
+  // Its people are the owners' to read: anyone else waits for the refusal, rather than see the page go.
+  if (agent === undefined || (active?.role !== 'owner' && !people && !error)) return <Loading />;
+  if (!agent || (!people && error)) return <Notice title="Solo quien es propietario de la empresa puede ver esto" body={error ?? unread ?? undefined} />;
 
   const change = async (person: AgentAccess, level: AgentLevel) => {
     const before = people;
-    setPeople((ps) => ps.map((p) => (p.userId === person.userId ? { ...p, level, isDefault: false } : p)));
+    setPeople((ps) => ps && ps.map((p) => (p.userId === person.userId ? { ...p, level, isDefault: false } : p)));
         setError(null);
     try {
       await setAgentAccess(supabase, agent.id, person.userId, level);
@@ -49,19 +51,19 @@ export default function Acceso() {
     }
   };
 
-  const others = people.filter((p) => p.role !== 'owner');
+  const others = people?.filter((p) => p.role !== 'owner');
 
   return (
     <ScrollView className="flex-1 bg-surface" contentContainerClassName="px-5 pb-16">
       <Stack.Screen options={{ title: 'Quién lo ve' }} />
       <ListSection
         footer={
-          others.length === 0
+          others?.length === 0
             ? 'Aún no hay nadie más en la empresa. Cuando invites a alguien, eliges aquí qué puede hacer.'
             : 'Con «Ver» lee sus conversaciones y lo que ha hecho. Con «Hablar» además le pide trabajo. Con «Nada» no lo ve.'
         }
       >
-        {people.map((p) => (
+        {(people ?? []).map((p) => (
           <ListRow
             key={p.userId}
             title={p.displayName}
@@ -69,6 +71,7 @@ export default function Acceso() {
             trailing={p.role === 'owner' ? undefined : <LevelPicker label={`${p.displayName}, ${agent.name}`} value={p.level} onChange={(l) => void change(p, l)} />}
           />
         ))}
+        {people ? null : <RowShapes />}
       </ListSection>
       <ErrorText>{error}</ErrorText>
     </ScrollView>
