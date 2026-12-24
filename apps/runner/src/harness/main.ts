@@ -10,6 +10,7 @@ import Anthropic from '@anthropic-ai/sdk';
 import { anthropicMaker, anthropicSearch, isOpenAiModel, type Maker, type MakerOptions, openaiMaker, openaiSearch, type WebSearch } from '@ghostaff/harness';
 import OpenAI from 'openai';
 import { guardFor } from '../guard';
+import { log } from '../log';
 import { webEvent, type WebFile } from '../web';
 import { recordInstructions, runSkills, systemPrompt } from './instructions';
 import { runJob } from './loop';
@@ -62,7 +63,7 @@ async function main(): Promise<number> {
   const stop = new AbortController();
   for (const s of ['SIGTERM', 'SIGINT'] as const) process.once(s, () => stop.abort());
 
-  const onSkillError = (e: unknown) => console.error('skill not read', e instanceof Error ? e.message : e);
+  const onSkillError = (e: unknown) => log.error('runner.harness.skill.read.failed', { error: e });
   const skills = runSkills(cwd, home, onSkillError);
   const emit = (event: Record<string, unknown>) => void process.stdout.write(`${JSON.stringify(event)}\n`);
   const { maker, search } = makerFor(values.model, url, token);
@@ -70,7 +71,7 @@ async function main(): Promise<number> {
   const web = values.web ? webOf({ file: JSON.parse(readFileSync(values.web, 'utf8')) as WebFile, search, tell: (d) => emit(webEvent(d)) }) : null;
   const own = builtInTools({ cwd, home, env, guard: guardFor(home), skills, web }, allowed);
   const mcp = values['mcp-config']
-    ? await mcpTools(values['mcp-config'], allowed, cwd, (server, e) => console.error('mcp server left out', server, e instanceof Error ? e.message : e))
+    ? await mcpTools(values['mcp-config'], allowed, cwd, (server, e) => log.error('runner.harness.mcp.start.failed', { server, error: e }))
     : null;
   try {
     const ok = await runJob({
@@ -96,7 +97,7 @@ main().then(
   // Its last line may still be in the pipe: leave once it is written, whatever is left open.
   (code) => process.stdout.write('', () => process.exit(code)),
   (e: unknown) => {
-    console.error(e instanceof Error ? e.message : e);
+    log.error('runner.harness.run.failed', { error: e });
     process.exit(2);
   },
 );

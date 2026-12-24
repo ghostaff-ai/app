@@ -46,6 +46,7 @@ import { createDesk } from './handoffDesk';
 import { missedNote, saveAttachments } from './attachments';
 import { outboxDir, outboxNote, readOutbox } from './outbox';
 import { servePastRuns } from './pastRuns';
+import { log, secrets } from './log';
 import { joinRelay } from './relay';
 import { notRestoredNote, restoreState, savesFor, saveState, sessionIdOf } from './resume';
 import { asUsage, type Used, usedBy, usedSince, usedTogether } from './usage';
@@ -97,8 +98,7 @@ const nonce = process.env.GHOSTAFF_NONCE ?? '';
 const engine = (process.env.ENGINE_URL ?? '').replace(/\/+$/, '');
 delete process.env.GHOSTAFF_NONCE;
 
-/** Every secret this run holds, so none is ever printed, reported or kept in the transcript. */
-const secrets: string[] = [nonce];
+secrets.push(nonce);
 let reported = false;
 /** The run's transcript, root's alone until it is sent: set once Claude Code starts. */
 let transcript: string | null = null;
@@ -150,9 +150,9 @@ async function sendTranscript(): Promise<void> {
       body: gzipSync(readFileSync(transcript)),
       signal: AbortSignal.timeout(120_000),
     });
-    if (!res.ok) console.error(`the engine refused the transcript: ${res.status}`);
+    if (!res.ok) log.error('runner.transcript.send.refused', { status: res.status });
   } catch (e) {
-    console.error('transcript not sent', crashText(e, secrets));
+    log.error('runner.transcript.send.failed', { error: e });
   }
 }
 
@@ -168,9 +168,9 @@ async function sendState(gz: Buffer): Promise<void> {
       body: new Uint8Array(gz),
       signal: AbortSignal.timeout(120_000),
     });
-    if (!res.ok) console.error(`the engine refused the saved state: ${res.status}`);
+    if (!res.ok) log.error('runner.state.send.refused', { status: res.status });
   } catch (e) {
-    console.error('saved state not sent', crashText(e, secrets));
+    log.error('runner.state.send.failed', { error: e });
   }
 }
 
@@ -179,12 +179,12 @@ async function fetchState(): Promise<Buffer | null> {
   try {
     const res = await callEngine(`/runs/${run}/resume-state/read`, { nonce }, 120_000);
     if (!res.ok) {
-      console.error(`no saved state to carry on from: ${res.status}`);
+      log.warn('runner.state.read.refused', { status: res.status });
       return null;
     }
     return Buffer.from(await res.arrayBuffer());
   } catch (e) {
-    console.error('saved state not read', crashText(e, secrets));
+    log.error('runner.state.read.failed', { error: e });
     return null;
   }
 }
@@ -195,10 +195,10 @@ async function fetchFile(path: string): Promise<Buffer | null> {
     try {
       const res = await callEngine(`/runs/${run}/files`, { nonce, path }, 120_000);
       if (res.ok) return Buffer.from(await res.arrayBuffer());
-      console.error(`a file of the conversation was refused: ${res.status}`);
+      log.error('runner.files.read.refused', { status: res.status });
       if (res.status < 500) return null;
     } catch (e) {
-      console.error('a file of the conversation was not read', crashText(e, secrets));
+      log.error('runner.files.read.failed', { error: e });
     }
   }
   return null;
@@ -214,10 +214,10 @@ async function report(r: Omit<Report, 'run' | 'nonce'>): Promise<void> {
     try {
       const res = await callEngine('/runs/report', body, 300_000);
       if (res.ok) return;
-      console.error(`the engine refused the report: ${res.status}`);
+      log.error('runner.report.send.refused', { status: res.status });
       if (res.status < 500) return;
     } catch (e) {
-      console.error('report not sent', crashText(e, secrets));
+      log.error('runner.report.send.failed', { error: e });
     }
     if (attempt < 2) await new Promise((ok) => setTimeout(ok, 5_000 * (attempt + 1)));
   }
@@ -238,7 +238,7 @@ async function sendOutboxFile(file: { name: string; mediaType: string; bytes: Bu
         signal: AbortSignal.timeout(120_000),
       });
       if (res.ok) return true;
-      console.error(`the engine refused ${file.name}: ${res.status}`);
+      log.error('runner.outbox.send.refused', { file: file.name, status: res.status });
       // An episode's fields the engine can't publish: its words say what to fix, for the people in the chat.
       if (res.status === 400) {
         const body = (await res.json().catch(() => null)) as { error?: string; message?: string } | null;
@@ -246,7 +246,7 @@ async function sendOutboxFile(file: { name: string; mediaType: string; bytes: Bu
       }
       if (res.status < 500) return { why: null };
     } catch (e) {
-      console.error('outbox file not sent', file.name, crashText(e, secrets));
+      log.error('runner.outbox.send.failed', { file: file.name, error: e });
     }
   }
   return { why: null };
@@ -296,7 +296,7 @@ function serveGoogleToken(first: GoogleAccess, gid: number): { file: string; cur
         ({ token, expiresAt } = fresh);
       }
     } catch (e) {
-      console.error('google token not renewed', crashText(e, secrets));
+      log.error('runner.google.token.renew.failed', { error: e });
     } finally {
       renewing = false;
     }
@@ -421,10 +421,10 @@ async function main(): Promise<number> {
   const ids = passwdIds(readFileSync('/etc/passwd', 'utf8'), AGENT_USER);
   // The subscription token stays here: Claude Code gets a placeholder and reaches Anthropic through root.
   // An AI key does too, for our own harness.
-  const notReached = (e: unknown) => console.error('the AI was not reached', crashText(e, secrets));
+  const notReached = (e: unknown) => log.error('runner.ai.proxy.failed', { error: e });
   const ai = spec.ai ? await serveKeyProxy(spec.ai, notReached) : await serveClaudeProxy(spec.claudeToken!, notReached);
   // Its keys' values stay here too: the agent gets a stand-in for each one whose maker Ghostaff knows (keyProxy.ts).
-  const held = await holdKeys({ secrets: spec.secrets ?? [], onSecret: (s) => secrets.push(s), onError: (e) => console.error('a key’s maker was not reached', crashText(e, secrets)) });
+  const held = await holdKeys({ secrets: spec.secrets ?? [], onSecret: (s) => secrets.push(s), onError: (e) => log.error('runner.keys.proxy.failed', { error: e }) });
   // An agent that sees only its paths of the record holds no credential for it: root pushes for it (sparse.ts).
   const view = spec.record.paths && spec.record.writes ? { paths: spec.record.paths, writes: spec.record.writes } : null;
   const credentials = new Map<string, RepoCredential>([
@@ -440,7 +440,7 @@ async function main(): Promise<number> {
       },
     ]),
   ]);
-  const tokens = await serveTokens(credentials, (token) => secrets.push(token), (e) => console.error('repo token not renewed', crashText(e, secrets)));
+  const tokens = await serveTokens(credentials, (token) => secrets.push(token), (e) => log.error('runner.repo.token.renew.failed', { error: e }));
   /**
    * Root's git, in root's own repos only (sparse.ts): no system or global config, and the record's token in its
    * environment (root's /proc/<pid>/environ, which the agent cannot read; an argument it could).
@@ -471,7 +471,7 @@ async function main(): Promise<number> {
   // Earlier runs for the agent's `ghostaff` command, asked of the engine with this run's nonce.
   const past = await servePastRuns(
     (path, body) => callEngine(`/runs/${run}${path}`, { ...body, nonce }),
-    (e) => console.error('earlier runs not read', crashText(e, secrets)),
+    (e) => log.error('runner.pastRuns.read.failed', { error: e }),
   );
   // The browser (browser.ts): Chromium launched here as the agent, in a fresh profile deleted at the end (chromium.ts);
   // Claude Code starts Playwright's server, attached to it behind the desk's gate; what it saves goes to ~/navegador/.
@@ -481,7 +481,7 @@ async function main(): Promise<number> {
     mkdirSync(browserDir, { recursive: true });
     chownSync(browserDir, ids.uid, ids.gid);
   }
-  const chromium = spec.browser ? await launchChromium(ids, (code) => console.error(`chromium exited on its own (${code})`)) : null;
+  const chromium = spec.browser ? await launchChromium(ids, (code) => log.warn('runner.browser.chromium.exited', { code })) : null;
   const desk = chromium ? createDesk() : null;
   const gate = desk ? await desk.serveGate() : null;
   const cdp = chromium ? await connectCdp(chromium.cdpUrl) : null;
@@ -493,13 +493,13 @@ async function main(): Promise<number> {
         join: joinRelay,
         stream: startStreamer,
         onSecret: (s) => secrets.push(s),
-        onError: (e) => console.error('hand-off', crashText(e, secrets)),
+        onError: (e) => log.error('runner.handoff.failed', { error: e }),
       })
     : null;
   /** Ends a hand-off still open (at the engine, before the report), then the browser and its profile. Once. */
   let browserClosed: Promise<void> | null = null;
   const endBrowser = () =>
-    (browserClosed ??= closeBrowser({ handoff, cdp, gate, chromium }, (what, e) => console.error(what, crashText(e, secrets))));
+    (browserClosed ??= closeBrowser({ handoff, cdp, gate, chromium }, (what, e) => log.error('runner.browser.close.failed', { what, error: e })));
   // The connected accounts' tools, asked of the engine with this run's nonce (accountTools.ts), and the runner's own
   // (`necesito_persona`). Their config is in a folder of root's the agent can read, not change: a run with neither, or
   // whose list failed and that has no browser, has none.
@@ -511,7 +511,7 @@ async function main(): Promise<number> {
   const accountTools = (filesDir && spec.accountTools) || handoff
     ? await serveAccountTools({
         ask: (path, body) => callEngine(`/runs/${run}${path}`, { ...body, nonce }),
-        onError: (e) => console.error('account tools', crashText(e, secrets)),
+        onError: (e) => log.error('runner.accountTools.failed', { error: e }),
         saveFile: filesDir
           ? fileSaver(filesDir, ids.gid)
           : () => {
@@ -528,7 +528,7 @@ async function main(): Promise<number> {
         ids,
         save: fileSaver(filesDir, ids.gid),
         onSecret: (s) => secrets.push(s),
-        onError: (e) => console.error('emulator', crashText(e, secrets)),
+        onError: (e) => log.error('runner.emulator.failed', { error: e }),
       })
     : null;
   const browser = browserDir && chromium && gate ? { outputDir: browserDir, cdpUrl: chromium.cdpUrl, gateUrl: gate.url } : null;
@@ -594,7 +594,7 @@ async function main(): Promise<number> {
         if (r.write && existsSync(join(dir, '.githooks'))) await asAgent(ids, env, dir)(['config', 'core.hooksPath', '.githooks']);
         cloned.add(r.repo);
       } catch (e) {
-        console.error('repo not cloned', r.repo, crashText(e, secrets));
+        log.error('runner.repo.clone.failed', { repo: r.repo, error: e });
       }
     }
     // Which of them the agent may push to, for the guard: root's, readable, never the agent's to change.
@@ -640,7 +640,7 @@ async function main(): Promise<number> {
           webBefore = back.web ?? null;
           resumeNote = notRestoredNote(back.notRestored);
         } catch (e) {
-          console.error('saved state not put back', crashText(e, secrets));
+          log.error('runner.state.restore.failed', { error: e });
         }
       }
     }
@@ -683,7 +683,7 @@ async function main(): Promise<number> {
         : await claude(claudeArgs(spec, mcpConfigPath, mcpServers), spec.prompt + resumeNote + missedFiles);
     // Claude Code could not carry on the session (it never started it): start over, as the prompt says.
     if (resumeSession && !ran.sessionId) {
-      console.error('the session did not resume; starting over');
+      log.warn('runner.session.resume.failed');
       usedBefore = null;
       ran = await claude(claudeArgs(spec, mcpConfigPath, mcpServers), spec.prompt + resumeNote + missedFiles);
     }
@@ -696,17 +696,17 @@ async function main(): Promise<number> {
     if (ok && ran.sessionId) {
       const wrong = await wrongDecisions(ownNewDecisionFiles(decisionFiles(decisions), before, spec.slug));
       if (wrong.length) {
-        console.error(`${wrong.length} decisions would reach no one: the agent fixes them`);
+        log.warn('runner.decisions.check.wrong', { count: wrong.length });
         const fix = await claude(
           [...claudeArgs(spec, mcpConfigPath, mcpServers), '--resume', ran.sessionId],
           fixDecisionsPrompt(wrong, spec.decisionsDir),
           true,
         ).catch((e) => {
-          console.error('decisions not fixed', crashText(e, secrets));
+          log.error('runner.decisions.fix.failed', { error: e });
           return null;
         });
         used = usedTogether(used, fix?.used ?? null);
-        if (fix && fix.code !== 0) console.error(`decisions not fixed: Claude Code ended with ${fix.code}`);
+        if (fix && fix.code !== 0) log.error('runner.decisions.fix.failed', { code: fix.code });
       }
     }
     // Claude Code is done with the browser: a hand-off still open is closed now, while the engine still takes the
@@ -733,7 +733,7 @@ async function main(): Promise<number> {
         const gz = await saveState({ agent, repos: stateRepos, ...carried, web: web?.state ?? webBefore, secrets, stage });
         if (gz) await sendState(gz);
       } catch (e) {
-        console.error('state not saved', crashText(e, secrets));
+        log.error('runner.state.save.failed', { error: e });
       } finally {
         rmSync(stage, { recursive: true, force: true });
       }
@@ -759,7 +759,7 @@ async function main(): Promise<number> {
         writes: view!.writes,
         committer: spec.author,
       }).catch((e): Replay => {
-        console.error('record not pushed', crashText(e, secrets));
+        log.error('runner.record.push.failed', { error: e });
         return { outcome: 'failed' };
       });
     }
@@ -773,7 +773,7 @@ async function main(): Promise<number> {
       fullDir ? () => rootGit(token)(fullDir, workLogArgs(startedAt, true)) : record,
       stateRepos.filter((r) => r.dir !== record),
     ).catch((e) => {
-      console.error('pushed work not read', crashText(e, secrets));
+      log.error('runner.work.read.failed', { error: e });
       return { work: false, code: false };
     });
     const usedNow = usedSince(usedBefore, used);
@@ -822,7 +822,7 @@ main()
   .then((code) => process.exit(code))
   .catch(async (e: unknown) => {
     const what = crashText(e, secrets);
-    console.error('run failed', what);
+    log.error('runner.run.failed', { error: e });
     await report({ ok: false, text: `Se cortó antes de acabar (${what}).`, noteworthy: true, decisions: [] }).catch(() => {});
     process.exit(1);
   });

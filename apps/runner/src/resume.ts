@@ -19,6 +19,7 @@ import { chownSync, closeSync, constants, existsSync, fstatSync, lstatSync, mkdi
 import { join } from 'node:path';
 import { output, run } from './exec';
 import { accountRefused, redact } from './lib';
+import { log } from './log';
 import { type Used, usedFrom } from './usage';
 import { type WebState, webStateFrom } from './web';
 
@@ -229,7 +230,7 @@ export async function saveState(o: { agent: Agent; repos: StateRepo[]; sessionId
         writeFileSync(join(root, 'repos', `${i}.bundle`), bytes, { mode: 0o600 });
         manifest.repos.push({ name: repo.name, branch: s.branch, head: s.head, commit: s.commit, bundle: `repos/${i}.bundle` });
       } catch (e) {
-        console.error('repo not saved', repo.name, e instanceof Error ? e.message : typeof e);
+        log.error('runner.state.repo.save.failed', { repo: repo.name, error: e });
         manifest.left.push(repo.name);
       }
     }
@@ -324,7 +325,7 @@ export async function restoreState(o: { agent: Agent; repos: StateRepo[]; gz: Bu
         }
         await git(agent, repo.dir, ['update-ref', '-d', SNAPSHOT_REF]).catch(() => '');
       } catch (e) {
-        console.error('repo not put back', r.name, e instanceof Error ? e.message : typeof e);
+        log.error('runner.state.repo.restore.failed', { repo: r.name, error: e });
         notRestored.push(r.name);
       }
     }

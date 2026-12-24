@@ -1,8 +1,8 @@
-# Structured logs in the runner and sync
+# Structured logs in the runner
 
-**Priority:** low — after the engine's logger, so the three read alike in Cloud Logging
+**Priority:** low
 **Gate:** none
-**Next:** the engine's logger landed (`apps/engine/src/log.ts`): use the same convention in `apps/runner/src/main.ts`, once #468 (which rewrites `main.ts` and `resume.ts`) has landed
+**Next:** after a runner deploy to beta, read one agent run's lines in Cloud Logging (`jsonPayload.runId`): each `runner.*` line has its severity and the run's id, and `engine.*` lines with the same `runId` follow it from the engine; then retire this plan
 
 ## Goal
 
@@ -36,3 +36,11 @@ Pre-approved by AGENTS.md § Approval (2026-12-22): no running cost and nothing 
 ## Fence
 
 `apps/runner/src/*.ts`, `apps/engine/src/log.ts` (if moved to `packages/shared/src/log.ts`).
+
+## Done (agente desarrollo, 2026-12-25)
+
+The logger moved to `packages/shared/src/log.ts` (`createLog`); `apps/engine/src/log.ts` is its instance and
+`apps/runner/src/log.ts` the runner's, with `runId` on every line and the run's held secrets blanked by value before
+the patterns. Every `console.` in `apps/runner/src` (main, resume, streamer and the harness program) goes through it,
+and `apps/runner/test/log.test.ts` fails on a new one. The runner's own transcript stream on stdout (Claude Code's
+stream-json) is unchanged.

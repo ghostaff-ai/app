@@ -33,7 +33,7 @@ lands, the row's `Where` is the code.
 | scripts/check-tree-already-green.js | filed | docs/plans/ideas/harvest-tree-already-green.md | 2026-11-29 | |
 | scripts/setup-artifact-cleanup.sh, scripts/setup-billing-guardrails.sh | filed | docs/plans/ideas/harvest-cloud-cost-guardrails.md | 2026-11-29 | |
 | docs/ops/telegram-alerts.md, .github/workflows/app-health.yml | filed | docs/plans/ongoing/harvest-error-alerting.md | 2026-11-29 | |
-| .agents/skills/observability-conventions (beyond the engine) | filed | docs/plans/ready/harvest-runner-sync-logging.md | 2026-11-29 | |
+| .agents/skills/observability-conventions (beyond the engine) | filed | docs/plans/ongoing/harvest-runner-sync-logging.md | 2026-11-29 | |
 | scripts/check-env-parity.js, docs/decisions/environment-parity.md | filed | docs/plans/ideas/harvest-env-parity-check.md | 2026-11-29 | |
 | scripts/audit-firestore-schemas.js, .github/workflows/firestore-schema-audit.yml | rejected | — | 2026-11-29 | domain; target ahead: Postgres columns and constraints are the schema |
 | scripts/audit-index-drift.js, .github/workflows/firestore-index-drift.yml | rejected | — | 2026-11-29 | domain; target ahead: indexes are created by the migrations themselves |
