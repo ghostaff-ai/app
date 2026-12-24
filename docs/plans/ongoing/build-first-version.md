@@ -1,7 +1,7 @@
 # Build the first version: one engine for several organisations, then the app
 
 **Priority:** high
-**Gate:** blocked:Álvaro — Sign in with Apple on the beta's App ID (his one Apple login, if not done since 2026-11-17), and publishing the Google app once ghostaff.ai serves a home page and a privacy policy (desktop-web.md) (recheck 2026-12-16)
+**Gate:** blocked:Álvaro — Sign in with Apple on the beta's App ID (his one Apple login, if not done since 2026-11-17), and publishing the Google app once ghostaff.ai serves a privacy policy (the home page is live; the policy is a draft) (recheck 2027-01-15)
 **Next:** those two; the sync runs every five minutes since #25 and organisation Ghostaff exists on the beta (2026-12-08). Then retire this plan to docs/decisions/
 
 Covers phases 1 to 3 of [`ghostaff-producto.md`](https://github.com/ordago-app/business/blob/main/docs/plans/ideas/ghostaff-producto.md#por-fases). We need them for our own projects whether or not Ghostaff becomes a business.

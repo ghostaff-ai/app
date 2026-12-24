@@ -52,7 +52,13 @@ expect prod FIREBASE_PROJECT ghostaff-prod
 expect prod INSTAGRAM_ACCOUNT_ID ''
 
 # A laptop picks a gcloud configuration; CI uses the credentials its auth step set.
-[ "$(value beta CLOUDSDK_ACTIVE_CONFIG_NAME)" = ghostaff-prod ] || fail "outside CI the gcloud configuration defaults to 'ghostaff-prod' (signed in as ghostaff.ai@gmail.com)"
+gcloud_home=$(mktemp -d)
+trap 'rm -rf "$gcloud_home"' EXIT
+mkdir "$gcloud_home/configurations"
+configuration() { CLOUDSDK_CONFIG="$gcloud_home" value beta CLOUDSDK_ACTIVE_CONFIG_NAME; }
+[ "$(configuration)" = ghostaff-prod ] || fail "outside CI the gcloud configuration defaults to 'ghostaff-prod', Jaime's"
+touch "$gcloud_home/configurations/config_ghostaff"
+[ "$(configuration)" = ghostaff ] || fail "outside CI the gcloud configuration is 'ghostaff' where there is one, Álvaro's"
 in_ci=$( (export CI=true; unset CLOUDSDK_ACTIVE_CONFIG_NAME; source "$script" beta >/dev/null; printf '%s' "${CLOUDSDK_ACTIVE_CONFIG_NAME:-}") )
 [ -z "$in_ci" ] || fail "in CI no gcloud configuration is set, got '$in_ci'"
 

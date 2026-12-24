@@ -35,6 +35,9 @@ jobs:
     name: Deploy ${{ inputs.environment }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    # GitHub's environment of the same name: production's own SUPABASE_ACCESS_TOKEN lives in `production`, open to
+    # `main` only, and wins over the repository's (docs/plans/ongoing/environments.md).
+    environment: ${{ inputs.environment == 'prod' && 'production' || 'beta' }}
     steps:
       - uses: actions/checkout@v5
         with:

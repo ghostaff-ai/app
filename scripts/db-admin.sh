@@ -21,16 +21,6 @@ fi
 env=$1 method=$2 path=$3 body=${4:-}
 here=$(cd "$(dirname "$0")" && pwd)
 
-# The configuration signed in as ghostaff.ai@gmail.com is `ghostaff-prod` on Jaime's Mac and
-# `ghostaff` on Álvaro's machine; use whichever exists unless one is named.
-if [ -z "${CLOUDSDK_ACTIVE_CONFIG_NAME:-}" ]; then
-  for c in ghostaff-prod ghostaff; do
-    if gcloud config configurations describe "$c" >/dev/null 2>&1; then
-      export CLOUDSDK_ACTIVE_CONFIG_NAME=$c
-      break
-    fi
-  done
-fi
 # shellcheck source=env.sh
 source "$here/env.sh" "$env"
 
