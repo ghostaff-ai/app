@@ -229,9 +229,10 @@ const config: ExpoConfig = {
     [
       'expo-image-picker',
       {
-        // A guide asks for a photo of the person's screen when they're lost (guided-access.md). Photos only, never video.
-        cameraPermission: 'Ghostaff usa la cámara para que hagas una foto de tu pantalla cuando una guía te pida verla.',
-        photosPermission: 'Ghostaff abre tus fotos para que elijas una captura de pantalla cuando una guía te pida verla.',
+        // The chat, the profile photo, and a guide that asks for a photo of the person's screen (guided-access.md). Photos
+        // only, never video. Apple wants every use named (docs/plans, public-release.md, item 4).
+        cameraPermission: 'Ghostaff usa la cámara para las fotos que mandas en el chat, tu foto de perfil y las que te pida una guía.',
+        photosPermission: 'Ghostaff abre tus fotos para que elijas las que mandas en el chat, tu foto de perfil o las que te pida una guía.',
         // Never `false`: on Android that strips RECORD_AUDIO from the manifest for
         // every library, voice notes included, and the system then has no
         // microphone switch to turn on. The same words as expo-audio's, for iOS.
