@@ -48,6 +48,16 @@ Shared on both: the ghosts, the palette (`lib/palette.ts`), Rubik for headings, 
 
 **How it is built:** one breakpoint read with `useWindowDimensions` (`lib/layout.ts`, web only: a tablet keeps the phone's tabs); above it, the `(app)` layout swaps the tab bar for the sidebar, and on Equipo's and Conexiones' routes a list column stands between the sidebar and the screen, so the list stays put while its detail changes. `.web.tsx` only where a screen differs on the web for another reason than width. No second app, no fork of the services.
 
+## The first load
+
+What every visit to `/app` downloads before it shows anything: `index.html`'s scripts, one of which (`__common`) holds whatever two screens share. Measured on 2026-12-23 on the hosted build, brotli: 943 KB → 704 KB (4.44 → 3.25 MB raw) once these two left it.
+
+- **three.js comes apart**, when a ghost is about to be seen live (`components/ghost/GhostStage.tsx`): beside an agent's chat on a desktop, on the way in, and in «Su aspecto». Its picture stands there meanwhile and stays if it can't come. Phones have it in the app as before.
+- **The URL polyfill is the phones' only** (`lib/urlPolyfill.native.ts`).
+- **Held by** `__tests__/webFirstLoad.test.ts` (the imports, on each pull request) and `scripts/check-first-load.mjs` (the build itself).
+
+Expo's granular splitting (`experiments.chunking`, SDK 58, experimental) was measured and left off: signed out it saves 211 KB more (770 → 559 KB of code), but the signed-in team takes 66 files instead of 7 for 95 KB less, and an agent's chat downloads 35 KB more in 93 files. What is left in the first load, raw: Expo Router 459 KB, react-native-web 308, the icons 283 (every weight of each), react-dom 209, react-resizable-panels 177 (used on a desktop only), the services 172, the chat's list 170, Supabase's sign-in 129, the brands' logos 36.
+
 ## Order
 
 1. **The website** (web.md), already under way: the platforms' reviews need its home page and legal pages first.

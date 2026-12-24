@@ -1,10 +1,8 @@
 import type { AgentAppearance } from '@ghostaff/shared';
 import { useMemo, useRef } from 'react';
 import { PanResponder, View } from 'react-native';
-import { isE2E } from '@/lib/env';
 import type { GhostId } from '@/lib/team';
-import { GhostCanvas } from './GhostCanvas';
-import { GhostScene } from './GhostScene';
+import { GhostStage } from './GhostStage';
 import type { SpinState } from './stage';
 
 // A ghost on screen, live: drag sideways to spin it, tap it to make it hop.
@@ -13,7 +11,9 @@ import type { SpinState } from './stage';
 // draws the soft glow behind it. In the end-to-end tests' build it draws only
 // when something changes: the GL surface is still made (where a release build
 // once crashed), but an emulator without a GPU isn't kept busy at 60 frames a
-// second, which stalls the test driver's reading of the screen.
+// second, which stalls the test driver's reading of the screen. On the web the
+// 3D is downloaded when it is about to be seen, its picture there meanwhile
+// (GhostStage.tsx).
 
 const RADIANS_PER_PIXEL = 0.012;
 
@@ -68,9 +68,7 @@ export function GhostViewer({
 
   return (
     <View style={{ flex: 1 }}>
-      <GhostCanvas frameloop={!active ? 'never' : isE2E ? 'demand' : 'always'} camera={{ position: [0, 0.15, 6.2 / zoom], fov: 40 }}>
-        <GhostScene spin={spin} ghost={ghost} appearance={appearance} name={name} halo={halo} onMissing={onMissing} />
-      </GhostCanvas>
+      <GhostStage spin={spin} ghost={ghost} appearance={appearance} name={name} halo={halo} onMissing={onMissing} active={active} zoom={zoom} />
       <View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} {...responder.panHandlers} />
     </View>
   );
