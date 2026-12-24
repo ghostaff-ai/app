@@ -106,7 +106,7 @@ did "one job on another image" 0 1
 
 # Each thing the image or the jobs are made of. A COPY the script does not count fails here.
 for input in "${copied[@]}" apps/runner/Dockerfile apps/runner/Dockerfile.dockerignore scripts/deploy-runner.sh; do
-  file=$(in_tree ls-files -- "$input" ':(exclude,glob)**/test/**' | head -1)
+  file=$(in_tree ls-files -- "$input" ':(exclude,glob)**/test/**' | sed -n 1p)
   echo '# change' >>"$tree/$file"
   commit "$file"
   deploy "$input changed"
