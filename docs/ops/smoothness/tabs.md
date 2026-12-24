@@ -1,6 +1,6 @@
 # Tabs: open the app, a chat and back, the four tabs
 
-Last pass: 2026-12-23, emulator, the tests' seeded company. **A measurement only,
+Last pass: 2026-12-23, emulator, one agent and two decisions. **A measurement only,
 to prove the tools work here: nothing was changed.** Medians of three plays on a
 calm computer (load per core 0.05 to 0.15).
 
@@ -21,6 +21,8 @@ is 23 ms, 2 of them work and the rest waiting for Android's window.
 
 ## What to fix first
 
-Nothing here. The seeded company has one agent and two decisions, so this says
-nothing about long chats or a company with many agents: seed one of those before
-the next pass.
+Measure again before fixing anything. Since 2026-12-24 the company this signs in
+to is a busy one (`scripts/e2e/smooth-company.mjs`: 15 agents, 42 decisions, 700
+messages and 70 photos in Dirección's chat), and **nobody has measured with it yet**:
+the table above is from the company of one agent and two decisions, so don't compare
+against it. The flow also scrolls Equipo now (`team-scroll`).

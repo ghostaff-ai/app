@@ -4,7 +4,7 @@ Last pass: 2026-12-23. General and Dirección's chat with 830 messages each (mar
 voice note in five), the 300 newest loaded. **Measured on the web build** (`expo export`, minified, in Chrome at 390 × 844
 against the local Supabase), counting in React's commits how many messages drew again. There is no Android emulator
 on the Mac it ran on, so late frames on a phone aren't measured, and `pnpm smooth:measure` has no flow for
-this yet: it needs a seeded long chat.
+this yet. The company it signs in to has a long chat since 2026-12-24; what is missing is a step that scrolls up.
 
 Some 19 messages are mounted at a time. How many message draws each step cost, in General:
 
