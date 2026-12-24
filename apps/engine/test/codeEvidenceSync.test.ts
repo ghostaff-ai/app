@@ -97,8 +97,10 @@ describe('syncEvidence: the walk', () => {
         reachedAt: null,
       },
       // GitHub knows no author: stored as nobody.
-      { sha: 'a2', seq: 2, committedAt: '2026-12-23T10:00:00Z', author: '', message: 'feat: a2', pr: null, plans: [], roads: ['web'], reachedAt: null },
+      { sha: 'a2', seq: 2, committedAt: '2026-12-23T10:00:00Z', author: null, message: 'feat: a2', pr: null, plans: [], roads: ['web'], reachedAt: null },
     ]);
+    // The commit older than 30 days is not even read whole: its date is in the history.
+    expect(s.read).toEqual(['a2', 'a1']);
   });
 
   it('walks 500 commits at most the first time, saying no gap', async () => {
@@ -111,14 +113,17 @@ describe('syncEvidence: the walk', () => {
     expect(lines(warn)).toEqual([]);
   });
 
-  it('stops a later walk at the first commit already stored, numbering on', async () => {
+  it('stops a later walk at the first commit already stored, numbering on, asking the store once per page', async () => {
     const s = setup(chain('c', 3, null));
     await s.sync('c3');
     s.code.state.commits.push(...chain('d', 2, 'c3'));
     s.read.length = 0;
+    const asked = s.ev.state.calls.knownShas ?? 0;
 
     await s.sync('d2');
     expect(s.read).toEqual(['d2', 'd1']);
+    // The head, then the one page that holds d2, d1 and the stored c3.
+    expect(s.ev.state.calls.knownShas! - asked).toBe(2);
     expect(s.ev.state.commits.map((c) => [c.sha, c.seq])).toEqual([
       ['c1', 1],
       ['c2', 2],
@@ -141,7 +146,10 @@ describe('syncEvidence: the walk', () => {
     // Force-pushed: a history that shares nothing with the one stored.
     s.code.state.commits.push(...chain('r', 501, null));
 
+    const asked = s.ev.state.calls.knownShas ?? 0;
     await s.sync('r501');
+    // Once for the head, once per page of 100, once for the commit after the 500th.
+    expect(s.ev.state.calls.knownShas! - asked).toBe(7);
     expect(s.ev.state.commits).toHaveLength(503);
     expect(s.ev.state.commits.at(3)).toMatchObject({ sha: 'r2', seq: 4 });
     expect(s.ev.state.commits.at(-1)).toMatchObject({ sha: 'r501', seq: 503 });
@@ -174,7 +182,7 @@ describe('syncEvidence: the walk', () => {
 
   it('stores nothing when a commit can’t be read halfway', async () => {
     const s = setup(chain('c', 5, null).filter((c) => c.sha !== 'c2'));
-    await expect(s.sync('c5')).rejects.toThrow(/422/);
+    await expect(s.sync('c5')).rejects.toThrow(/GitHub refused/);
     expect(s.ev.state.commits).toEqual([]);
     expect(s.ev.state.calls.addCommits).toBeUndefined();
   });
@@ -234,6 +242,7 @@ describe('syncEvidence: the roads', () => {
 
   it('reaches a road later, when a run on the commit or after proves it, and never by a run whose matching jobs were skipped', async () => {
     vi.spyOn(console, 'info').mockImplementation(() => {});
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
     const s = setup([
       commit('c1', null, ['apps/engine/a.ts', 'docs/plans/ongoing/plan-a.md'], { date: '2026-12-22T10:00:00Z' }),
       commit('c2', 'c1', ['apps/engine/b.ts']),
@@ -250,14 +259,14 @@ describe('syncEvidence: the roads', () => {
       run(11, 'c2', '2026-12-23T12:00:00Z', [{ name: 'Deploy engine', conclusion: 'failure' }], 'failure'),
     );
     await s.sync('c2');
-    expect(s.ev.state.roads.size).toBe(0);
+    expect(s.ev.state.roads.get('engine')).toEqual({ road: 'engine', proved: null, judgedAt: '2026-12-23T12:00:00Z' });
     expect(s.ev.state.commits.map((c) => c.reachedAt)).toEqual([null, null]);
     expect((await s.ev.store.evidence(ORG, REPO)).get('plan-a')).toEqual({ lastCommitDay: '2026-12-22', reachedDay: null, openPull: false });
 
     // The next deploy, on c2, proves it for both.
     s.code.state.workflows['ci.yml']!.push(run(12, 'c2', '2026-12-24T08:00:00Z', [{ name: 'Deploy engine', conclusion: 'success' }]));
     await s.sync('c2');
-    expect(s.ev.state.roads.get('engine')).toEqual({ road: 'engine', sha: 'c2', seq: 2, runId: 12, runAt: '2026-12-24T08:00:00Z' });
+    expect(s.ev.state.roads.get('engine')).toEqual({ road: 'engine', proved: { sha: 'c2', seq: 2, runId: 12, runAt: '2026-12-24T08:00:00Z' }, judgedAt: '2026-12-24T08:00:00Z' });
     expect(s.ev.state.commits.map((c) => c.reachedAt)).toEqual(['2026-12-24T08:00:00Z', '2026-12-24T08:00:00Z']);
     expect((await s.ev.store.evidence(ORG, REPO)).get('plan-a')).toEqual({ lastCommitDay: '2026-12-22', reachedDay: '2026-12-24', openPull: false });
   });
@@ -266,13 +275,13 @@ describe('syncEvidence: the roads', () => {
     const s = setup([commit('c1', null, ['apps/web/a.tsx']), commit('c2', 'c1', ['apps/web/b.tsx'])]);
     s.code.state.workflows['web.yml']!.push(run(20, 'c2', '2026-12-24T08:00:00Z', undefined));
     await s.sync('c2');
-    expect(s.ev.state.roads.get('web')).toMatchObject({ sha: 'c2', seq: 2, runId: 20 });
+    expect(s.ev.state.roads.get('web')!.proved).toMatchObject({ sha: 'c2', seq: 2, runId: 20 });
 
     // A new commit waits, and the only newer run re-ran c1's deploy.
     s.code.state.commits.push(commit('c3', 'c2', ['apps/web/c.tsx']));
     s.code.state.workflows['web.yml']!.push(run(21, 'c1', '2026-12-24T09:00:00Z', undefined));
     await s.sync('c3');
-    expect(s.ev.state.roads.get('web')).toMatchObject({ sha: 'c2', seq: 2, runId: 20 });
+    expect(s.ev.state.roads.get('web')!.proved).toMatchObject({ sha: 'c2', seq: 2, runId: 20 });
     expect(s.ev.state.commits.map((c) => [c.sha, c.reachedAt])).toEqual([
       ['c1', '2026-12-24T08:00:00Z'],
       ['c2', '2026-12-24T08:00:00Z'],
@@ -302,6 +311,70 @@ describe('syncEvidence: the roads', () => {
     expect(runs).not.toHaveBeenCalled();
   });
 
+  it('judges each run once: a job road reads a run’s jobs once, and says once that a run proved nothing', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const s = setup([commit('c1', null, ['apps/engine/a.ts'])]);
+    s.code.state.workflows['ci.yml']!.push(run(10, 'c1', '2026-12-24T08:00:00Z', [{ name: 'Deploy engine', conclusion: 'skipped' }]));
+    const jobs = vi.spyOn(s.code.host, 'jobs');
+
+    await s.sync('c1');
+    await s.sync('c1');
+    await s.sync('c1');
+    expect(jobs.mock.calls).toEqual([[10]]);
+    expect(lines(warn)).toEqual([expect.objectContaining({ message: 'engine.plan.evidence.road.unproven', orgId: ORG, repo: REPO, road: 'engine', runs: [10] })]);
+    expect(s.ev.state.commits[0]!.reachedAt).toBeNull();
+
+    // A new run is judged, and only it.
+    s.code.state.workflows['ci.yml']!.push(run(11, 'c1', '2026-12-24T09:00:00Z', [{ name: 'Deploy engine', conclusion: 'success' }]));
+    await s.sync('c1');
+    expect(jobs.mock.calls).toEqual([[10], [11]]);
+    expect(s.ev.state.commits[0]!.reachedAt).toBe('2026-12-24T09:00:00Z');
+    expect(lines(warn)).toHaveLength(1);
+  });
+
+  it('reads no run of a road every waiting commit was already reached by', async () => {
+    const s = setup([commit('c1', null, ['apps/engine/a.ts', 'apps/web/a.tsx'])]);
+    s.code.state.workflows['web.yml']!.push(run(20, 'c1', '2026-12-24T08:00:00Z', undefined));
+    await s.sync('c1');
+    expect(s.ev.state.roads.get('web')!.proved).toMatchObject({ sha: 'c1' });
+    expect(s.ev.state.commits[0]!.reachedAt).toBeNull();
+
+    const runs = vi.spyOn(s.code.host, 'runs');
+    await s.sync('c1');
+    expect(runs.mock.calls).toEqual([['ci.yml', HEAD_BRANCH]]);
+  });
+
+  it('holds no commit back on a road gone from the settings', async () => {
+    const s = setup([commit('c1', null, ['apps/engine/a.ts', 'apps/web/a.tsx']), commit('c2', 'c1', ['apps/engine/b.ts'])]);
+    await s.sync('c2');
+    expect(s.ev.state.commits.map((c) => [c.roads, c.reachedAt])).toEqual([
+      [['engine', 'web'], null],
+      [['engine'], null],
+    ]);
+
+    // The engine's road is taken out of the settings: c1 waits on the web's only, c2 on none.
+    s.code.state.workflows['web.yml']!.push(run(20, 'c1', '2026-12-24T08:00:00Z', undefined));
+    const runs = vi.spyOn(s.code.host, 'runs');
+    await s.sync('c2', { roads: ROADS.filter((r) => r.name !== 'engine') });
+    expect(s.ev.state.commits.map((c) => [c.sha, c.reachedAt])).toEqual([
+      ['c1', '2026-12-24T08:00:00Z'],
+      ['c2', NOW.toISOString()],
+    ]);
+    expect(runs.mock.calls).toEqual([['web.yml', HEAD_BRANCH]]);
+  });
+
+  it('dates each commit by the earliest run that proved its road at it or after, not the newest (a first walk)', async () => {
+    const s = setup([commit('c1', null, ['apps/web/a.tsx']), commit('c2', 'c1', ['apps/web/b.tsx']), commit('c3', 'c2', ['apps/web/c.tsx'])]);
+    s.code.state.workflows['web.yml']!.push(run(40, 'c1', '2026-12-20T08:00:00Z', undefined), run(41, 'c3', '2026-12-23T08:00:00Z', undefined));
+    await s.sync('c3');
+    expect(s.ev.state.commits.map((c) => [c.sha, c.reachedAt])).toEqual([
+      ['c1', '2026-12-20T08:00:00Z'],
+      ['c2', '2026-12-23T08:00:00Z'],
+      ['c3', '2026-12-23T08:00:00Z'],
+    ]);
+    expect(s.ev.state.roads.get('web')).toEqual({ road: 'web', proved: { sha: 'c3', seq: 3, runId: 41, runAt: '2026-12-23T08:00:00Z' }, judgedAt: '2026-12-23T08:00:00Z' });
+  });
+
   it('logs a road whose runs can’t be read and follows the others', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const s = setup([commit('c1', null, ['apps/web/a.tsx', 'apps/engine/a.ts'])]);
@@ -309,7 +382,7 @@ describe('syncEvidence: the roads', () => {
     s.code.state.workflows['web.yml']!.push(run(30, 'c1', '2026-12-24T08:00:00Z', undefined));
 
     await s.sync('c1');
-    expect(s.ev.state.roads.get('web')).toMatchObject({ sha: 'c1' });
+    expect(s.ev.state.roads.get('web')!.proved).toMatchObject({ sha: 'c1' });
     expect(s.ev.state.roads.has('engine')).toBe(false);
     expect(s.ev.state.commits[0]!.reachedAt).toBeNull();
     expect(lines(warn)).toEqual([expect.objectContaining({ message: 'engine.plan.evidence.runs.failed', orgId: ORG, repo: REPO, road: 'engine' })]);

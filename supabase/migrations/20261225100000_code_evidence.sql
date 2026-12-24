@@ -20,7 +20,8 @@ create table public.code_commits (
   -- Its place on the branch, growing.
   seq bigint not null,
   committed_at timestamptz not null,
-  author text not null,
+  -- Its author's GitHub account, else their git name; null when GitHub gives neither.
+  author text,
   -- Its first line.
   message text not null check (char_length(message) <= 200),
   -- The pull request it merged; null for a direct push.
@@ -53,16 +54,19 @@ create table public.code_pulls (
   foreign key (org_id, repo) references public.plan_sources (org_id, repo) on delete cascade
 );
 
--- The last successful run of each road: the commit it ran at, and its place on the branch.
+-- Each road the engine followed: the last run that proved it (the commit it ran at, its place on the branch, the run;
+-- all null until one did), and when the newest run it read completed, so a run is judged once.
 create table public.code_roads (
   org_id uuid not null,
   repo text not null,
   road text not null,
-  sha text not null,
-  seq bigint not null,
-  run_id bigint not null,
-  run_at timestamptz not null,
+  sha text,
+  seq bigint,
+  run_id bigint,
+  run_at timestamptz,
+  judged_at timestamptz,
   primary key (org_id, repo, road),
+  constraint code_roads_proved check (num_nulls(sha, seq, run_id, run_at) in (0, 4)),
   foreign key (org_id, repo) references public.plan_sources (org_id, repo) on delete cascade
 );
 

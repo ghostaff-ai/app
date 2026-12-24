@@ -5,7 +5,7 @@
 
 import type { PlanSourceRoad } from '@ghostaff/shared';
 import { madridMinute } from '@ghostaff/shared/record';
-import { type CodeCommit, commitLinks, commitPr, inBeta, newestRuns, type PlanEvidence, reachedRoad, roadsFor, type RoadRun } from './codeEvidence';
+import { type CodeCommit, commitLinks, commitPr, inBeta, type PlanEvidence, proves, roadReachedAt, roadsFor } from './codeEvidence';
 import type { CodeHost } from './codeHost';
 import type { PlanSourceRow } from './codePlanMirror';
 import type { MirroredTask } from './codePlans';
@@ -17,8 +17,8 @@ export interface StoredCommit {
   /** Its place on the branch, growing. */
   seq: number;
   committedAt: string;
-  /** Its author's GitHub account, else their git name; empty when GitHub gives neither. */
-  author: string;
+  /** Its author's GitHub account, else their git name; null when GitHub gives neither. */
+  author: string | null;
   /** Its first line. */
   message: string;
   pr: number | null;
@@ -37,13 +37,13 @@ export interface StoredPull {
   updatedAt: string;
 }
 
-/** A road's last run that proved it, as `code_roads` keeps it. */
+/** A road the engine followed, as `code_roads` keeps it. */
 export interface StoredRoad {
   road: string;
-  sha: string;
-  seq: number;
-  runId: number;
-  runAt: string;
+  /** The run that proved it at the furthest commit (`seq`, its place on the branch); null until one did. */
+  proved: { sha: string; seq: number; runId: number; runAt: string } | null;
+  /** When the newest run it read on a stored commit completed: a run is judged once, and this one and those before are. */
+  judgedAt: string | null;
 }
 
 /** The database as the evidence needs it (service role); every call is for one source, `(orgId, repo)`. */
@@ -104,21 +104,39 @@ function firstLine(message: string): string {
 
 /**
  * The commits to store, oldest first: the first parents from the head back to the first stored one, or on the first
- * walk back `FIRST_WALK_DAYS`; `WALK_MAX` at most. A later walk that meets no stored commit leaves a gap, logged.
+ * walk back `FIRST_WALK_DAYS`; `WALK_MAX` at most. The history is read a page at a time and the store asked once per
+ * page which of its commits it holds; only the others are read whole. A later walk that meets no stored commit leaves
+ * a gap, logged.
  */
 async function walk(store: CodeEvidenceStore, host: CodeHost, source: PlanSourceRow, head: string, first: boolean, now: Date): Promise<CodeCommit[]> {
+  const { orgId, repo } = source;
+  const known = async (shas: string[]) => (first ? new Map<string, number>() : store.knownShas(orgId, repo, shas));
+  // Most ticks: the head is stored already, and GitHub is not asked.
+  if ((await known([head])).has(head)) return [];
   const since = now.getTime() - FIRST_WALK_DAYS * 86_400_000;
   const walked: CodeCommit[] = [];
   for (let sha: string | undefined = head; sha !== undefined; ) {
-    if (!first && (await store.knownShas(source.orgId, source.repo, [sha])).has(sha)) break;
     if (walked.length === WALK_MAX) {
-      if (!first) log.warn('engine.plan.evidence.gap', { orgId: source.orgId, repo: source.repo, head, walked: walked.length, next: sha });
+      if (!first && !(await known([sha])).has(sha)) log.warn('engine.plan.evidence.gap', { orgId, repo, head, walked: walked.length, next: sha });
       break;
     }
-    const c = await host.commit(sha);
-    if (first && Date.parse(c.date) < since) break;
-    walked.push(c);
-    sha = c.parents[0];
+    const page: Map<string, Pick<CodeCommit, 'sha' | 'parents' | 'date'>> = new Map((await host.history(sha)).map((c) => [c.sha, c]));
+    // The page's first parents from `sha`: a merged branch's own commits are in the page too, and passed over.
+    const chain: string[] = [];
+    let old = false;
+    for (let c = page.get(sha); c && walked.length + chain.length < WALK_MAX; c = page.get(c.parents[0] ?? '')) {
+      if (first && Date.parse(c.date) < since) {
+        old = true;
+        break;
+      }
+      chain.push(c.sha);
+    }
+    if (!chain.length && !old) throw new Error(`${repo}: GitHub's history of ${sha} does not start at it`);
+    const stored = await known(chain);
+    const cut = chain.findIndex((s) => stored.has(s));
+    for (const s of cut === -1 ? chain : chain.slice(0, cut)) walked.push(await host.commit(s));
+    if (cut !== -1 || old) break;
+    sha = page.get(chain.at(-1)!)!.parents[0];
   }
   return walked.reverse();
 }
@@ -146,52 +164,84 @@ async function syncPulls(store: CodeEvidenceStore, host: CodeHost, source: PlanS
 }
 
 /**
- * The last completed run that proves `road` at a stored commit after `after` (its place on the branch): one at or
- * before it would move the road back (a re-run of an older deploy). A road with a job reads the jobs of each run,
- * the last completed first, until one proves it.
+ * Judges the runs of `road` not judged yet: those on a stored commit at `from` or later (the first commit waiting on
+ * it), each once, reading its jobs for a road with a job. Returns the runs that prove it, and the road as it is to be
+ * kept: the proving run at the furthest commit, when further than the one kept (a re-run of older code never moves it
+ * back), and the newest completion judged; null when nothing changed. Runs judged that prove nothing are logged.
  */
-async function lastRun(store: CodeEvidenceStore, host: CodeHost, source: PlanSourceRow, road: PlanSourceRoad, branch: string, after: number): Promise<StoredRoad | null> {
-  const runs = await host.runs(road.workflow, branch);
-  const seqs = await store.knownShas(source.orgId, source.repo, [...new Set(runs.map((r) => r.sha))]);
-  const seqOf = (sha: string) => seqs.get(sha) ?? null;
-  const later = runs.filter((r) => (seqOf(r.sha) ?? -Infinity) > after);
-  let found: RoadRun | null = null;
-  if (road.job === null) found = reachedRoad(later.map((r) => ({ ...r, jobs: null })), seqOf);
-  else {
-    for (const r of newestRuns(later)) {
-      const jobs = (await host.jobs(r.id)).filter((j) => j.name.startsWith(road.job!));
-      found = reachedRoad([{ ...r, jobs }], seqOf);
-      if (found) break;
-    }
+async function judgeRoad(
+  store: CodeEvidenceStore,
+  host: CodeHost,
+  source: PlanSourceRow,
+  road: PlanSourceRoad,
+  branch: string,
+  from: number,
+  kept: StoredRoad | undefined,
+): Promise<{ proofs: { seq: number; at: string }[]; road: StoredRoad | null }> {
+  const { orgId, repo } = source;
+  const judgedAt = kept?.judgedAt ?? null;
+  const fresh = (await host.runs(road.workflow, branch)).filter((r) => judgedAt === null || Date.parse(r.at) > Date.parse(judgedAt));
+  if (!fresh.length) return { proofs: [], road: null };
+  const seqs = await store.knownShas(orgId, repo, [...new Set(fresh.map((r) => r.sha))]);
+  // A run on a commit not walked yet says nothing of the branch, and is judged once it is.
+  const onStored = fresh.filter((r) => seqs.has(r.sha));
+  if (!onStored.length) return { proofs: [], road: null };
+  const useful = onStored.filter((r) => seqs.get(r.sha)! >= from);
+  const proving: { sha: string; seq: number; runId: number; runAt: string }[] = [];
+  for (const r of useful) {
+    const jobs = road.job === null ? null : (await host.jobs(r.id)).filter((j) => j.name.startsWith(road.job!));
+    if (proves({ ...r, jobs })) proving.push({ sha: r.sha, seq: seqs.get(r.sha)!, runId: r.id, runAt: r.at });
   }
-  return found && { road: road.name, sha: found.sha, seq: seqOf(found.sha)!, runId: found.id, runAt: found.at };
+  if (useful.length && !proving.length) {
+    log.warn('engine.plan.evidence.road.unproven', { orgId, repo, road: road.name, workflow: road.workflow, job: road.job, runs: useful.map((r) => r.id) });
+  }
+  const furthest = proving.reduce<(typeof proving)[number] | null>((best, p) => (!best || p.seq > best.seq || (p.seq === best.seq && Date.parse(p.runAt) < Date.parse(best.runAt)) ? p : best), null);
+  const proved = furthest && (!kept?.proved || furthest.seq > kept.proved.seq) ? furthest : (kept?.proved ?? null);
+  const newest = onStored.reduce((max, r) => (Date.parse(r.at) > Date.parse(max) ? r.at : max), onStored[0]!.at);
+  return { proofs: proving.map((p) => ({ seq: p.seq, at: p.runAt })), road: { road: road.name, proved, judgedAt: newest } };
 }
 
 /**
- * Each road some stored commit waits on, followed to its last run that proves it at a later commit than the one
- * stored; then every commit those roads complete is in beta. A road whose runs can't be read is logged and waits.
+ * The commits not in beta yet, and the roads in the source's settings they still wait on: a road waits when some
+ * pending commit is past the commit it was last proved at. Each of those is judged (judgeRoad); then a pending commit
+ * is in beta once each of its roads still in the settings reached it, at the latest of the times each did. A road
+ * gone from the settings holds no commit back. A road whose runs can't be read is logged and waits.
  */
 async function syncRoads(store: CodeEvidenceStore, host: CodeHost, source: PlanSourceRow, branch: string, now: Date): Promise<void> {
   const { orgId, repo } = source;
   const pending = await store.pending(orgId, repo);
-  const waiting = new Set(pending.flatMap((c) => c.roads));
-  if (!waiting.size) return;
-  const saved = new Map((await store.roads(orgId, repo)).map((r) => [r.road, r]));
-  for (const road of source.roads) {
-    if (!waiting.has(road.name)) continue;
+  if (!pending.length) return;
+  const configured = new Map(source.roads.map((r) => [r.name, r]));
+  const kept = new Map((await store.roads(orgId, repo)).map((r) => [r.road, r]));
+  const provedAt = (road: string) => kept.get(road)?.proved?.seq ?? -Infinity;
+  // Each road waited on, with the first commit that waits on it.
+  const from = new Map<string, number>();
+  for (const c of pending) {
+    for (const road of c.roads) if (configured.has(road) && c.seq > provedAt(road)) from.set(road, Math.min(from.get(road) ?? Infinity, c.seq));
+  }
+  const proofs = new Map<string, { seq: number; at: string }[]>();
+  for (const [name, seq] of from) {
+    const road = configured.get(name)!;
     try {
-      const found = await lastRun(store, host, source, road, branch, saved.get(road.name)?.seq ?? -Infinity);
-      if (!found) continue;
-      await store.saveRoad(orgId, repo, found);
-      saved.set(road.name, found);
+      const judged = await judgeRoad(store, host, source, road, branch, seq, kept.get(name));
+      proofs.set(name, judged.proofs);
+      if (!judged.road) continue;
+      await store.saveRoad(orgId, repo, judged.road);
+      kept.set(name, judged.road);
     } catch (e) {
-      log.warn('engine.plan.evidence.runs.failed', { orgId, repo, road: road.name, workflow: road.workflow, error: e });
+      log.warn('engine.plan.evidence.runs.failed', { orgId, repo, road: name, workflow: road.workflow, error: e });
     }
   }
-  const reached = new Map([...saved.values()].map((r) => [r.road, { seq: r.seq, at: r.runAt }]));
   const byAt = new Map<string, string[]>();
   for (const c of pending) {
-    const at = inBeta(c, reached, now.toISOString());
+    const roads = c.roads.filter((r) => configured.has(r));
+    const reached = new Map<string, { seq: number; at: string }>();
+    for (const road of roads) {
+      const proved = kept.get(road)?.proved;
+      const at = roadReachedAt(c.seq, [...(proofs.get(road) ?? []), ...(proved ? [{ seq: proved.seq, at: proved.runAt }] : [])]);
+      if (at !== null) reached.set(road, { seq: c.seq, at });
+    }
+    const at = inBeta({ seq: c.seq, roads }, reached, now.toISOString());
     if (at !== null) byAt.set(at, [...(byAt.get(at) ?? []), c.sha]);
   }
   for (const [at, shas] of byAt) await store.reached(orgId, repo, shas, at);
@@ -215,7 +265,7 @@ export async function syncEvidence(store: CodeEvidenceStore, host: CodeHost, sou
       sha: c.sha,
       seq,
       committedAt: c.date,
-      author: c.author ?? '',
+      author: c.author,
       message: firstLine(c.message),
       pr: commitPr(c.message),
       plans: commitLinks(c.files, source.plansDir).plans,

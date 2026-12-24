@@ -59,22 +59,20 @@ export interface RoadRun {
 }
 
 /** A run proves its road when it succeeded or, for a road with a job, when there are such jobs and all did. */
-function proves(run: RoadRun): boolean {
+export function proves(run: RoadRun): boolean {
   if (run.jobs === null) return run.conclusion === 'success';
   return run.jobs.length > 0 && run.jobs.every((job) => job.conclusion === 'success');
 }
 
-/** Runs the last completed first: the order reachedRoad takes them in. */
-export function newestRuns<R extends Pick<RoadRun, 'id' | 'at'>>(runs: R[]): R[] {
-  return [...runs].sort((a, b) => Date.parse(b.at) - Date.parse(a.at) || b.id - a.id);
-}
-
 /**
- * The last completed run that proves a road on a stored commit (`seqOf` gives its place on the branch): one on a sha that
- * was not walked says nothing of where the branch got to.
+ * When a road reached the commit at `seq`: the earliest completion among the runs that proved it at that commit or a
+ * later one (`proofs`, each at its commit's place on the branch); null while none did. The earliest, not the last: a
+ * deploy that shipped a commit shipped it then, however many deployed it again after.
  */
-export function reachedRoad(runs: RoadRun[], seqOf: (sha: string) => number | null): RoadRun | null {
-  return newestRuns(runs).find((run) => proves(run) && seqOf(run.sha) !== null) ?? null;
+export function roadReachedAt(seq: number, proofs: { seq: number; at: string }[]): string | null {
+  let earliest: string | null = null;
+  for (const p of proofs) if (p.seq >= seq && (earliest === null || Date.parse(p.at) < Date.parse(earliest))) earliest = p.at;
+  return earliest;
 }
 
 /**

@@ -331,6 +331,17 @@ describe('mirrorSource: what the code says', () => {
     expect(task(s, 'una-idea')).toMatchObject({ title: 'Una idea', state: 'doing', created: '2026-12-23', source: { plan: 'una-idea', stage: 'ready' } });
   });
 
+  it('mirrors the plans on the evidence already stored when the evidence can’t be read, saying so', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.spyOn(console, 'info').mockImplementation(() => {});
+    const s = setup(PLANS);
+    s.gh.host.openPulls = async () => Promise.reject(new Error('GitHub 502 on pulls'));
+
+    expect((await s.mirror()).changed).toBe(3);
+    expect(task(s, 'plan-tab-v2')).toMatchObject({ state: 'todo' });
+    expect(lines(error)).toEqual([expect.objectContaining({ message: 'engine.plan.evidence.failed', orgId: ORG, repo: REPO })]);
+  });
+
   it('tries the evidence’s change again on the next tick when the record’s commit failed', async () => {
     vi.spyOn(console, 'info').mockImplementation(() => {});
     const s = setup(PLANS);

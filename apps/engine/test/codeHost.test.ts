@@ -61,6 +61,28 @@ describe('head', () => {
   });
 });
 
+describe('history', () => {
+  it('reads one page of a commit’s history, its parents and when each was committed', async () => {
+    const { host, urls } = fakeFetch({
+      [`/repos/${REPO}/commits?sha=abc&per_page=100`]: {
+        body: [
+          { sha: 'abc', parents: [{ sha: 'p1' }, { sha: 'side' }], commit: { committer: { date: '2026-12-21T10:00:00Z' } } },
+          { sha: 'side', parents: [{ sha: 'p1' }], commit: { committer: { date: '2026-12-20T12:00:00Z' } } },
+          { sha: 'p1', parents: [], commit: { committer: { date: '2026-12-20T10:00:00Z' } } },
+        ],
+        next: `/repos/${REPO}/commits?sha=abc&per_page=100&page=2`,
+      },
+    });
+    expect(await host.history('abc')).toEqual([
+      { sha: 'abc', parents: ['p1', 'side'], date: '2026-12-21T10:00:00Z' },
+      { sha: 'side', parents: ['p1'], date: '2026-12-20T12:00:00Z' },
+      { sha: 'p1', parents: [], date: '2026-12-20T10:00:00Z' },
+    ]);
+    // One page: the walk asks for the next from where this one ends.
+    expect(urls).toEqual([`${API}/repos/${REPO}/commits?sha=abc&per_page=100`]);
+  });
+});
+
 describe('commit', () => {
   it('reads the commit, dated when it was committed, a renamed file with its old path', async () => {
     const { host, urls, headers } = fakeFetch({

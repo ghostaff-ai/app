@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { PlanSourceRoad } from '@ghostaff/shared';
 import { readPlanTask, writePlanTask } from '@ghostaff/shared/record';
-import { commitLinks, commitPr, evidenceChanges, inBeta, reachedRoad, roadsFor, type CodeCommit, type PlanEvidence, type RoadRun } from '../src/codeEvidence';
+import { commitLinks, commitPr, evidenceChanges, inBeta, proves, roadReachedAt, roadsFor, type CodeCommit, type PlanEvidence, type RoadRun } from '../src/codeEvidence';
 import type { MirroredTask } from '../src/codePlans';
 
 // The code behind a mirrored task (plan «Plan sees the work», slice 2): which plans a commit is linked to, which
@@ -87,36 +87,42 @@ describe('roadsFor', () => {
 
 const run = (id: number, sha: string, over: Partial<RoadRun> = {}): RoadRun => ({ id, sha, at: `2026-12-${10 + id}T10:00:00Z`, conclusion: 'success', jobs: null, ...over });
 const job = (name: string, conclusion: string | null) => ({ name, conclusion });
-const stored = (sha: string) => ({ a: 1, b: 2, c: 3 })[sha] ?? null;
 
-describe('reachedRoad', () => {
-  it('takes the newest run that succeeded, however they come', () => {
-    expect(reachedRoad([run(1, 'a'), run(3, 'c'), run(2, 'b')], stored)).toEqual(run(3, 'c'));
-  });
-
-  it('takes the run that completed last, though its sha is behind the other’s', () => {
-    const behind = run(2, 'a', { at: '2026-12-22T10:00:00Z' });
-    const ahead = run(1, 'c', { at: '2026-12-21T10:00:00Z' });
-    expect(reachedRoad([ahead, behind], stored)).toEqual(behind);
-  });
-
-  it('passes over a run that did not succeed', () => {
-    expect(reachedRoad([run(1, 'a'), run(2, 'b', { conclusion: 'failure' }), run(3, 'c', { conclusion: null })], stored)).toEqual(run(1, 'a'));
-  });
-
-  it('passes over a run on a sha that is not stored', () => {
-    expect(reachedRoad([run(1, 'a'), run(2, 'zzz')], stored)).toEqual(run(1, 'a'));
-    expect(reachedRoad([run(2, 'zzz')], stored)).toBeNull();
+describe('proves', () => {
+  it('is a run that succeeded, for a road the whole run proves', () => {
+    expect(proves(run(1, 'a'))).toBe(true);
+    expect(proves(run(2, 'b', { conclusion: 'failure' }))).toBe(false);
+    expect(proves(run(3, 'c', { conclusion: null }))).toBe(false);
   });
 
   it('asks every job of a road with a job to have succeeded, whatever the run did', () => {
-    const ok = run(1, 'a', { conclusion: 'failure', jobs: [job('Beta (ios)', 'success'), job('Beta (android)', 'success')] });
-    const half = run(2, 'b', { jobs: [job('Beta (ios)', 'success'), job('Beta (android)', 'failure')] });
-    expect(reachedRoad([ok, half], stored)).toEqual(ok);
+    expect(proves(run(1, 'a', { conclusion: 'failure', jobs: [job('Beta (ios)', 'success'), job('Beta (android)', 'success')] }))).toBe(true);
+    expect(proves(run(2, 'b', { jobs: [job('Beta (ios)', 'success'), job('Beta (android)', 'failure')] }))).toBe(false);
   });
 
-  it('is not reached by a run whose matching jobs were all skipped, or that has none', () => {
-    expect(reachedRoad([run(1, 'a', { jobs: [job('Beta (ios)', 'skipped'), job('Beta (android)', 'skipped')] }), run(2, 'b', { jobs: [] })], stored)).toBeNull();
+  it('is not a run whose matching jobs were all skipped, or that has none', () => {
+    expect(proves(run(1, 'a', { jobs: [job('Beta (ios)', 'skipped'), job('Beta (android)', 'skipped')] }))).toBe(false);
+    expect(proves(run(2, 'b', { jobs: [] }))).toBe(false);
+  });
+});
+
+describe('roadReachedAt', () => {
+  const proof = (seq: number, at: string) => ({ seq, at });
+
+  it('is the earliest run that proved the road at the commit or after, not the last', () => {
+    const proofs = [proof(3, '2026-12-22T10:00:00Z'), proof(1, '2026-12-20T10:00:00Z'), proof(5, '2026-12-24T10:00:00Z')];
+    expect(roadReachedAt(1, proofs)).toBe('2026-12-20T10:00:00Z');
+    expect(roadReachedAt(2, proofs)).toBe('2026-12-22T10:00:00Z');
+    expect(roadReachedAt(5, proofs)).toBe('2026-12-24T10:00:00Z');
+  });
+
+  it('takes a run on a later commit that completed before one on the commit itself', () => {
+    expect(roadReachedAt(2, [proof(2, '2026-12-23T10:00:00Z'), proof(4, '2026-12-22T10:00:00Z')])).toBe('2026-12-22T10:00:00Z');
+  });
+
+  it('is null while no run proved it at the commit or after', () => {
+    expect(roadReachedAt(6, [proof(5, '2026-12-24T10:00:00Z')])).toBeNull();
+    expect(roadReachedAt(1, [])).toBeNull();
   });
 });
 

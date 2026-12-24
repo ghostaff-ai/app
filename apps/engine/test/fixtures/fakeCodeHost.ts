@@ -3,7 +3,7 @@
 // in `state`, which a test changes between two ticks.
 
 import type { CodeCommit } from '../../src/codeEvidence';
-import type { CodeHost } from '../../src/codeHost';
+import { type CodeHost, HISTORY_PAGE } from '../../src/codeHost';
 import { GithubRefused } from '../../src/githubApp';
 
 export interface FakePull {
@@ -46,6 +46,19 @@ export function fakeCodeHost(seed: Partial<FakeCode> = {}) {
     head: async (branch) => {
       const name = branch ?? state.defaultBranch;
       return { branch: name, sha: found(state.heads[name], `git/ref/heads/${name}`) };
+    },
+    history: async (sha) => {
+      // As git log gives it: the commit, then everything it reaches by any parent, newest first.
+      const start = found(state.commits.find((c) => c.sha === sha), `commits?sha=${sha}`);
+      const reached = new Map([[start.sha, start]]);
+      for (const c of reached.values()) {
+        for (const p of c.parents) {
+          const parent = state.commits.find((x) => x.sha === p);
+          if (parent && !reached.has(p)) reached.set(p, parent);
+        }
+      }
+      const rest = [...reached.values()].slice(1).sort((a, b) => Date.parse(b.date) - Date.parse(a.date));
+      return [start, ...rest].slice(0, HISTORY_PAGE).map(({ sha, parents, date }) => ({ sha, parents: [...parents], date }));
     },
     commit: async (sha) => structuredClone(found(state.commits.find((c) => c.sha === sha), `commits/${sha}`, 422)),
     openPulls: async () => state.pulls.map(({ files: _files, ...pull }) => ({ ...pull })).sort((a, b) => a.number - b.number),

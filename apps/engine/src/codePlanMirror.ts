@@ -105,8 +105,8 @@ async function mirroredAt(deps: PlanDeps, record: RecordRepo, at: PlanAt, source
 }
 
 /**
- * Mirrors one source's code repo into the record. Its evidence is read first (syncEvidence); then, when its head
- * moved, its plans. One commit writes every task to create or update: the plans' changes, then the evidence's over
+ * Mirrors one source's code repo into the record. Its evidence is read first (syncEvidence; a failure is logged and
+ * the mirror goes on with the evidence already stored); then, when its head moved, its plans. One commit writes every task to create or update: the plans' changes, then the evidence's over
  * the tasks as those left them, none when nothing changed. With the head where it was, the record is read only when
  * the evidence changes a projected task, so a commit that failed is tried again on the next tick. Returns how many
  * tasks changed and the head read.
@@ -119,7 +119,12 @@ export async function mirrorSource(
 ): Promise<{ changed: number; head: { branch: string; sha: string } }> {
   const { orgId, repo } = source;
   const head = await repos.host.head(source.branch);
-  await syncEvidence(store, repos.host, source, head, deps.now?.() ?? new Date());
+  try {
+    await syncEvidence(store, repos.host, source, head, deps.now?.() ?? new Date());
+  } catch (e) {
+    // The plans still mirror, on the evidence already stored; the next tick reads it again.
+    log.error('engine.plan.evidence.failed', { orgId, repo, headSha: head.sha, error: e });
+  }
   const plans = head.sha === source.headSha ? null : await codePlansAt(repos.code, source, head.sha);
   const evidence = await store.evidence(orgId, repo);
   if (!plans && !evidenceChanges(await store.mirroredRows(orgId, repo), evidence).length) return { changed: 0, head };

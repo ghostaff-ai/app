@@ -4,7 +4,7 @@
 -- and they go with their source. A mirrored task's phase (code_phase) is none without linked code, the branch's
 -- name while any linked commit hasn't arrived, and the environment's once all have.
 begin;
-select plan(39);
+select plan(42);
 
 insert into auth.users (id, email) values
   ('00000000-0000-0000-0000-00000000000a', 'ana@example.com'),
@@ -70,6 +70,15 @@ select throws_ok(
 select throws_ok(
   $$ insert into public.code_roads (org_id, repo, road, sha, seq, run_id, run_at) values ('10000000-0000-0000-0000-000000000001', 'panaderia/otra', 'web', 'x', 1, 1, now()) $$,
   '23503', null, '... and a road''s run');
+select lives_ok(
+  $$ insert into public.code_commits (org_id, repo, sha, seq, committed_at, author, message) values ('10000000-0000-0000-0000-000000000001', 'panaderia/web', 'c3', 9, now(), null, 'x') $$,
+  'a commit may have no author, when GitHub gives none');
+select lives_ok(
+  $$ insert into public.code_roads (org_id, repo, road, judged_at) values ('10000000-0000-0000-0000-000000000001', 'panaderia/web', 'app', now()) $$,
+  'a road is kept judged before any run proved it');
+select throws_ok(
+  $$ insert into public.code_roads (org_id, repo, road, sha, judged_at) values ('10000000-0000-0000-0000-000000000001', 'panaderia/web', 'engine', 'c1', now()) $$,
+  '23514', null, '... but a run that proved it is kept whole');
 
 -- A task's phase. «horno» has two linked commits, one arrived and one not; «masa» none.
 insert into public.plan_tasks (org_id, record_id, title, state, sha, source_repo, source_plan, source_stage) values
@@ -107,9 +116,9 @@ set local role authenticated;
 
 -- Beto, a member who isn't an owner, reads his organisation's evidence and writes none.
 set local request.jwt.claims = '{"sub": "00000000-0000-0000-0000-00000000000b", "role": "authenticated"}';
-select is((select array_agg(distinct author) from public.code_commits), array['Ana'], 'a member reads their organisation''s commits');
+select is((select array_agg(distinct author) from public.code_commits where author is not null), array['Ana'], 'a member reads their organisation''s commits');
 select is((select array_agg(title) from public.code_pulls), array['Horno'], '... and pull requests');
-select is((select count(*)::int from public.code_roads), 1, '... and road runs');
+select is((select count(*)::int from public.code_roads), 2, '... and roads');
 select is(pg_temp.phase(1, 'horno'), 'beta', '... and may ask a task''s phase');
 select throws_ok(
   $$ insert into public.code_commits (org_id, repo, sha, seq, committed_at, author, message) values ('10000000-0000-0000-0000-000000000001', 'panaderia/web', 'm', 9, now(), 'Beto', 'x') $$,

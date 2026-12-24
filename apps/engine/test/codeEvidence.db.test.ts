@@ -1,8 +1,8 @@
 // A source's code evidence against a real Postgres, skipped unless one is given (`pnpm test:db` against the local
 // Supabase). codeEvidenceSync.test.ts drives a fake of this store (fixtures/fakeCodeEvidence.ts); this checks the
 // queries keep what that fake assumes: the walk's stored shas and places, the commits waiting on a road and reached,
-// the pull requests still open, each road's last run, what the linked code says of each plan, and the projected
-// tasks that mirror the repo.
+// the pull requests still open, each road as followed (judged, then proved), what the linked code says of each plan,
+// and the projected tasks that mirror the repo.
 
 import { randomUUID } from 'node:crypto';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
@@ -80,7 +80,7 @@ describe.skipIf(!url || !key)('the code evidence, on Postgres', () => {
     expect(await store.lastSeq(orgId, REPO)).toBeNull();
 
     await store.addCommits(orgId, REPO, 'develop', [
-      commit('a1', 1, { plans: ['plan-a'], roads: ['engine'], pr: 356, author: '' }),
+      commit('a1', 1, { plans: ['plan-a'], roads: ['engine'], pr: 356, author: null }),
       commit('a2', 2, { reachedAt: '2026-12-22T10:00:00+00:00' }),
       commit('a3', 3, { roads: ['engine'] }),
     ]);
@@ -89,6 +89,9 @@ describe.skipIf(!url || !key)('the code evidence, on Postgres', () => {
     const branch = await admin.from('plan_sources').select('head_branch').eq('org_id', orgId).eq('repo', REPO).single<{ head_branch: string }>();
     expect(branch.data!.head_branch).toBe('develop');
     expect(await store.lastSeq(orgId, REPO)).toBe(3);
+    const authors = await admin.from('code_commits').select('sha, author').eq('org_id', orgId).eq('repo', REPO).order('seq').returns<Array<{ sha: string; author: string | null }>>();
+    // GitHub gave nobody for a1: stored as nobody.
+    expect(authors.data!.map((c) => c.author)).toEqual([null, 'jaimerd43', 'jaimerd43']);
     // More shas than one query takes.
     const asked = [...Array.from({ length: 150 }, (_, i) => `x${i}`), 'a3', 'a1'];
     expect(await store.knownShas(orgId, REPO, asked)).toEqual(
@@ -119,13 +122,20 @@ describe.skipIf(!url || !key)('the code evidence, on Postgres', () => {
     ]);
   });
 
-  it('keeps each road’s last run, one row per road', async () => {
+  it('keeps each road, one row per road: judged before any run proved it, then the run that did', async () => {
     const store = supabaseCodeEvidenceStore(admin);
     expect(await store.roads(orgId, REPO)).toEqual([]);
-    await store.saveRoad(orgId, REPO, { road: 'engine', sha: 'a1', seq: 1, runId: 10, runAt: '2026-12-23T08:00:00+00:00' });
-    await store.saveRoad(orgId, REPO, { road: 'engine', sha: 'a3', seq: 3, runId: 12_000_000_000, runAt: '2026-12-24T08:00:00+00:00' });
-    const roads = await store.roads(orgId, REPO);
-    expect(roads.map((r) => ({ ...r, runAt: Date.parse(r.runAt) }))).toEqual([{ road: 'engine', sha: 'a3', seq: 3, runId: 12_000_000_000, runAt: Date.parse('2026-12-24T08:00:00Z') }]);
+    await store.saveRoad(orgId, REPO, { road: 'engine', proved: null, judgedAt: '2026-12-23T07:00:00+00:00' });
+    const at = (r: { judgedAt: string | null }) => r.judgedAt && Date.parse(r.judgedAt);
+    expect((await store.roads(orgId, REPO)).map((r) => ({ ...r, judgedAt: at(r) }))).toEqual([{ road: 'engine', proved: null, judgedAt: Date.parse('2026-12-23T07:00:00Z') }]);
+
+    await store.saveRoad(orgId, REPO, { road: 'engine', proved: { sha: 'a3', seq: 3, runId: 12_000_000_000, runAt: '2026-12-24T08:00:00+00:00' }, judgedAt: '2026-12-24T08:00:00+00:00' });
+    const [road] = await store.roads(orgId, REPO);
+    expect({ ...road!, judgedAt: at(road!), proved: { ...road!.proved!, runAt: Date.parse(road!.proved!.runAt) } }).toEqual({
+      road: 'engine',
+      proved: { sha: 'a3', seq: 3, runId: 12_000_000_000, runAt: Date.parse('2026-12-24T08:00:00Z') },
+      judgedAt: Date.parse('2026-12-24T08:00:00Z'),
+    });
   });
 
   it('gives the pull requests still open, and saves them again by number', async () => {

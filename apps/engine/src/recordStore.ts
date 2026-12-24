@@ -834,7 +834,7 @@ export function supabasePlanSourceStore(db: SupabaseClient): PlanSourceStore {
 }
 
 type CodePullDbRow = { number: number; title: string; head_sha: string; plans: string[]; open: boolean; updated_at: string };
-type CodeRoadDbRow = { road: string; sha: string; seq: number; run_id: number; run_at: string };
+type CodeRoadDbRow = { road: string; sha: string | null; seq: number | null; run_id: number | null; run_at: string | null; judged_at: string | null };
 
 /** A source's code evidence (codeEvidenceSync.ts): its commits, pull requests and roads, which only the engine writes. */
 export function supabaseCodeEvidenceStore(db: SupabaseClient): CodeEvidenceStore {
@@ -930,18 +930,37 @@ export function supabaseCodeEvidenceStore(db: SupabaseClient): CodeEvidenceStore
     async roads(orgId, repo) {
       const { data, error } = await db
         .from('code_roads')
-        .select('road, sha, seq, run_id, run_at')
+        .select('road, sha, seq, run_id, run_at, judged_at')
         .eq('org_id', orgId)
         .eq('repo', repo)
         .order('road')
         .returns<CodeRoadDbRow[]>();
       if (error) throw error;
-      return (data ?? []).map((r): StoredRoad => ({ road: r.road, sha: r.sha, seq: Number(r.seq), runId: Number(r.run_id), runAt: r.run_at }));
+      return (data ?? []).map(
+        (r): StoredRoad => ({
+          road: r.road,
+          // The database holds all four or none (`code_roads_proved`).
+          proved: r.sha !== null && r.seq !== null && r.run_id !== null && r.run_at !== null ? { sha: r.sha, seq: Number(r.seq), runId: Number(r.run_id), runAt: r.run_at } : null,
+          judgedAt: r.judged_at,
+        }),
+      );
     },
     async saveRoad(orgId, repo, road) {
       const { error } = await db
         .from('code_roads')
-        .upsert({ org_id: orgId, repo, road: road.road, sha: road.sha, seq: road.seq, run_id: road.runId, run_at: road.runAt }, { onConflict: 'org_id,repo,road' });
+        .upsert(
+          {
+            org_id: orgId,
+            repo,
+            road: road.road,
+            sha: road.proved?.sha ?? null,
+            seq: road.proved?.seq ?? null,
+            run_id: road.proved?.runId ?? null,
+            run_at: road.proved?.runAt ?? null,
+            judged_at: road.judgedAt,
+          },
+          { onConflict: 'org_id,repo,road' },
+        );
       if (error) throw error;
     },
     async reached(orgId, repo, shas, at) {

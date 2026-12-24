@@ -10,6 +10,11 @@ type Fetch = typeof fetch;
 export interface CodeHost {
   /** A branch and the commit at its head; the repo's default branch when `branch` is null. */
   head(branch: string | null): Promise<{ branch: string; sha: string }>;
+  /**
+   * One page of the commits reachable from `sha`, `sha` first, newest first, `HISTORY_PAGE` at most: their shas,
+   * parents and dates, without their files. Enough to follow the first parents and know which to read.
+   */
+  history(sha: string): Promise<Pick<CodeCommit, 'sha' | 'parents' | 'date'>[]>;
   commit(sha: string): Promise<CodeCommit>;
   openPulls(): Promise<{ number: number; title: string; headSha: string; updatedAt: string }[]>;
   pullFiles(number: number): Promise<CodeCommit['files']>;
@@ -17,6 +22,9 @@ export interface CodeHost {
   runs(workflow: string, branch: string): Promise<Omit<RoadRun, 'jobs'>[]>;
   jobs(runId: number): Promise<NonNullable<RoadRun['jobs']>>;
 }
+
+/** The commits one page of a history gives, GitHub's most. */
+export const HISTORY_PAGE = 100;
 
 /** GitHub lists no more files than this for a commit or a pull request. */
 const MAX_FILES = 3000;
@@ -76,6 +84,12 @@ export function githubCodeHost(repo: string, token: string, f: Fetch = fetch): C
       // A branch's name may hold slashes (`release/1.0`), which the ref's path keeps.
       const ref = name.split('/').map(encodeURIComponent).join('/');
       return { branch: name, sha: (await get<{ object: { sha: string } }>(at(`git/ref/heads/${ref}`))).body.object.sha };
+    },
+    async history(sha) {
+      const { body } = await get<{ sha: string; parents: { sha: string }[]; commit: { committer: { date: string } } }[]>(
+        at(`commits?sha=${encodeURIComponent(sha)}&per_page=${HISTORY_PAGE}`),
+      );
+      return body.map((c) => ({ sha: c.sha, parents: c.parents.map((p) => p.sha), date: c.commit.committer.date }));
     },
     async commit(sha) {
       let first: GithubCommit | undefined;
