@@ -14,11 +14,11 @@ type Ground = Name | { tint: Name; on: Name };
 
 /** Words and what they are written on. */
 const WORDS: Array<[text: Name, on: Ground[], where: string]> = [
-  ['ink', ['surface', 'card', 'sunk', 'raised', 'chat', 'mine', 'mineSunk', 'theirs', 'chip'], 'everything'],
+  ['ink', ['surface', 'card', 'sunk', 'raised', 'chat', 'chatTop', 'chatBottom', 'mine', 'mineSunk', 'theirs', 'chip'], 'everything'],
   ['ink', [{ tint: 'muted', on: 'card' }], 'the «En la línea» pill'],
-  ['muted', ['surface', 'card', 'sunk', 'chat', 'theirs', 'chip'], 'subtitles, captions, placeholders, a message’s time'],
+  ['muted', ['surface', 'card', 'sunk', 'chat', 'chatTop', 'chatBottom', 'theirs', 'chip'], 'subtitles, captions, placeholders, a message’s time'],
   ['onAccent', ['accent'], 'the main button'],
-  ['noText', ['surface', 'card', 'sunk', 'chat', 'theirs', 'mine'], 'errors, «Revisar», an unsent voice note'],
+  ['noText', ['surface', 'card', 'sunk', 'chat', 'chatTop', 'chatBottom', 'theirs', 'mine'], 'errors, «Revisar», an unsent voice note'],
   ['okText', ['surface', 'card', 'sunk', { tint: 'ok', on: 'card' }], 'a goal ahead, a figure going up'],
   ['waitingText', ['surface', 'card', 'sunk', { tint: 'waiting', on: 'card' }], '«Te espera», a goal behind'],
   ['onWaiting', ['waiting'], 'the count that waits for you'],

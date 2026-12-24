@@ -11,7 +11,7 @@ It follows [chat-like-whatsapp.md](chat-like-whatsapp.md), whose behaviour stays
 ## What changes, and why
 
 1. **Your bubbles: lavender with ink text**, not the accent (ink-black in light, near-white in dark). Black read as a warning block and drowned everything else; WhatsApp and Telegram both use a light tint with dark text. Light `#E4DFFB`, dark `#352F63`; the time and ticks on it in a muted violet (`#5D5581` / `#A9A3D6`).
-2. **A wallpaper**: a faint tile of ghost outlines and sparkles over a lavender-grey ground (light `#ECEAF3` with strokes `#D6D2E6`; dark `#0E0F16` with `#1C1E29`). It gives the depth the flat `surface` grey lacks. This reverses «wallpapers left out» of chat-like-whatsapp.md only for one fixed pattern of ours; choosing a wallpaper stays out.
+2. **A lavender gradient behind the messages** (Jaime, 2026-12-24; it replaces the tile of ghost outlines of 2026-11-27, which he asked to change): deepest at the top and lightest at the bottom, where the last messages are and your bubbles must stand out (light `#E8E5F4` → `#F0EEF8` → `#F7F6FB`; dark `#1B1830` → `#12121D` → `#0C0D13`). The light top is as deep as the grey text drawn straight on it allows (WCAG AA, `contrast.test.ts`). Choosing a wallpaper stays out.
 3. **Everyone else's bubbles: white (dark: `#1C1E29`), no border, a 1 px shadow.** The grey border made them look like form fields.
 4. **A real tail** on the first bubble of a run, drawn beside the bubble's sharp top corner, instead of only the sharper corner.
 5. **Voice notes**: a round play button in the chat violet, the waveform in a light violet that fills in the strong violet as it plays, the length at the bottom left and the time and ticks at the bottom right on the same line. «Transcripción» in the violet.
@@ -27,7 +27,7 @@ The chat violet is `#4B3FC7` (dark `#8F84FF`) and the read ticks `#3D7BF0` (dark
 - Redefining `accent` as lavender: every primary button in the app would turn lavender. Rejected.
 - Colours written into `Bubble.tsx` and friends: quick, but forty call sites drift apart and dark mode is done twice. Rejected.
 
-The wallpaper and the tail are drawn with `react-native-svg` (already a dependency: it ships over the air): a `Pattern` tile behind the list, and a small path beside the bubble. A PNG tile was the other way; the SVG takes the theme's colour and stays sharp.
+The background and the tail are drawn with `react-native-svg` (already a dependency: it ships over the air): a `LinearGradient` behind the list, and a small path beside the bubble.
 
 ## What's left to the builder
 

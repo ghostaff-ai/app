@@ -22,7 +22,8 @@ describe('palette', () => {
     expect(COLOR_NAMES).toEqual(
       expect.arrayContaining([
         'chat',
-        'chat-pattern',
+        'chat-top',
+        'chat-bottom',
         'mine',
         'mine-muted',
         'mine-sunk',
