@@ -1,7 +1,8 @@
 // The web of a run on our own harness (docs/plans/ongoing/own-harness.md, «Web search on our loop»): what the engine
 // allows it, and what root keeps of it while the harness works. The harness says each search and each page as it ends
 // (`webEvent`, a line of its stream); root adds them up, so a run that pauses, moves to another account or is stopped
-// halfway keeps its count and is charged for what it searched. The agent can change neither.
+// halfway keeps its count and is charged for what it searched. An agent without `Bash` can change neither; one with it
+// runs as the same user as the harness and could write such a line itself, so root takes no more than the run's limits.
 
 import { createHash } from 'node:crypto';
 import type { SearchUse } from '@ghostaff/harness';
@@ -43,21 +44,27 @@ export const MAX_LINKS = 500;
 export const MAX_GIVEN = 40_000;
 const MAX_FOUND = 5_000;
 const MAX_URL = 2_000;
+/** Each request asks its maker for one search. */
+const MAX_CHARGED = 5;
 
 /** An address as it is compared: whole, without what stays in the browser (`#…`). Null when it is not a web one. */
 export function canonical(url: string): string | null {
   const u = URL.parse(url.trim());
   if (!u || !/^https?:$/.test(u.protocol)) return null;
   u.hash = '';
-  return u.href;
+  return u.href.replace(/%[0-9a-f]{2}/gi, (c) => c.toUpperCase());
 }
+
+/** What often ends an address in a table, a list or a quotation, though an address may hold it: both readings count. */
+const MAY_END = /[\],|”“…]/;
 
 /** The addresses written in a text, each with and without the punctuation that follows it. */
 export function addressesIn(text: string): Set<string> {
   const all = new Set<string>();
   for (const [whole] of text.matchAll(/https?:\/\/[^\s<>"`]+/gi)) {
-    // `[https://a.es](https://a.es)` is one run of characters.
-    for (let url of new Set([whole, whole.split(']')[0]!])) {
+    // `[https://a.es](https://a.es)` and `https://a.es,https://b.es` are one run of characters each.
+    const runs = [whole, ...whole.split(/(?=https?:\/\/)/i)].flatMap((r) => [r, r.split(MAY_END)[0]!]);
+    for (let url of new Set(runs.flatMap((r) => [r, r.replaceAll('&amp;', '&')]))) {
       for (;;) {
         const c = canonical(url);
         if (c) all.add(c);
@@ -104,7 +111,7 @@ export const webEvent = (d: WebDid): Record<string, unknown> => ({
 });
 
 /** Root's count. `used` is of this execution alone: an earlier one reported its own. */
-export function webTracker(start: WebState): { state: WebState; used(): SearchUse | null; line(line: string): void } {
+export function webTracker(start: WebState, most: Pick<WebSpec, 'searches' | 'pages'>): { state: WebState; used(): SearchUse | null; line(line: string): void } {
   const state: WebState = { ...start, given: start.given.slice(-MAX_GIVEN) };
   let used: SearchUse | null = null;
   return {
@@ -119,13 +126,13 @@ export function webTracker(start: WebState): { state: WebState; used(): SearchUs
         return;
       }
       if (!isObject(e) || e.type !== 'system' || e.subtype !== 'web') return;
-      if (e.did === 'page') state.opened++;
-      if (e.did !== 'search') return;
+      if (e.did === 'page' && state.opened < most.pages) state.opened++;
+      if (e.did !== 'search' || state.searched >= most.searches) return;
       state.searched++;
       state.given = [...new Set([...state.given, ...keysOf(urls(e.found, MAX_FOUND))])].slice(-MAX_GIVEN);
       if (typeof e.model !== 'string') return;
       const tokens = tokensFromUsage(e.usage);
-      const searches = isCount(e.searches, 100) ? e.searches : 0;
+      const searches = isCount(e.searches, MAX_CHARGED) ? e.searches : 0;
       used = { model: e.model, tokens: used ? addTokens(used.tokens, tokens) : tokens, searches: (used?.searches ?? 0) + searches };
     },
   };

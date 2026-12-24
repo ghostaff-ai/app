@@ -378,7 +378,9 @@ export function builtInTools(ctx: ToolsContext, allowed: string[]): JobTools {
         const type = res.headers.get('content-type') ?? '';
         if (type && !/^(text\/|application\/([\w.+-]*(json|xml|javascript)))/i.test(type)) {
           await res.body?.cancel();
-          throw new ToolError(`No es una página de texto (${/^[\w.+-]+\/[\w.+-]+(?=\s*(;|$))/.exec(type)?.[0] ?? 'de un tipo que no dice bien'}): bájala con curl si la necesitas.`);
+          // Never the server's own words: they would reach the agent outside the marks.
+          const kind = /^application\/pdf\b/i.test(type) ? 'un PDF' : (/^(image|audio|video|font)\//i.exec(type)?.[1]?.toLowerCase() ?? 'otro tipo de archivo');
+          throw new ToolError(`No es una página de texto (${kind}): bájala con curl si la necesitas.`);
         }
         const body = await bounded(res, MAX_READ_BYTES);
         const page = /html/i.test(type) ? convert(body, { wordwrap: false, selectors: [{ selector: 'img', format: 'skip' }] }) : body;
