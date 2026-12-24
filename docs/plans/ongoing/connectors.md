@@ -165,7 +165,7 @@ Checked on 2026-11-19 and not added here: Asana, HubSpot, Xero, DocuSign, Zoom a
 - [ ] Google Drive, reading — reading every file is a restricted scope, so only files the person picks (Google Picker)
 - [ ] Gmail, reading (invoices, notices) — restricted scope: CASA every year, 499–5,400 USD
 - [~] Google Analytics (GA4 reports: visits, where they come from, pages) — its own read-only card (`analytics.readonly`), our own tools rather than Google's server; Admin and Data APIs enabled 2026-11-19
-- [~] Microsoft 365 (Outlook mail and drafts, calendar, OneDrive and Excel) — our own tools over Graph (Microsoft's Work IQ server needs a Copilot licence and an admin); scopes a person consents to alone, never `Mail.Send`; waits for our Entra app
+- [~] Microsoft 365 (Outlook mail and drafts, calendar, OneDrive and Excel) — our own tools over Graph (Microsoft's Work IQ server needs a Copilot licence and an admin); scopes a person consents to alone, never `Mail.Send`; waits for our Entra app. Álvaro hit this on 2026-12-20 connecting his personal Hotmail (agent-mail reads it only because it has its own Entra app on his machine, which Ghostaff can't borrow). Registering ours needs no Microsoft review: personal accounts consent to an unverified app with a warning, so it is ~10 minutes of a founder signing in at entra.microsoft.com (settings in «microsoft» below), then `scripts/connector-app.sh` for beta; publisher verification only matters for customers' work accounts
 - [~] HubSpot — `mcp.hubspot.com` (beta); waits for our MCP connector app
 - [ ] Meta Ads — read only; our Meta app
 - [ ] Google Ads — read only; Google's official server, run by us
