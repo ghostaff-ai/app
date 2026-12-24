@@ -9,6 +9,7 @@ import { EmojiPicker } from '@/components/chat/EmojiPicker';
 import { clock, LiveWave } from '@/components/chat/RecordingBar';
 import { UnsentNotePlayer } from '@/components/chat/UnsentNotePlayer';
 import { ArrowUp, Camera, CaretLeft, CaretUp, Eye, FileText, Icon, ImageSquare, LockSimple, Microphone, Paperclip, Pause, PaperPlaneRight, Smiley, Trash } from '@/components/icons';
+import { Announced } from '@/components/ui';
 import type { AttachKind, ReadyFile } from '@/lib/attach';
 import { tap } from '@/lib/haptics';
 import { holdMove, holdRelease } from '@/lib/hold';
@@ -362,7 +363,7 @@ export function Composer({
         </View>
       ) : null}
       {above}
-      {error ? <Text className="mb-1 ml-3 text-footnote text-no">No se ha enviado. {error}</Text> : null}
+      {error ? <Announced className="mb-1 ml-3 text-footnote text-no">No se ha enviado. {error}</Announced> : null}
       {passwordNote ? (
         <Text testID="password-note" accessibilityLiveRegion="polite" className="mb-1 ml-3 text-footnote text-muted">
           {passwordNote}
@@ -375,7 +376,7 @@ export function Composer({
       ) : null}
       {voice.error ? (
         <View className="mb-1 ml-3 flex-row flex-wrap items-center gap-x-3">
-          <Text className="text-footnote text-no">{voice.error}</Text>
+          <Announced className="text-footnote text-no">{voice.error}</Announced>
           {voice.error === DENIED && Platform.OS !== 'web' ? (
             <Pressable accessibilityRole="button" accessibilityLabel="Abrir ajustes" onPress={() => void Linking.openSettings()} hitSlop={8} className="active:opacity-70">
               <Text className="text-footnote text-ink underline">Abrir ajustes</Text>

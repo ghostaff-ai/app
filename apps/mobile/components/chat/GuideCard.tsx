@@ -2,6 +2,7 @@ import { type CatalogueConnector, CONNECTORS, type GuidePart } from '@ghostaff/s
 import { type ReactNode, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, Text, View } from 'react-native';
 import { ConnectorLogo } from '@/components/connections/ConnectorLogo';
+import { Announced } from '@/components/ui';
 import { eitherOf } from '@/lib/guide';
 import type { GuideControls } from '@/lib/hooks/useGuideCards';
 
@@ -110,9 +111,9 @@ export function GuideCard({ guide, controls, writing = false }: { guide: GuidePa
       {actions ? <View className="mt-3 flex-row gap-2">{actions}</View> : null}
       {note ? <Text className="mt-2 text-caption text-muted">{note}</Text> : null}
       {error ? (
-        <Text accessibilityLiveRegion="polite" className="mt-2 text-caption text-no">
+        <Announced className="mt-2 text-caption text-no">
           {error}
-        </Text>
+        </Announced>
       ) : null}
     </View>
   );

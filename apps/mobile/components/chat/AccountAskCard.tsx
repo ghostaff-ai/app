@@ -6,6 +6,7 @@ import { ConnectorLogo } from '@/components/connections/ConnectorLogo';
 import { MailboxForm } from '@/components/connections/MailboxForm';
 import { MailSourceConnect } from '@/components/connections/MailSourcePage';
 import { TradeRepublicForm } from '@/components/connections/TradeRepublicForm';
+import { Announced } from '@/components/ui';
 import { type AskControls, isBankAsk, isLoginAsk, isMailboxAsk, isMailSourceAsk } from '@/lib/hooks/useAccountAsks';
 
 // An agent asking for an account it lacks (docs/plans/ongoing/connector-in-
@@ -192,9 +193,9 @@ export function AccountAskCard({ ask, controls, writing = false }: { ask: Accoun
       ) : null}
       {cannot && !done ? <Text className="mt-2 text-caption text-muted">{cannot}</Text> : null}
       {error ? (
-        <Text accessibilityLiveRegion="polite" className="mt-2 text-caption text-no">
+        <Announced className="mt-2 text-caption text-no">
           {error}
-        </Text>
+        </Announced>
       ) : null}
     </View>
   );

@@ -147,7 +147,7 @@ export default function Guia() {
           ) : null}
 
           {g.error ? (
-            <View accessibilityLiveRegion="polite">
+            <View>
               <ErrorText>{g.error}</ErrorText>
               {g.retryable ? (
                 <View className="mt-2">
@@ -166,7 +166,7 @@ export default function Guia() {
                   <Button label="Aprobar" busy={g.busy === 'approve'} disabled={g.busy !== null} onPress={() => void g.decide('approve')} />
                   <Button label="Rechazar" variant="secondary" busy={g.busy === 'reject'} disabled={g.busy !== null} onPress={() => void g.decide('reject')} />
                   {g.decideError ? (
-                    <View accessibilityLiveRegion="polite">
+                    <View>
                       <ErrorText>{g.decideError}</ErrorText>
                     </View>
                   ) : null}

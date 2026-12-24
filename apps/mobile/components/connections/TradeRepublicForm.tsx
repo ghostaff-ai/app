@@ -2,7 +2,7 @@ import { connectorFor } from '@ghostaff/shared';
 import { confirmLogin, connectLogin, EngineError, reloginLogin } from '@ghostaff/shared/services';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Text, View } from 'react-native';
-import { Button, ErrorText, Field } from '@/components/ui';
+import { Announced, Button, ErrorText, Field } from '@/components/ui';
 import { accountErrorCode } from '@/lib/connections';
 import { success } from '@/lib/haptics';
 import { reloadConnections, useEngine } from '@/lib/hooks/useConnections';
@@ -168,9 +168,9 @@ export function TradeRepublicForm({
   if (step === 'unfinished') {
     return (
       <View>
-        <Text accessibilityLiveRegion="polite" className="text-base leading-[22px] text-no">
+        <Announced className="text-base leading-[22px] text-no">
           {error}
-        </Text>
+        </Announced>
         <View className="mt-3">
           <Button label="Volver a intentarlo" variant="secondary" onPress={() => void finish()} />
         </View>
@@ -192,9 +192,9 @@ export function TradeRepublicForm({
   if (step === 'expired') {
     return (
       <View>
-        <Text accessibilityLiveRegion="polite" className="text-base leading-[22px] text-no">
+        <Announced className="text-base leading-[22px] text-no">
           {error ?? 'No lo aprobaste a tiempo.'}
-        </Text>
+        </Announced>
         <View className="mt-3">
           <Button
             label="Volver a intentarlo"

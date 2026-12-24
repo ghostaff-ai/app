@@ -2,7 +2,7 @@ import { listBanks } from '@ghostaff/shared/services';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import { CaretRight, Icon } from '@/components/icons';
-import { SearchField } from '@/components/ui';
+import { Announced, SearchField } from '@/components/ui';
 import { bankErrorMessage, banksInOrder, matchBanks } from '@/lib/banks';
 import { useEngine } from '@/lib/hooks/useConnections';
 import { usePalette } from '@/lib/theme';
@@ -44,9 +44,9 @@ export function BankPicker({
 
   if (error)
     return (
-      <Text accessibilityLiveRegion="polite" className="text-footnote text-no">
+      <Announced className="text-footnote text-no">
         {error}
-      </Text>
+      </Announced>
     );
   if (!banks) return <ActivityIndicator accessibilityLabel="Buscando los bancos" className="py-3" />;
 

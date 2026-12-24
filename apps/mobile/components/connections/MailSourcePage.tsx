@@ -5,7 +5,7 @@ import { useState } from 'react';
 import { Text, View } from 'react-native';
 import { ConnectorLogo } from '@/components/connections/ConnectorLogo';
 import { CheckCircle, Icon, LockSimple, WarningCircle } from '@/components/icons';
-import { Button, ErrorText, ListRow, ListSection, Notice } from '@/components/ui';
+import { Announced, Button, ErrorText, ListRow, ListSection, Notice } from '@/components/ui';
 import { success } from '@/lib/haptics';
 import { reloadConnections, useConnections, useEngine } from '@/lib/hooks/useConnections';
 import { CONNECTED_NOTE, investmentErrorMessage, mailboxesOf, sourceMailbox } from '@/lib/investments';
@@ -172,9 +172,9 @@ export default function MailSourcePage({ provider }: { provider: AccountProvider
       {note ? (
         <View className="mt-5 flex-row items-start rounded-2xl bg-card px-4 py-3.5">
           <Icon icon={note.ok ? CheckCircle : WarningCircle} color={note.ok ? c.ink : c.no} size={20} />
-          <Text accessibilityLiveRegion="polite" className={`ml-2.5 flex-1 text-base ${note.ok ? 'text-ink' : 'text-no'}`}>
+          <Announced className={`ml-2.5 flex-1 text-base ${note.ok ? 'text-ink' : 'text-no'}`}>
             {note.text}
-          </Text>
+          </Announced>
         </View>
       ) : null}
 
