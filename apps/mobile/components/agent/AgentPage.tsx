@@ -3,7 +3,7 @@ import { useUnsaid } from '@/components/chat/ChatError';
 import type { Agent, ChatMessage } from '@ghostaff/shared';
 import { agentJob, answerPhotoProposal } from '@ghostaff/shared/services';
 import { router, useFocusEffect } from 'expo-router';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { ScrollView, Text, View } from 'react-native';
 import { AgentCollections } from '@/components/collection/CollectionView';
 import { DecisionCard } from '@/components/DecisionCard';
@@ -17,6 +17,7 @@ import type { AgentOverview } from '@/lib/hooks/useAgentOverview';
 import { useCollections } from '@/lib/hooks/useCollections';
 import { useEngine } from '@/lib/hooks/useConnections';
 import { inboxChanged } from '@/lib/hooks/useDecisions';
+import { useWhenChatMoves } from '@/lib/hooks/useWhenChatMoves';
 import { useIsDesktop } from '@/lib/layout';
 import { departmentUnlessNamed } from '@/lib/team';
 import { agentTag } from '@/lib/team/status';
@@ -30,9 +31,10 @@ const LOOK_AGAIN_MS = 15_000;
 // for you from it (tap one to answer it), its collections (a board by stage, sede-and-trays.md) and what
 // its runs of the last week say they did. It is the other side of the agent's chat (chat/[agent].tsx): a
 // swipe away on a phone, where its widgets come first, and beside it on a desktop, under the agent live in
-// 3D (drag to spin it, tap to make it hop).
+// 3D (drag to spin it, tap to make it hop). On a phone it is mounted out of sight beside the chat, so it draws only
+// when something of its own changes (memo).
 
-export function AgentPage({
+export const AgentPage = memo(function AgentPage({
   agent,
   level,
   overview,
@@ -52,9 +54,9 @@ export function AgentPage({
   chatError: string | null;
   /**
    * Changes when something moves in the chat beside it (that screen stays in focus the whole time):
-   * the page reads again what waits, what it did and its photo.
+   * the page reads again what waits, what it did and its photo. Null while the chat's history loads.
    */
-  refreshKey: string;
+  refreshKey: string | null;
 }) {
   const [focused, setFocused] = useState(true);
   const engine = useEngine();
@@ -66,26 +68,29 @@ export function AgentPage({
   const desktop = useIsDesktop();
   const { reload: reloadOverview } = overview;
   const { reload: reloadCollections } = collections;
+  const reload = useCallback(() => {
+    void reloadOverview();
+    void reloadCollections();
+  }, [reloadOverview, reloadCollections]);
   useFocusEffect(
     useCallback(() => {
       setFocused(true);
-      void reloadOverview();
-      void reloadCollections();
+      reload();
       return () => setFocused(false);
-    }, [reloadOverview, reloadCollections]),
+    }, [reload]),
   );
-  useEffect(() => {
-    void reloadOverview();
-    void reloadCollections();
-  }, [refreshKey, reloadOverview, reloadCollections]);
+  useWhenChatMoves(agent.id, refreshKey, reload);
 
   const unsaid = useUnsaid();
   const asks = useMemo(() => (chatError ? [] : pendingWidgetAsks(messages, agent.id, new Date())), [chatError, messages, agent.id]);
-  // Read on each tick, not only when a message arrives: the minutes are what end it.
+  // Asked again on each tick, not only when a message arrives: the minutes are what end it, and nothing else may draw the page.
   const lately = askedLately(messages, new Date());
+  const [, drawAgain] = useReducer((n: number) => n + 1, 0);
+  const messagesNow = useRef(messages);
+  messagesNow.current = messages;
   useEffect(() => {
     if (!lately || !focused) return;
-    const t = setInterval(() => void reloadOverview(), LOOK_AGAIN_MS);
+    const t = setInterval(() => (askedLately(messagesNow.current, new Date()) ? void reloadOverview() : drawAgain()), LOOK_AGAIN_MS);
     return () => clearInterval(t);
   }, [lately, focused, reloadOverview]);
 
@@ -94,7 +99,11 @@ export function AgentPage({
   const photo = overview.photo;
   const proposal = photo?.proposal ?? null;
   // The widget it proposes is answered up among its widgets: not a second time here.
-  const waiting = proposal ? overview.waiting.filter((d) => !d.proposal) : overview.waiting;
+  const proposing = !!proposal;
+  const cards = useMemo(
+    () => overview.waiting.filter((d) => !proposing || !d.proposal).map((d) => <DecisionCard key={d.id} decision={d} onPress={() => router.push(decisionHref(d))} />),
+    [overview.waiting, proposing],
+  );
   const answer = async (a: 'add' | 'decline') => {
     if (!proposal || !engine) return;
     setAnswering(true);
@@ -149,12 +158,10 @@ export function AgentPage({
         onChanged={reloadOverview}
       />
 
-      {waiting.length > 0 ? (
+      {cards.length > 0 ? (
         <View testID="agent-waiting" className="mt-5">
-          <Text className="mb-2 ml-1 text-footnote text-muted">{waiting.length === 1 ? 'Te espera' : 'Te esperan'}</Text>
-          {waiting.map((d) => (
-            <DecisionCard key={d.id} decision={d} onPress={() => router.push(decisionHref(d))} />
-          ))}
+          <Text className="mb-2 ml-1 text-footnote text-muted">{cards.length === 1 ? 'Te espera' : 'Te esperan'}</Text>
+          {cards}
         </View>
       ) : null}
 
@@ -178,4 +185,4 @@ export function AgentPage({
       <ErrorText>{unsaid(chatError) ?? (answerError && !proposal ? answerError : null)}</ErrorText>
     </ScrollView>
   );
-}
+});

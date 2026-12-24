@@ -108,6 +108,8 @@ export function Widgets({
     }
     onEdited?.(c.op);
     await onChanged();
+    // Read again: what the photo says is what shows, even when it says the same as before the change.
+    setPending(null);
   };
   const quietly = (c: WidgetChange) =>
     void change(c).catch((e: unknown) => setError(e instanceof Error ? e.message : String(e)));

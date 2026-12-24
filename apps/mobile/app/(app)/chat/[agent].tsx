@@ -35,6 +35,7 @@ import { useAgentChat, useMembers, useMyLevels, useTyping, writingReply } from '
 import { useRoutines } from '@/lib/hooks/useRoutines';
 import { useInterview } from '@/lib/hooks/useInterview';
 import { useWaysIn } from '@/lib/hooks/useWaysIn';
+import { useWhenChatMoves } from '@/lib/hooks/useWhenChatMoves';
 import { type WayInControls } from '@/components/chat/WayInCard';
 import { WAY_SCREENS } from '@/lib/waysIn';
 import { shouldOfferInterview } from '@/lib/interviewOffer';
@@ -263,15 +264,18 @@ export default function Chat() {
   const reloadInterview = interview.reload;
   // Read again as the chat moves: a new message, or Dirección's reply finishing (it marks topics as it writes).
   const lastMessage = messages[messages.length - 1];
-  const lastKey = lastMessage ? `${lastMessage.id}:${lastMessage.state}` : '';
-  useEffect(() => {
-    if (isMain) void reloadInterview();
-  }, [isMain, lastKey, reloadInterview]);
+  const lastKey = lastMessage ? `${lastMessage.id}:${lastMessage.state}` : loading ? null : '';
   // Dirección's proposals of ways in (direccion-goes-after-you.md): how each was answered, read as the chat moves.
   const { rows: wayRows, reload: reloadWays, answer: answerWay } = useWaysIn(isMain ? orgId : null);
-  useEffect(() => {
-    if (isMain) void reloadWays();
-  }, [isMain, lastKey, reloadWays]);
+  useWhenChatMoves(
+    agentId,
+    lastKey,
+    useCallback(() => {
+      if (!isMain) return;
+      void reloadInterview();
+      void reloadWays();
+    }, [isMain, reloadInterview, reloadWays]),
+  );
   const waysIn = useMemo<WayInControls | undefined>(
     () =>
       canTalk

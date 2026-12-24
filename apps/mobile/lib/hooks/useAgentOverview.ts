@@ -1,6 +1,6 @@
 import type { AgentPhoto, AgentRun } from '@ghostaff/shared';
 import { getAgentPhoto, listAgentRuns, listWorkingAgents } from '@ghostaff/shared/services';
-import { useCallback, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import { useInbox } from '@/lib/hooks/useDecisions';
 import { supabase } from '@/lib/supabase';
 
@@ -10,6 +10,9 @@ import { supabase } from '@/lib/supabase';
 /** How far back «Últimamente» looks. */
 const RECENT_DAYS = 7;
 
+/** What was shown, when what was just read says the same: a read that changed nothing draws nothing. */
+const unlessSame = <T>(read: T) => (shown: T): T => (JSON.stringify(shown) === JSON.stringify(read) ? shown : read);
+
 export type AgentOverview = ReturnType<typeof useAgentOverview>;
 
 export function useAgentOverview(orgId: string | null, agentId: string | undefined) {
@@ -18,6 +21,9 @@ export function useAgentOverview(orgId: string | null, agentId: string | undefin
   const [working, setWorking] = useState(false);
   const [photo, setPhoto] = useState<AgentPhoto | null>(null);
   const { reload: reloadInbox } = inbox;
+  // The agent being shown: an answer for one you already left is dropped.
+  const current = useRef(agentId);
+  current.current = agentId;
 
   const reload = useCallback(async () => {
     if (!orgId || !agentId) return;
@@ -29,11 +35,13 @@ export function useAgentOverview(orgId: string | null, agentId: string | undefin
       listWorkingAgents(supabase, orgId).catch(() => new Set<string>()),
       getAgentPhoto(supabase, agentId).catch(() => null),
     ]);
-    setRuns(recent);
+    if (current.current !== agentId) return;
+    setRuns(unlessSame(recent));
     setWorking(busy.has(agentId));
-    setPhoto(kept);
+    setPhoto(unlessSame(kept));
   }, [orgId, agentId, reloadInbox]);
 
-  const waiting = inbox.decisions.filter((d) => !d.answer && d.agent?.id === agentId);
-  return { waiting, runs, working, photo, reload };
+  const { decisions } = inbox;
+  const waiting = useMemo(() => decisions.filter((d) => !d.answer && d.agent?.id === agentId), [decisions, agentId]);
+  return useMemo(() => ({ waiting, runs, working, photo, reload }), [waiting, runs, working, photo, reload]);
 }
