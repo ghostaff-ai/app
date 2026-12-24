@@ -255,6 +255,23 @@ describe('how much a chat reads again', () => {
     expect(asked()).toEqual([300]);
   });
 
+  it('all of it when only a read asked for before the last drop has come', async () => {
+    await open();
+    let answer!: (ms: ChatMessage[]) => void;
+    mockList.mockImplementationOnce(() => new Promise((r) => (answer = r)));
+    await act(async () => mockTrouble());
+    await act(async () => mockLive());
+    mockList.mockImplementationOnce(async () => {
+      throw new TypeError('Failed to fetch');
+    });
+    await act(async () => mockTrouble());
+    await act(async () => mockLive());
+    await act(async () => answer(mockStored));
+    asked();
+    await act(async () => mockLive());
+    expect(asked()).toEqual([300]);
+  });
+
   it('all of it when more was missed than the newest bring, even with the latest on screen', async () => {
     const { result } = await open();
     asked();
