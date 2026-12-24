@@ -77,9 +77,6 @@ importers:
       tsx:
         specifier: ^4.23.15
         version: 4.23.15
-      undici:
-        specifier: ^6.29.1
-        version: 6.29.1
       yazl:
         specifier: ^3.3.1
         version: 3.3.1
@@ -393,6 +390,9 @@ importers:
       openai:
         specifier: ^7.67.0
         version: 7.67.0(google-auth-library@11.3.4)(undici@6.29.1)(ws@8.22.2)(zod@4.6.7)
+      undici:
+        specifier: ^6.29.1
+        version: 6.29.1
     devDependencies:
       '@types/node':
         specifier: ^22.10.0
@@ -8322,7 +8322,9 @@ snapshots:
       metro-runtime: 0.87.1
     transitivePeerDependencies:
       - '@babel/core'
+      - bufferutil
       - supports-color
+      - utf-8-validate
 
   '@react-native/normalize-colors@0.74.89': {}
 

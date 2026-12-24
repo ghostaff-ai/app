@@ -25,7 +25,7 @@ import { type ChatAgent, type ChatDeps, type Resumable, resumeAs } from './chat'
 import { type Membership, Refusal, requireOwner } from './connections';
 import { type CheckValues, checkLanding, type GuidedSecret, type GuidedSettings, type GuidedStore, secretFrom, secretOf } from './guidedAccounts';
 import { GuideInputError, type GuideHistoryEntry, type GuideModelDeps, MAX_PHOTO_BYTES, nextStep, validateGuidePhoto } from './guideModel';
-import { fetchPublic } from './publicFetch';
+import { fetchPublic } from '@ghostaff/harness';
 import { type AgentTools, step, type ToolOutcome, type ToolSpec } from './tools';
 import { guidedSecretName, type Vault } from './vault';
 import { log, nameOnly } from './log';

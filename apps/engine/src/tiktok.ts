@@ -8,11 +8,11 @@
 // only public https hosts, never an IP, localhost or an internal name, and
 // never more than MAX_VIDEO_BYTES. The name check is the first line; the
 // download goes through fetchPublic, which also refuses a public name whose
-// addresses are private, at the moment it connects (publicFetch.ts).
+// addresses are private, at the moment it connects (`fetchPublic`).
 
 import type { AccountGrant, OAuthProvider } from './accounts';
 import { AccountGone, randomToken } from './accounts';
-import { fetchPublic } from './publicFetch';
+import { fetchPublic } from '@ghostaff/harness';
 import { clip, type Tool, type ToolContext, ToolError } from './tools';
 
 export const TIKTOK_SCOPES = {

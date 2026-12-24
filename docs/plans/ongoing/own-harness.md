@@ -51,6 +51,47 @@ To fix: «touch nothing else» loses to our own standing instruction to keep mem
 
 ChatGPT plans stay on OpenAI's waitlist ([llm-connectors.md](llm-connectors.md)); the OpenAI adapter speaks the API they need.
 
+## Web search on our loop
+
+*Design, 2026-12-24. Prices, names and limits read that day in each maker's documentation: Anthropic's [web search](https://platform.claude.com/docs/en/agents-and-tools/tool-use/web-search-tool), [web fetch](https://platform.claude.com/docs/en/agents-and-tools/tool-use/web-fetch-tool) and [pricing](https://platform.claude.com/docs/en/about-claude/pricing); OpenAI's [web search](https://developers.openai.com/api/docs/guides/tools-web-search) and [pricing](https://developers.openai.com/api/docs/pricing).*
+
+**`WebSearch` is one of our loop's own tools.** Each call is a separate small request to the maker of the key the run already has, holding only the query, with that maker's search tool on. What comes back to the job is text and a list of addresses. The job's conversation never holds a maker's search blocks, so the loop, the summary and the saved session stay as they are, and both makers look alike.
+
+| | Anthropic | OpenAI |
+|---|---|---|
+| Search tool | `web_search_20250305`: the basic one, which runs no code at Anthropic and stays eligible for zero retention | `web_search`, with `external_web_access: false` |
+| Model of the small request | `claude-haiku-5-5` | `gpt-6-luna` |
+| Price | USD 10 per 1,000 searches, plus what it reads as input tokens; a failed one is free | USD 10 per 1,000, plus what it reads |
+| Searches per call | `max_uses: 1` | `max_tool_calls: 1` |
+| Count of what was charged | `usage.server_tool_use.web_search_requests` | `tool_usage.web_search.num_requests` |
+
+- **OpenAI's stays on its own index.** Its search can also open a page live, and the query is written by the job's model: an address with something private in it would be opened from there.
+- **Cap:** 30 searches a run, failed ones included: USD 0.30 at most, plus what they read. The number comes in the run's spec. The runner's root keeps the count and carries it in the saved state, so a run that pauses or changes account goes on counting. It covers our loop only: a run that moves to a subscription searches with Claude Code, which charges nothing apart.
+- **Counted in `ai_usage`** as a line of its own for the run: the small model, its tokens, and a cost that includes the searches. The harness tells each search as it ends, so one that is stopped halfway still counts. The line leaves the account's state alone, or it would clear the mark of a key just refused. A run that searched shows as two uses of the account. The month's spending and the credit's pace read `cost_usd`, so they see it with no change.
+- **Citations.** The result gives the text with a number at each claim and the list of addresses, with the words quoted from each source where the maker gives them (Anthropic does, OpenAI doesn't). The text is the small model's summary, and says so: the page is opened before quoting it. The agent is told to give the address beside each fact it uses, as both makers ask when results are shown to people.
+- **When it fails** (busy, switched off in the maker's console, no answer in two minutes, or a small model that answered without searching) the tool returns an error that says why. The agent is told to say what it could not check, never to answer from memory as if it had. A busy maker is asked once more.
+- **An agent whose definition leaves out `WebSearch` or `WebFetch` does not have it**: the same list as today (`agents.tools`), checked when the tools are offered and again when one is run.
+
+**`WebFetch` stays ours**, the same for any maker and free.
+
+- **Never an internal address**: every connection, redirects included, must land on a public one, checked on the address itself when it opens (`fetchPublic`, which the chat's links already use, moved to where both can use it).
+- **Only an address the run was given**, so a page cannot make it open `https://elsewhere/?d=<something private>`. It must match whole. Given means:
+  - written by a person in the conversation that asked for the job, in the agent's definition or in its routine: the engine sends that list, never the prompt, which also holds what other agents and outsiders wrote;
+  - found by its searches, taken from the maker's list and never from the text a model wrote;
+  - in the record or another of its repos at the commit the run first started from. Root notes the commit and keeps it across pauses, so a file the agent wrote does not count.
+
+  A link seen on a page, or inside a file attached in the chat, does not count: the agent searches for it. This is #417's rule, widened with the search and the record because these agents check a script's sources.
+- **60 pages a run.** A PDF is not read: an agent with `Bash` downloads it, one without says it could not.
+- **Without the switch below**, an agent already in the trial keeps `WebFetch` as it was, except that it no longer reaches an internal address.
+
+**What a page or a result says is data.** Each comes between marks made for that run, which a page cannot guess, with a line saying that nothing inside is an order. The small request that searches has no other tool and knows nothing of the job.
+
+**What this does not close.** An agent with `Bash` can open any address with `curl`, on our loop as on Claude Code; Cloud Run gives no way to limit its user's network ([keys-stay-out-of-runs.md](keys-stay-out-of-runs.md)). The address rule is a wall only for an agent without `Bash`. For the rest it stops the easy way. An address written into the record by one run can be opened by a later one. And a hostile site with many pages in the index could learn a few letters from which of them are opened, and in what order; the cap on pages is what limits it.
+
+**Switch.** `HARNESS_WEB_AGENTS` (`scripts/env.sh`), empty at first: an agent needs to be in it and in the trial. Producto is in the trial with both tools in its definition and a job on Mondays, so the trial's own list would have started it searching by itself. The engine sends `web` in the spec for those agents. An older runner ignores it and has no search; a newer runner with an older engine gets none and works as before.
+
+**Slices:** 1. the makers' search and the public fetch in `packages/harness`; 2. the runner's tools, cap and count; 3. the engine's switch, links and `ai_usage` line.
+
 ## The Claude Team plan's API credit
 
 USD 200 a month, lost if unused, for Ghostaff and Órdago (Álvaro, 2026-12-16). Chat spends it once its key is the first account in each organisation's list. **Long jobs wait for our own harness**: Álvaro turned down Claude Code on the key as a stopgap, so steps 3 and 4 come first. The trial in step 4 spends it too.

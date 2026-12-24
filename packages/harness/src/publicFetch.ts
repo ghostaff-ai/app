@@ -36,9 +36,12 @@ for (const [net, prefix] of [
   // IPv4-compatible (deprecated, [::7f00:1] is 127.0.0.1), with :: and ::1 inside it.
   ['::', 96],
   ['64:ff9b::', 96],
+  ['64:ff9b:1::', 48],
   ['100::', 64],
   ['2001::', 23],
   ['2001:db8::', 32],
+  // 6to4, which carries an IPv4 of any kind inside it.
+  ['2002::', 16],
   ['fc00::', 7],
   ['fe80::', 10],
   ['ff00::', 8],

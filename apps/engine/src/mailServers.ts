@@ -13,7 +13,7 @@
 
 import { resolveMx as dnsResolveMx } from 'node:dns/promises';
 import type { MailboxSettings, MailProvider, MailServerLookup } from '@ghostaff/shared';
-import { fetchPublic as realFetchPublic } from './publicFetch';
+import { fetchPublic as realFetchPublic } from '@ghostaff/harness';
 
 export interface LookupDeps {
   /** For Thunderbird's ISPDB, a fixed public host. */

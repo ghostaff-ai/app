@@ -31,7 +31,7 @@ function messageOf(m: ModelTurn): ResponseInputItem {
 }
 
 /** OpenAI counts cached tokens inside its input; ours are apart, as Anthropic's. */
-function tokensOf(u: ResponseUsage | null | undefined): TokenUsage {
+export function tokensOf(u: ResponseUsage | null | undefined): TokenUsage {
   const cacheRead = u?.input_tokens_details?.cached_tokens ?? 0;
   const cacheWrite = u?.input_tokens_details?.cache_write_tokens ?? 0;
   return { input: Math.max(0, (u?.input_tokens ?? 0) - cacheRead - cacheWrite), output: u?.output_tokens ?? 0, cacheRead, cacheWrite };

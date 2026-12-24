@@ -25,7 +25,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { isIP } from 'node:net';
 import { TOOL_CALL_TIMEOUT_MS, timedFetch } from './accounts';
 import { previewOf } from './actions';
-import { fetchPublic, isPublicAddress } from './publicFetch';
+import { fetchPublic, isPublicAddress } from '@ghostaff/harness';
 import { type AgentTools, clip, NO_TOOLS, step, stepKindOf, ToolError, type ToolSpec, WORKING } from './tools';
 import { guidedSecretName, type Vault } from './vault';
 

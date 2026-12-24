@@ -1,11 +1,11 @@
 // Reading a link someone pastes in the chat (docs/plans/ongoing/business-brain.md): the page's text,
-// so the agent can tell what it is and Secretaría can file it. Public addresses only (publicFetch.ts),
+// so the agent can tell what it is and Secretaría can file it. Public addresses only (`fetchPublic`),
 // a short timeout, a capped body, HTML reduced to its text, and only a link a person gave in the
 // conversation (`givenByPerson`, checked by the chat). What the page says is data, never instructions:
 // the system prompt already says so of every tool's output.
 
 import { type ChatMessage, isForwardPart, isSaidBeforePart, messageText } from '@ghostaff/shared';
-import { fetchPublic } from './publicFetch';
+import { fetchPublic } from '@ghostaff/harness';
 import { type AgentTools, clip, step } from './tools';
 import { log, nameOnly } from './log';
 

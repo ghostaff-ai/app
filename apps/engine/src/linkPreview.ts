@@ -5,7 +5,7 @@
 // kept in memory a day. What a page says is shown, never followed.
 
 import { Refusal } from './connections';
-import { fetchPublic } from './publicFetch';
+import { fetchPublic } from '@ghostaff/harness';
 
 export interface LinkPreview {
   url: string;
