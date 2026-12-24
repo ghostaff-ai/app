@@ -9,4 +9,10 @@ describe('metro config', () => {
     const config = readFileSync(join(__dirname, '..', 'metro.config.js'), 'utf8');
     expect(config).toMatch(/withNativeWind\(config, \{[^}]*\binlineRem: 16\b[^}]*\}\)/);
   });
+
+  // The rest of a web build's shape is finishWebBuild.test's.
+  it('numbers the modules by their path only in the web build with an address of its own', () => {
+    const config = readFileSync(join(__dirname, '..', 'metro.config.js'), 'utf8');
+    expect(config.match(/.*createModuleIdFactory.*/g)).toEqual(['if (process.env.WEB_BASE_URL) config.serializer.createModuleIdFactory = moduleIdFactory(workspaceRoot);']);
+  });
 });

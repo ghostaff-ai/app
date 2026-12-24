@@ -1,6 +1,7 @@
 const { getDefaultConfig } = require('expo/metro-config');
 const { withNativeWind } = require('nativewind/metro');
 const path = require('node:path');
+const { moduleIdFactory } = require('./scripts/web-module-ids');
 
 // pnpm monorepo: watch the shared packages and resolve from the hoisted root
 // node_modules (.npmrc shamefully-hoist). Same setup as cultuvilla/app.
@@ -26,6 +27,10 @@ config.resolver.resolveRequest = (context, moduleName, platform) => {
   if (moduleName === 'three') return { type: 'sourceFile', filePath: threeModule };
   return (resolveRequest ?? context.resolveRequest)(context, moduleName, platform);
 };
+
+// Only the web build served at ghostaff.ai/app (`pnpm export:web:hosted`): a package keeps its number from one deploy to
+// the next, so what a browser has of it still serves. Phones and development keep Metro's.
+if (process.env.WEB_BASE_URL) config.serializer.createModuleIdFactory = moduleIdFactory(workspaceRoot);
 
 // A rem is 16 points on a phone, as in the browser. NativeWind's default is 14, which drew
 // every rem-based size about an eighth smaller than designed on iPhone and Android (and only
