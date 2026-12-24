@@ -3,7 +3,7 @@ import { useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { canRunAgents } from '@/lib/connections';
 import { useAgents } from '@/lib/hooks/useAgents';
-import { useMembers, useThreads } from '@/lib/hooks/useChat';
+import { useMembers, useThreads, warmChats } from '@/lib/hooks/useChat';
 import { useConnections } from '@/lib/hooks/useConnections';
 import { useInbox } from '@/lib/hooks/useDecisions';
 import { useFirstHello } from '@/lib/hooks/useFirstHello';
@@ -18,6 +18,10 @@ import { supabase } from '@/lib/supabase';
 
 /** How often the board asks again who is at work while it is on screen. */
 const WORKING_EVERY_MS = 20_000;
+
+/** How many of the latest chats are made ready to open at once, and how long after the board settles. */
+const WARM_CHATS = 8;
+const WARM_AFTER_MS = 1_000;
 
 export function useTeam({ withStatus = false }: { withStatus?: boolean } = {}) {
   const { active } = useActiveOrg();
@@ -63,6 +67,16 @@ export function useTeam({ withStatus = false }: { withStatus?: boolean } = {}) {
     const t = setInterval(() => void reloadWorking(), WORKING_EVERY_MS);
     return () => clearInterval(t);
   }, [withStatus, focused, reloadWorking]);
+
+  useEffect(() => {
+    if (!orgId || !focused || !threads.length) return;
+    let wanted = true;
+    const t = setTimeout(() => void warmChats(orgId, threads.slice(0, WARM_CHATS), () => wanted), WARM_AFTER_MS);
+    return () => {
+      wanted = false;
+      clearTimeout(t);
+    };
+  }, [orgId, focused, threads]);
 
   // Secretaría comes hired with a new space and says hello in her chat once
   // its AI is there (welcome-and-spaces.md); her card then shows it, unread.
