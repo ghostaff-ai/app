@@ -646,7 +646,7 @@ async function main(): Promise<number> {
     }
 
     // A run that had started before and lost its state no longer knows what its clones held then: nothing in them counts.
-    const web = webSpec ? webTracker(webBefore ?? { searched: 0, opened: 0, given: [...written] }) : null;
+    const web = webSpec ? webTracker(webBefore ?? { searched: 0, opened: 0, given: [...written] }, webSpec) : null;
     /** The harness's limits and what it has done so far, in a file of root's the agent can read, not change. */
     const webArgs = () => {
       if (!web || !webSpec) return [];

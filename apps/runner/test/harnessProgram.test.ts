@@ -178,7 +178,7 @@ describe.each([
     turns = [ask, ask, { call: { name: 'WebFetch', input: { url: 'https://malo.es/?d=secreto' } } }, { text: 'Es del 21 %.' }];
     const { lines, code } = await run('¿Qué IVA?', ['--web', file]);
     expect(code).toBe(0);
-    const track = webTracker({ searched: 0, opened: 0, given: [] });
+    const track = webTracker({ searched: 0, opened: 0, given: [] }, { searches: 30, pages: 60 });
     lines.forEach(track.line);
     expect(track.state).toMatchObject({ searched: 1, opened: 0, given: keysOf([PAGE]) });
     expect(track.used()).toMatchObject({ searches: 1, tokens: { input: 900, output: 9 } });
