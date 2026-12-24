@@ -143,7 +143,6 @@ Calls made while building slice 1:
 
 Not done: each one needs Jaime's go or a real device.
 
-- **`SUPABASE_ANON_KEY`** has no value in `scripts/env.sh` (an empty one, with a TODO, keeps the live view off in `deploy-engine.sh`): copy beta's and prod's from the dashboard or EAS.
 - **`SUPABASE_JWT_SECRET`** per project in Secret Manager, with the engine's service account allowed to read it, then the engine redeployed.
 - **Hosted Realtime must accept the HS256 token with role `browser_relay`.** Beta's JWKS lists one ES256 key, so it works only if beta still accepts the legacy secret; if not, import a signing key (`relayToken` is the only place that signs).
 - **The Free plan's 100 messages a second** fits one or two hand-offs at a time; 20 at once need Pro (or the Redis seam).

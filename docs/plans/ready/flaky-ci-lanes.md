@@ -32,6 +32,14 @@ step and its log line. By the agente desarrollo de Ghostaff.
   20 Dec), and pgTAP once on 12 Dec. Runner-side; a retry of that step would absorb it.
 - The other 7 end-to-end reds are flows failing on the emulator (3 of them on `develop`; not chased here).
 
+**2026-12-24, two of those flows fixed.** PR #475, which touches no app code, went red four times:
+- «An owner writes to Dirección…» (three times, at two different swipes; also on feat/send-queue and feat/loading-shapes the
+  day before): the screenshots show the chat as it should be and the swipe not taken. The cause isn't
+  proven; the short swipe also ran 22 px from its message's edge. It now runs through the middle, and each swipe is
+  tried up to three times.
+- «An owner and a teammate write…»: since the chat shows a message at once and sends it behind, the script that writes
+  as the teammate could look for the chat before it existed (57 ms after). It and `agent-reply.js` now wait up to 20 s.
+
 ### What would remove the collisions (for a founder to choose)
 
 1. **`pr:land` renames the branch's own migration** when the integration check says it collides, to the next free

@@ -7,8 +7,16 @@
 // JavaScript.
 const base = SUPABASE_URL || 'http://127.0.0.1:54321';
 const headers = { apikey: SERVICE_ROLE_KEY, Authorization: 'Bearer ' + SERVICE_ROLE_KEY, 'Content-Type': 'application/json' };
+// Waits for the row: the chat shows the owner's message at once and sends it behind (feels-instant.md), and an
+// agent's chat is made by its first message.
 const one = (path, what) => {
-  const rows = json(http.get(base + path, { headers: headers }).body);
+  const until = Date.now() + 20000;
+  let rows = json(http.get(base + path, { headers: headers }).body);
+  while (rows && rows.length === 0 && Date.now() < until) {
+    const next = Date.now() + 250;
+    while (Date.now() < next);
+    rows = json(http.get(base + path, { headers: headers }).body);
+  }
   if (!rows || rows.length !== 1) throw new Error('Expected one ' + what + ', got ' + JSON.stringify(rows));
   return rows[0];
 };

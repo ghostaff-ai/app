@@ -18,11 +18,22 @@ const orgs = get('organizations?select=id&name=eq.' + encodeURIComponent(COMPANY
 if (orgs.length !== 1) throw new Error('Expected one company ' + COMPANY + ', got ' + JSON.stringify(orgs));
 const org = orgs[0].id;
 
-const sent = get(
+// The chat shows a message at once and sends it behind (feels-instant.md), so it may still be on its way here.
+const arrived = function (find) {
+  const until = Date.now() + 20000;
+  let rows = find();
+  while (rows.length === 0 && Date.now() < until) {
+    const next = Date.now() + 250;
+    while (Date.now() < next);
+    rows = find();
+  }
+  return rows;
+};
+const sent = arrived(() => get(
   'messages?select=thread_id&author_kind=eq.person&org_id=eq.' + org +
     '&parts=cs.' + encodeURIComponent(JSON.stringify([{ text: MESSAGE }])) +
     '&order=created_at.desc&limit=1',
-);
+));
 if (sent.length !== 1) throw new Error('No message «' + MESSAGE + '» in ' + COMPANY);
 const thread = sent[0].thread_id;
 const agent = get('agents?select=id,name&id=eq.' + get('threads?select=agent_id&id=eq.' + thread)[0].agent_id)[0];

@@ -70,9 +70,9 @@ case "${1:-}" in
     export LEADS_ORG=
     # Before production opens to anyone: the founders' space there (public-release.md, item 7).
     export REPORTS_ORG=
-    # Public by design. TODO: copy it from supabase.com/dashboard, project ghostaff-prod (krhhndjjqmmkzjmwwazv), Settings,
-    # API Keys, Legacy, anon, or from EAS's `production` SUPABASE_ANON_KEY_PROD. Empty stops a deploy to production (scripts/check-auth-settings.sh).
-    export SUPABASE_ANON_KEY=
+    # Public by design, as on beta. The same value as EAS's `production` SUPABASE_ANON_KEY_PROD (project ghostaff-prod,
+    # Settings, API Keys, Legacy, anon).
+    export SUPABASE_ANON_KEY="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImtyaGhuZGpqcW1ta3pqbXd3YXp2Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTUzMzY5ODMsImV4cCI6MjExMDkxMjk4M30.RLoF4eqv9JAjPBm9iSfCrkBDTK4OwtyQtEx3sdZJrDE"
     ;;
   *)
     echo "usage: source scripts/env.sh beta|prod (got '${1:-}')" >&2

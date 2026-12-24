@@ -55,6 +55,12 @@ expect prod DEPLOYER_SA deployer@ghostaff-prod.iam.gserviceaccount.com
 expect prod FIREBASE_PROJECT ghostaff-prod
 expect prod INSTAGRAM_ACCOUNT_ID ''
 
+# Each environment's public key is its own project's, and never the service_role one, which looks the same (AGENTS.md, rule 3).
+for env in beta prod; do
+  key=$(node -e 'const k=JSON.parse(Buffer.from(process.argv[1].split(".")[1]??"","base64url"));console.log(k.role,k.ref)' "$(value "$env" SUPABASE_ANON_KEY)" 2>/dev/null) || key=unreadable
+  [ "$key" = "anon $(value "$env" SUPABASE_REF)" ] || fail "$env SUPABASE_ANON_KEY: expected its project's anon key, got '$key'"
+done
+
 # A laptop picks a gcloud configuration; CI uses the credentials its auth step set.
 gcloud_home=$(mktemp -d)
 trap 'rm -rf "$gcloud_home"' EXIT
