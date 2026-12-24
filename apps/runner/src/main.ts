@@ -49,6 +49,7 @@ import { servePastRuns } from './pastRuns';
 import { joinRelay } from './relay';
 import { notRestoredNote, restoreState, savesFor, saveState, sessionIdOf } from './resume';
 import { asUsage, type Used, usedBy, usedSince, usedTogether } from './usage';
+import { ADDRESS_GREP, addressesIn, keyOf, type WebFile, type WebState, webTracker } from './web';
 import { buildView, type Replay, replayAsRoot, replayNote, type RootGit } from './sparse';
 import { startStreamer } from './streamer';
 import { type RepoCredential, serveTokens } from './tokens';
@@ -357,6 +358,7 @@ function runClaude(
   args: string[],
   input: string,
   append = false,
+  onLine: (line: string) => void = () => {},
 ): Promise<{ code: number | null; last: string; used: Used | null; rateLimit?: unknown; sessionId: string | null }> {
   return new Promise((resolve, reject) => {
     const written = append && existsSync(transcriptFile) ? statSync(transcriptFile).size : 0;
@@ -381,6 +383,7 @@ function runClaude(
     createInterface({ input: child.stdout }).on('line', (line) => {
       if (!line.trim()) return;
       last = line;
+      onLine(line);
       sessionId = sessionId ?? sessionIdOf(line);
       used = usedTogether(used, usedBy(line));
       Object.assign(limits, limitsOf(line));
@@ -547,6 +550,8 @@ async function main(): Promise<number> {
   }
   // Root's folder (0700): the agent can neither read the transcript nor change what is sent.
   const transcriptDir = mkdtempSync('/tmp/ghostaff-transcript-');
+  const webDir = mkdtempSync('/tmp/ghostaff-web-');
+  chmodSync(webDir, 0o711);
   try {
     const env = gitEnv(ids.home);
     const git = asAgent(ids, env);
@@ -612,10 +617,19 @@ async function main(): Promise<number> {
       ...(viewOf ? [] : [{ name: 'registro', dir: record }]),
       ...others.filter((r) => r.write && cloned.has(r.repo)).map((r) => ({ name: `repos/${r.dir}`, dir: join(reposDir(ids.home), r.dir) })),
     ];
+    // The addresses in the clones as this run found them (web.ts), listed before the agent, or what it had left, is in them.
+    const webSpec = spec.ai && spec.web ? spec.web : null;
+    const written = new Set<string>();
+    for (const dir of webSpec?.first ? [record, ...others.filter((r) => cloned.has(r.repo)).map((r) => join(reposDir(ids.home), r.dir))] : []) {
+      // git's 1 is «none», not a failure; one that fails gives no address, and the run goes on.
+      const text = await output('git', ADDRESS_GREP, { uid: ids.uid, gid: ids.gid, env, cwd: dir, limit: 64 * 1024 * 1024 }).catch(() => '');
+      for (const a of addressesIn(text)) written.add(keyOf(a));
+    }
     // Started again after a pause at the limit: the state it saved back in place, before anything reads the record.
     let resumeSession: string | null = null;
     let resumeNote = '';
     let usedBefore: Used | null = null;
+    let webBefore: WebState | null = null;
     if (spec.resume) {
       const gz = await fetchState();
       if (gz) {
@@ -623,12 +637,26 @@ async function main(): Promise<number> {
           const back = await restoreState({ agent, repos: stateRepos, gz });
           resumeSession = back.sessionId;
           usedBefore = back.used;
+          webBefore = back.web ?? null;
           resumeNote = notRestoredNote(back.notRestored);
         } catch (e) {
           console.error('saved state not put back', crashText(e, secrets));
         }
       }
     }
+
+    // A run that had started before and lost its state no longer knows what its clones held then: nothing in them counts.
+    const web = webSpec ? webTracker(webBefore ?? { searched: 0, opened: 0, given: [...written] }) : null;
+    /** The harness's limits and what it has done so far, in a file of root's the agent can read, not change. */
+    const webArgs = () => {
+      if (!web || !webSpec) return [];
+      const { searches, pages, links } = webSpec;
+      const file = join(webDir, 'web.json');
+      writeFileSync(file, JSON.stringify({ searches, pages, links, ...web.state } satisfies WebFile));
+      chownSync(file, 0, ids.gid);
+      chmodSync(file, 0o640);
+      return ['--web', file];
+    };
 
     // What it pushed from here on is this run's work (leftWork); git's dates are to the second.
     const startedAt = new Date(Math.floor(Date.now() / 1000) * 1000 - 1000).toISOString();
@@ -644,9 +672,10 @@ async function main(): Promise<number> {
         others.some((r) => r.prs && cloned.has(r.repo)) ? `http://127.0.0.1:${tokens.port}` : null,
         held,
         transcript!,
-        args,
+        [...args, ...webArgs()],
         input,
         append,
+        web?.line,
       );
     let ran =
       resumeSession && spec.resume
@@ -701,7 +730,7 @@ async function main(): Promise<number> {
       try {
         // What it used goes with the conversation, whose running total the next execution carries on; without one it starts at zero.
         const carried = saves === 'conversation' ? { sessionId: ran.sessionId, used } : { sessionId: null, used: null };
-        const gz = await saveState({ agent, repos: stateRepos, ...carried, secrets, stage });
+        const gz = await saveState({ agent, repos: stateRepos, ...carried, web: web?.state ?? webBefore, secrets, stage });
         if (gz) await sendState(gz);
       } catch (e) {
         console.error('state not saved', crashText(e, secrets));
@@ -748,6 +777,7 @@ async function main(): Promise<number> {
       return { work: false, code: false };
     });
     const usedNow = usedSince(usedBefore, used);
+    const webUsed = web?.used();
     const notes = [missed, pushNote].filter((n): n is string => !!n);
     await report({
       ok: ok && !pushNote,
@@ -758,6 +788,7 @@ async function main(): Promise<number> {
       noteworthy: !ok || noteworthy(result.text) || opened.length > 0 || notes.length > 0,
       decisions: opened,
       ...(usedNow ? { usage: asUsage(usedNow) } : {}),
+      ...(webUsed ? { web: { model: webUsed.model, searches: webUsed.searches, usage: asUsage(webUsed.tokens) } } : {}),
       rateLimit,
       refused: !ok && accountRefused(last),
       model: spec.model,
@@ -775,6 +806,7 @@ async function main(): Promise<number> {
     accountTools?.close();
     emulator?.close();
     if (mcpDir) rmSync(mcpDir, { recursive: true, force: true });
+    rmSync(webDir, { recursive: true, force: true });
     if (filesDir) rmSync(filesDir, { recursive: true, force: true });
     if (rootDir) rmSync(rootDir, { recursive: true, force: true });
   }

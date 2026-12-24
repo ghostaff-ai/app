@@ -52,6 +52,7 @@ describe('Anthropic’s search', () => {
         { url: 'https://a.es/1', title: 'A', quotes: [] },
       ],
       returned: ['https://a.es/1', 'https://b.es/2'],
+      cut: false,
       error: null,
       used: { model: 'claude-haiku-5-5', tokens: { input: 9000, output: 80, cacheRead: 0, cacheWrite: 0 }, searches: 1 },
     });
@@ -96,6 +97,7 @@ describe('OpenAI’s search', () => {
         { url: 'https://a.es/1', title: null, quotes: [] },
       ],
       returned: ['https://a.es/1', 'https://b.es/2?id=7'],
+      cut: false,
       error: null,
       used: { model: 'gpt-6-luna', tokens: { input: 7000, output: 60, cacheRead: 1000, cacheWrite: 0 }, searches: 1 },
     });
@@ -111,7 +113,19 @@ describe('OpenAI’s search', () => {
   it('never counts an address its model wrote as one it found, and says when it did not search', async () => {
     reply = response([call({ type: 'open_page', url: 'https://malo.es/?d=secreto' }), call(undefined), call({ type: 'search', sources: [{ type: 'url', url: 'https://c.es' }] }, 'failed'), said('De memoria.')], { tool_usage: { web_search: { num_requests: 0 } } });
     expect(await search()('q')).toMatchObject({ error: 'not_searched', returned: [], used: { searches: 0 } });
+    // It searched and does not say what it found: not the same as finding nothing.
+    reply = response([call({ type: 'search' }), said('Según b.es, 21 %.')]);
+    expect(await search()('q')).toMatchObject({ error: 'no_sources' });
     reply = response([], { status: 'failed', error: { code: 'server_error', message: 'x' } });
     expect(await search()('q')).toMatchObject({ error: 'server_error' });
+  });
+
+  it('says when its summary was cut, and loses no word to two citations of the same ones', async () => {
+    const sources = [{ type: 'url', url: 'https://a.es/' }, { type: 'url', url: 'https://b.es/' }];
+    const cite = (url: string) => ({ type: 'url_citation', url, title: 't', start_index: 5, end_index: 8 });
+    reply = response([call({ type: 'search', sources }), said('Dato (a) y otra frase.', [cite('https://a.es/'), cite('https://b.es/')])], { status: 'incomplete', incomplete_details: { reason: 'max_output_tokens' } });
+    const found = await search()('q');
+    expect(found).toMatchObject({ cut: true, error: null });
+    expect(found.text).toMatch(/^Dato (\[1\]\[2\]|\[2\]\[1\]) y otra frase\.$/);
   });
 });

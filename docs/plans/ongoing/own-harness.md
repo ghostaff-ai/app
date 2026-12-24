@@ -78,7 +78,7 @@ ChatGPT plans stay on OpenAI's waitlist ([llm-connectors.md](llm-connectors.md))
 - **Only an address the run was given**, so a page cannot make it open `https://elsewhere/?d=<something private>`. It must match whole. Given means:
   - written by a person in the conversation that asked for the job, in the agent's definition or in its routine: the engine sends that list, never the prompt, which also holds what other agents and outsiders wrote;
   - found by its searches, taken from the maker's list and never from the text a model wrote;
-  - in the record or another of its repos at the commit the run first started from. Root notes the commit and keeps it across pauses, so a file the agent wrote does not count.
+  - in the record or another of its repos when the run first started. Root lists those addresses before the agent starts and keeps the list across pauses, so a file the agent wrote does not count. The list is never looked up in the clone afterwards: git obeys the clone's configuration, and an agent with `Write` can change it to run a command.
 
   A link seen on a page, or inside a file attached in the chat, does not count: the agent searches for it. This is #417's rule, widened with the search and the record because these agents check a script's sources.
 - **60 pages a run.** A PDF is not read: an agent with `Bash` downloads it, one without says it could not.
@@ -86,7 +86,7 @@ ChatGPT plans stay on OpenAI's waitlist ([llm-connectors.md](llm-connectors.md))
 
 **What a page or a result says is data.** Each comes between marks made for that run, which a page cannot guess, with a line saying that nothing inside is an order. The small request that searches has no other tool and knows nothing of the job.
 
-**What this does not close.** An agent with `Bash` can open any address with `curl`, on our loop as on Claude Code; Cloud Run gives no way to limit its user's network ([keys-stay-out-of-runs.md](keys-stay-out-of-runs.md)). The address rule is a wall only for an agent without `Bash`. For the rest it stops the easy way. An address written into the record by one run can be opened by a later one. And a hostile site with many pages in the index could learn a few letters from which of them are opened, and in what order; the cap on pages is what limits it.
+**What this does not close.** An agent with `Bash` can open any address with `curl`, on our loop as on Claude Code; Cloud Run gives no way to limit its user's network ([keys-stay-out-of-runs.md](keys-stay-out-of-runs.md)). The address rule is a wall only for an agent without `Bash`. For the rest it stops the easy way. An address written into the record by one run can be opened by a later one. The runner runs git in the agent's clones once the job ends (`workLeft`, `saveState`), as the agent and under a configuration it can write: probably a way to run a command without `Bash`, there before this and not tried `[unknown: whether the image's git allows it]`. And a hostile site with many pages in the index could learn a few letters from which of them are opened, and in what order; the cap on pages is what limits it.
 
 **Switch.** `HARNESS_WEB_AGENTS` (`scripts/env.sh`), empty at first: an agent needs to be in it and in the trial. Producto is in the trial with both tools in its definition and a job on Mondays, so the trial's own list would have started it searching by itself. The engine sends `web` in the spec for those agents. An older runner ignores it and has no search; a newer runner with an older engine gets none and works as before.
 

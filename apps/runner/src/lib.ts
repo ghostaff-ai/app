@@ -10,6 +10,7 @@ import { MCP_SERVER_NAME } from './accountTools';
 import type { AiKey } from './claudeProxy';
 import { type HeldKeys, isKeyMaker, type KeyMaker } from './keyProxy';
 import { isOpenAiModel } from '@ghostaff/harness';
+import { isWebSpec, type WebSpec } from './web';
 
 /** What the engine gives a run, once (apps/engine/src/runner.ts, RunSpec). */
 export interface RunSpec {
@@ -74,6 +75,8 @@ export interface RunSpec {
   emulator?: boolean;
   /** The conversation's files, to fetch at POST /runs/:id/files into ~/adjuntos/ (attachments.ts). Absent from an engine older than it: none. */
   files?: { path: string; name: string }[];
+  /** On our own harness: it may search the web, within these limits (web.ts). Absent from an engine older than it: no search. */
+  web?: WebSpec | null;
 }
 
 /**
@@ -118,6 +121,8 @@ export interface Report {
   decisions: { id: string; question: string }[];
   /** What this execution used, sub-agents included (usage.ts), for the account's card in Ghostaff. */
   usage?: unknown;
+  /** What its web searches used (web.ts), apart from `usage`: another model's tokens, and searches charged one by one. */
+  web?: { model: string; searches: number; usage: unknown };
   /** The last `rate_limit_info` Claude Code reported: the subscription's 5-hour and weekly limits. */
   rateLimit?: unknown;
   /** Anthropic refused the subscription (accountRefused): the engine moves the run to the next one. */
@@ -254,6 +259,7 @@ export function readSpec(body: unknown): RunSpec {
     (b.accountTools === undefined || typeof b.accountTools === 'boolean') &&
     (b.browser === undefined || typeof b.browser === 'boolean') &&
     (b.emulator === undefined || typeof b.emulator === 'boolean') &&
+    isWebSpec(b.web) &&
     isRecordPaths(record.paths) &&
     isRecordPaths(record.writes) &&
     (record.paths === undefined || record.paths === null) === (record.writes === undefined || record.writes === null) &&

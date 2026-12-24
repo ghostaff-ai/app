@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { recordInstructions, runSkills, skillsIn } from '../src/harness/instructions';
-import { builtInTools, type JobTools, MAX_OUTPUT } from '../src/harness/tools';
+import { builtInTools, type JobTools, MAX_OUTPUT, type ToolsContext } from '../src/harness/tools';
 
 // The tools of a long job on real files and commands.
 
@@ -18,8 +18,8 @@ let home: string;
 let cwd: string;
 const ALL = ['Bash', 'Read', 'Write', 'Edit', 'Glob', 'Grep', 'WebFetch', 'Skill', 'TodoWrite'];
 
-const tools = (allowed = ALL, guard: (c: string, d: string) => string | null = () => null): JobTools =>
-  builtInTools({ cwd, home, env: { PATH: process.env.PATH, HOME: home }, guard, skills: skillsIn(join(cwd, '.claude', 'skills'), () => {}) }, allowed);
+const tools = (allowed = ALL, guard: (c: string, d: string) => string | null = () => null, more: Pick<ToolsContext, 'web' | 'fetch'> = {}): JobTools =>
+  builtInTools({ cwd, home, env: { PATH: process.env.PATH, HOME: home }, guard, skills: skillsIn(join(cwd, '.claude', 'skills'), () => {}), ...more }, allowed);
 
 beforeEach(() => {
   home = realpathSync(mkdtempSync(join(tmpdir(), 'harness-')));
@@ -157,8 +157,10 @@ it('reads a web page as text, and says what is not one', async () => {
   });
   await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
   const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
-  const t = tools();
+  // The server is on this machine, which the real way there refuses.
+  const t = tools(ALL, undefined, { fetch });
   try {
+    expect(await tools().run('WebFetch', { url: `${url}/` })).toMatchObject({ isError: true });
     const page = await t.run('WebFetch', { url: `${url}/` });
     expect(page).toMatchObject({ isError: false, content: expect.stringMatching(/hola[\s\S]*Qué tal/i) });
     expect(page.content).not.toContain('x()');

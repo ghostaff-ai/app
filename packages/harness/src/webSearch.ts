@@ -23,6 +23,8 @@ export interface Found {
   sources: Source[];
   /** The addresses the search itself returned: never one a model wrote. */
   returned: string[];
+  /** The summary stopped before its end. */
+  cut: boolean;
   /** Why there is nothing to trust in `text`, in the maker's word or ours; null when it searched. */
   error: string | null;
   /** What it used, also when it failed. */
@@ -99,6 +101,7 @@ export function anthropicSearch(client: Anthropic, model = ANTHROPIC_SEARCH_MODE
       text: text.trim(),
       sources: sources.list,
       returned: results.map((r) => r.url),
+      cut: answer.stop_reason === 'max_tokens' || answer.stop_reason === 'pause_turn',
       // It may ask again after its one search, which is refused: what the first gave stands.
       error: searched ? (answer.stop_reason === 'refusal' ? 'refused' : null) : (error ?? 'not_searched'),
       used: { model, tokens: tokensFromUsage(answer.usage), searches: answer.usage.server_tool_use?.web_search_requests ?? 0 },
@@ -117,7 +120,13 @@ function unsigned(url: string): string {
 function numbered(part: ResponseOutputText, sources: Sources): string {
   const cited = part.annotations.flatMap((a) => (a.type === 'url_citation' ? [{ ...a, n: sources.number(unsigned(a.url), a.title) }] : []));
   const points = Array.from(part.text);
-  for (const c of cited.sort((a, b) => b.start_index - a.start_index)) points.splice(c.start_index, c.end_index - c.start_index, `[${c.n}]`);
+  let before = points.length;
+  for (const c of cited.sort((a, b) => b.start_index - a.start_index || b.end_index - a.end_index)) {
+    // Two on the same words: the second goes beside the first, taking nothing more out.
+    const end = Math.max(c.start_index, Math.min(c.end_index, before));
+    points.splice(c.start_index, end - c.start_index, `[${c.n}]`);
+    before = c.start_index;
+  }
   return points.join('');
 }
 
@@ -150,21 +159,24 @@ export function openaiSearch(client: OpenAI, model = OPENAI_SEARCH_MODEL): WebSe
     const sources = new Sources();
     const returned: string[] = [];
     let searches = 0;
+    let listed = true;
     let text = '';
     for (const item of answer.output) {
       if (item.type === 'message') for (const part of item.content) if (part.type === 'output_text') text += numbered(part, sources);
       // `action` is missing in some answers, whatever the library's type says.
       if (item.type === 'web_search_call' && item.status === 'completed' && item.action?.type === 'search') {
         searches++;
+        if (!item.action.sources) listed = false;
         returned.push(...(item.action.sources ?? []).map((s) => s.url));
       }
     }
     for (const url of returned) sources.number(url, null);
-    const error = answer.status === 'failed' ? (answer.error?.code ?? 'failed') : searches || returned.length ? null : 'not_searched';
+    const error = answer.status === 'failed' ? (answer.error?.code ?? 'failed') : !searches ? 'not_searched' : listed || returned.length ? null : 'no_sources';
     return {
       text: text.trim(),
       sources: sources.list,
       returned,
+      cut: answer.status === 'incomplete',
       error,
       used: { model, tokens: answer.usage ? tokensOf(answer.usage) : NO_TOKENS, searches: answer.tool_usage?.web_search?.num_requests ?? searches },
     };

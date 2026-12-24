@@ -60,10 +60,12 @@ describe('what a run at its limit is told apart by', () => {
 
 const USED = { tokens: { input: 22, output: 4_000, cacheRead: 600_000, cacheWrite: 50_000 }, running: true };
 
+const WEB = { searched: 4, opened: 2, given: ['AbCdEf-123456_78'] };
+
 describe('the saved state’s manifest', () => {
   const repo = { name: 'registro', branch: 'main', head: SHA, commit: 'b'.repeat(40), bundle: 'repos/0.bundle' };
   it('is read back only when everything in it is what the runner writes', () => {
-    expect(readManifest(JSON.stringify({ version: 1, sessionId: SESSION, repos: [repo], left: ['repos/x'] }))).toEqual({ version: 1, sessionId: SESSION, repos: [repo], left: ['repos/x'], used: null });
+    expect(readManifest(JSON.stringify({ version: 1, sessionId: SESSION, repos: [repo], left: ['repos/x'] }))).toEqual({ version: 1, sessionId: SESSION, repos: [repo], left: ['repos/x'], used: null, web: null });
     for (const used of [{ tokens: { input: 1 }, running: true }, { tokens: { input: -1, output: 0, cacheRead: 0, cacheWrite: 0 }, running: true }, 7]) {
       expect(readManifest(JSON.stringify({ version: 1, sessionId: null, repos: [], left: [], used }))?.used).toBeNull();
     }
@@ -148,7 +150,7 @@ describe('saving and putting back what a run had', () => {
     writeFileSync(join(projects, SESSION, 'subagents', 'agent-1.jsonl'), '{"x":1}\n');
 
     const stage = temp('stage');
-    const gz = await saveState({ agent: me(homeA), repos: [{ name: 'registro', dir: recordA }], sessionId: SESSION, used: USED, secrets: ['sk-ant-oat-secreto-1'], stage });
+    const gz = await saveState({ agent: me(homeA), repos: [{ name: 'registro', dir: recordA }], sessionId: SESSION, used: USED, web: WEB, secrets: ['sk-ant-oat-secreto-1'], stage });
     expect(gz).not.toBeNull();
     // The agent's clone is as it left it.
     expect(git(recordA, homeA, 'status', '--porcelain')).toContain('notas.md');
@@ -162,7 +164,7 @@ describe('saving and putting back what a run had', () => {
     const recordB = join(homeB, 'registro');
     git(homeB, homeB, 'clone', '-q', remote, recordB);
     const back = await restoreState({ agent: me(homeB), repos: [{ name: 'registro', dir: recordB }, { name: 'repos/otro', dir: join(homeB, 'otro') }], gz: gz! });
-    expect(back).toEqual({ sessionId: SESSION, used: USED, notRestored: [] });
+    expect(back).toEqual({ sessionId: SESSION, used: USED, web: WEB, notRestored: [] });
     expect(git(recordB, homeB, 'symbolic-ref', '--short', 'HEAD')).toBe('episodio-12');
     expect(git(recordB, homeB, 'rev-parse', 'HEAD')).toBe(unpushed);
     expect(readFileSync(join(recordB, 'guion.md'), 'utf8')).toBe('v3 a medias\n');
@@ -194,6 +196,6 @@ describe('saving and putting back what a run had', () => {
     writeFileSync(join(clone, 'a.md'), 'b\n');
     const gz = await saveState({ agent: me(homeA), repos: [{ name: 'repos/reels', dir: clone }], sessionId: null, used: null, secrets: [], stage: temp('stage') });
     const homeB = temp('homeB');
-    expect(await restoreState({ agent: me(homeB), repos: [], gz: gz! })).toEqual({ sessionId: null, used: null, notRestored: ['repos/reels'] });
+    expect(await restoreState({ agent: me(homeB), repos: [], gz: gz! })).toEqual({ sessionId: null, used: null, web: null, notRestored: ['repos/reels'] });
   });
 });
