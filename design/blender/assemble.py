@@ -2861,6 +2861,102 @@ def polish(p, rounds):
     print('polished', p.name, rounds)
 
 
+def page_marks(points):
+    """Marks painted on the 3D review page (its db collection `marks`) as Blender points: each
+    {x, y, z, r} (or [x, y, z, r]) is in the part glb's own glTF scene frame, y up and z to the
+    front, which the creator exports from Blender's world with no node transforms, so the point is
+    (x, -z, y) here and r keeps its length."""
+    out = []
+    for m in points:
+        x, y, z, r = (m['x'], m['y'], m['z'], m['r']) if isinstance(m, dict) else m
+        out.append((x, -z, y, r))
+    if not out:
+        raise ValueError('page_marks: no marks given')
+    return np.array(out, dtype=float)
+
+
+def _laplace_solve(K, inside, rhs, x):
+    """Conjugate gradients for K restricted to the `inside` points (K symmetric, positive there
+    once some point outside is held), on each column of x at once."""
+    def A(z):
+        full = np.zeros((len(inside), x.shape[1]))
+        full[inside] = z
+        return K(full)[inside]
+    r = rhs - A(x)
+    d = r.copy()
+    rr = (r * r).sum(0)
+    for _ in range(4 * int(inside.sum()) + 50):
+        Ad = A(d)
+        a = rr / np.maximum((d * Ad).sum(0), 1e-30)
+        x = x + a * d
+        r = r - a * Ad
+        new = (r * r).sum(0)
+        if new.max() < 1e-20:
+            break
+        d = r + new / np.maximum(rr, 1e-30) * d
+        rr = new
+    return x
+
+
+def lift_marks(co, e, w, rounds):
+    """The marked points (w > 0) replaced by a smoothed copy of the part, lifted back to meet the
+    rest where the marks end. Smoothing everywhere takes the dents out but also sinks the whole
+    surface a little; how far each unmarked point sank is known, so that sinking is spread
+    smoothly across the marks (a harmonic fill, every unmarked point held) and added back. The
+    marked patch keeps the part's own curve and meets its edge without a step; blended in by the
+    marks' soft edge."""
+    n = len(co)
+    inside = w > 0
+    deg = np.bincount(e.ravel(), minlength=n).astype(float)
+    def nbr(x):
+        return np.stack([np.bincount(e[:, 0], x[e[:, 1], k], n) + np.bincount(e[:, 1], x[e[:, 0], k], n)
+                         for k in range(x.shape[1])], 1)
+    smooth = co.copy()
+    for _ in range(rounds):
+        smooth += 0.5 * (nbr(smooth) / np.maximum(deg, 1)[:, None] - smooth)
+    sank = co - smooth
+    def K(x):   # graph Laplacian, D - A
+        return deg[:, None] * x - nbr(x)
+    held = sank.copy()
+    held[inside] = 0
+    fill = _laplace_solve(K, inside, -K(held)[inside], sank[inside].copy())
+    out = co.copy()
+    out[inside] += w[inside][:, None] * (smooth[inside] + fill - co[inside])
+    return out
+
+
+def polish_marks(p, marks, rounds=60):
+    """Smooth a part only inside the marked spheres (rows of x, y, z, r in Blender's world): fully
+    within r, fading to nothing at 1.5 r. The rest of the surface stays exactly as it was and holds
+    the patch's edge in place, and so does an open edge (lift_marks). `rounds` of smoothing make
+    the smoothed copy, counted for 20000 triangles as `polish`'s."""
+    weld(p)
+    mw = p.matrix_world
+    co = np.array([(mw @ v.co)[:] for v in p.data.vertices])
+    w = np.zeros(len(co))
+    for x, y, z, r in marks:
+        d = np.linalg.norm(co - (x, y, z), axis=1)
+        w = np.maximum(w, 1 - sm_array(r, 1.5 * r, d))
+    b = bmesh.new()
+    b.from_mesh(p.data)
+    w[[v.index for v in b.verts if v.is_boundary]] = 0
+    b.free()
+    inside = np.flatnonzero(w > 0)
+    if not len(inside):
+        raise ValueError(f'polish_marks: no point of {p.name} lies within its {len(marks)} marks')
+    e = np.zeros(len(p.data.edges) * 2, dtype=np.int64)
+    p.data.edges.foreach_get('vertices', e)
+    e = e.reshape(-1, 2)
+    rounds = max(rounds, round(rounds * len(p.data.polygons) / 20000))
+    pts = lift_marks(co, e, w, rounds)
+    inv = mw.inverted()
+    for i in inside:
+        p.data.vertices[i].co = inv @ Vector(pts[i])
+    p.data.update()
+    print('polished marks', p.name, len(marks), 'marks', len(inside), 'points', rounds, 'rounds')
+    return inside
+
+
 def flat_look(p):
     """One colour all over, the picture's at the middle of its back (as a coat's
     new faces): Tripo painted marks and blotches on the travel pillow."""
@@ -3002,6 +3098,10 @@ def build(src, name):
                     # smoothness (the creator's detailed fit, baked onto the light one, kept the
                     # coats' sleeve dents that the preview had smoothed away); never fewer than given
                     polish(p, max(o['polish'], round(o['polish'] * len(p.data.polygons) / 20000)))
+                if 'marks' in o:
+                    # `marks`: smoothed only where noise was painted on the review page
+                    # (page_marks), from a copy smoothed `marks_rounds` times, so the rest stays
+                    polish_marks(p, page_marks(o['marks']), o.get('marks_rounds', 60))
                 if 'push' in o:
                     # `push`: a plump thing (a travel pillow) hugged by its inner face per
                     # bin still dipped into the body between bins: every point pushed out
