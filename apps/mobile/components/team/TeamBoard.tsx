@@ -8,8 +8,9 @@ import { ChatMenu, type ChatMenuAction, type ChatMenuTarget } from '@/components
 import { OpenDrafts } from '@/components/team/OpenDrafts';
 import { AgentCard, GeneralCard, HireCard } from '@/components/team/TeamCards';
 import { TeamFilterBar, TeamFilterSheet } from '@/components/team/TeamFilters';
+import { TeamShapes } from '@/components/Skeleton';
 import { SpaceButton } from '@/components/SpacesMenu';
-import { EmptyState, ErrorText, Loading, ScreenTitle } from '@/components/ui';
+import { EmptyState, ErrorText, ScreenTitle } from '@/components/ui';
 import { useAuth } from '@/lib/auth/AuthContext';
 import { generalChat } from '@/lib/chat';
 import { draftKey } from '@/lib/drafts';
@@ -73,7 +74,20 @@ export function TeamBoard() {
     }, [reloadCards, reloadMarks]),
   );
   if (!active) return null;
-  if (agents.loading && agents.items.length === 0) return <Loading />;
+  // On a desktop, three cards to a row; on a phone, one under another.
+  const cell = desktop ? { width: '33.333%' as const, padding: 6 } : undefined;
+  const page = { paddingHorizontal: 16, paddingBottom: 24 + bottom, paddingTop: 12 + top, maxWidth: DESKTOP_CONTENT_MAX_WIDTH, width: '100%', alignSelf: 'center' } as const;
+  if (agents.loading && agents.items.length === 0)
+    return (
+      <View className="flex-1 overflow-hidden bg-surface">
+        <View style={page}>
+          <View className="px-1">
+            <ScreenTitle right={desktop ? null : <SpaceButton />}>Equipo</ScreenTitle>
+          </View>
+          <TeamShapes desktop={desktop} cell={cell} />
+        </View>
+      </View>
+    );
 
   const marks = chatMarks.marks;
   const all = teamCards({ agents: agents.items, threads, decisions, working, photos: cards.photos, runs: cards.runs, marks });
@@ -133,14 +147,12 @@ export function TeamBoard() {
     // «Marcar como leído» also reads the chat up to now: its newest word stops being unread.
     if (a.kind === 'unread' && !a.unread) reloadThreads();
   };
-  // On a desktop, three cards to a row; on a phone, one under another.
-  const cell = desktop ? { width: '33.333%' as const, padding: 6 } : undefined;
 
   return (
     <ScrollView
       testID="team-board"
       className="flex-1 bg-surface"
-      contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 24 + bottom, paddingTop: 12 + top, maxWidth: DESKTOP_CONTENT_MAX_WIDTH, width: '100%', alignSelf: 'center' }}
+      contentContainerStyle={page}
       contentInsetAdjustmentBehavior="never"
       refreshControl={<RefreshControl refreshing={false} onRefresh={reload} />}
     >

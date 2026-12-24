@@ -5,8 +5,9 @@ import { Image, ScrollView, View } from 'react-native';
 import { DecisionDeck, DeckToast } from '@/components/DecisionDeck';
 import { SealCheck, WarningCircle } from '@/components/icons';
 import { Cover } from '@/components/player/controls';
+import { EmptyShapes } from '@/components/Skeleton';
 import { SpaceButton } from '@/components/SpacesMenu';
-import { Button, EmptyState, ErrorText, ListRow, ListSection, Loading, Notice, ScreenTitle } from '@/components/ui';
+import { Button, EmptyState, ErrorText, ListRow, ListSection, Notice, ScreenTitle } from '@/components/ui';
 import { useAuth } from '@/lib/auth/AuthContext';
 import { personColour } from '@/lib/chat';
 import { asideLine } from '@/lib/deck';
@@ -72,8 +73,8 @@ export default function Decisiones() {
   const lists = trays.trays.length > 0;
   // «Nada que decidir» is said only once the decisions and the trays have answered; the programmes neither hold it nor
   // stand in for it: they show below when they arrive.
-  if ((deck.loading || trays.loading) && !focus && !lists && !deck.last) return <Loading />;
-  if (deck.loadError)
+  const waiting = (deck.loading || trays.loading) && !focus && !lists && !deck.last;
+  if (deck.loadError && !waiting)
     return (
       <Notice
         icon={WarningCircle}
@@ -119,7 +120,11 @@ export default function Decisiones() {
           {deck.error ??
             (trays.error ? `No hemos podido cargar las bandejas: ${trays.error}` : programs.error ? `No hemos podido cargar los programas: ${programs.error}` : null)}
         </ErrorText>
-        {lists ? (
+        {waiting ? (
+          <View className="flex-1 justify-center">
+            <EmptyShapes />
+          </View>
+        ) : lists ? (
           <ScrollView contentContainerStyle={{ paddingBottom: 12 }}>
             <ListSection header="Bandejas">
               {trays.trays.map((t) => (

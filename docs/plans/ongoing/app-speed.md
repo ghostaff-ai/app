@@ -37,7 +37,7 @@ starts empty and reads everything again, on every visit.
    device for the next launch, per signed-in person, wiped on sign-out): a screen shows what it had at once and
    refreshes underneath. A chat opens with its last messages from the device and the agent's chat id remembered,
    so its messages are read without waiting for the chat row.
-3. **PR 4, timings in the app.** Every spinner times itself (`Loading` in `components/ui.tsx`, `lib/waits.ts`) and
+3. **PR 4, timings in the app.** Every spinner times itself (`Loading` in `components/ui.tsx`, and since step 7 `Skeleton`, `lib/waits.ts`) and
    records a `screen_waited` usage event: the screen, and the wait in steps a person feels (`under_300ms` …
    `over_10s`, or `left` when they went elsewhere first). A screen that showed what it had at once records nothing,
    so the share of a screen's visits that waited is `screen_waited` over `screen_viewed`. `app_opened` records how
@@ -72,3 +72,8 @@ starts empty and reads everything again, on every visit.
    Over-the-air updates don't hold a launch (`fallbackToCacheTimeout: 0`). `app_opened` also counted a sign-in under
    a minute as a slow launch; it no longer does. Still not seen: the time before the app's code runs, and whether a
    launch was on the web or a phone.
+7. **Shapes instead of a spinner (Jaime, 2026-12-23).** Equipo, Decisiones, General and an agent's chat draw the
+   shapes of what is coming where it will be (`components/Skeleton.tsx`), after 300 ms, as most waits are over by
+   then. They time the wait as `Loading` does, so `screen_waited` means what it did. Decisiones draws the shape of
+   «Nada que decidir», what a wait there most often ends in: kept cards and trays show without waiting. Other
+   screens keep the spinner.

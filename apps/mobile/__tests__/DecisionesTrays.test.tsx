@@ -181,9 +181,12 @@ describe('Escuchar in Decisiones', () => {
   it('doesn’t hold what there is to decide until the programmes are read', async () => {
     mockDecisions = [];
     mockTrays = [];
-    mockPrograms = new Promise(() => {});
+    let answer: (list: Program[]) => void = () => {};
+    mockPrograms = new Promise((r) => (answer = r));
     await render(<Decisiones />);
     expect(await screen.findByText('Nada que decidir')).toBeTruthy();
+    // Answered, so the next test doesn't join this read.
+    await act(async () => answer([]));
   });
 
   it('never says «Nada que decidir» for having programmes, before the decisions are read', async () => {
@@ -194,6 +197,10 @@ describe('Escuchar in Decisiones', () => {
     await render(<Decisiones />);
     await act(async () => {});
     expect(screen.queryByText('Nada que decidir')).toBeNull();
+    // What it has shows meanwhile: its title, the programmes, and shapes where the answer will be.
+    expect(screen.getByText('Decisiones')).toBeTruthy();
+    expect(await screen.findByTestId('program-row-La Mesa')).toBeTruthy();
+    expect(screen.getByTestId('skeleton')).toBeTruthy();
     await act(async () => answer([decision]));
     expect(await screen.findByTestId('deck')).toBeTruthy();
   });

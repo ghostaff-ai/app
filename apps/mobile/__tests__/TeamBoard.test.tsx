@@ -198,6 +198,17 @@ describe('TeamBoard', () => {
     expect(screen.queryByTestId('add-agent')).toBeNull();
   });
 
+  it('draws its title and the shapes of the cards until the agents are read', async () => {
+    mockTeam.agents = { items: [], loading: true, error: null };
+    const { rerender } = await render(<TeamBoard />);
+    expect(screen.getByText('Equipo')).toBeTruthy();
+    expect(screen.getByTestId('skeleton')).toBeTruthy();
+    mockTeam = { ...mockTeam, agents: { items: [secretaria], loading: false, error: null } };
+    await rerender(<TeamBoard />);
+    expect(screen.queryByTestId('skeleton')).toBeNull();
+    expect(screen.getByTestId('team-board')).toBeTruthy();
+  });
+
   it('has no General for someone alone', async () => {
     mockTeam.members = [{ userId: 'u1', displayName: 'Jaime', role: 'owner' }];
     await render(<TeamBoard />);
