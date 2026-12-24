@@ -337,3 +337,41 @@ describe('trying a key with its maker first (slice 3)', () => {
     expect(seen).toEqual([{ maker: null, name: 'meta-token', label: 'Token de Meta' }]);
   });
 });
+
+describe('whose a key is, when its words do not say', () => {
+  const ELEVEN = `sk_${'0a'.repeat(24)}`;
+  const EAA = `EAA${'b7'.repeat(40)}`;
+  const makerOf = (t: ReturnType<typeof setup>, name: string) => t.secrets.rows.get(`${ORG}/${name}`)?.maker;
+
+  it('is told by how it is written, for an owner’s and a member’s, and tried nowhere new', async () => {
+    const seen: unknown[] = [];
+    const t = setup(async (key) => (seen.push(key), 'unchecked'));
+    const r = await t.call(ANA, 'POST', `/orgs/${ORG}/secrets`, { label: 'Voz', value: `${ELEVEN}\n` });
+    expect(r.json).toMatchObject({ secret: { name: 'voz', maker: 'elevenlabs' } });
+    expect(r.text).not.toContain(ELEVEN);
+    await t.call(BEA, 'POST', `/orgs/${ORG}/secrets`, { label: 'Redes', value: EAA });
+    expect(makerOf(t, 'redes')).toBe('meta');
+    expect(seen).toEqual([{ maker: null, name: 'voz', label: 'Voz' }, { maker: null, name: 'redes', label: 'Redes' }]);
+  });
+
+  it('is told of a new value too: an owner’s at once, a member’s when an owner approves it', async () => {
+    const t = setup();
+    await t.call(ANA, 'POST', `/orgs/${ORG}/secrets`, { label: 'Voz', value: 'otra-clave-cualquiera' });
+    expect(makerOf(t, 'voz')).toBeNull();
+    await t.call(BEA, 'POST', `/orgs/${ORG}/secrets/voz`, { value: ELEVEN });
+    expect(makerOf(t, 'voz')).toBeNull();
+    await t.call(ANA, 'POST', `/orgs/${ORG}/secrets/voz/approve`);
+    expect(makerOf(t, 'voz')).toBe('elevenlabs');
+    await t.call(ANA, 'POST', `/orgs/${ORG}/secrets`, { label: 'Redes', value: 'otra-clave-cualquiera' });
+    await t.call(ANA, 'POST', `/orgs/${ORG}/secrets/redes`, { value: EAA });
+    expect(makerOf(t, 'redes')).toBe('meta');
+  });
+
+  it('never overrules the row’s maker or its words, nor guesses from a part of the value', async () => {
+    const t = setup();
+    await t.call(ANA, 'POST', `/orgs/${ORG}/secrets`, { label: 'Cobros', maker: 'stripe', value: ELEVEN });
+    await t.call(ANA, 'POST', `/orgs/${ORG}/secrets`, { label: 'Token de Meta', value: ELEVEN });
+    await t.call(ANA, 'POST', `/orgs/${ORG}/secrets`, { label: 'Varias', value: `clave:${ELEVEN}` });
+    expect([makerOf(t, 'cobros'), makerOf(t, 'token-de-meta'), makerOf(t, 'varias')]).toEqual(['stripe', null, null]);
+  });
+});

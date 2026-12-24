@@ -1,4 +1,4 @@
-import { type KeyRow, keyRows, type OrgSecret, secretLabelFromName } from '@ghostaff/shared';
+import { agentsCanUse, type KeyRow, keyRows, type OrgSecret, secretLabelFromName } from '@ghostaff/shared';
 import { decideOrgSecret, removeOrgSecret, replaceOrgSecret, storeOrgSecret } from '@ghostaff/shared/services';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useRef, useState } from 'react';
@@ -101,9 +101,9 @@ function NewKey({ orgId, name, users, owner, reload }: { orgId: string; name: st
         title={name ? label || secretLabelFromName(name) : 'Añadir clave'}
         maker={null}
         body={
-          users.length
+          users.length && (!name || agentsCanUse({ name, secret: null }))
             ? `La necesita ${namesList(users)} para trabajar.`
-            : 'Una clave o contraseña de un servicio sin botón para entrar: un correo por IMAP, ElevenLabs, un token de Meta…'
+            : 'Una clave de un servicio sin botón para entrar. Por ahora tus agentes solo pueden usar las de ElevenLabs y Meta.'
         }
       />
       <Field label="Nombre" hint="Para reconocerla: «Contraseña de info@tuempresa.com»." value={label} onChangeText={setLabel} maxLength={80} />
@@ -131,12 +131,18 @@ function StoredKey({ orgId, secret, users, owner, reload }: { orgId: string; sec
   const [replacing, setReplacing] = useState(false);
   const [removing, setRemoving] = useState(false);
   const live = secret.storedAt !== null;
+  const usable = agentsCanUse({ name: secret.name, secret });
 
   return (
     <>
       <Header title={secret.label} maker={secret.maker} />
       {secret.pendingAt ? <Pending orgId={orgId} secret={secret} owner={owner} reload={reload} /> : null}
-      {secret.status === 'missing' && live ? (
+      {live && !usable ? (
+        <Text className="mt-6 px-1 text-base leading-[22px] text-ink">
+          Está guardada, pero tus agentes aún no pueden usarla. Por ahora solo usan claves de ElevenLabs y de Meta.
+        </Text>
+      ) : null}
+      {secret.status === 'missing' && live && usable ? (
         <View className="mt-6 flex-row items-start rounded-2xl bg-card px-4 py-3.5">
           <View className="mt-0.5">
             <Icon icon={WarningCircle} size={20} color={c.waiting} />

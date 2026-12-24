@@ -5,40 +5,12 @@
 //
 // The value goes only to the maker's own API, in a header; it is never logged or sent back.
 
+import { checkableMaker, type KeyFacts } from '@ghostaff/shared';
 import { log } from './log';
 
 export type KeyVerdict = 'ok' | 'refused' | 'unchecked';
 
-/** Which maker a key is for: its maker id says so alone; without one, its name and what a person called it. */
-export type CheckableMaker = 'elevenlabs' | 'meta';
-
-/** What the engine knows about a key to try it: never its owner, only its words. */
-export interface KeyFacts {
-  maker: string | null;
-  name: string;
-  label: string;
-}
-
 export type KeyCheck = (key: KeyFacts, value: string) => Promise<KeyVerdict>;
-
-/** The makers we can try a key with, by name. */
-export const MAKER_NAMES: Record<CheckableMaker, string> = { elevenlabs: 'ElevenLabs', meta: 'Meta' };
-
-const words = (s: string) =>
-  s
-    .normalize('NFD')
-    .replace(/[̀-ͯ]/g, '')
-    .toLowerCase()
-    .split(/[^a-z0-9]+/)
-    .filter(Boolean);
-
-export function checkableMaker(key: KeyFacts): CheckableMaker | null {
-  const all = (key.maker ? [key.maker] : [key.name, key.label]).flatMap(words);
-  const joined = all.join(' ');
-  if (all.includes('elevenlabs') || joined.includes('eleven labs')) return 'elevenlabs';
-  if (all.includes('meta') || all.includes('facebook') || all.includes('instagram')) return 'meta';
-  return null;
-}
 
 const TIMEOUT_MS = 5000;
 

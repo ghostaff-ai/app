@@ -17,7 +17,7 @@ The vault (Secret Manager of the environment, `apps/engine/src/vault.ts`) alread
 | AI keys and the Claude subscription | `aiSecretName(org, connection)` | Conexiones › IA (`connections.ts`, `claudeSession.ts`) | the engine, to run the model |
 | Connector tokens (Google…) | `accountSecretName(org, provider)` | the sign-in flow (`accounts.ts`) | the engine's tools |
 | A guide's `secret` block | `guidedSecretName(org, guide)` | [guided-access.md](../ongoing/guided-access.md) (`guidedAccounts.ts`) | the check, then the agent's access |
-| A runner agent's variables | `agentSecretName(org, name)` = `org-<org>-secret-<name>` | **only** `org set-secret` (CLI) | the runner: `agents.secrets` (`{"VARIABLE": "name"}`) → the run's spec → Claude Code's environment, as a stand-in for a maker Ghostaff knows ([keys-stay-out-of-runs.md](keys-stay-out-of-runs.md)) |
+| A runner agent's variables | `agentSecretName(org, name)` = `org-<org>-secret-<name>` | **only** `org set-secret` (CLI) | the runner: `agents.secrets` (`{"VARIABLE": "name"}`) → the run's spec → Claude Code's environment, as a stand-in, and only for a maker Ghostaff knows ([keys-stay-out-of-runs.md](keys-stay-out-of-runs.md)) |
 
 `agents.secrets` is filled only by `org add-agents` from a YAML's `secretos`. The app neither shows it nor changes it, and a chat agent (not a runner agent) has no way to use one.
 

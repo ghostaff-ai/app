@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { checkableMaker, MAKER_NAMES, makerKeyCheck } from '../src/keyCheck';
+import { checkableMaker, MAKER_NAMES } from '@ghostaff/shared';
+import { makerKeyCheck } from '../src/keyCheck';
 import { MAKERS } from '../../runner/src/keyProxy';
 
 // Trying a key with its maker (secrets-from-the-app.md, slice 3): only a read-only call, the value only in a

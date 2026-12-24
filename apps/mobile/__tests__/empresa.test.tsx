@@ -320,17 +320,25 @@ describe('Herramientas and IA', () => {
   });
 
   it('marks Herramientas when a key stopped working', async () => {
-    mockSecrets = [secret({ name: 'erp', label: 'ERP', status: 'missing' })];
+    mockSecrets = [secret({ name: 'meta-token', label: 'Token de Meta', status: 'missing' })];
     await render(<Empresa />);
     expect(screen.getByRole('tab', { name: 'Herramientas, algo falla' })).toBeOnTheScreen();
   });
 
   it('marks Herramientas when an agent needs a key nobody stored, and says it is missing', async () => {
-    mockAgentSecrets = { ERP_TOKEN: 'erp' };
+    mockAgentSecrets = { META_TOKEN: 'meta-token' };
     await render(<Empresa />);
     expect(screen.getByRole('tab', { name: 'Herramientas, algo falla' })).toBeOnTheScreen();
     await open('tools');
-    expect(screen.getByTestId('key-erp')).toHaveTextContent(/Falta/);
+    expect(screen.getByTestId('key-meta-token')).toHaveTextContent(/Falta/);
+  });
+
+  it('leaves no mark for a key agents cannot use yet, which nobody can fix', async () => {
+    mockAgentSecrets = { ERP_TOKEN: 'erp' };
+    await render(<Empresa />);
+    expect(screen.queryByRole('tab', { name: 'Herramientas, algo falla' })).toBeNull();
+    await open('tools');
+    expect(screen.getByTestId('key-erp')).toHaveTextContent(/Aún no se usa/);
   });
 
   it('leaves no mark for a key waiting for an owner to approve it', async () => {

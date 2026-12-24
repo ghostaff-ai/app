@@ -60,3 +60,47 @@ export function secretLabelFromName(name: string): string {
   const words = name.replace(/-+/g, ' ').trim();
   return words.charAt(0).toUpperCase() + words.slice(1);
 }
+
+/**
+ * The makers Ghostaff knows how to call: it tries their keys before keeping them (apps/engine/src/keyCheck.ts) and holds
+ * them back from the agents' runs (apps/runner/src/keyProxy.ts). A key of any other is stored, and no run gets it.
+ */
+export type CheckableMaker = 'elevenlabs' | 'meta';
+
+/** What says whose a key is: never its owner, only its words. */
+export interface KeyFacts {
+  maker: string | null;
+  name: string;
+  label: string;
+}
+
+/** Those makers, by name. */
+export const MAKER_NAMES: Record<CheckableMaker, string> = { elevenlabs: 'ElevenLabs', meta: 'Meta' };
+
+const words = (s: string) =>
+  s
+    .normalize('NFD')
+    .replace(/[̀-ͯ]/g, '')
+    .toLowerCase()
+    .split(/[^a-z0-9]+/)
+    .filter(Boolean);
+
+/** Which of those makers a key is for: its maker id says so alone; without one, its name and what a person called it. */
+export function checkableMaker(key: KeyFacts): CheckableMaker | null {
+  const all = (key.maker ? [key.maker] : [key.name, key.label]).flatMap(words);
+  const joined = all.join(' ');
+  if (all.includes('elevenlabs') || joined.includes('eleven labs')) return 'elevenlabs';
+  if (all.includes('meta') || all.includes('facebook') || all.includes('instagram')) return 'meta';
+  return null;
+}
+
+/** How each of those makers writes its keys, wherever one is in a text. */
+export const KEY_FORMS: Record<CheckableMaker, RegExp> = { elevenlabs: /sk_[A-Fa-f0-9]{40,}/g, meta: /EAA[A-Za-z0-9]{60,}/g };
+
+/** Whose key this is by how it is written and nothing else; null when it can't be told. Says nothing of the value. */
+export const makerByForm = (value: string): CheckableMaker | null =>
+  (Object.keys(KEY_FORMS) as CheckableMaker[]).find((m) => value.trim() !== '' && value.trim().replace(KEY_FORMS[m], '') === '') ?? null;
+
+/** Whether agents can use this key: a run gets none of a maker Ghostaff doesn't know. A key nobody stored has only its name. */
+export const agentsCanUse = (row: Pick<KeyRow, 'name' | 'secret'>): boolean =>
+  checkableMaker({ maker: row.secret?.maker ?? null, name: row.name, label: row.secret?.label ?? '' }) !== null;
