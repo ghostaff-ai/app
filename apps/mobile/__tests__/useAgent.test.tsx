@@ -101,3 +101,15 @@ it('keeps a saved change when the team can’t be read again', async () => {
   expect(result.current.agent?.fillsSpare).toBe(true);
   warned.mockRestore();
 });
+
+it('keeps a saved change of an agent read on its own when its team can’t be read at all', async () => {
+  const warned = jest.spyOn(console, 'warn').mockImplementation(() => {});
+  list.mockRejectedValue(new Error('boom'));
+  one.mockResolvedValue(agent('a1'));
+  const { result } = await renderHook(() => useAgent('a1', 'o1'));
+  await waitFor(() => expect(result.current.agent?.id).toBe('a1'));
+  await act(async () => result.current.change('a1', { fillsSpare: true }, async () => {}));
+  await waitFor(() => expect(warned).toHaveBeenCalled());
+  expect(result.current.agent?.fillsSpare).toBe(true);
+  warned.mockRestore();
+});

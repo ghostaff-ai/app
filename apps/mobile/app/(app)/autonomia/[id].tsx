@@ -57,6 +57,7 @@ export default function Autonomia() {
   useEffect(() => {
     if (!id || !orgId) return;
     let current = true;
+    setReadOrg(null);
     setKinds(null);
     setError(null);
     Promise.all([listAgentAutonomy(supabase, orgId), listAgentRules(supabase, orgId)])

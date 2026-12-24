@@ -81,14 +81,15 @@ export function useAgent(id: string | undefined, orgId: string | null) {
         throw e;
       }
       if (home)
-        void refreshAgents(home)
-          .catch((e) => {
-            // Saved, though the team couldn't be read again: what is kept takes the change as it was saved.
-            console.warn('[agents] could not read the team again', e);
-            const kept = peekCache<Agent[]>(`agents:${home}`);
-            if (kept) writeCache(`agents:${home}`, kept.map((a) => withEdits(a, [edit])));
-          })
-          .finally(drop);
+        void refreshAgents(home).then(drop, (e) => {
+          // Saved, though the team couldn't be read again: what is kept takes the change as it was saved. With nothing
+          // kept to take it (the agent was read on its own), it stays on top.
+          console.warn('[agents] could not read the team again', e);
+          const kept = peekCache<Agent[]>(`agents:${home}`);
+          if (!kept) return;
+          writeCache(`agents:${home}`, kept.map((a) => withEdits(a, [edit])));
+          drop();
+        });
     },
     [home],
   );

@@ -51,7 +51,7 @@ let mockRules: unknown[] = [];
 jest.mock('expo-router', () => ({
   Link: jest.requireActual('../test/routerLink').Link, router: { push: jest.fn(), dismissTo: jest.fn() },
   Stack: { Screen: () => null },
-  // Once, as on arriving at the screen.
+  // As on arriving at the screen, and again when what it reads changes.
   useFocusEffect: (f: () => void) => require('react').useEffect(() => f(), [f]),
   useLocalSearchParams: () => mockParams,
 }));

@@ -51,7 +51,7 @@ export default function AjustesDelAgente() {
   const [error, setError] = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
-  const { levels, reload: reloadLevels } = useMyLevels(orgId);
+  const { levels, reload: reloadLevels } = useMyLevels(active?.id ?? null);
   const { session } = useAuth();
   const me = session?.user.id ?? null;
   const chat = useChatMembers(id ?? null);
@@ -64,6 +64,7 @@ export default function AjustesDelAgente() {
   useFocusEffect(
     useCallback(() => {
       if (opened.current) {
+        setError(null);
         void reloadLevels();
         void reloadChat();
         void reloadTeam();

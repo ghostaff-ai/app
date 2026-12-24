@@ -11,6 +11,7 @@ let mockRules: unknown[] = [];
 // The agent when it is another organisation's, so not in the list of the one on screen; and whose the kinds are.
 let mockElsewhere: unknown = null;
 let mockKindsOrg = 'o1';
+let mockActive = 'o1';
 const mockEnd = jest.fn(async (..._a: unknown[]) => {});
 // When set, each save waits here until the test settles it.
 let mockHeld: { resolve: () => void; reject: (e: unknown) => void }[] | null = null;
@@ -26,7 +27,7 @@ const kinds = () => [
 ];
 
 jest.mock('expo-router', () => ({ Stack: { Screen: () => null }, useLocalSearchParams: () => ({ id: 'a1' }) }));
-jest.mock('@/lib/org/ActiveOrgContext', () => ({ useActiveOrg: () => ({ active: { id: 'o1', role: mockRole } }) }));
+jest.mock('@/lib/org/ActiveOrgContext', () => ({ useActiveOrg: () => ({ active: { id: mockActive, role: mockRole } }) }));
 jest.mock('@/lib/supabase', () => ({ supabase: {} }));
 jest.mock('@ghostaff/shared/services', () =>
   require('@/test/fakeServices').fakeServices({
@@ -143,6 +144,25 @@ describe('what an agent decides alone', () => {
     } finally {
       mockElsewhere = null;
       mockKindsOrg = 'o1';
+    }
+  });
+
+  it('waits, rather than say it can’t open, when the organisation on screen changes under it', async () => {
+    mockElsewhere = { ...agent, orgId: 'o1' };
+    try {
+      const { rerender } = await render(<Autonomia />);
+      await screen.findByText('Bandeja «Piezas»');
+      // The agent is found again on its own; what it decides is still on its way.
+      jest.mocked(listAgents).mockResolvedValueOnce([]);
+      jest.mocked(listAgentAutonomy).mockReturnValueOnce(new Promise(() => {})).mockReturnValueOnce(new Promise(() => {}));
+      mockActive = 'o2';
+      await rerender(<Autonomia />);
+      await act(async () => {});
+      expect(jest.mocked(listAgentAutonomy)).toHaveBeenLastCalledWith({}, 'o1');
+      expect(screen.queryByText('No hemos podido abrir esto')).toBeNull();
+    } finally {
+      mockElsewhere = null;
+      mockActive = 'o1';
     }
   });
 
