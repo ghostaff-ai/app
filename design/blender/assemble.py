@@ -128,7 +128,8 @@ AGENTS = {
             # out of the body and in one colour: Tripo's picture had patches of other shades on its
             # faces (Álvaro, 2026-12-24: «THE JACKET HAS SOME noise too, its not too smooth»)
             ('wear', 'jacket', {'top': 0.62, 'fit': 1.08, 'sz': 1.0, 'ring': 0.3, 'hug': 0.008, 'smooth': 8, 'hem': True, 'sleeves': 0.3,
-                                'sleeves_whole': True, 'sleeves_clear': 0.006, 'polish': 12, 'push': 0.008, 'flat': True}),
+                                # smoothed 25 times, not 12 (Álvaro, 2026-12-24: «the jacket needs to be smoothed»)
+                                'sleeves_whole': True, 'sleeves_clear': 0.006, 'polish': 25, 'push': 0.008, 'flat': True}),
             # 2026-12-20: the card on its strap, made anew round the body in
             # Tripo's look (`lanyard`; at the neck in the app), and a pocket with
             # a calculator and a pen on the ghost's left (on the body). Álvaro:
@@ -240,7 +241,10 @@ AGENTS = {
             ('wear', 'sash', {'top': 0.62, 'fit': 1.0, 'sz': 0.8, 'ring': 1.0, 'hug': 0.006, 'smooth': 4,
                               # its middle made again as a true circle (Álvaro, 2026-12-24: «i want the
                               # inner circle of teh flower to be more regular circle»)
-                              'rigid': {'box': ((0.33, 0.9), (0, 0.6), (0.22, 0.65)), 'soft': 0.03, 'button': (0.0975, 0.365, 0.07)}}),
+                              # its lower petals, crushed into the band, made again as the upper ones mirrored
+                              # (Álvaro, 2026-12-24: «the lower part of the flower doesnt look as good as the top petals»)
+                              'rigid': {'box': ((0.33, 0.9), (0, 0.6), (0.22, 0.65)), 'soft': 0.03, 'button': (0.0975, 0.365, 0.07),
+                                        'petals': (0.13, 0.05)}}),
             # a bib apron, made again from a picture of a flat panel (2026-12-22; Álvaro: «the apron
             # is not good, either we generate a good one or this one should be removed»; the first
             # model was a garment worn over a body, hollow behind the bib): put on the front, made
@@ -294,8 +298,9 @@ AGENTS = {
             # in one colour, without Tripo's marks (Álvaro, 2026-12-22); smoothed 40 times, not 10, for the
             # dimples left on its sides (Álvaro, 2026-12-23: «have some marks in the sides»)
             ('wear', 'travel-pillow', {'turn': (12, 0, 67), 'top': 0.63, 'fit': 1.0, 'sz': 1.0, 'ring': 1.0, 'hug': 0.006, 'smooth': 4,
-                                       # 80 times (Álvaro, 2026-12-24: «some lack of smoothment»)
-                                       'depth': 0.5, 'polish': 80, 'push': 0.006, 'flat': True}),
+                                       # 160 times (Álvaro, 2026-12-24: «some lack of smoothment»; again: «also the
+                                       # travel pillow»)
+                                       'depth': 0.5, 'polish': 160, 'push': 0.006, 'flat': True}),
             # on the back, Tripo's straps cut off and none put back (Álvaro, 2026-12-22: «for the
             # backpack we should remove the bands»), its front bent onto the ghost's back (`flush`)
             ('put', 'backpack', {'size': 0.42, 'at': (0.0, None, 0.40), 'turn': (0, 0, 180), 'keep_front': 0.5, 'back': True, 'gap': 0.004, 'flush': True}),
@@ -2698,6 +2703,7 @@ def round_button(p, at, normal, r, seg=64):
     b.to_mesh(p.data)
     b.free()
     print('button', p.name, 'radius', r, 'proud', round(deep, 4), len(gone), 'faces made round')
+    return centre
 
 
 def ease_off(o, other, gap, rounds=3, spread=12):
@@ -2730,6 +2736,50 @@ def ease_off(o, other, gap, rounds=3, spread=12):
         for v in o.data.vertices:
             v.co = Mi @ (M @ v.co + Vector(d[v.index]))
     print('eased', o.name, 'off', other.name)
+
+
+def even_petals(p, centre, normal, r_in, r_out, back):
+    """`petals` (the sash's rosette, Álvaro, 2026-12-24: «the lower part of the flower doesnt
+    look as good as the top petals»): Tripo crushed the rosette's lower petals into the band.
+    The petals' front layer (between `r_in` and `r_out` of the middle, no more than `back`
+    behind its top) is made again as the upper half mirrored onto the lower. The middle, the
+    band and the tails behind are left as they are."""
+    normal = Vector(normal).normalized()
+    up = (Vector((0, 0, 1)) - normal * normal.z).normalized()
+    right = normal.cross(up)
+    b = bmesh.new()
+    b.from_mesh(p.data)
+    uv = b.loops.layers.uv.active
+
+    def where(c):
+        d = c - centre
+        return d.dot(up), d.dot(right), d.dot(normal)
+
+    def petal(f):
+        for v in f.verts:
+            u_, x_, h_ = where(v.co)
+            if not (r_in < math.hypot(u_, x_) < r_out and h_ > -back):
+                return False
+        return True
+    layer = [f for f in b.faces if petal(f)]
+    if len(layer) < 50:
+        raise SystemExit(f'{p.name}: `petals` found {len(layer)} faces of petals')
+    src = [f for f in layer if where(f.calc_center_median())[0] > 0]
+    gone = [f for f in layer if where(f.calc_center_median())[0] <= 0]
+    looks = [(f, [l[uv].uv.copy() for l in f.loops] if uv else None, [v.co.copy() for v in f.verts]) for f in src]
+    bmesh.ops.delete(b, geom=gone, context='FACES')
+    for f, uvs, cos in looks:
+        # mirrored across the level line through the middle, so each face is turned over
+        vs = [b.verts.new(c - up * (2 * (c - centre).dot(up))) for c in cos][::-1]
+        nf = b.faces.new(vs)
+        nf.material_index, nf.smooth = f.material_index, True
+        if uvs:
+            for l, u_ in zip(nf.loops, uvs[::-1]):
+                l[uv].uv = u_
+    bmesh.ops.remove_doubles(b, verts=b.verts, dist=0.0004)
+    b.to_mesh(p.data)
+    b.free()
+    print('petals', p.name, len(gone), 'faces made again from', len(src))
 
 
 def split_sleeves(p, g, lim, whole=False, clear=0.0):
@@ -2947,7 +2997,11 @@ def build(src, name):
                     # `polish`: smoothed again, as a whole, so Tripo's dents and the hug's
                     # ripples go and it is one smooth surface (the travel pillow, Álvaro,
                     # 2026-12-22: «remove the marks on it to be fully smooth»)
-                    polish(p, o['polish'])
+                    # rounds given for a part of 20000 triangles, as the preview fits: smoothing
+                    # spreads about one edge a round, so a denser part takes more for the same
+                    # smoothness (the creator's detailed fit, baked onto the light one, kept the
+                    # coats' sleeve dents that the preview had smoothed away); never fewer than given
+                    polish(p, max(o['polish'], round(o['polish'] * len(p.data.polygons) / 20000)))
                 if 'push' in o:
                     # `push`: a plump thing (a travel pillow) hugged by its inner face per
                     # bin still dipped into the body between bins: every point pushed out
@@ -2960,7 +3014,10 @@ def build(src, name):
                     held = keep_rigid(p, before, o['rigid']['box'], o['rigid'].get('round', False), o['rigid'].get('soft', 0.08))
                     if 'button' in o['rigid']:
                         x, z, r = o['rigid']['button']
-                        round_button(p, (x, z), held[1], r)
+                        mid = round_button(p, (x, z), held[1], r)
+                        if 'petals' in o['rigid']:
+                            r_out, back = o['rigid']['petals']
+                            even_petals(p, mid, held[1], r * 0.98, r_out, back)
                 if 'sleeves' in o:
                     split_sleeves(p, g, o['sleeves'], o.get('sleeves_whole', False), o.get('sleeves_clear', 0.0))
                 if 'cut_out' in o:
