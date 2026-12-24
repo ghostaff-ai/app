@@ -4,7 +4,7 @@
 -- and they go with their source. A mirrored task's phase (code_phase) is none without linked code, the branch's
 -- name while any linked commit hasn't arrived, and the environment's once all have.
 begin;
-select plan(50);
+select plan(64);
 
 insert into auth.users (id, email) values
   ('00000000-0000-0000-0000-00000000000a', 'ana@example.com'),
@@ -50,6 +50,15 @@ select throws_ok($$ update public.plan_sources set evidence_failures = -1, evide
 select lives_ok(
   $$ update public.plan_sources set evidence_failures = 3, evidence_failed_at = now() where repo = 'panaderia/app' $$,
   'the engine counts the failures in a row and when the last was');
+select throws_ok($$ update public.plan_sources set branch = '' $$, '23514', null, 'a branch is named');
+select throws_ok($$ update public.plan_sources set branch = 'mi rama' $$, '23514', null, '... without spaces');
+select throws_ok($$ update public.plan_sources set branch = 'a..b' $$, '23514', null, '... nor «..»');
+select throws_ok($$ update public.plan_sources set branch = 'refs/heads/main' $$, '23514', null, '... by its name, not its ref');
+select throws_ok($$ update public.plan_sources set branch = '/main' $$, '23514', null, '... nor from «/»');
+select lives_ok(
+  $$ update public.plan_sources set branch = 'release/1.0' where repo = 'panaderia/app' $$,
+  'a branch''s name may hold slashes and dots');
+update public.plan_sources set branch = null where repo = 'panaderia/app';
 select lives_ok(
   $$ update public.plan_sources set done_env = 'pre-prod-2', roads = '[{"name":"web","workflow":"web.yml","paths":["apps/web/"]}]' where repo = 'panaderia/app' $$,
   'a list of roads is taken, and an environment named with hyphens and digits');
@@ -78,6 +87,30 @@ select throws_ok(
 select throws_ok(
   $$ insert into public.code_commits (org_id, repo, sha, seq, committed_at, author, message) values ('10000000-0000-0000-0000-000000000001', 'panaderia/web', 'c2', 2, now(), 'Ana', repeat('x', 201)) $$,
   '23514', null, 'a commit keeps at most 200 characters of its message');
+select throws_ok(
+  $$ insert into public.code_commits (org_id, repo, sha, seq, committed_at, author, message) values ('10000000-0000-0000-0000-000000000001', 'panaderia/web', 'c2', 0, now(), 'Ana', 'x') $$,
+  '23514', null, 'a commit''s place on the branch counts from 1');
+select throws_ok(
+  $$ insert into public.code_commits (org_id, repo, sha, seq, committed_at, author, message, pr) values ('10000000-0000-0000-0000-000000000001', 'panaderia/web', 'c2', 2, now(), 'Ana', 'x', 0) $$,
+  '23514', null, '... as a pull request''s number');
+select throws_ok(
+  $$ insert into public.code_pulls (org_id, repo, number, title, head_sha, open, updated_at) values ('10000000-0000-0000-0000-000000000001', 'panaderia/web', 0, 'x', 'x', true, now()) $$,
+  '23514', null, '... a stored pull request''s too');
+select throws_ok(
+  $$ insert into public.code_roads (org_id, repo, road, sha, seq, run_id, run_at) values ('10000000-0000-0000-0000-000000000001', 'panaderia/web', 'cero', 'x', 0, 1, now()) $$,
+  '23514', null, '... and the place a road was proved at');
+select lives_ok(
+  $$ insert into public.code_pulls (org_id, repo, number, title, head_sha, open, updated_at) values ('10000000-0000-0000-0000-000000000001', 'panaderia/web', 8, 'Sin plan', 'h8', true, now()) $$,
+  'a pull request is stored linked to no plan unless said');
+select is(
+  (select plans from public.code_pulls where org_id = '10000000-0000-0000-0000-000000000001' and number = 8),
+  '{}'::text[],
+  '... with no plans');
+delete from public.code_pulls where org_id = '10000000-0000-0000-0000-000000000001' and number = 8;
+select is(
+  (select indexdef ~ '\(org_id, repo, seq\) WHERE \(reached_at IS NULL\)' from pg_indexes where schemaname = 'public' and indexname = 'code_commits_pending'),
+  true,
+  'the commits not in beta yet are found by an index of their own');
 select throws_ok(
   $$ insert into public.code_commits (org_id, repo, sha, seq, committed_at, author, message) values ('10000000-0000-0000-0000-000000000001', 'panaderia/otra', 'c2', 2, now(), 'Ana', 'x') $$,
   '23503', null, 'a commit is of a source');
@@ -119,6 +152,9 @@ insert into public.code_commits (org_id, repo, sha, seq, committed_at, author, m
   ('10000000-0000-0000-0000-000000000001', 'panaderia/app', 'm1', 1, now(), 'Ana', 'x', '{masa,horno}', null),
   ('10000000-0000-0000-0000-000000000002', 'panaderia/web', 'm1', 2, now(), 'Carla', 'x', '{masa,horno}', now());
 select is(pg_temp.phase(1, 'horno'), 'develop', 'the branch''s name while a linked commit has not arrived');
+update public.plan_sources set head_branch = null where org_id = '10000000-0000-0000-0000-000000000001' and repo = 'panaderia/web';
+select is(pg_temp.phase(1, 'horno'), null, '... none before the engine has read a branch');
+update public.plan_sources set head_branch = 'develop' where org_id = '10000000-0000-0000-0000-000000000001' and repo = 'panaderia/web';
 select is(pg_temp.phase(1, 'masa'), null, '... another repo''s or organisation''s commits are not its own');
 select is(pg_temp.phase(1, 'a-mano'), null, 'a task of the plan''s own has no phase');
 select is(pg_temp.phase(2, 'horno'), 'pruebas', 'each organisation''s task goes by its own source and commits');

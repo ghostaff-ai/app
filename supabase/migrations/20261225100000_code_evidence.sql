@@ -3,8 +3,8 @@
 -- their organisation's rows; only the engine writes them.
 
 alter table public.plan_sources
-  -- The branch to read; null for the repo's default.
-  add column branch text,
+  -- The branch to read, by its name (`release/1.0`, never `refs/heads/…`); null for the repo's default.
+  add column branch text check (branch ~ '^[^[:space:]]+$' and branch !~ '\.\.' and branch !~ '^(refs/|/)'),
   -- The ways a change reaches the environment: `{ name, workflow, job, paths }`. The engine checks each one. Null
   -- until set: a source whose roads are not set has no evidence read; `[]` says nothing deploys.
   add column roads jsonb check (jsonb_typeof(roads) = 'array'),
@@ -23,15 +23,15 @@ create table public.code_commits (
   org_id uuid not null,
   repo text not null,
   sha text not null,
-  -- Its place on the branch, growing.
-  seq bigint not null,
+  -- Its place on the branch, growing from 1.
+  seq bigint not null check (seq > 0),
   committed_at timestamptz not null,
   -- Its author's GitHub account, else their git name; null when GitHub gives neither.
   author text,
   -- Its first line.
   message text not null check (char_length(message) <= 200),
   -- The pull request it merged; null for a direct push.
-  pr integer,
+  pr integer check (pr > 0),
   -- The plans it is linked to, by their file name without `.md`.
   plans text[] not null default '{}',
   -- The names of the roads that apply to it.
@@ -45,15 +45,17 @@ create table public.code_commits (
 
 -- code_phase asks for the commits linked to one plan (`plans @> array[…]`) over a history that only grows.
 create index code_commits_plans on public.code_commits using gin (plans);
+-- Every tick asks for the commits not in beta yet, in their order: few, among a history that only grows.
+create index code_commits_pending on public.code_commits (org_id, repo, seq) where reached_at is null;
 
--- The pull requests linked to a plan.
+-- Every open pull request the engine read, linked to a plan or not, and those it saw close.
 create table public.code_pulls (
   org_id uuid not null,
   repo text not null,
-  number integer not null,
+  number integer not null check (number > 0),
   title text not null,
   head_sha text not null,
-  plans text[] not null,
+  plans text[] not null default '{}',
   open boolean not null,
   updated_at timestamptz not null,
   primary key (org_id, repo, number),
@@ -67,7 +69,7 @@ create table public.code_roads (
   repo text not null,
   road text not null,
   sha text,
-  seq bigint,
+  seq bigint check (seq > 0),
   run_id bigint,
   run_at timestamptz,
   judged_at timestamptz,
