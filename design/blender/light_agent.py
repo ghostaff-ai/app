@@ -41,7 +41,7 @@ CUT_ONLY = {'collar-tie': 20000, 'scarf': 20000, 'jacket': 20000, 'beret': 20000
             'camera': 12000,
             # 2026-12-21, the head's second batch: hats with thin brims, a crown's points,
             # a headset's band, a sprout's leaves, and hair, whose locks and curls smear when baked
-            'crown': 8000, 'hard-hat': 8000, 'top-hat': 8000, 'propeller-cap': 8000, 'mortarboard': 8000,
+            'crown': 8000, 'hard-hat': 8000, 'top-hat': 16000, 'propeller-cap': 8000, 'mortarboard': 16000,
             'visor': 8000, 'headset': 8000, 'lightbulb': 6000, 'sprout': 6000,
             'hair-bob': 12000, 'hair-curls': 16000, 'hair-pigtails': 12000,
             'hair-quiff': 12000, 'hair-spiky': 16000, 'hair-ponytail': 12000,
