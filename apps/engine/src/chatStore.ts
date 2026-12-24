@@ -297,6 +297,7 @@ export function supabaseChatStore(admin: SupabaseClient, opts: { afterAgentWrite
           cost_usd: use.costUsd,
         }),
       );
+      if (use.aside) return;
       const now = new Date().toISOString();
       const patch: Record<string, unknown> =
         use.outcome === 'ok'

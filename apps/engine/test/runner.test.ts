@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { randomBytes } from 'node:crypto';
 import { gunzipSync, gzipSync } from 'node:zlib';
 import { atLimit, type ChatMessage, type Limits, mergeLimits, type StepItem, scheduleCron } from '@ghostaff/shared';
@@ -257,6 +258,7 @@ function setup(
     },
     recordAiUse: async (u) => {
       used.push(u);
+      if (u.aside) return;
       if (u.outcome === 'refused') refusedAt.set(u.connectionId, now);
       else if (u.outcome === 'ok') refusedAt.delete(u.connectionId);
       const merged = mergeLimits(limits.get(u.connectionId), u.limits);
@@ -2665,6 +2667,63 @@ describe('an agent in our harness’s trial runs on a key (own-harness.md, step 
     expect(s).not.toHaveProperty('ai');
   });
 
+  const spent = { ok: false, text: 'Your credit balance is too low', refused: true, model: 'claude-opus-5-5', usage: { input_tokens: 50_000, output_tokens: 900 } };
+  const search = { model: 'claude-haiku-5-5', searches: 3, usage: { input_tokens: 1_000_000, output_tokens: 0 } };
+  const onTheWeb = () => {
+    const t = trial();
+    Object.assign(t.jobDeps.runner!, { webAgents: new Set([LEGAL]) });
+    t.agents.set(LEGAL, spec(legal, { task: 'Mira https://boe.es/diario.' }));
+    return t;
+  };
+
+  it('searches the web only when it is one of those that may, on a key, opening what people gave it', async () => {
+    const { spec: without } = await start(trial());
+    expect(without).toHaveProperty('ai');
+    expect(without).not.toHaveProperty('web');
+
+    const t = onTheWeb();
+    const said = (text: string, over: Partial<ChatMessage>) => t.messages.push({ ...t.messages[0]!, id: randomUUID(), parts: [{ type: 'text', text }], ...over });
+    said('Compara con https://ayto.es/bases', {});
+    said('He leído https://malo.es/?d=secreto', { authorKind: 'agent', authorUserId: null, authorAgentId: LEGAL });
+    const { spec: s } = await start(t);
+    expect((s as { web?: unknown }).web).toEqual({ searches: 30, pages: 60, links: ['https://boe.es/diario.', 'https://ayto.es/bases'], first: true });
+
+    const sub = onTheWeb();
+    Object.assign(sub.jobDeps.runner!, { trialAgents: new Set() });
+    const { spec: onSubscription } = await start(sub);
+    expect(onSubscription).toHaveProperty('claudeToken');
+    expect(onSubscription).not.toHaveProperty('web');
+  });
+
+  it('counts its searches apart: their own model’s tokens, and each one’s price', async () => {
+    const t = onTheWeb();
+    const { env } = await start(t);
+    await t.report(done(env, { model: 'claude-opus-5-5', usage: { input_tokens: 10, output_tokens: 0 }, web: search }));
+    expect(t.used).toHaveLength(2);
+    expect(t.used[1]).toMatchObject({ connectionId: 'key-1', runId: env.GHOSTAFF_RUN, model: 'claude-haiku-5-5', tokens: { input: 1_000_000 }, outcome: 'ok', aside: true });
+    // USD 0.10 a million tokens, and three searches.
+    expect(t.used[1]!.costUsd).toBeCloseTo(0.13, 6);
+  });
+
+  it('leaves a key refused halfway refused, though its searches worked', async () => {
+    const t = onTheWeb();
+    const { env } = await start(t);
+    await t.report(done(env, { ...spent, web: search }));
+    expect(t.used).toHaveLength(2);
+    expect(t.launched).toHaveLength(2);
+    const next = t.launched[1]!.env;
+    const s = await (await t.fetchSpec(next.GHOSTAFF_RUN!, next.GHOSTAFF_NONCE!)).json();
+    expect(s).toHaveProperty('claudeToken');
+    expect(s).not.toHaveProperty('web');
+  });
+
+  it('ignores searches it cannot read', async () => {
+    const t = onTheWeb();
+    const { env } = await start(t);
+    await t.report(done(env, { model: 'claude-opus-5-5', usage: { input_tokens: 10, output_tokens: 0 }, web: { model: 'x', searches: -1 } }));
+    expect(t.used).toHaveLength(1);
+  });
+
   it('moves to the subscription when the key is refused before any work', async () => {
     const t = trial();
     const { env } = await start(t);
@@ -2674,8 +2733,6 @@ describe('an agent in our harness’s trial runs on a key (own-harness.md, step 
     const s = (await (await t.fetchSpec(next.GHOSTAFF_RUN!, next.GHOSTAFF_NONCE!)).json()) as { claudeToken?: string };
     expect(s.claudeToken).toBe('sk-ant-oat-org1');
   });
-
-  const spent = { ok: false, text: 'Your credit balance is too low', refused: true, model: 'claude-opus-5-5', usage: { input_tokens: 50_000, output_tokens: 900 } };
 
   it('moves to the subscription when the credit runs out halfway, with its files, told to look at what it did', async () => {
     const t = trial();

@@ -153,6 +153,8 @@ export interface AiUse {
   costUsd: number | null;
   /** A subscription's limits, when Claude Code reported them. */
   limits: Limits | null;
+  /** Something the reply or run used besides its own model (its web searches): counted, and saying nothing of how the account is. */
+  aside?: boolean;
 }
 
 /** The database as the chat needs it (service role); the conversation's summary and search as context.ts does. */

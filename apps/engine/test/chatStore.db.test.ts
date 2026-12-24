@@ -67,6 +67,17 @@ describe.skipIf(!url || !key)('the chat’s store, on Postgres', () => {
     }
   });
 
+  it('keeps a run’s web searches in the count without clearing the mark of an account just refused', async () => {
+    const chat = supabaseChatStore(admin);
+    await chat.recordAiUse(use(first, 'refused'));
+    await chat.recordAiUse({ ...use(first, 'ok'), model: 'claude-haiku-5-5', costUsd: 0.13, aside: true });
+    expect(await statusOf(first)).toEqual({ status: 'failing', status_reason: 'refused' });
+    expect(check(await admin.from('ai_usage').select('model, cost_usd').eq('org_id', orgId).eq('connection_id', first).eq('outcome', 'ok'))).toEqual([{ model: 'claude-haiku-5-5', cost_usd: 0.13 }]);
+    check(await admin.from('ai_usage').delete().eq('org_id', orgId));
+    await chat.recordAiUse(use(first, 'ok'));
+    check(await admin.from('ai_usage').delete().eq('org_id', orgId));
+  });
+
   it('a subscription Anthropic refused is marked failing, tried last, and back in its place an hour later', async () => {
     const chat = supabaseChatStore(admin);
     expect(await chat.aiAccounts(orgId)).toEqual([

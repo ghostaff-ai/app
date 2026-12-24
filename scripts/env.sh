@@ -33,6 +33,9 @@ case "${1:-}" in
     # run there while the key has credit, and on the Claude subscriptions once it is spent (runResume.ts). La Mesa,
     # Productor and Legal left on 2026-12-17, until our harness searches the web and has made an audio.
     export HARNESS_TRIAL_AGENTS="7cefe08a-87fb-4484-9dde-fa6e2a45b2d8 8b953cdb-248c-4b36-a15d-956340f1253f ddcd8119-8320-4e14-b41f-3fbd32f0ffb6"
+    # Those of the trial whose jobs may search the web, at USD 0.01 a search (own-harness.md, «Web search on our loop»).
+    # None yet: Producto is in the trial with WebSearch in its definition, and would start searching by itself.
+    export HARNESS_WEB_AGENTS=
     # The organisations whose people's corrections become lessons their agents keep (apps/engine/src/lessons.ts): slugs
     # or ids separated by spaces, or `all`; empty is off. On since Álvaro read the test lessons (2026-12-16).
     export LESSON_REVIEWS="ghostaff ordago"
@@ -57,6 +60,7 @@ case "${1:-}" in
     # None yet: beta first (android-emulator-for-agents.md).
     export EMULATORS_P=
     export HARNESS_TRIAL_AGENTS=
+    export HARNESS_WEB_AGENTS=
     # Off: beta first (learning-from-finished-work.md).
     export LESSON_REVIEWS=
     # Off: the site posts to beta, where the founders' space is, while production is paused.
