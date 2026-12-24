@@ -96,7 +96,7 @@ beforeEach(() => {
   mockAgents = [
     agent('a1', 'Correo', { CORREO_GMAIL_PASSWORD: 'correo-gmail', CORREO_INFO_PASSWORD: 'correo-info' }),
     agent('a2', 'Finanzas', { GMAIL_PASSWORD: 'correo-gmail' }),
-    agent('a3', 'Productor', { ELEVENLABS_API_KEY: 'elevenlabs' }),
+    agent('a3', 'Productor', { ELEVENLABS_API_KEY: 'elevenlabs', INSTAGRAM_TOKEN: 'instagram' }),
   ];
   mockStore.mockResolvedValue(secret('nueva', 'Nueva'));
   mockReplace.mockResolvedValue(secret('elevenlabs', 'Clave de ElevenLabs'));
@@ -110,7 +110,7 @@ describe('Claves in Conexiones', () => {
     expect(screen.getByText('Claves')).toBeOnTheScreen();
     expect(screen.getByText('Contraseña de Gmail')).toBeOnTheScreen();
     expect(screen.getByText('Correo y Finanzas')).toBeOnTheScreen();
-    expect(screen.getByText('Productor')).toBeOnTheScreen();
+    expect(screen.getAllByText('Productor')).toHaveLength(2);
     expect(screen.getByText('Ningún agente la usa')).toBeOnTheScreen();
   });
 
@@ -118,8 +118,8 @@ describe('Claves in Conexiones', () => {
     await render(<Connections />);
     expect(screen.getByText('Por aprobar')).toBeOnTheScreen();
     expect(screen.getByText('Revisar')).toBeOnTheScreen();
-    expect(screen.getByText('Correo info')).toBeOnTheScreen();
-    expect(screen.getByText('Falta')).toBeOnTheScreen();
+    expect(screen.getByTestId('key-instagram')).toHaveTextContent(/Falta/);
+    expect(screen.getByTestId('key-correo-info')).toHaveTextContent(/Aún no se usa/);
   });
 
   it('opens a key, and «Añadir clave» opens an empty one', async () => {
@@ -145,13 +145,13 @@ describe('adding a key', () => {
   });
 
   it('a key an agent needs keeps the name the agent asks for, and says who needs it', async () => {
-    mockParams = { name: 'correo-info' };
+    mockParams = { name: 'instagram' };
     await render(<KeyScreen />);
-    expect(screen.getByText('La necesita Correo para trabajar.')).toBeOnTheScreen();
-    expect(screen.getByDisplayValue('Correo info')).toBeOnTheScreen();
+    expect(screen.getByText('La necesita Productor para trabajar.')).toBeOnTheScreen();
+    expect(screen.getByDisplayValue('Instagram')).toBeOnTheScreen();
     await fireEvent.changeText(screen.getByLabelText('Clave o contraseña'), VALUE);
     await press('Guardar');
-    expect(mockStore).toHaveBeenCalledWith(mockEngine, { orgId: 'o1', label: 'Correo info', value: VALUE, name: 'correo-info' });
+    expect(mockStore).toHaveBeenCalledWith(mockEngine, { orgId: 'o1', label: 'Instagram', value: VALUE, name: 'instagram' });
   });
 
   it('a member is told it waits for an owner', async () => {
@@ -218,4 +218,11 @@ describe("a key's page", () => {
     expect(screen.getByRole('button', { name: 'Cambiar la clave' })).toBeOnTheScreen();
     expect(screen.getByText(/espera a que un propietario/)).toBeOnTheScreen();
   });
+});
+
+it('does not say an agent needs a key it could not use yet', async () => {
+  mockParams = { name: 'correo-info' };
+  await render(<KeyScreen />);
+  expect(screen.queryByText(/para trabajar/)).toBeNull();
+  expect(screen.getByText(/Por ahora tus agentes solo pueden usar las de ElevenLabs y Meta/)).toBeOnTheScreen();
 });

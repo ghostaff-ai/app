@@ -1,4 +1,4 @@
-import { type KeyRow, keyRows, MAIN_AGENT_NAME, spendUse } from '@ghostaff/shared';
+import { agentsCanUse, type KeyRow, keyRows, MAIN_AGENT_NAME, spendUse } from '@ghostaff/shared';
 import { type Href, router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { type ReactNode, useCallback, useMemo } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
@@ -92,7 +92,8 @@ export default function Empresa() {
           ? `${usdLabel(monthCost.get(a.id) ?? 0)} este mes`
           : undefined;
   // A key an agent needs and nobody stored, or one its service stopped taking, is as broken as a failing account.
-  const keyBroken = (k: KeyRow) => !k.secret || (!k.secret.pendingAt && k.secret.status === 'missing');
+  // One agents can't use yet is nobody's to fix.
+  const keyBroken = (k: KeyRow) => agentsCanUse(k) && (!k.secret || (!k.secret.pendingAt && k.secret.status === 'missing'));
   const toolsFailing = tools.some((t) => (t.kind === 'account' ? t.account.failing : keyBroken(t.key))) || keys.other.some(keyBroken);
   const openKey = (k: KeyRow) => router.push(`/empresa/conexiones/clave?name=${encodeURIComponent(k.name)}` as never);
   const failing: Partial<Record<Section, boolean>> = { tools: toolsFailing, ai: aiFailing };

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cleanSecretValue, keyRows, type OrgSecret, secretLabelFromName, secretNameFromLabel, secretValueProblem } from '../src';
+import { agentsCanUse, cleanSecretValue, keyRows, type OrgSecret, secretLabelFromName, secretNameFromLabel, secretValueProblem } from '../src';
 import { agentSecretName, pendingSecretName } from '../src/record';
 
 const ORG = '10000000-0000-0000-0000-000000000001';
@@ -96,5 +96,15 @@ describe('keyRows', () => {
   it('counts a member’s waiting first value as there, not missing', () => {
     const rows = keyRows([secret('elevenlabs', 'ElevenLabs', { storedByName: null, storedAt: null, pendingByName: 'Berto', pendingAt: '2026-11-27T11:00:00Z' })], agents);
     expect(rows.find((r) => r.name === 'elevenlabs')?.secret?.pendingByName).toBe('Berto');
+  });
+});
+
+describe('agentsCanUse', () => {
+  const secret = (o: Partial<OrgSecret>) => ({ name: 'x', label: 'x', maker: null, ...o }) as OrgSecret;
+  it('goes by the key’s maker or, without one, its words; a key nobody stored has only its name', () => {
+    expect(agentsCanUse({ name: 'voz', secret: secret({ label: 'Clave de Eleven Labs' }) })).toBe(true);
+    expect(agentsCanUse({ name: 'meta-token', secret: null })).toBe(true);
+    expect(agentsCanUse({ name: 'meta-token', secret: secret({ maker: 'stripe' }) })).toBe(false);
+    expect(agentsCanUse({ name: 'correo-info', secret: null })).toBe(false);
   });
 });

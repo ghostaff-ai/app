@@ -21,7 +21,7 @@ import { passedLines } from './context';
 import { Refusal } from './connections';
 import { endEmulator } from './emulators';
 import { looksForWork, type NothingWhy, takeNothingWhy } from './nothingToDo';
-import { ACCOUNT_REFUSED, ACCOUNTS_REFUSED, endRecordAccess, MAX_HEADLINE, pickAccount, type RunnerDeps, runnerReporter } from './runner';
+import { ACCOUNT_REFUSED, ACCOUNTS_REFUSED, endRecordAccess, keyMakers, MAX_HEADLINE, pickAccount, type RunnerDeps, runnerReporter } from './runner';
 import { pauseAtLimit } from './runResume';
 import { withoutPing } from './ping';
 import { log } from './log';
@@ -535,7 +535,9 @@ async function keyAsks(runner: RunnerDeps, agent: ChatAgent): Promise<KeyAskPart
     const row = await runner.store.runnerAgent(agent.id);
     const names = [...new Set(Object.values(row?.secrets ?? {}))].sort();
     if (!names.length) return [];
-    const missing = await runner.store.missingKeys(agent.orgId, names);
+    // Only those a run would be given: storing one of a maker Ghostaff doesn't know would change nothing.
+    const makers = await keyMakers(runner, agent.orgId, names);
+    const missing = await runner.store.missingKeys(agent.orgId, names.filter((n) => makers.has(n)));
     return missing.map((k) => ({ type: 'key_ask', name: k.name, label: k.label }));
   } catch (e) {
     log.error('engine.run.keyAsks.read.failed', { agentId: agent.id, error: e });

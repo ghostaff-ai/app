@@ -7,12 +7,12 @@
 // no run reads (`org-<org>-pending-<name>`), as a guide's does (guided-access.md). Only owners decide a
 // member's value and remove a key. `org set-secret` (apps/sync) writes the same row and the same secret.
 
-import { cleanSecretValue, secretNameFromLabel, secretValueProblem } from '@ghostaff/shared';
+import { checkableMaker, cleanSecretValue, type KeyFacts, MAKER_NAMES, makerByForm, secretNameFromLabel, secretValueProblem } from '@ghostaff/shared';
 import { isSecretName } from '@ghostaff/shared/record';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { type Membership, Refusal, requireMember, requireOwner } from './connections';
 import { agentSecretName, pendingSecretName, type Vault } from './vault';
-import { type KeyFacts, type KeyCheck, checkableMaker, MAKER_NAMES } from './keyCheck';
+import type { KeyCheck } from './keyCheck';
 import { log, nameOnly } from './log';
 
 /** An org_secrets row as the engine reads and writes it (service role). */
@@ -103,6 +103,16 @@ async function tried(deps: OrgSecretDeps, key: KeyFacts, value: string): Promise
   throw new Refusal(422, 'key_refused', `${maker ? MAKER_NAMES[maker] : 'the maker'} turned the key down`);
 }
 
+/**
+ * The maker to write on a key's row when neither the row nor its words say one: by how the value is written, here where
+ * it already is. Without it, a key called «Voz» would reach no run (runner.ts secretsAccess).
+ */
+function makerFrom(key: KeyFacts, value: string): { maker?: string } {
+  if (key.maker || checkableMaker(key)) return {};
+  const maker = makerByForm(value);
+  return maker ? { maker } : {};
+}
+
 const stamp = (deps: OrgSecretDeps) => (deps.now ?? (() => new Date()))().toISOString();
 
 async function existing(deps: OrgSecretDeps, orgId: string, name: string): Promise<OrgSecretRecord> {
@@ -135,6 +145,7 @@ export async function storeSecret(deps: OrgSecretDeps, userId: string, orgId: un
     name,
     label,
     maker,
+    ...makerFrom({ maker, name, label }, value),
     stored_by: owner ? who.id : null,
     stored_by_name: owner ? who.name : null,
     stored_at: owner ? now : null,
@@ -168,7 +179,7 @@ export async function replaceSecret(deps: OrgSecretDeps, userId: string, orgId: 
   const now = stamp(deps);
   if (member.role === 'owner') {
     await deps.vault.put(agentSecretName(org, name), value, { org_id: org, ...LIVE });
-    const row = await deps.store.update(org, name, { stored_by: userId, stored_by_name: member.displayName, stored_at: now, status: 'ok', updated_at: now });
+    const row = await deps.store.update(org, name, { stored_by: userId, stored_by_name: member.displayName, stored_at: now, status: 'ok', ...makerFrom(before, value), updated_at: now });
     if (!row) throw new Refusal(404, 'not_found', 'the key was removed meanwhile');
     return view(row);
   }
@@ -212,7 +223,7 @@ export async function approveSecret(deps: OrgSecretDeps, userId: string, orgId: 
   const claimed = await deps.store.update(
     org,
     name,
-    { stored_by: row.pending_by, stored_by_name: row.pending_by_name, stored_at: now, status: 'ok', ...clear, updated_at: now },
+    { stored_by: row.pending_by, stored_by_name: row.pending_by_name, stored_at: now, status: 'ok', ...clear, ...makerFrom(row, value), updated_at: now },
     { pendingAt: row.pending_at },
   );
   if (!claimed) throw new Refusal(409, 'conflict', 'a newer value arrived meanwhile; look again');
@@ -225,6 +236,7 @@ export async function approveSecret(deps: OrgSecretDeps, userId: string, orgId: 
       stored_by_name: row.stored_by_name,
       stored_at: row.stored_at,
       status: row.status,
+      maker: row.maker,
       pending_by: row.pending_by,
       pending_by_name: row.pending_by_name,
       pending_at: row.pending_at,

@@ -2,13 +2,12 @@
 // Cloud Run's API as the engine's own service account, which Órdago's project
 // lets start each agent's job (`lanzan` in ghostaff-ai/agents' proyecto.yaml).
 
-import { type DecisionPart, limitsFromRow, type MessagePart, secretLabelFromName, type SkippedBlock } from '@ghostaff/shared';
+import { type DecisionPart, type KeyFacts, limitsFromRow, type MessagePart, secretLabelFromName, type SkippedBlock } from '@ghostaff/shared';
 import type { AgentRepo, AgentSecrets } from '@ghostaff/shared/record';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { GoogleAuth } from 'google-auth-library';
 import type { Card, ChatAgent } from './chat';
 import { type JobStore, type LaunchJob, RunBusy, type RunRecord } from './jobs';
-import type { KeyFacts } from './keyCheck';
 import { avisosFromRows } from './ping';
 import { MAIN_AGENT_RUN, type RunnerAgent, type RunnerStore } from './runner';
 import type { SpareStore } from './spareCredit';

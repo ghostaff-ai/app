@@ -15,6 +15,7 @@ import { createServer as createTlsServer, request as httpsRequest, type RequestO
 import { type AddressInfo, connect, type Socket } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { KEY_FORMS, makerByForm } from '@ghostaff/shared';
 import { output } from './exec';
 import type { SecretVar } from './lib';
 
@@ -51,7 +52,7 @@ export const MAKERS: Record<KeyMaker, Maker> = {
     hosts: ['api.elevenlabs.io', 'api.us.elevenlabs.io', 'api.eu.residency.elevenlabs.io', 'api.in.residency.elevenlabs.io', 'api.sg.residency.elevenlabs.io'],
     headers: [{ name: 'xi-api-key' }],
     allows: ([version, use, what]) => isVersion(version) && (ELEVENLABS_USES.has(use ?? '') || (use === 'user' && what === 'subscription')),
-    anyKey: /sk_[A-Fa-f0-9]{40,}/g,
+    anyKey: KEY_FORMS.elevenlabs,
   },
   meta: {
     hosts: ['graph.facebook.com'],
@@ -63,14 +64,11 @@ export const MAKERS: Record<KeyMaker, Maker> = {
       if (id === 'ig_hashtag_search') return uses.length === 0;
       return isMetaId(id) && uses.every((u) => META_USES.has(u));
     },
-    anyKey: /EAA[A-Za-z0-9]{60,}/g,
+    anyKey: KEY_FORMS.meta,
   },
 };
 
 export const isKeyMaker = (m: unknown): m is KeyMaker => typeof m === 'string' && Object.hasOwn(MAKERS, m);
-
-/** Whose key this is by how it is written, for one that came without its maker. */
-const makerByShape = (value: string) => (Object.keys(MAKERS) as KeyMaker[]).find((m) => value.trim().replace(MAKERS[m].anyKey, '') === '');
 
 /** Headers of one hop, and the ones that would have the answer come in pieces or packed, where a key could go unseen. */
 const DROPPED = new Set([
@@ -289,7 +287,7 @@ export async function holdKeys(o: {
   const { onError, trust = trustInSystem, upstream = () => ({}) } = o;
   const makerOfValue = new Map<string, KeyMaker>();
   for (const s of o.secrets) {
-    const maker = s.maker ?? makerByShape(s.value);
+    const maker = s.maker ?? makerByForm(s.value);
     if (maker) makerOfValue.set(s.value, maker);
   }
   if (!makerOfValue.size) return { secrets: o.secrets, env: {}, close() {} };

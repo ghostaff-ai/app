@@ -1,4 +1,4 @@
-import type { KeyAskPart } from '@ghostaff/shared';
+import { agentsCanUse, type KeyAskPart } from '@ghostaff/shared';
 import { router } from 'expo-router';
 import { Pressable, Text, View } from 'react-native';
 import { KeyLogo } from '@/components/connections/ConnectorLogo';
@@ -17,7 +17,9 @@ export function KeyAskCard({ ask }: { ask: KeyAskPart }) {
   const waiting = !live && !!row?.pendingAt;
   const label = row?.label ?? ask.label;
   const status = live
-    ? 'Guardada. La tendrá en su próxima ejecución.'
+    ? agentsCanUse({ name: ask.name, secret: row })
+      ? 'Guardada. La tendrá en su próxima ejecución.'
+      : 'Guardada, pero tus agentes aún no pueden usarla.'
     : waiting
       ? `${row!.pendingByName ?? 'Alguien'} la ha guardado; espera a que la apruebe quien es propietario.`
       : null;

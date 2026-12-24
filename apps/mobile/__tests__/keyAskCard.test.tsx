@@ -36,6 +36,12 @@ it('says the next run gets it once stored, with no button', async () => {
   expect(screen.queryByRole('button')).toBeNull();
 });
 
+it('does not promise a key of a service agents cannot use yet', async () => {
+  mockKeys = [row({ name: 'banco', label: 'Banco', storedAt: 'x', storedByName: 'Ana' })];
+  await render(<KeyAskCard ask={{ type: 'key_ask', name: 'banco', label: 'Banco' }} />);
+  expect(screen.getByText('Guardada, pero tus agentes aún no pueden usarla.')).toBeOnTheScreen();
+});
+
 it('says a member’s value waits for an owner', async () => {
   mockKeys = [row({ pendingAt: 'x', pendingByName: 'Bea' })];
   await render(<KeyAskCard ask={ask} />);

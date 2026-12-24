@@ -1018,16 +1018,16 @@ describe('the organisation’s secrets in a run', () => {
 
   it('a secret its organisation has not stored (another organisation’s does not count) is left out, and the agent is told, not stopped', async () => {
     const t = setup();
-    t.agents.get(LEGAL)!.secrets = { CORREO_GMAIL_PASSWORD: 'correo-gmail', CORREO_INFO_PASSWORD: 'correo-info' };
-    await store(t, ORG, 'correo-gmail', 'abcd efgh ijkl mnop');
-    await store(t, OTHER_ORG, 'correo-info', 'taller-info-password');
+    t.agents.get(LEGAL)!.secrets = { ELEVENLABS_API_KEY: 'elevenlabs', META_TOKEN: 'meta-token' };
+    await store(t, ORG, 'elevenlabs', 'sk_eleven_ordago_1234');
+    await store(t, OTHER_ORG, 'meta-token', 'EAAB_meta_taller_9999');
     const s = await specOf(t);
-    expect(s.secrets).toEqual([{ env: 'CORREO_GMAIL_PASSWORD', value: 'abcd efgh ijkl mnop' }]);
-    expect(s.prompt).toContain('No he podido darte `CORREO_INFO_PASSWORD` (el secreto «correo-info»), que tu ficha también nombra.');
-    expect(JSON.stringify(s)).not.toContain('taller-info-password');
+    expect(s.secrets).toEqual([{ env: 'ELEVENLABS_API_KEY', value: 'sk_eleven_ordago_1234', maker: 'elevenlabs' }]);
+    expect(s.prompt).toContain('No he podido darte `META_TOKEN` (el secreto «meta-token»), que tu ficha también nombra.');
+    expect(JSON.stringify(s)).not.toContain('EAAB_meta_taller_9999');
   });
 
-  it('says whose key it is from its row, whatever its name, so the runner keeps it from the agent', async () => {
+  it('says whose key it is from its row, whatever its name, and gives none of a maker Ghostaff does not know: the agent would hold it as it is', async () => {
     const t = setup();
     t.agents.get(LEGAL)!.secrets = { VOZ: 'clave-uno', OTRA: 'clave-dos' };
     await store(t, ORG, 'clave-uno', 'sk_eleven_ordago_1234');
@@ -1037,8 +1037,13 @@ describe('the organisation’s secrets in a run', () => {
       { orgId: OTHER_ORG, name: 'clave-dos', label: 'Meta', maker: 'meta' },
     );
     const s = await specOf(t);
-    expect(s.secrets).toEqual([{ env: 'OTRA', value: 'una-clave-cualquiera' }, { env: 'VOZ', value: 'sk_eleven_ordago_1234', maker: 'elevenlabs' }]);
-    expect(s.prompt).not.toContain('`OTRA` solo vale');
+    expect(s.secrets).toEqual([{ env: 'VOZ', value: 'sk_eleven_ordago_1234', maker: 'elevenlabs' }]);
+    expect(JSON.stringify(s)).not.toContain('una-clave-cualquiera');
+    expect(s.prompt).toContain('`OTRA` (el secreto «clave-dos»), que Ghostaff aún no puede darte: por ahora los agentes solo usan claves de ElevenLabs y de Meta.');
+    expect(s.prompt).toContain('di en tu último mensaje qué es y que ha sido por esto');
+    expect(s.prompt).not.toContain('No he podido darte');
+    // Neither used nor missing: its row says nothing of this run.
+    expect(t.notedSecrets).toEqual([{ orgId: ORG, used: ['clave-uno'], missing: [] }]);
   });
 
   it('gives no spec when it cannot read whose the keys are, and says none is missing', async () => {
@@ -1085,10 +1090,10 @@ describe('the organisation’s secrets in a run', () => {
 
   it('notes on the keys’ rows which it got and which it did not find, for Conexiones › Claves', async () => {
     const t = setup();
-    t.agents.get(LEGAL)!.secrets = { CORREO_GMAIL_PASSWORD: 'correo-gmail', CORREO_INFO_PASSWORD: 'correo-info', GMAIL: 'correo-gmail' };
-    await store(t, ORG, 'correo-gmail', 'abcd efgh ijkl mnop');
+    t.agents.get(LEGAL)!.secrets = { ELEVENLABS_API_KEY: 'elevenlabs', META_TOKEN: 'meta-token', VOZ: 'elevenlabs' };
+    await store(t, ORG, 'elevenlabs', 'sk_eleven_ordago_1234');
     await specOf(t);
-    expect(t.notedSecrets).toEqual([{ orgId: ORG, used: ['correo-gmail'], missing: ['correo-info'] }]);
+    expect(t.notedSecrets).toEqual([{ orgId: ORG, used: ['elevenlabs'], missing: ['meta-token'] }]);
   });
 
   it('tells the run what the sync could not read of its photo, trays and collections, to fix it', async () => {
@@ -1535,14 +1540,15 @@ describe('a key the agent lacks, under its report (secrets-from-the-app.md, slic
 
   it('goes under a scheduled run’s words in its chat, and a quiet run posts nothing', async () => {
     const quiet = setup();
-    quiet.agents.get(TALLER)!.secrets = { BANCO: 'banco' };
+    quiet.agents.get(TALLER)!.secrets = { META_TOKEN: 'meta-token' };
     await quiet.report({ ...(await otherOrgRun(quiet)), ok: true, text: 'Nada nuevo.', noteworthy: false, decisions: [] });
     expect(quiet.notices).toEqual([]);
     expect(quiet.noticeCards).toEqual([]);
     const told = setup();
-    told.agents.get(TALLER)!.secrets = { BANCO: 'banco' };
-    await told.report({ ...(await otherOrgRun(told)), ok: false, text: 'Me falta la clave del banco.', noteworthy: true, decisions: [] });
-    expect(told.noticeCards).toEqual([[{ type: 'key_ask', name: 'banco', label: 'Clave banco' }]]);
+    // No card for the bank's: a run would not get it once stored.
+    told.agents.get(TALLER)!.secrets = { META_TOKEN: 'meta-token', BANCO: 'banco' };
+    await told.report({ ...(await otherOrgRun(told)), ok: false, text: 'Me falta la clave de Meta.', noteworthy: true, decisions: [] });
+    expect(told.noticeCards).toEqual([[{ type: 'key_ask', name: 'meta-token', label: 'Clave meta-token' }]]);
   });
 });
 

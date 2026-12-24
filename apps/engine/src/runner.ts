@@ -22,7 +22,7 @@
 import { isOpenAiModel } from '@ghostaff/harness';
 import { DIGESTS_READ, heardBlock } from './generalDigest';
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
-import { AGENT_SCHEDULE_TIMEZONE, agentMemoryDir, type ChatMessage, COMPANY_MEMORY_DIR, LESSONS_FILE, type Limits, MAIN_AGENT_NAME, MAX_MEMORY_CHARS, MAX_MEMORY_FILES } from '@ghostaff/shared';
+import { AGENT_SCHEDULE_TIMEZONE, agentMemoryDir, type ChatMessage, type CheckableMaker, checkableMaker, COMPANY_MEMORY_DIR, type KeyFacts, LESSONS_FILE, type Limits, MAIN_AGENT_NAME, MAKER_NAMES, MAX_MEMORY_CHARS, MAX_MEMORY_FILES } from '@ghostaff/shared';
 import { agentInstructionsPath, decisionFileProblems, decisionGuide, inRecordPaths, mediaFormat, type AgentRepo, type AgentSecrets, isSecretEnv, isSecretName, photoGuide, repoDirs, trayGuide, collectionGuide } from '@ghostaff/shared/record';
 import { Cron } from 'croner';
 import type { ChatAgent, ChatDeps, ChatThreadHead } from './chat';
@@ -41,7 +41,6 @@ import { preReceiveHook } from './recordHook';
 import type { PastRun, TranscriptStore } from './transcripts';
 import type { RecordOrg } from './recordSync';
 import { agentSecretName, readAiSecret, type Vault } from './vault';
-import { type CheckableMaker, checkableMaker, type KeyFacts, MAKER_NAMES } from './keyCheck';
 import { log, nameOnly } from './log';
 import { readPlanBlock } from './planTools';
 import { runToolsLine, waitsFor } from './runTools';
@@ -310,26 +309,49 @@ const MAX_WEB_LINK = 2_000;
 
 /**
  * One of the organisation's secrets for a run: the variable `env`. With its `maker`, the runner keeps `value` to itself
- * and gives the agent a stand-in that only works towards that maker (apps/runner/src/keyProxy.ts); a key of a maker
- * Ghostaff doesn't know reaches the agent as it is.
+ * and gives the agent a stand-in that only works towards that maker (apps/runner/src/keyProxy.ts).
  */
 export interface RunSecret {
   env: string;
   value: string;
-  maker?: CheckableMaker;
+  maker: CheckableMaker;
+}
+
+/** A key an agent's row names, and the variable it would be. */
+interface NamedKey {
+  env: string;
+  name: string;
+}
+
+/** Whose each of these keys is, from its row or, with none, its name; one of a maker Ghostaff doesn't know is not there. */
+export async function keyMakers(runner: RunnerDeps, orgId: string, names: string[]): Promise<Map<string, CheckableMaker>> {
+  const rows = names.length ? await runner.store.keyFacts(orgId, names) : [];
+  return new Map(
+    names.flatMap((name) => {
+      const maker = checkableMaker(rows.find((r) => r.name === name) ?? { maker: null, name, label: '' });
+      return maker ? [[name, maker] as const] : [];
+    }),
+  );
 }
 
 /**
  * The organisation's secrets an agent's row names, read from the vault for its run: only that organisation's,
- * and only those names. One that is not stored (or that the vault fails to give) is left out, not fatal. Failing to read
- * their rows is: a key whose maker isn't known would reach the agent itself.
+ * and only those names. One that is not stored (or that the vault fails to give) is left out, not fatal. A key of a
+ * maker Ghostaff doesn't know is `withheld`, not even read: the agent would hold it as it is. Failing to read the rows
+ * that say whose they are gives no run.
  */
-async function secretsAccess(runner: RunnerDeps, orgId: string, secrets: AgentSecrets): Promise<{ given: RunSecret[]; missed: { env: string; name: string }[] }> {
+async function secretsAccess(runner: RunnerDeps, orgId: string, secrets: AgentSecrets): Promise<{ given: RunSecret[]; missed: NamedKey[]; withheld: NamedKey[] }> {
   const given: RunSecret[] = [];
-  const missed: { env: string; name: string }[] = [];
+  const missed: NamedKey[] = [];
+  const withheld: NamedKey[] = [];
   const names = [...new Set(Object.values(secrets))];
-  const rows = names.length ? await runner.store.keyFacts(orgId, names) : [];
+  const makers = await keyMakers(runner, orgId, names);
   for (const [env, name] of Object.entries(secrets).sort(([a], [b]) => a.localeCompare(b))) {
+    const maker = makers.get(name);
+    if (!maker) {
+      withheld.push({ env, name });
+      continue;
+    }
     let value: string | null = null;
     if (isSecretEnv(env) && isSecretName(name)) {
       try {
@@ -338,16 +360,15 @@ async function secretsAccess(runner: RunnerDeps, orgId: string, secrets: AgentSe
         log.error('engine.run.secret.read.failed', { secret: name, error: nameOnly(e) });
       }
     }
-    const maker = checkableMaker(rows.find((r) => r.name === name) ?? { maker: null, name, label: '' });
-    if (value) given.push({ env, value, ...(maker ? { maker } : {}) });
+    if (value) given.push({ env, value, maker });
     else missed.push({ env, name });
   }
-  return { given, missed };
+  return { given, missed, withheld };
 }
 
 /** Notes the keys a run got and missed on their rows; best-effort, as a failure must never stop the run. */
-async function noteSecrets(runner: RunnerDeps, orgId: string, secrets: AgentSecrets, missed: { name: string }[]): Promise<void> {
-  const named = [...new Set(Object.values(secrets))];
+async function noteSecrets(runner: RunnerDeps, orgId: string, secrets: AgentSecrets, { missed, withheld }: { missed: NamedKey[]; withheld: NamedKey[] }): Promise<void> {
+  const named = [...new Set(Object.values(secrets))].filter((n) => !withheld.some((w) => w.name === n));
   if (!named.length) return;
   const missing = [...new Set(missed.map((m) => m.name))].sort();
   const used = named.filter((n) => !missing.includes(n)).sort();
@@ -1253,8 +1274,8 @@ export function composePrompt(p: {
   google?: { account: string; project: string | null; own?: boolean } | null;
   /** The other repos it has, and the ones it should have and could not get. */
   repos?: { reached: { repo: string; dir: string; write: boolean; main: boolean; prs?: boolean }[]; missed: string[] };
-  /** The variables it has from the organisation's secrets, and the ones its row names that the vault lacks. Never a value. */
-  secrets?: { given: { env: string; maker?: CheckableMaker }[]; missed: { env: string; name: string }[] };
+  /** The variables it has from the organisation's secrets, and the ones its row names that the vault lacks or that it cannot be given. Never a value. */
+  secrets?: { given: { env: string; maker: CheckableMaker }[]; missed: NamedKey[]; withheld: NamedKey[] };
   /** What the people said in General lately (generalDigest.ts heardBlock), or empty. */
   heard?: string;
   /** What it is told of its connected accounts' tools (runTools.ts runToolsLine); absent or null with none. */
@@ -1344,7 +1365,7 @@ export function composePrompt(p: {
     parts.push(
       `Tienes en tu entorno ${p.secrets.given.map((s) => `\`${s.env}\``).join(', ')}, con secretos de ${orgName}. ` +
         'Úsalos solo para lo que tus instrucciones digan, y nunca escribas su valor en el registro, en un commit ni en un mensaje.' +
-        p.secrets.given.map((s) => (s.maker ? ` \`${s.env}\` solo vale para llamar a la API de ${MAKER_NAMES[s.maker]}, desde esta ejecución.` : '')).join(''),
+        p.secrets.given.map((s) => ` \`${s.env}\` solo vale para llamar a la API de ${MAKER_NAMES[s.maker]}, desde esta ejecución.`).join(''),
     );
   }
   if (p.secrets?.missed.length) {
@@ -1352,6 +1373,13 @@ export function composePrompt(p: {
       `No he podido darte ${p.secrets.missed.map((s) => `\`${s.env}\` (el secreto «${s.name}»)`).join(', ')}, que tu ficha también nombra. ` +
         'Haz lo que puedas sin ' +
         `${p.secrets.missed.length === 1 ? 'él' : 'ellos'} y, si lo necesitabas, dilo en tu último mensaje: alguien de ${orgName} tiene que guardarlo en Ghostaff.`,
+    );
+  }
+  if (p.secrets?.withheld.length) {
+    parts.push(
+      `Tu ficha también nombra ${p.secrets.withheld.map((s) => `\`${s.env}\` (el secreto «${s.name}»)`).join(', ')}, que Ghostaff aún no puede darte: por ahora los agentes solo usan claves de ${Object.values(MAKER_NAMES).join(' y de ')}. ` +
+        'Haz todo lo que puedas sin eso. Si algo se queda sin hacer, di en tu último mensaje qué es y que ha sido por esto: eso es algo que contar ' +
+        `(no contestes \`${NOTHING_NEW}\`), salvo que ya lo contaras y nada haya cambiado. No pidas que lo guarden otra vez.`,
     );
   }
   if (p.google) {
@@ -1674,8 +1702,8 @@ export async function runSpec(chat: ChatDeps, deps: JobDeps, caller: string | nu
   const google: RunGoogleAccess | null = cloud ? { ...cloud, project: await googleProject(chat, run.orgId) } : null;
   const secrets = await secretsAccess(runner, run.orgId, agent.secrets);
   // Every runner since keyProxy.ts says it keeps them from the agent; an older one would hand them over.
-  if ((body as { holdsKeys?: unknown }).holdsKeys !== true && secrets.given.some((s) => s.maker)) throw new Refusal(409, 'old_runner', 'this runner cannot hold the agent’s keys');
-  await noteSecrets(runner, run.orgId, agent.secrets, secrets.missed);
+  if ((body as { holdsKeys?: unknown }).holdsKeys !== true && secrets.given.length) throw new Refusal(409, 'old_runner', 'this runner cannot hold the agent’s keys');
+  await noteSecrets(runner, run.orgId, agent.secrets, secrets);
   const { name: orgName, runsBetweenAnswers } = await chat.chat.org(run.orgId);
   // Its connected accounts' tools, only those that read, `esperar` and the CI it may start (runTools.ts); reading the accounts' failing leaves it without them.
   const toolsLine = await runToolsLine(chat, chatAgent, !!waitsFor(deps, run), runner.actions ? ciLine(agent.repos) : null);
