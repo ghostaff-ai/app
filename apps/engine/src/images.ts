@@ -28,6 +28,11 @@ export const OPENAI_IMAGE_MODEL = 'gpt-image-1';
 export const ASPECTS = ['1:1', '16:9', '9:16', '4:3', '3:4'] as const;
 export type Aspect = (typeof ASPECTS)[number];
 
+/** What a photo-like image is asked for in: several times smaller than PNG, which stays for text, logos and transparency. */
+export const FORMATS = ['jpg', 'png'] as const;
+export type ImageFormat = (typeof FORMATS)[number];
+const JPEG_QUALITY = 90;
+
 const MAX_PROMPT = 4000;
 const MAX_TITLE = 80;
 
@@ -43,7 +48,7 @@ export interface MadeImage {
 export interface ImageMaker {
   maker: 'google' | 'openai';
   model: string;
-  make(prompt: string, aspect: Aspect): Promise<MadeImage>;
+  make(prompt: string, aspect: Aspect, format: ImageFormat): Promise<MadeImage>;
 }
 
 /** What a maker's HTTP call returns: a status and the parsed body. */
@@ -66,16 +71,23 @@ export function googleImageMaker(call: HttpCall, token: string, project: string,
   return {
     maker: 'google',
     model,
-    async make(prompt, aspect) {
+    async make(prompt, aspect, format) {
       const url = `https://${region}-aiplatform.googleapis.com/v1/projects/${project}/locations/${region}/publishers/google/models/${model}:generateContent`;
-      const res = await call(url, {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          contents: [{ role: 'user', parts: [{ text: prompt }] }],
-          generationConfig: { responseModalities: ['IMAGE'], imageConfig: { aspectRatio: aspect } },
-        }),
-      });
+      const ask = (output: object) =>
+        call(url, {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            contents: [{ role: 'user', parts: [{ text: prompt }] }],
+            generationConfig: { responseModalities: ['IMAGE'], imageConfig: { aspectRatio: aspect, ...output } },
+          }),
+        });
+      let res = await ask(format === 'jpg' ? { imageOutputOptions: { mimeType: 'image/jpeg', compressionQuality: JPEG_QUALITY } } : {});
+      if (res.status === 400 && format === 'jpg') {
+        // Google documents the output format for its image models without naming them: one that refuses it still makes its PNG.
+        log.warn('engine.images.jpeg.refused', { model });
+        res = await ask({});
+      }
       if (res.status === 403 || res.status === 401) {
         throw new ImageRefusal(
           `Google no deja a la cuenta de Google Cloud de la organización generar imágenes en el proyecto ${project}. ` +
@@ -101,18 +113,19 @@ export function openAiImageMaker(call: HttpCall, key: string, model = OPENAI_IMA
   return {
     maker: 'openai',
     model,
-    async make(prompt, aspect) {
+    async make(prompt, aspect, format) {
+      const output = format === 'jpg' ? { output_format: 'jpeg', output_compression: JPEG_QUALITY } : {};
       const res = await call('https://api.openai.com/v1/images/generations', {
         method: 'POST',
         headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ model, prompt, size: OPENAI_SIZES[aspect], n: 1 }),
+        body: JSON.stringify({ model, prompt, size: OPENAI_SIZES[aspect], n: 1, ...output }),
       });
       if (res.status === 401 || res.status === 403) throw new ImageRefusal('OpenAI no acepta la clave de la organización para generar imágenes. Pide a una persona que la revise en Conexiones.');
       if (res.status === 400) throw new ImageRefusal('OpenAI no ha generado esa imagen: suele ser por lo que pide la descripción. Cámbiala y prueba otra vez.');
       if (res.status !== 200) throw new Error(`openai answered ${res.status}`);
       const b64 = (res.data as { data?: { b64_json?: string }[] })?.data?.[0]?.b64_json;
       if (!b64) throw new Error('openai returned no image');
-      return { bytes: new Uint8Array(Buffer.from(b64, 'base64')), mediaType: 'image/png' };
+      return { bytes: new Uint8Array(Buffer.from(b64, 'base64')), mediaType: format === 'jpg' ? 'image/jpeg' : 'image/png' };
     },
   };
 }
@@ -162,6 +175,7 @@ export async function makerFor(deps: ImageDeps, orgId: string): Promise<ImageMak
 export interface ImageRequest {
   prompt: string;
   aspect: Aspect;
+  format: ImageFormat;
   title: string;
 }
 
@@ -172,8 +186,10 @@ export function readImageRequest(raw: unknown): ImageRequest {
   if (prompt.length > MAX_PROMPT) throw new ImageRefusal(`\`descripcion\` pasa de ${MAX_PROMPT} caracteres.`);
   const aspect = (r.proporcion ?? '1:1') as Aspect;
   if (!ASPECTS.includes(aspect)) throw new ImageRefusal(`\`proporcion\` es una de ${ASPECTS.join(', ')}.`);
+  const format = (r.formato ?? 'png') as ImageFormat;
+  if (!FORMATS.includes(format)) throw new ImageRefusal(`\`formato\` es uno de ${FORMATS.join(', ')}.`);
   const title = typeof r.titulo === 'string' && r.titulo.trim() ? r.titulo.trim().replace(/[\\/]/g, '-').slice(0, MAX_TITLE) : 'Imagen';
-  return { prompt, aspect, title };
+  return { prompt, aspect, format, title };
 }
 
 /** Makes one image under the cap; `keep` stores it and says where. The place is freed when it fails. */
@@ -187,7 +203,7 @@ export async function generate(deps: ImageDeps, agent: ChatAgent, req: ImageRequ
   let image: MadeImage;
   let storedAt: string;
   try {
-    image = await maker.make(req.prompt, req.aspect);
+    image = await maker.make(req.prompt, req.aspect, req.format);
     storedAt = await keep(image);
   } catch (e) {
     await deps.store.finish(id, 'failed').catch((f: unknown) => log.error('engine.images.finish.failed', { id, error: nameOnly(f) }));
@@ -211,9 +227,14 @@ const SPEC: ToolSpec = {
     properties: {
       descripcion: { type: 'string', description: 'Lo que debe tener la imagen, con detalle.' },
       proporcion: { type: 'string', enum: [...ASPECTS], description: 'Ancho:alto. 1:1 para una portada, 9:16 para una historia, 16:9 para una cabecera.' },
+      formato: {
+        type: 'string',
+        enum: [...FORMATS],
+        description: 'jpg para una portada, una foto o una ilustración: pesa mucho menos y se ve antes. png solo si es un logo, es solo texto o necesita fondo transparente.',
+      },
       titulo: { type: 'string', description: 'Un nombre corto para la imagen (Portada La Mesa).' },
     },
-    required: ['descripcion'],
+    required: ['descripcion', 'formato'],
   },
 };
 
@@ -223,6 +244,9 @@ export const imageLines = (): string[] => [
 ];
 
 const fileName = (title: string, image: MadeImage) => `${title.replace(/[^\p{L}\p{N} _-]/gu, '').trim() || 'imagen'}.${image.mediaType === 'image/jpeg' ? 'jpg' : 'png'}`;
+
+/** The name a posted image has in the chat. */
+const postedName = (title: string, image: MadeImage) => safeName(fileName(title, image));
 
 const failure = (e: unknown): { content: string; isError: true } => {
   if (e instanceof ImageRefusal) return { content: e.message, isError: true };
@@ -243,8 +267,9 @@ export function imageTools(deps: ImageDeps, agent: ChatAgent, threadId: string):
       if (name !== GENERATE_IMAGE) return { content: `No existe la herramienta ${name}.`, isError: true };
       try {
         const req = readImageRequest(input);
-        await generate(deps, agent, req, (image) => deps.store.post(agent, threadId, image, req.title));
-        return { content: `Hecha: «${req.title}» está en esta conversación.`, isError: false };
+        const image = await generate(deps, agent, req, (made) => deps.store.post(agent, threadId, made, req.title));
+        // With its extension: that is the name a card (`imagen:<nombre>`) and poner_portada find it by.
+        return { content: `Hecha: «${postedName(req.title, image)}» está en esta conversación.`, isError: false };
       } catch (e) {
         return failure(e);
       }
@@ -308,7 +333,7 @@ export function supabaseImageStore(admin: SupabaseClient, readOpenAiKey: (orgId:
       const { error: up } = await admin.storage.from(FILES_BUCKET).upload(path, image.bytes, { contentType: image.mediaType, upsert: false });
       if (up) throw up;
       const size = imageSize(image.bytes, image.mediaType);
-      const part: DocumentPart = { type: 'document', path, mediaType: image.mediaType, name: safeName(name), size: image.bytes.byteLength, ...(size ?? {}) };
+      const part: DocumentPart = { type: 'document', path, mediaType: image.mediaType, name: postedName(title, image), size: image.bytes.byteLength, ...(size ?? {}) };
       const now = new Date().toISOString();
       const { error } = await admin.from('messages').insert({
         id,

@@ -38,7 +38,7 @@ export function readCoverRequest(raw: unknown): CoverRequest {
   const program = typeof r.programa === 'string' ? r.programa.trim() : '';
   const image = typeof r.imagen === 'string' ? r.imagen.trim().replace(/^imagen:/, '') : '';
   if (!program || program.length > 80) throw new CoverRefusal('`programa` es el nombre del programa, como lo publicas.');
-  if (!image || image.length > 200) throw new CoverRefusal('`imagen` es el nombre de la imagen en tu chat (Portada La Mesa.png).');
+  if (!image || image.length > 200) throw new CoverRefusal('`imagen` es el nombre de la imagen en tu chat (Portada La Mesa.jpg).');
   return { program, image };
 }
 
@@ -51,7 +51,7 @@ const SPEC: ToolSpec = {
     type: 'object',
     properties: {
       programa: { type: 'string', description: 'El nombre del programa, como lo publicas (La Mesa).' },
-      imagen: { type: 'string', description: 'El nombre de la imagen en tu chat (Portada La Mesa.png).' },
+      imagen: { type: 'string', description: 'El nombre de la imagen en tu chat (Portada La Mesa.jpg).' },
     },
     required: ['programa', 'imagen'],
   },

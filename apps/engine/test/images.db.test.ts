@@ -110,7 +110,7 @@ describe.skipIf(!url || !key)('images, on Postgres', () => {
         call: async () => ({ status: 200, data: { candidates: [{ content: { parts: [{ inlineData: { mimeType: 'image/png', data: PNG.toString('base64') } }] } }] } }),
       },
       agent,
-      { prompt: 'Una portada', aspect: '1:1', title: 'Portada La Mesa' },
+      { prompt: 'Una portada', aspect: '1:1', format: 'png', title: 'Portada La Mesa' },
       (made) => store.post(agent, threadId, made, 'Portada La Mesa'),
     );
     expect(Buffer.from(image.bytes)).toEqual(PNG);
