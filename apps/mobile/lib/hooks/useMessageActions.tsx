@@ -11,6 +11,7 @@ import { type Attached, type AttachKind, MAX_FILE_BYTES, pickToAttach, type Read
 import { isSending } from '@/lib/chat';
 import { answersInChat } from '@/lib/deck';
 import { success, tap } from '@/lib/haptics';
+import { useEngine } from './useConnections';
 import { answerInWords, onInboxChange, openDecisionsOf } from './useDecisions';
 import type { RecordedNote } from './useVoiceNote';
 
@@ -68,6 +69,7 @@ export function useMessageActions(opts: {
   onError: (e: string) => void;
 }) {
   const { messages, reactions, actions, me, canWrite, pinned, agents, jumpTo, onError } = opts;
+  const engine = useEngine();
   const [menuFor, setMenuFor] = useState<ChatMessage | null>(null);
   const [replyTo, setReplyToState] = useState<ChatMessage | null>(null);
   // Each reply started counts, so replying to the same message again puts the cursor back in the box.
@@ -248,7 +250,7 @@ export function useMessageActions(opts: {
       }
       const decision = await answered();
       if (decision) {
-        await answerInWords(decision.id, body);
+        await answerInWords(engine, decision.id, body);
         success();
         setReplyTo(null);
         return;
@@ -256,7 +258,7 @@ export function useMessageActions(opts: {
       await sendReplying(body);
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [editing, replyTo, answering, actions, opts.send],
+    [editing, replyTo, answering, actions, opts.send, engine],
   );
 
   /** A new message, never the edit of the one being edited: an answer tapped under a question (useQuickPicks). */

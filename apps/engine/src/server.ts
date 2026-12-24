@@ -497,6 +497,13 @@ const syncOne = async (org: Parameters<typeof syncOrg>[1]) => {
   log.info('engine.record.sync.push.finished', { orgId: r.org, ok: r.ok, summary: r.summary });
   return r.ok;
 };
+/** The agents of an organisation whose decisions' answers are in its record now go on: the tick's two steps, for it alone. */
+const wakeOne = async (orgId: string) => {
+  // Side by side: starting a run takes seconds, and a turn in a chat may take minutes.
+  const done = await Promise.allSettled([wakeAnswered(chatDeps, wakeStore, orgId), startAnswered(chatDeps, jobs, runWakeStore, orgId)]);
+  const failed = done.find((d) => d.status === 'rejected');
+  if (failed) throw failed.reason;
+};
 const recordPush: RecordPushDeps = {
   secret: recordWebhookSecret,
   store: recordStore,
@@ -506,9 +513,12 @@ const recordPush: RecordPushDeps = {
       ? cloudTasksQueue({ queue: recordSyncQueue, publicUrl, serviceAccount: engineAccount }, googleRequest)
       : inlineQueue(async (orgId) => {
           const org = await recordSync.store.orgWithRecord(orgId);
-          if (org && canReach(recordSync, org)) await syncOne(org);
+          if (!org || !canReach(recordSync, org) || !(await syncOne(org))) return;
+          // Not waited for: this may be the host's own request, and a wake is a whole turn of the agent.
+          void wakeOne(orgId).catch((e: unknown) => log.error('engine.record.sync.wake.failed', { orgId, error: e }));
         }),
   sync: syncOne,
+  wake: wakeOne,
   callers: { fromToken: caller, audience: publicUrl, allowed: engineAccount ? [engineAccount.toLowerCase()] : [] },
 };
 const githubRecordToken = githubAppId && githubAppKey ? freshRepoToken(async () => ({ appId: githubAppId, privateKey: githubAppKey })) : null;
@@ -623,6 +633,7 @@ const cron = {
       // Dirección's interview: offers nobody answered, and the morning question nobody answered (interviewTurns.ts).
       interviews: { run: () => nudgeInterviews(chatDeps, interviewStore), fallback: 0 },
       // After the sync wrote this tick's answers into the record: the agents that asked them go on (decisionWakes.ts).
+      // Most already did, after the sync queued when the person answered (recordPush.ts).
       decisionsWoken: { run: () => wakeAnswered(chatDeps, wakeStore), fallback: 0 },
       // A task given to an agent: one turn in its chat to take it up (planWakes.ts, roadmap.md PR 3).
       tasksWoken: { run: () => wakeTasked(chatDeps, planWakeStore), fallback: 0 },

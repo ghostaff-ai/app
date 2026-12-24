@@ -329,19 +329,23 @@ describe('DecisionScreen', () => {
     expect(screen.getByTestId('choice-ok')).toBeTruthy();
   });
 
-  it('lets whoever answered take it back until the agent has it', async () => {
+  it('lets whoever answered take it back for 30 seconds, and no longer', async () => {
     mockCurrent = {
-      decision: { ...base, answer: { answer: 'ok', byName: 'Álvaro', at: '2026-11-17T10:00:00Z', note: null, signedText: null, source: 'app', option: null, writtenBackAt: null } },
+      decision: { ...base, answer: { answer: 'ok', byName: 'Álvaro', at: new Date().toISOString(), note: null, signedText: null, source: 'app', option: null, writtenBackAt: null } },
       streak: 6,
     };
     await render(<DecisionScreen />);
     await fireEvent.press(screen.getByText('Cambiar la respuesta'));
     expect(mockTakeBack).toHaveBeenCalled();
+    const { decision } = mockCurrent as { decision: Decision };
+    mockCurrent = { decision: { ...decision, answer: { ...decision.answer!, at: new Date(Date.now() - 31_000).toISOString() } }, streak: 6 };
+    await screen.rerender(<DecisionScreen />);
+    expect(screen.queryByText('Cambiar la respuesta')).toBeNull();
   });
 
   it('keeps the answer once the agent has it', async () => {
     mockCurrent = {
-      decision: { ...base, answer: { answer: 'ok', byName: 'Álvaro', at: '2026-11-17T10:00:00Z', note: null, signedText: null, source: 'app', option: null, writtenBackAt: '2026-11-17T10:05:00Z' } },
+      decision: { ...base, answer: { answer: 'ok', byName: 'Álvaro', at: new Date().toISOString(), note: null, signedText: null, source: 'app', option: null, writtenBackAt: '2026-11-17T10:05:00Z' } },
       streak: 7,
     };
     await render(<DecisionScreen />);

@@ -91,7 +91,7 @@ export const toOrg = (r: OrgRow): RecordOrg | null => {
   return null;
 };
 
-export function supabaseRecordStore(db: SupabaseClient): RecordSyncStore & Pick<RecordPushStore, 'orgsOfRecord'> {
+export function supabaseRecordStore(db: SupabaseClient): RecordSyncStore & RecordPushStore {
   return {
     async orgsWithRecord() {
       const { data, error } = await db.from('organizations').select(ORG).not('record_repo', 'is', null).is('closes_on', null).returns<OrgRow[]>();
@@ -109,6 +109,19 @@ export function supabaseRecordStore(db: SupabaseClient): RecordSyncStore & Pick<
       const { data, error } = await db.from('organizations').select(ORG).is('closes_on', null).eq('record_host', host).ilike('record_repo', exact).returns<OrgRow[]>();
       if (error) throw error;
       return (data ?? []).flatMap((r) => toOrg(r) ?? []);
+    },
+    async givenAnswer(userId, decisionId) {
+      const { data, error } = await db
+        .from('decisions')
+        .select('org_id, answered_at')
+        .eq('id', decisionId)
+        .eq('answered_by', userId)
+        .eq('answer_source', 'app')
+        .is('written_back_at', null)
+        .is('closed_at', null)
+        .maybeSingle<{ org_id: string; answered_at: string }>();
+      if (error) throw error;
+      return data ? { orgId: data.org_id, answeredAt: data.answered_at } : null;
     },
     async orgsWithoutRecord() {
       const { data, error } = await db

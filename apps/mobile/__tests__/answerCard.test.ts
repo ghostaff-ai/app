@@ -4,6 +4,7 @@ import { ActionFailed, answerCard } from '@/lib/answerCard';
 
 // One way to answer a card, for the deck and for the card's own screen (card-screen.md, PR 1).
 const mockAnswerDecision = jest.fn();
+const mockDecisionAnswered = jest.fn();
 const mockDecideAction = jest.fn();
 const mockAnswerPhotoProposal = jest.fn();
 const mockTrack = jest.fn();
@@ -12,6 +13,7 @@ jest.mock('@ghostaff/shared/services', () =>
   require('@/test/fakeServices').fakeServices(
     {
       answerDecision: (...a: unknown[]) => mockAnswerDecision(...a),
+      decisionAnswered: (...a: unknown[]) => mockDecisionAnswered(...a),
       decideAction: (...a: unknown[]) => mockDecideAction(...a),
       answerPhotoProposal: (...a: unknown[]) => mockAnswerPhotoProposal(...a),
       trackEvent: async (...a: unknown[]) => void mockTrack(...a),
@@ -35,6 +37,8 @@ const decision = { ...action, id: 'd1', kind: 'gasto', action: undefined } as De
 beforeEach(() => {
   jest.clearAllMocks();
   mockDecideAction.mockResolvedValue({ status: 'done', result: 'Enviado' });
+  mockAnswerDecision.mockResolvedValue({ ...decision, answer: null });
+  mockDecisionAnswered.mockResolvedValue(undefined);
 });
 
 describe('answering a card', () => {
@@ -59,6 +63,12 @@ describe('answering a card', () => {
       [proposal.orgId, 'widget_answered', { answer: 'add' }],
       [proposal.orgId, 'widget_answered', { answer: 'decline' }],
     ]);
+  });
+
+  it('tells the engine of a decision answered, and of nothing else', async () => {
+    await answerCard(engine, decision, 'ok');
+    await answerCard(engine, action, 'ok');
+    expect(mockDecisionAnswered.mock.calls).toEqual([[engine, 'd1']]);
   });
 
   it('answers a decision in the database, with the option when there is one', async () => {

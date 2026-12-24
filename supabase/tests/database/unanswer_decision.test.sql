@@ -1,7 +1,7 @@
--- An answer given in the app can be taken back until the agent has it, only by
+-- An answer given in the app can be taken back for 30 seconds, until the agent has it, only by
 -- whoever gave it, and never across organisations.
 begin;
-select plan(7);
+select plan(10);
 
 insert into auth.users (id, email) values
   ('00000000-0000-0000-0000-00000000000a', 'a@example.com'),
@@ -42,8 +42,26 @@ select throws_ok(
   $$ select public.unanswer_decision('20000000-0000-0000-0000-000000000002') $$,
   'P0002', 'decision not found', 'Bea, in another organisation, learns nothing');
 
+-- The limit is the database's, not the screen's.
 reset role;
-update public.decisions set written_back_at = now() where id = '20000000-0000-0000-0000-000000000002';
+update public.decisions set answered_at = now() - interval '30 seconds' where id = '20000000-0000-0000-0000-000000000002';
+set local role authenticated;
+set local request.jwt.claims = '{"sub": "00000000-0000-0000-0000-00000000000a", "role": "authenticated"}';
+select throws_ok(
+  $$ select public.unanswer_decision('20000000-0000-0000-0000-000000000002') $$,
+  '22023', 'the agent already has the answer', 'after 30 seconds Ana can no longer take it back');
+select is(
+  (select answer from public.decisions where id = '20000000-0000-0000-0000-000000000002'),
+  'no', '... and her answer stays');
+reset role;
+update public.decisions set answered_at = now() - interval '29 seconds' where id = '20000000-0000-0000-0000-000000000001';
+set local role authenticated;
+select is(
+  (select answer from public.unanswer_decision('20000000-0000-0000-0000-000000000001')),
+  null, 'at 29 seconds she still can');
+
+reset role;
+update public.decisions set answered_at = now(), written_back_at = now() where id = '20000000-0000-0000-0000-000000000002';
 set local role authenticated;
 set local request.jwt.claims = '{"sub": "00000000-0000-0000-0000-00000000000a", "role": "authenticated"}';
 select throws_ok(

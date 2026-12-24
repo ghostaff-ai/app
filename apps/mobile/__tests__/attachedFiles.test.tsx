@@ -10,6 +10,7 @@ import { useMessageActions } from '@/lib/hooks/useMessageActions';
 jest.mock('expo-router', () => ({ Link: jest.requireActual('../test/routerLink').Link, router: { push: jest.fn() } }));
 jest.mock('expo-clipboard', () => ({ setStringAsync: jest.fn() }));
 jest.mock('@/lib/haptics', () => ({ tap: jest.fn(), success: jest.fn(), selection: jest.fn() }));
+jest.mock('@/lib/hooks/useConnections', () => ({ useEngine: () => null }));
 jest.mock('@/lib/hooks/useDecisions', () => ({ onInboxChange: () => () => {}, openDecisionsOf: async () => [], answerInWords: async () => {} }));
 jest.mock('@/lib/attach', () => ({ ...jest.requireActual('@/lib/attach'), pickToAttach: jest.fn() }));
 

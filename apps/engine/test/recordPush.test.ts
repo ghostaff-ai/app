@@ -30,12 +30,20 @@ const store = {
   async orgWithRecord(orgId: string) {
     return ORGS.find((o) => o.id === orgId) ?? null;
   },
+  async givenAnswer() {
+    return null;
+  },
 };
 
 function pushDeps(over: Partial<RecordPushDeps> = {}) {
   const queued: Array<{ orgId: string; commit: string }> = [];
+  const queuedAt: Array<{ orgId: string; due: string }> = [];
   const synced: string[] = [];
-  const queue: SyncQueue = { enqueue: async (orgId, commit) => void queued.push({ orgId, commit }) };
+  const woken: string[] = [];
+  const queue: SyncQueue = {
+    enqueue: async (orgId, commit) => void queued.push({ orgId, commit }),
+    enqueueAt: async (orgId, due) => void queuedAt.push({ orgId, due: due.toISOString() }),
+  };
   const deps: RecordPushDeps = {
     secret: SECRET,
     store,
@@ -45,10 +53,11 @@ function pushDeps(over: Partial<RecordPushDeps> = {}) {
       synced.push(org.id);
       return true;
     },
+    wake: async (orgId) => void woken.push(orgId),
     callers: { fromToken: async (t) => (t === 'engine-id-token' ? ENGINE_SA : t === 'someone-else' ? 'other@x.iam.gserviceaccount.com' : null), audience: ENGINE, allowed: [ENGINE_SA] },
     ...over,
   };
-  return { deps, queued, synced };
+  return { deps, queued, queuedAt, synced, woken };
 }
 
 const appWith = (recordPush: RecordPushDeps) =>
@@ -56,7 +65,7 @@ const appWith = (recordPush: RecordPushDeps) =>
     store: {} as never,
     vault: new MemoryVault(),
     checks: {} as never,
-    userFromToken: async () => null,
+    userFromToken: async (t) => (t === 'ana-token' ? 'ana' : null),
     chat: {} as never,
     accounts: { publicUrl: ENGINE } as never,
     actions: {} as never,
@@ -187,7 +196,7 @@ describe('a push to a record', () => {
   });
 
   it('the queue failing answers 503, so the host shows the delivery failed', async () => {
-    const { deps } = pushDeps({ queue: { enqueue: async () => Promise.reject(new Error('down')) } });
+    const { deps } = pushDeps({ queue: { enqueue: async () => Promise.reject(new Error('down')), enqueueAt: async () => {} } });
     expect((await post(appWith(deps), 'github', pushBody('ordago-app/business'))).status).toBe(503);
   });
 
@@ -232,6 +241,68 @@ describe('the queue\'s call, /records/sync', () => {
   });
 });
 
+describe('waking whoever waited for an answer the sync wrote', () => {
+  const call = (app: ReturnType<typeof appWith>) =>
+    app.request('/records/sync', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer engine-id-token' }, body: JSON.stringify({ orgId: 'org-pepe' }) });
+
+  it('comes after the sync, for that organisation alone', async () => {
+    const order: string[] = [];
+    const { deps } = pushDeps({ sync: async (o) => (order.push(`sync ${o.id}`), true), wake: async (id) => void order.push(`wake ${id}`) });
+    expect((await call(appWith(deps))).status).toBe(200);
+    expect(order).toEqual(['sync org-pepe', 'wake org-pepe']);
+  });
+
+  it('waits when the sync failed: the queue syncs again first', async () => {
+    const { deps, woken } = pushDeps({ sync: async () => false });
+    expect((await call(appWith(deps))).status).toBe(500);
+    expect(woken).toEqual([]);
+  });
+
+  it('failing, never makes the queue sync again', async () => {
+    const { deps } = pushDeps({ wake: async () => Promise.reject(new Error('down')) });
+    expect((await call(appWith(deps))).status).toBe(200);
+  });
+});
+
+describe('a person has just answered a decision, /decisions/:id/answered', () => {
+  const ID = '20000000-0000-4000-8000-000000000001';
+  const answered = (answeredAt: string, orgId = 'org-pepe') => {
+    const asked: string[] = [];
+    const given = { ...store, givenAnswer: async (userId: string, decisionId: string) => (asked.push(`${userId} ${decisionId}`), userId === 'ana' && decisionId === ID ? { orgId, answeredAt } : null) };
+    return { given, asked };
+  };
+  const call = (deps: RecordPushDeps, id = ID, token = 'ana-token') => appWith(deps).request(`/decisions/${id}/answered`, { method: 'POST', headers: { Authorization: `Bearer ${token}` } });
+
+  it('queues a sync of its organisation for when it can no longer be taken back', async () => {
+    const at = new Date(Date.now() - 1000);
+    const { given, asked } = answered(at.toISOString());
+    const { deps, queuedAt, synced } = pushDeps({ store: given });
+    const res = await call(deps);
+    expect(await res.json()).toEqual({ queued: true });
+    expect(asked).toEqual([`ana ${ID}`]);
+    expect(queuedAt).toEqual([{ orgId: 'org-pepe', due: new Date(at.getTime() + 32_000).toISOString() }]);
+    expect(synced).toEqual([]);
+  });
+
+  it('an answer given a while ago is due now, not in the past', async () => {
+    const { given } = answered('2026-12-01T10:00:00Z');
+    const { deps, queuedAt } = pushDeps({ store: given });
+    const before = Date.now();
+    await call(deps);
+    expect(Date.parse(queuedAt[0]!.due)).toBeGreaterThanOrEqual(before);
+  });
+
+  it('queues nothing for an answer that is not theirs, taken back, or of a record out of reach', async () => {
+    const { given } = answered(new Date().toISOString());
+    const { deps, queuedAt } = pushDeps({ store: given });
+    expect(await (await call(deps, '20000000-0000-4000-8000-000000000002')).json()).toEqual({ queued: false });
+    expect(await (await call({ ...deps, reaches: () => false })).json()).toEqual({ queued: false });
+    expect((await call(deps, 'nonsense')).status).toBe(404);
+    expect((await call(deps, ID, 'nobody')).status).toBe(401);
+    expect(queuedAt).toEqual([]);
+  });
+});
+
 describe('cloudTasksQueue', () => {
   const queue = 'projects/ghostaff-beta/locations/europe-west1/queues/record-sync';
 
@@ -249,6 +320,18 @@ describe('cloudTasksQueue', () => {
     expect(JSON.parse(Buffer.from(task.httpRequest.body as string, 'base64').toString())).toEqual({ orgId: 'org-pepe' });
     expect(calls[1]![1].task.name).toBe(task.name);
     expect(calls[2]![1].task.name).not.toBe(task.name);
+  });
+
+  it('answers given within a few seconds share one task, at a time all of them are due', async () => {
+    const request = vi.fn(async () => ({ status: 200, data: {} }));
+    const q = cloudTasksQueue({ queue, publicUrl: ENGINE, serviceAccount: ENGINE_SA }, request);
+    for (const [org, due] of [['org-pepe', '10:00:32.000'], ['org-pepe', '10:00:39.999'], ['org-pepe', '10:00:40.000'], ['org-pepe', '10:00:40.001'], ['org-ana', '10:00:32.000']]) {
+      await q.enqueueAt(org!, new Date(`2026-12-24T${due}Z`));
+    }
+    const tasks = (request.mock.calls as unknown as Array<[string, { task: { name: string; scheduleTime: string } }]>).map((c) => c[1].task);
+    expect(tasks.map((t) => t.scheduleTime.slice(11, 19))).toEqual(['10:00:40', '10:00:40', '10:00:40', '10:00:50', '10:00:40']);
+    expect(new Set(tasks.slice(0, 3).map((t) => t.name)).size).toBe(1);
+    expect(new Set(tasks.map((t) => t.name)).size).toBe(3);
   });
 
   it('a task already there (the host repeating a delivery) is fine; any other refusal throws', async () => {

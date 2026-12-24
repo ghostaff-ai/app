@@ -2,7 +2,6 @@ import { describeError, withTimeout } from '@ghostaff/shared';
 import type { Answer, Decision, DecisionAnswer } from '@ghostaff/shared';
 import { RULE_KIND } from '@ghostaff/shared';
 import {
-  answerDecision,
   countWaiting,
   getDecision,
   listAskedDecisions,
@@ -21,11 +20,13 @@ import {
   unsnoozeAction,
   unsnoozeDecision,
   type AnswerInput,
+  type EngineAccess,
 } from '@ghostaff/shared/services';
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActionFailed } from '../answerCard';
 import { cardsAside, deckOf, tomorrowMorning, withPassed } from '../deck';
+import { databaseNow, giveAnswer } from '../giveAnswer';
 import { answerWithWords } from '../writeAboutCard';
 import { fetchShared, peekCache, readCache, useCached, writeCache } from '../cache';
 import { connection } from '../connection';
@@ -163,6 +164,7 @@ type Shown = { id: string | undefined; decision: Decision | null; loading: boole
  */
 export function useDecision(id: string | undefined) {
   const { active } = useActiveOrg();
+  const engine = useEngine();
   const orgId = active?.id ?? null;
   const start = (): Shown => {
     const decision = peekDecision(id, orgId);
@@ -266,15 +268,15 @@ export function useDecision(id: string | undefined) {
       // With options the database works out ok or no; the chosen option is what the card says.
       answer: input.answer ?? 'ok',
       byName: me,
-      at: new Date().toISOString(),
+      at: new Date(databaseNow()).toISOString(),
       note: input.note ?? null,
       signedText: input.signedText ?? null,
       source: 'app',
       option: input.option ?? null,
       writtenBackAt: null,
     };
-    await write((d) => ({ ...d, answer: given }), () => answerDecision(supabase, { ...input, decisionId: id }));
-  }, [id, me, write]);
+    await write((d) => ({ ...d, answer: given }), () => giveAnswer(engine, { ...input, decisionId: id }));
+  }, [engine, id, me, write]);
 
   const takeBack = useCallback(async () => {
     // The decision's own organisation: a link may open one of another.
@@ -292,8 +294,8 @@ export async function openDecisionsOf(ids: string[]): Promise<Decision[]> {
 }
 
 /** A decision answered in the person's own words from a chat's box (decision-in-chat.md). */
-export async function answerInWords(id: string, words: string): Promise<void> {
-  await answerDecision(supabase, { decisionId: id, answer: 'nota', note: words });
+export async function answerInWords(engine: EngineAccess | null, id: string, words: string): Promise<void> {
+  await giveAnswer(engine, { decisionId: id, answer: 'nota', note: words });
   inboxChanged();
 }
 

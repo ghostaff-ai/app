@@ -6,6 +6,7 @@ import { randomUUID } from 'node:crypto';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { supabaseRunWakeStore, supabaseWakeStore } from '../src/decisionWakes';
+import { supabaseRecordStore } from '../src/recordStore';
 
 const url = process.env.SUPABASE_TEST_URL;
 const key = process.env.SUPABASE_TEST_SERVICE_KEY;
@@ -87,6 +88,22 @@ describe.skipIf(!url || !key)('decisions to wake their agent, on Postgres', () =
         askedBy: ana,
       },
     ]);
+  });
+
+  it('looks at one organisation alone when asked', async () => {
+    const store = supabaseWakeStore(admin);
+    expect((await store.due(500, org)).map((d) => d.id)).toEqual([ids.ready]);
+    expect(await store.due(500, randomUUID())).toEqual([]);
+  });
+
+  it('knows an answer still to be written into the record, only as whoever gave it', async () => {
+    const store = supabaseRecordStore(admin);
+    const given = await store.givenAnswer(ana, ids.notWritten);
+    expect(given?.orgId).toBe(org);
+    expect(Date.parse(given!.answeredAt)).toBe(Date.parse(now));
+    expect(await store.givenAnswer(randomUUID(), ids.notWritten)).toBeNull();
+    expect(await store.givenAnswer(ana, ids.ready)).toBeNull();
+    expect(await store.givenAnswer(ana, ids.open)).toBeNull();
   });
 
   it('says when the chat it was asked in is a helper’s of the agent that asked', async () => {
@@ -195,6 +212,12 @@ describe.skipIf(!url || !key)('decisions opened in the record that wake a run of
       { id: ids.ready, agentId: agent, answeredBy: ana, brief: brief(ids.ready) },
       { id: ids.resynced, agentId: agent, answeredBy: ana, brief: brief(ids.resynced) },
     ]);
+  });
+
+  it('looks at one organisation alone when asked', async () => {
+    const store = supabaseRunWakeStore(admin);
+    expect((await store.due(500, org)).map((d) => d.id)).toEqual([ids.ready, ids.resynced]);
+    expect(await store.due(500, randomUUID())).toEqual([]);
   });
 
   it('claims once, and a released claim is due again', async () => {

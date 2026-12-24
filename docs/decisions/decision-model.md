@@ -25,6 +25,6 @@
 - Órdago's panel keeps working with every file: the new fields are optional, and an answer to an option is also written as `decision: ok` when it is the pick and `no` otherwise, plus `opcion: <id>`, so its history CSV stays the same shape.
 - A rule (`tipo: regla`) is still signed in its own words, on its own screen.
 - «Más tarde» (step 2) is unchanged.
-- **The answer wakes the agent, once** (`agent_woken_at`): one turn in the chat it asked in, after the answer is in the record. That is the asking agent's own chat or its direct helper's ([agents-under-agents](../plans/ongoing/agents-under-agents.md)); in any other chat it isn't woken.
+- **The answer wakes the agent, once** (`agent_woken_at`): one turn in the chat it asked in, after the answer is in the record, some 40 seconds after it was given: 30 to take it back, then the agent starts (founder, 2026-12-24). That is the asking agent's own chat or its direct helper's ([agents-under-agents](../plans/ongoing/agents-under-agents.md)); in any other chat it isn't woken.
 
 **Seen on the beta (2026-12-22):** four decisions asked in a chat and answered there or in the deck, each followed by one turn. Two that Dirección asked in Correo's chat were passed over, fixed in #405.

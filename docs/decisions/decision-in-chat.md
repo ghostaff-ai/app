@@ -11,7 +11,7 @@
 2. **The card has what it takes to answer**: the question, the short context (`faceOf`), one picture or drawing, and each answer as a button with what it does. A video is a line that opens the whole decision.
 3. **A tap grows the card into the whole decision** (`ZoomScreen`, over the chat), and closing shrinks it back, with the chat where it was. Set aside: unfolding inside the chat.
 4. **Buttons, or your own words.** «Responder con mis palabras», or replying to a message with one open decision, makes what the box sends the decision's answer (`nota`), not a message; the bar above the box says so. A spoken answer becomes words in the box first. A plain message is always conversation.
-5. **Answered, it is one line**: «Elegiste: El viernes», with «Deshacer» while the agent doesn't have it.
+5. **Answered, it is one line**: «Elegiste: El viernes», with «Deshacer» for 30 seconds, after which the agent goes on with it (founder, 2026-12-24: a fixed time, so the agent needn't wait for the engine's next round).
 6. **A rule or a high-stakes decision is answered only on the whole decision**, so the pick stays hidden until you choose.
 
 ## How a run's decisions get there

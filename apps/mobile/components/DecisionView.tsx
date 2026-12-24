@@ -4,8 +4,8 @@ import { Pressable, Text, View } from 'react-native';
 import { FocusCard, FocusClose } from '@/components/decision/FocusCard';
 import { FocusTheme } from '@/components/FocusTheme';
 import { ErrorText, Loading, Notice } from '@/components/ui';
-import { canTakeBack } from '@/lib/deck';
 import { answerLabel } from '@/lib/format';
+import { useCanTakeBack } from '@/lib/giveAnswer';
 import { success } from '@/lib/haptics';
 import { useDecision } from '@/lib/hooks/useDecisions';
 import { useActiveOrg } from '@/lib/org/ActiveOrgContext';
@@ -15,13 +15,14 @@ import { useFocusTop } from './decision/useFocusTop';
 // One decision on its own screen (app/(app)/decision/[id].tsx: a push, a link, Registro), drawn as
 // the deck draws it (empresa-equipo-decision.md, decision 6): in focus, everything open, the round
 // buttons floating over it. Words left in the box go with the answer. Once answered it says how, and
-// whoever answered can take it back until the sync has handed it to the agent.
+// whoever answered can take it back for 30 seconds, until its agent goes on with it.
 
 export function DecisionView({ id, onClose }: { id: string | undefined; onClose: () => void }) {
   const { decision, loading, error, answer, takeBack, streak } = useDecision(id);
   const { active } = useActiveOrg();
   const top = useFocusTop();
   const [backError, setBackError] = useState<string | null>(null);
+  const undoable = useCanTakeBack(decision, active?.displayName);
 
   // With no card to draw, the way out is still there: over a chat, nothing else closes this screen.
   const bare = (body: ReactNode) => (
@@ -39,7 +40,6 @@ export function DecisionView({ id, onClose }: { id: string | undefined; onClose:
   }
 
   const agent = askerOf(decision).name;
-  const undoable = canTakeBack(decision, active?.displayName);
 
   // At once (useDecision): refused, the answer comes back with why.
   const undo = async () => {

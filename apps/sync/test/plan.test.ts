@@ -126,7 +126,19 @@ describe('planSync', () => {
     ]);
   });
 
+  it('leaves an answer that can still be taken back, whichever sync comes, and writes it back after', () => {
+    const at = (answered_at: string) =>
+      planSync({ orgId: 'org', files: [{ id: 'seo-titulo', yaml: yaml() }], existing: [row({ answer: 'ok', answered_by_name: 'Álvaro', answered_at, answer_source: 'app' })], commit: null, now }).writeBacks.length;
+    expect(at('2026-11-12T09:59:59Z')).toBe(0);
+    // Past the 30 seconds, but by less than the two clocks may differ.
+    expect(at('2026-11-12T09:59:29Z')).toBe(0);
+    // Given after this sync began, or a database whose clock is ahead.
+    expect(at('2026-11-12T10:00:01Z')).toBe(0);
+    expect(at('2026-11-12T09:59:28Z')).toBe(1);
+  });
+
   it('writes back an answer in words, and reads it back from the record', () => {
+    const now = new Date('2026-12-13T10:00:00Z');
     const existing = [row({ answer: 'nota', answered_by_name: 'Álvaro', answered_at: '2026-12-13T09:15:00Z', answer_note: 'Sí, pero solo los lunes', answer_source: 'app' })];
     const plan = planSync({ orgId: 'org', files: [{ id: 'seo-titulo', yaml: yaml() }], existing, commit: null, now });
     expect(plan.writeBacks).toEqual([

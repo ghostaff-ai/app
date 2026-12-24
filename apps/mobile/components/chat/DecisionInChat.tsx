@@ -6,8 +6,9 @@ import { CardMediaView } from '@/components/card/CardMedia';
 import { ArrowsOutSimple, CheckCircle, Icon, Play } from '@/components/icons';
 import { BlockView } from '@/components/photo/PhotoView';
 import { Button, ErrorText, PressableLink } from '@/components/ui';
-import { answersInChat, canTakeBack, type Choice, choicesOf } from '@/lib/deck';
+import { answersInChat, type Choice, choicesOf } from '@/lib/deck';
 import { answerSummary, dueLabel } from '@/lib/format';
+import { useCanTakeBack } from '@/lib/giveAnswer';
 import { success } from '@/lib/haptics';
 import { useDecision } from '@/lib/hooks/useDecisions';
 import { useActiveOrg } from '@/lib/org/ActiveOrgContext';
@@ -46,6 +47,8 @@ export function DecisionInChat({ part, writing, onWords }: { part: DecisionPart;
   const c = usePalette();
   const card = useRef<ComponentRef<typeof View>>(null);
   const [error, setError] = useState<string | null>(null);
+  const me = active?.displayName ?? null;
+  const undoable = useCanTakeBack(decision, me);
   const open = () => zoomFrom(card.current, () => router.push({ pathname: '/decision/[id]', params: { id: part.decisionId, zoom: '1' } }));
 
   // The card turns at once (useDecision); refused, it turns back and says why here.
@@ -60,7 +63,6 @@ export function DecisionInChat({ part, writing, onWords }: { part: DecisionPart;
   };
   const choose = (x: Choice) => run(() => answer(x.option ? { option: x.option } : { answer: x.answer }));
 
-  const me = active?.displayName ?? null;
   const question = decision?.question ?? part.question;
 
   if (decision?.answer || decision?.closedAt) {
@@ -86,7 +88,7 @@ export function DecisionInChat({ part, writing, onWords }: { part: DecisionPart;
               </Text>
             </View>
           </Pressable>
-          {canTakeBack(decision, me) ? (
+          {undoable ? (
             <Pressable
               testID="chat-decision-undo"
               accessibilityRole="button"
