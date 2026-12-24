@@ -6,7 +6,7 @@ import { createApp } from '../src/app';
 import { appJwt, freshRepoToken, queuedRuns, repoTokens, runConclusion } from '../src/githubApp';
 import type { MemoryStore } from '../src/memory';
 import type { RecordFile, RecordFilesStore } from '../src/recordFiles';
-import { chatMemory, type ExternalWritten, type InstructedAgent, openDecision, type RecordOrg, type RecordSyncStore, removeDecisionFile, syncOrg } from '../src/recordSync';
+import { chatMemory, type ExternalWritten, type InstructedAgent, openDecision, type RecordOrg, type RecordSyncStore, removeDecisionFile, syncAll, syncOrg } from '../src/recordSync';
 
 const ORG: RecordOrg = { id: 'org-1', slug: 'ordago', repo: 'ordago-app/business', host: 'github', installation: 7 };
 
@@ -388,6 +388,126 @@ describe('syncOrg', () => {
     const r = await syncOrg({ store: db.s, tokens: async () => 'tok', forgejo: null, fetch: gh.f }, ORG);
     expect(r.ok).toBe(true);
     expect(db.applied[0]!.upserts).toEqual([]);
+  });
+});
+
+/** `gh`, each call taking a moment, with the most calls open at once by kind of path. */
+function measured(gh: ReturnType<typeof fakeGithub>, ms = 2) {
+  const open = { all: 0, blobs: 0 };
+  const most = { all: 0, blobs: 0 };
+  const f = (async (input: string | URL, init?: RequestInit) => {
+    const kinds: Array<'all' | 'blobs'> = String(input).includes('/git/blobs/') ? ['all', 'blobs'] : ['all'];
+    for (const k of kinds) most[k] = Math.max(most[k], ++open[k]);
+    try {
+      // The later a call starts among those open, the sooner it ends: the answers come back out of order.
+      await new Promise((r) => setTimeout(r, ms * (10 - Math.min(open.all, 9))));
+      return await gh.f(input, init);
+    } finally {
+      for (const k of kinds) open[k]--;
+    }
+  }) as typeof fetch;
+  return { f, most, open };
+}
+
+const instructed = (n: number): InstructedAgent[] => Array.from({ length: n }, (_, i) => ({ id: `a-${i}`, slug: `agente-${i}`, task: null, taskInRecord: false, taskUnwritten: false }));
+
+describe('the sync reads several files at once', () => {
+  const ids = Array.from({ length: 20 }, (_, i) => `d${String(i).padStart(2, '0')}`);
+  const files = {
+    ...Object.fromEntries(ids.map((id) => [`por-decidir/seo-${id}.yaml`, decisionYaml(id)])),
+    ...Object.fromEntries(instructed(20).map((a) => [`agentes/${a.slug}/AGENTS.md`, `# ${a.slug}\n`])),
+  };
+
+  it('eight at most, every file once, in the record’s order', async () => {
+    const host = measured(fakeGithub(files));
+    const db = store([], instructed(20));
+    const r = await syncOrg({ store: db.s, tokens: async () => 'tok', forgejo: null, fetch: host.f }, ORG);
+    expect(r.ok).toBe(true);
+    expect(host.most).toEqual({ all: 8, blobs: 8 });
+    expect(db.applied[0]!.upserts.map((u) => [u.record_id, u.question])).toEqual(ids.map((id) => [`seo-${id}`, `¿Cambio el título de ${id}?`]));
+    expect(db.instructions).toEqual(instructed(20).map((a) => [a.id, { task: `# ${a.slug}\n`, inRecord: true }]));
+  });
+
+  it('writes an answer back on the head it read, reading nothing while it writes, and externos/ on a fresh one', async () => {
+    const gh = fakeGithub({ ...files, 'externos/ana.md': '# Ana' });
+    const host = measured(gh);
+    let openAtWrite = -1;
+    const f = (async (input: string | URL, init?: RequestInit) => {
+      if (init?.method === 'PATCH') openAtWrite = host.open.all;
+      return host.f(input, init);
+    }) as typeof fetch;
+    const db = store([appAnswered('seo-d07')], instructed(20));
+    const r = await syncOrg({ store: db.s, tokens: async () => 'tok', forgejo: null, fetch: f }, ORG);
+    expect(r.ok).toBe(true);
+    // The fake refuses a commit whose parent isn't head1.
+    expect(gh.commits.map((c) => c.message)).toEqual(['por-decidir: respuestas desde Ghostaff (seo-d07)']);
+    expect(gh.commits[0]!.files['por-decidir/seo-d07.yaml']).toContain('decision: ok');
+    expect(db.written).toEqual(['row-seo-d07']);
+    expect(openAtWrite).toBe(0);
+    const patch = gh.calls.findIndex((c) => c.startsWith('PATCH'));
+    const freshHead = gh.calls.indexOf('GET /git/ref/heads/main', patch);
+    expect(freshHead).toBeGreaterThan(patch);
+    expect(gh.calls.findIndex((c) => c.startsWith('GET /contents/externos'))).toBeGreaterThan(freshHead);
+  });
+
+  it('a file that fails fails the sync with its error, and leaves nothing open nor applied', async () => {
+    const host = measured(fakeGithub(files));
+    let blobs = 0;
+    const f = (async (input: string | URL, init?: RequestInit) => {
+      const n = String(input).includes('/git/blobs/') ? ++blobs : 0;
+      const res = await host.f(input, init);
+      return n === 3 || n === 5 ? new Response('{}', { status: n === 3 ? 503 : 500 }) : res;
+    }) as typeof fetch;
+    const db = store();
+    const r = await syncOrg({ store: db.s, tokens: async () => 'tok', forgejo: null, fetch: f }, ORG);
+    expect(r.ok).toBe(false);
+    expect(db.states).toEqual(['GitHub 503 on GET /git/blobs/blob2']);
+    expect(db.applied).toEqual([]);
+    expect(host.open.all).toBe(0);
+    expect(blobs).toBeLessThan(ids.length);
+  });
+});
+
+describe('syncAll', () => {
+  const orgs = Array.from({ length: 7 }, (_, i): RecordOrg => ({ ...ORG, id: `org-${i}`, slug: `org-${i}`, repo: `ordago-app/business-${i}` }));
+  /** Seven organisations, each on a GitHub of its own; the one in `broken` refuses its token. */
+  const seven = (broken?: string) => {
+    let syncing = 0;
+    let most = 0;
+    const started: string[] = [];
+    const db = store();
+    db.s.orgsWithRecord = async () => orgs;
+    db.s.syncState = async () => void syncing--;
+    const hosts = new Map(orgs.map((o) => [o.repo, measured(fakeGithub({ 'por-decidir/seo-a.yaml': decisionYaml(o.slug) }))]));
+    const f = (async (input: string | URL, init?: RequestInit) => {
+      const repo = /ordago-app\/business-\d/.exec(String(input))![0];
+      return hosts.get(repo)!.f(String(input).replace(repo, 'ordago-app/business'), init);
+    }) as typeof fetch;
+    const tokens = async (_i: number, repo: string) => {
+      started.push(repo);
+      most = Math.max(most, ++syncing);
+      if (repo === broken) throw new Error('no installation');
+      return 'tok';
+    };
+    return { deps: { store: db.s, tokens, forgejo: null, fetch: f }, db, started, most: () => most };
+  };
+
+  it('syncs three organisations at once, the results in their order', async () => {
+    const s = seven();
+    const r = await syncAll(s.deps);
+    expect(r.map((x) => [x.org, x.ok])).toEqual(orgs.map((o) => [o.slug, true]));
+    expect(s.most()).toBe(3);
+    expect(s.started).toEqual(orgs.map((o) => o.repo));
+    const read = Object.fromEntries(s.db.applied.flatMap((p) => p.upserts).map((u) => [u.org_id, u.question]));
+    expect(read).toEqual(Object.fromEntries(orgs.map((o) => [o.id, `¿Cambio el título de ${o.slug}?`])));
+  });
+
+  it('one organisation that fails stops none of the others', async () => {
+    const s = seven(orgs[1]!.repo);
+    const r = await syncAll(s.deps);
+    expect(r.map((x) => x.ok)).toEqual([true, false, true, true, true, true, true]);
+    expect(r[1]!.summary).toBe('org-1: no installation');
+    expect(s.db.applied).toHaveLength(6);
   });
 });
 

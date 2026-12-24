@@ -44,7 +44,7 @@ import type { DecisionRow } from '@ghostaff/shared/services';
 import { type ForgejoConfig, forgejoRepo, type ListedCommit, recordCommits } from './forgejo';
 import { log } from './log';
 import type { MemoryDeps, MemoryStore } from './memory';
-import { projectRecord, type RecordFilesStore } from './recordFiles';
+import { FETCH_AT_ONCE, mapAtOnce, projectRecord, type RecordFilesStore } from './recordFiles';
 import { GITHUB_API, githubHeaders, type RepoTokens } from './githubApp';
 import { projectTrays, type TrayStore } from './trays';
 import { type CollectionStore, projectCollections } from './collections';
@@ -267,11 +267,8 @@ export function githubRepo(repo: string, token: string, f: Fetch = fetch): Recor
     /** The files directly in `dir` at `ref`; empty when the folder does not exist. */
     async files(dir: string, ref: string): Promise<{ name: string; content: string }[]> {
       const list = (await call<Array<{ name: string; type: string; sha: string }>>('GET', `/contents/${dir}?ref=${ref}`)) ?? [];
-      const out = [];
-      for (const e of Array.isArray(list) ? list : []) {
-        if (e.type === 'file') out.push({ name: e.name, content: await blob(e.sha) });
-      }
-      return out;
+      const files = (Array.isArray(list) ? list : []).filter((e) => e.type === 'file');
+      return mapAtOnce(files, FETCH_AT_ONCE, async (e) => ({ name: e.name, content: await blob(e.sha) }));
     },
     /** One file at `ref`, or null. */
     async file(path: string, ref: string): Promise<string | null> {
@@ -341,9 +338,11 @@ export async function projectInstructions(
   const notes: string[] = [];
   const changes: RecordChange[] = [];
   const agents: string[] = [];
-  for (const a of await store.instructedAgents(orgId)) {
+  const read = await mapAtOnce(await store.instructedAgents(orgId), FETCH_AT_ONCE, async (a) => {
     const path = agentInstructionsPath(a.slug);
-    const file = await repo.file(path, ref);
+    return { a, path, file: await repo.file(path, ref) };
+  });
+  for (const { a, path, file } of read) {
     if (a.taskUnwritten && a.task !== null && file !== a.task) {
       // The row wins until its file is written: a file already there is an agent's of the same slug, deleted before.
       changes.push({ path, content: a.task });
@@ -623,9 +622,11 @@ export function chatMemory(deps: RecordSyncDeps, store: MemoryStore, memberName:
   return { store, repoFor: (orgId) => recordRepoOf(deps, orgId), memberName };
 }
 
-/** Every organisation with a record this engine can reach, one after another. */
+/** How many organisations sync at once: each reads up to FETCH_AT_ONCE files, and holds its record's changes in memory. */
+const ORGS_AT_ONCE = 3;
+
+/** Every organisation with a record this engine can reach, a few at once; the results in the store's order. */
 export async function syncAll(deps: RecordSyncDeps): Promise<OrgSyncResult[]> {
-  const out: OrgSyncResult[] = [];
-  for (const org of await deps.store.orgsWithRecord()) if (canReach(deps, org)) out.push(await syncOrg(deps, org));
-  return out;
+  const orgs = (await deps.store.orgsWithRecord()).filter((org) => canReach(deps, org));
+  return mapAtOnce(orgs, ORGS_AT_ONCE, (org) => syncOrg(deps, org));
 }
