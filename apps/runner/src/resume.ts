@@ -20,6 +20,7 @@ import { join } from 'node:path';
 import { output, run } from './exec';
 import { accountRefused, redact } from './lib';
 import { type Used, usedFrom } from './usage';
+import { type WebState, webStateFrom } from './web';
 
 /** The biggest saved state the engine takes: its bucket's limit. */
 export const MAX_STATE_BYTES = 20 * 1024 * 1024;
@@ -86,6 +87,8 @@ export interface Manifest {
   left: string[];
   /** What its session had used when it stopped, already reported: the next execution counts from there (usage.ts). */
   used: Used | null;
+  /** What it had done on the web (web.ts), when it may search. */
+  web?: WebState | null;
 }
 
 /** A manifest as read back, checked: nothing in it reaches a command line unchecked. */
@@ -103,7 +106,7 @@ export function readManifest(text: string): Manifest | null {
   ) as Manifest['repos'];
   if (repos.length !== m.repos.length) return null;
   const left = Array.isArray(m.left) ? (m.left as unknown[]).filter(isRepoName) : [];
-  return { version: 1, sessionId: (m.sessionId as string | null) ?? null, repos, left, used: usedFrom(m.used) };
+  return { version: 1, sessionId: (m.sessionId as string | null) ?? null, repos, left, used: usedFrom(m.used), web: webStateFrom(m.web) };
 }
 
 /** A file the agent may have left, read by root only if it is a regular file (never a symlink) within `max`. */
@@ -204,14 +207,14 @@ async function snapshot(a: Agent, repo: StateRepo, scratch: string, i: number): 
  * What the run had when it reached its limit, as one gzipped tar; null when nothing fits. `stage` is root's own
  * empty folder (0700). A repo whose snapshot fails or does not fit is left out and named in the manifest.
  */
-export async function saveState(o: { agent: Agent; repos: StateRepo[]; sessionId: string | null; used: Used | null; secrets: string[]; stage: string }): Promise<Buffer | null> {
+export async function saveState(o: { agent: Agent; repos: StateRepo[]; sessionId: string | null; used: Used | null; web?: WebState | null; secrets: string[]; stage: string }): Promise<Buffer | null> {
   const { agent } = o;
   const root = join(o.stage, 'state');
   mkdirSync(join(root, 'repos'), { recursive: true, mode: 0o700 });
   // The agent's scratch folder for its indexes and bundles: root reads them back without following a symlink.
   const scratch = mkdtempSync('/tmp/ghostaff-snapshot-');
   chownSync(scratch, agent.uid, agent.gid);
-  const manifest: Manifest = { version: 1, sessionId: null, repos: [], left: [], used: o.used };
+  const manifest: Manifest = { version: 1, sessionId: null, repos: [], left: [], used: o.used, ...(o.web ? { web: o.web } : {}) };
   try {
     for (const repo of o.repos) {
       const i = manifest.repos.length;
@@ -273,7 +276,7 @@ function hasSession(dir: string, sessionId: string, depth = 0): boolean {
  * again on its branch, at the commit it was on, with the snapshot's files as uncommitted changes. Returns the
  * session to resume (null: start over), what it had used, and the repos that could not be put back, by name.
  */
-export async function restoreState(o: { agent: Agent; repos: StateRepo[]; gz: Buffer }): Promise<{ sessionId: string | null; used: Used | null; notRestored: string[] }> {
+export async function restoreState(o: { agent: Agent; repos: StateRepo[]; gz: Buffer }): Promise<{ sessionId: string | null; used: Used | null; web?: WebState | null; notRestored: string[] }> {
   const { agent } = o;
   const dir = join(agent.home, '.ghostaff-resume');
   rmSync(dir, { recursive: true, force: true });
@@ -325,7 +328,7 @@ export async function restoreState(o: { agent: Agent; repos: StateRepo[]; gz: Bu
         notRestored.push(r.name);
       }
     }
-    return { sessionId, used: manifest.used, notRestored };
+    return { sessionId, used: manifest.used, web: manifest.web ?? null, notRestored };
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

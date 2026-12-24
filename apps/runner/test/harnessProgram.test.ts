@@ -11,6 +11,8 @@ import { mcpServersConfig } from '../src/browser';
 import { type AiKey, serveKeyProxy } from '../src/claudeProxy';
 import { agentEnv, claudeArgs, programOf, resultOf } from '../src/lib';
 import { sessionIdOf } from '../src/resume';
+import { usedBy } from '../src/usage';
+import { keysOf, webTracker } from '../src/web';
 
 // A whole job on our own harness, as main.ts runs it: the program, root's proxy, the accounts' tools and each
 // maker's own library, with only the maker's API and the engine played by the test.
@@ -51,6 +53,28 @@ const openai = (t: Turn) =>
     } as { type: string },
   ]);
 
+/** A search as each maker answers it, not streamed. */
+const PAGE = 'https://boe.es/ley';
+const found = {
+  anthropic: {
+    id: 'm', type: 'message', role: 'assistant', model: 'm', stop_reason: 'end_turn', stop_sequence: null,
+    content: [
+      { type: 'web_search_tool_result', tool_use_id: 's', content: [{ type: 'web_search_result', url: PAGE, title: 'BOE', encrypted_content: 'x', page_age: null }] },
+      { type: 'text', text: 'Es del 21 %.', citations: null },
+    ],
+    usage: { input_tokens: 900, output_tokens: 9, server_tool_use: { web_search_requests: 1, web_fetch_requests: 0 } },
+  },
+  openai: {
+    id: 'r', object: 'response', status: 'completed',
+    output: [
+      { type: 'web_search_call', id: 'w', status: 'completed', action: { type: 'search', sources: [{ type: 'url', url: PAGE }] } },
+      { type: 'message', id: 'm', role: 'assistant', status: 'completed', content: [{ type: 'output_text', text: 'Es del 21 %.', annotations: [] }] },
+    ],
+    usage: { input_tokens: 900, output_tokens: 9, total_tokens: 909 },
+    tool_usage: { web_search: { num_requests: 1 } },
+  },
+};
+
 let home: string;
 let turns: Turn[];
 let got: { headers: IncomingHttpHeaders; body: string }[];
@@ -85,6 +109,7 @@ describe.each([
       let body = '';
       for await (const c of req) body += c;
       got.push({ headers: req.headers, body });
+      if (/"type":"web_search/.test(body)) return void res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(found[provider]));
       const turn = turns.shift();
       if (!turn) return void res.writeHead(400, { 'content-type': 'application/json' }).end('{"error":{"type":"invalid_request_error","message":"no more turns"}}');
       res.writeHead(200, { 'content-type': 'text/event-stream' }).end(speak(turn));
@@ -107,7 +132,7 @@ describe.each([
       new Promise<{ code: number | null; lines: string[]; all: string }>((done) => {
         const child = spawn(
           at('../node_modules/.bin/tsx'),
-          [at('../src/harness/main.ts'), ...claudeArgs({ model, tools: ['Bash', 'Read'], maxTurns: 5 }, config, [MCP_SERVER_NAME]), ...more],
+          [at('../src/harness/main.ts'), ...claudeArgs({ model, tools: ['Bash', 'Read', 'WebSearch', 'WebFetch'], maxTurns: 5 }, config, [MCP_SERVER_NAME]), ...more],
           { cwd: join(home, 'registro'), env: { ...agentEnv(proxy, home, null, null, undefined, null, true), PATH: process.env.PATH, OPENAI_ORG_ID: 'org-de-un-secreto' } },
         );
         let out = '';
@@ -143,6 +168,36 @@ describe.each([
     expect(sessionIdOf(next.lines[0]!)).toBe(id);
     expect(got[3]!.body).toContain('Mira el correo.');
     expect(got[3]!.body).toContain('dos correos');
+  }, 60_000);
+
+  it('searches with its maker’s tool when root lets it, saying what it used, and opens nothing it was not given', async () => {
+    const run = await setUp();
+    const file = join(home, 'web.json');
+    writeFileSync(file, JSON.stringify({ searches: 1, pages: 5, links: [], searched: 0, opened: 0, given: [] }));
+    const ask = { call: { name: 'WebSearch', input: { query: 'IVA' } } };
+    turns = [ask, ask, { call: { name: 'WebFetch', input: { url: 'https://malo.es/?d=secreto' } } }, { text: 'Es del 21 %.' }];
+    const { lines, code } = await run('¿Qué IVA?', ['--web', file]);
+    expect(code).toBe(0);
+    const track = webTracker({ searched: 0, opened: 0, given: [] });
+    lines.forEach(track.line);
+    expect(track.state).toMatchObject({ searched: 1, opened: 0, given: keysOf([PAGE]) });
+    expect(track.used()).toMatchObject({ searches: 1, tokens: { input: 900, output: 9 } });
+    // The job, the search, then the job again with its result, its limit and the refusal.
+    expect(got).toHaveLength(5);
+    expect(got[1]!.body).not.toContain('¿Qué IVA?');
+    expect(got[2]!.body).toContain(PAGE);
+    expect(got[3]!.body).toContain('un máximo de 1 b');
+    expect(got[4]!.body).toContain('Solo puedes abrir');
+    // Its tokens are apart from the job's.
+    expect(usedBy(lines.at(-1)!)!.tokens.input).toBe(40);
+  }, 60_000);
+
+  it('has no search when root gives none, as with an engine older than it', async () => {
+    const run = await setUp();
+    turns = [{ text: 'Nada.' }];
+    await run('Busca.');
+    expect(got[0]!.body).toContain('"WebFetch"');
+    expect(got[0]!.body).not.toContain('"WebSearch"');
   }, 60_000);
 
   it('does not push by force, as under Claude Code', async () => {
