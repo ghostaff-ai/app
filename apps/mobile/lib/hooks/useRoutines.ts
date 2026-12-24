@@ -2,7 +2,7 @@ import type { Routine } from '@ghostaff/shared';
 import { listRoutines } from '@ghostaff/shared/services';
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useRef } from 'react';
-import { useCached } from '../cache';
+import { readsSettled, useCached } from '../cache';
 import { supabase } from '../supabase';
 
 const READ_FAILED = 'No hemos podido leer las tareas programadas. Vuelve a intentarlo en un momento.';
@@ -15,7 +15,7 @@ const READ_FAILED = 'No hemos podido leer las tareas programadas. Vuelve a inten
 export function useRoutines(orgId: string | null, agentId: string | null) {
   const key = orgId && agentId ? `routines:${orgId}:${agentId}` : null;
   const fetch = useCallback(() => listRoutines(supabase, orgId!, agentId!), [orgId, agentId]);
-  const { data, loading, error, reload } = useCached<Routine[]>(key, key ? fetch : null, []);
+  const { data, loading, error, ready, reload } = useCached<Routine[]>(key, key ? fetch : null, []);
 
   // The mount reads already; coming back to the screen reads again.
   const mounted = useRef(false);
@@ -26,5 +26,11 @@ export function useRoutines(orgId: string | null, agentId: string | null) {
     }, [reload]),
   );
 
-  return { items: data, loading, error: error ? READ_FAILED : null, reload };
+  /** Reads again after a change made here: a read already on its way is from before it, and would undo what is shown. */
+  const changed = useCallback(async () => {
+    if (key) await readsSettled(key);
+    await reload();
+  }, [key, reload]);
+
+  return { items: data, loading, error: error ? READ_FAILED : null, ready, reload, changed };
 }

@@ -4,6 +4,7 @@ import { ScrollView, Text, View } from 'react-native';
 import { Clock } from '@/components/icons';
 import { Button, EmptyState, ErrorText, ListRow, ListSection, Loading, Notice } from '@/components/ui';
 import { useAuth } from '@/lib/auth/AuthContext';
+import { stillUnknown } from '@/lib/cache';
 import { useAgents } from '@/lib/hooks/useAgents';
 import { useMyLevels } from '@/lib/hooks/useChat';
 import { useRoutines } from '@/lib/hooks/useRoutines';
@@ -22,12 +23,12 @@ export default function Routines() {
   const orgId = active?.id ?? null;
   const { items: agents, loading: agentsLoading } = useAgents(orgId);
   const { levels } = useMyLevels(orgId);
-  const { items, loading, error } = useRoutines(orgId, agentId ?? null);
+  const { items, ...read } = useRoutines(orgId, agentId ?? null);
 
   const agent = agents.find((a) => a.id === agentId);
   if (!agent && agentsLoading) return <Loading />;
   if (!agent) return <Notice title="No encontramos este agente" body="Puede que ya no esté en el equipo, o que no tengas acceso." />;
-  if (loading && items.length === 0) return <Loading />;
+  if (items.length === 0 && stillUnknown(read)) return <Loading />;
 
   const me = session?.user.id;
   const owner = active?.role === 'owner';
@@ -86,7 +87,7 @@ export default function Routines() {
           {owner ? ' Lo cambias desde «Cuándo trabaja».' : ''}
         </Text>
       ) : null}
-      <ErrorText>{error}</ErrorText>
+      <ErrorText>{read.error}</ErrorText>
     </ScrollView>
   );
 }

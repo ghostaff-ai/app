@@ -27,7 +27,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActionFailed } from '../answerCard';
 import { cardsAside, deckOf, tomorrowMorning, withPassed } from '../deck';
 import { answerWithWords } from '../writeAboutCard';
-import { fetchShared, readCache, useCached } from '../cache';
+import { fetchShared, peekCache, readCache, useCached } from '../cache';
 import { connection } from '../connection';
 import { useActiveOrg } from '../org/ActiveOrgContext';
 import { supabase } from '../supabase';
@@ -116,10 +116,53 @@ export function useWaitingCounts(orgIds: string[]) {
   return counts;
 }
 
+/** The lists a decision may be kept in, the answered ones first: a copy from before its answer must not win. */
+const keptIn = (orgId: string) => [`decided:${orgId}`, `inbox:${orgId}`];
+
+/**
+ * The decision among those of a kept list. Not a rule: its card copies the text to sign as it opens, so it waits for
+ * the read, or somebody could sign words changed since. An action or a photo's proposal has a screen of its own (useCard).
+ */
+const keptAmong = (list: Decision[] | undefined, id: string) => list?.find((d) => d.id === id && d.kind !== RULE_KIND && !d.action && !d.proposal) ?? null;
+
+function peekDecision(id: string | undefined, orgId: string | null): Decision | null {
+  if (!id || !orgId) return null;
+  for (const key of keptIn(orgId)) {
+    const kept = keptAmong(peekCache<Decision[]>(key), id);
+    if (kept) return kept;
+  }
+  return null;
+}
+
+async function readKeptDecision(id: string, orgId: string): Promise<Decision | null> {
+  for (const key of keptIn(orgId)) {
+    const kept = keptAmong(await readCache<Decision[]>(key), id);
+    if (kept) return kept;
+  }
+  return null;
+}
+
+/** `answered`: the database has said, even that there is no such decision, and what the phone kept no longer counts. */
+type Shown = { id: string | undefined; decision: Decision | null; loading: boolean; error: string | null; answered: boolean };
+
+/**
+ * One decision, shown at once as a list last had it (Decisiones, Registro) and read again underneath; `loading` only
+ * while there is nothing to show.
+ */
 export function useDecision(id: string | undefined) {
-  const [decision, setDecision] = useState<Decision | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const { active } = useActiveOrg();
+  const orgId = active?.id ?? null;
+  const start = (): Shown => {
+    const decision = peekDecision(id, orgId);
+    return { id, decision, loading: !decision, error: null, answered: false };
+  };
+  const [shown, setShown] = useState<Shown>(start);
+  // Another decision on the same screen: never the one before under its id.
+  const current = shown.id === id ? shown : start();
+  if (current !== shown) setShown(current);
+  const { decision, loading, error } = current;
+  /** Changes what is shown, unless it is another decision's by now. */
+  const show = useCallback((change: (s: Shown) => Partial<Shown>) => setShown((s) => (s.id === id ? { ...s, ...change(s) } : s)), [id]);
 
   // The latest read or answer wins: an earlier read that lands after it is dropped.
   const turn = useRef(0);
@@ -129,12 +172,26 @@ export function useDecision(id: string | undefined) {
     getDecision(supabase, id)
       .then((d) => {
         if (n !== turn.current) return;
-        setDecision(d);
-        setError(null);
+        show(() => ({ decision: d, loading: false, error: null, answered: true }));
       })
-      .catch((e: unknown) => n === turn.current && setError(describeError(e).text))
-      .finally(() => n === turn.current && setLoading(false));
-  }, [id]);
+      .catch((e: unknown) => {
+        if (n === turn.current) show(() => ({ loading: false, error: describeError(e).text }));
+      });
+  }, [id, show]);
+  // Nothing in memory as it opened: what the phone kept, unless the database answered first.
+  useEffect(() => {
+    if (!id || !orgId) return;
+    let alive = true;
+    const keep = (kept: Decision | null) => {
+      if (alive && kept) show((s) => (s.decision || s.answered ? {} : { decision: kept, loading: false }));
+    };
+    const known = peekDecision(id, orgId);
+    if (known) keep(known);
+    else void readKeptDecision(id, orgId).then(keep);
+    return () => {
+      alive = false;
+    };
+  }, [id, orgId, show]);
   // Read again when any decision is answered on this phone: the same one can be on screen twice, as a
   // card in its chat and opened whole.
   useEffect(() => {
@@ -163,7 +220,7 @@ export function useDecision(id: string | undefined) {
     // Refetch only when the agent or kind changes, or after an answer.
   }, [streakKey, decision?.answer?.at]);
 
-  const me = useActiveOrg().active?.displayName ?? '';
+  const me = active?.displayName ?? '';
   const now = useRef(decision);
   now.current = decision;
   /**
@@ -175,20 +232,20 @@ export function useDecision(id: string | undefined) {
       const before = now.current;
       // A read already on its way is from before this: it would undo what is shown.
       turn.current++;
-      if (before) setDecision(local(before));
+      if (before) show(() => ({ decision: local(before) }));
       try {
         const d = await f();
         turn.current++;
-        setDecision(d);
+        show(() => ({ decision: d, loading: false, answered: true }));
         inboxChanged();
       } catch (e) {
         turn.current++;
-        setDecision(before);
+        show(() => ({ decision: before }));
         read();
         throw e;
       }
     },
-    [read],
+    [read, show],
   );
 
   const answer = useCallback(async (input: Omit<AnswerInput, 'decisionId'>) => {
@@ -432,6 +489,8 @@ export function useDeck(orgId: string | null, userId: string | null = null) {
     showAside,
     setShowAside,
     loading: inbox.loading,
+    /** The open decisions have been read since the app opened. */
+    answeredThisLaunch: inbox.answeredThisLaunch,
     loadError: inbox.error,
     error,
     last,

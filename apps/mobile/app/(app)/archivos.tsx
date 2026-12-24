@@ -1,12 +1,12 @@
-import { describeError } from '@ghostaff/shared';
 import type { ChatFile } from '@ghostaff/shared/services';
 import { listFiles } from '@ghostaff/shared/services';
 import { Stack, useLocalSearchParams } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useCallback, useState } from 'react';
 import { Image, Pressable, ScrollView, Text, View } from 'react-native';
 import { FileBubble } from '@/components/chat/FileBubble';
 import { FolderSimple } from '@/components/icons';
 import { EmptyState, ErrorText, Loading } from '@/components/ui';
+import { useCached } from '@/lib/cache';
 import { shortTime } from '@/lib/chat';
 import { useSignedLink } from '@/lib/links';
 import { useActiveOrg } from '@/lib/org/ActiveOrgContext';
@@ -16,7 +16,7 @@ import { supabase } from '@/lib/supabase';
 // Archivos), as WhatsApp's «Archivos, enlaces y documentos»
 // (docs/plans/ongoing/chat-like-whatsapp.md, phase 3, decision 2): photos in a
 // grid, documents as a list, newest first. Row-level security decides what
-// comes back.
+// comes back. Shown at once as last read, and read again underneath (cache.ts).
 
 const isPhoto = (f: ChatFile) => /^image\/(jpeg|png|webp|gif)$/.test(f.part.mediaType);
 
@@ -32,20 +32,15 @@ function Thumb({ file }: { file: ChatFile }) {
 export default function Archivos() {
   const { thread } = useLocalSearchParams<{ thread?: string }>();
   const { active } = useActiveOrg();
-  const [files, setFiles] = useState<ChatFile[] | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [open, setOpen] = useState<ChatFile | null>(null);
+  if (!active) return <Loading />;
+  // Another chat starts again: never one chat's files, or its open photo, under another's name.
+  return <Files key={`${active.id}:${thread ?? ''}`} orgId={active.id} thread={thread} />;
+}
 
-  useEffect(() => {
-    if (!active) return;
-    let alive = true;
-    listFiles(supabase, active.id, thread)
-      .then((f) => alive && setFiles(f))
-      .catch((e: unknown) => alive && setError(describeError(e).text));
-    return () => {
-      alive = false;
-    };
-  }, [active, thread]);
+function Files({ orgId, thread }: { orgId: string; thread?: string }) {
+  const read = useCallback(() => listFiles(supabase, orgId, thread), [orgId, thread]);
+  const { data: files, error } = useCached<ChatFile[] | null>(`files:${orgId}:${thread ?? 'all'}`, read, null);
+  const [open, setOpen] = useState<ChatFile | null>(null);
 
   const title = thread ? (files?.[0]?.threadTitle ? `Archivos de ${files[0].threadTitle}` : 'Archivos') : 'Archivos de la empresa';
   if (!files && !error) return <Loading />;

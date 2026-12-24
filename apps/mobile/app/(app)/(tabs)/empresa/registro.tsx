@@ -4,6 +4,7 @@ import { FlatList, RefreshControl, View } from 'react-native';
 import { DecisionCard } from '@/components/DecisionCard';
 import { Tray, WarningCircle } from '@/components/icons';
 import { Button, EmptyState, Loading, Notice, ScreenTitle } from '@/components/ui';
+import { stillUnknown } from '@/lib/cache';
 import { useDecided } from '@/lib/hooks/useDecisions';
 import { useActiveOrg } from '@/lib/org/ActiveOrgContext';
 import { DESKTOP_CONTENT_MAX_WIDTH, useIsDesktop } from '@/lib/layout';
@@ -18,13 +19,13 @@ export default function Registro() {
   const { active } = useActiveOrg();
   const top = useTabStackScreenTop();
   const desktop = useIsDesktop();
-  const { decisions, loading, error, reload } = useDecided(active?.id ?? null);
+  const { decisions, reload, ...read } = useDecided(active?.id ?? null);
   const pull = usePullRefresh(reload);
 
   useFocusEffect(useCallback(() => void reload(), [reload]));
 
-  if (loading && decisions.length === 0) return <Loading />;
-  if (error) return <Notice icon={WarningCircle} title="No hemos podido cargar el registro" body={error} action={<Button label="Reintentar" variant="secondary" onPress={() => void reload()} />} />;
+  if (decisions.length === 0 && stillUnknown(read)) return <Loading />;
+  if (read.error) return <Notice icon={WarningCircle} title="No hemos podido cargar el registro" body={read.error} action={<Button label="Reintentar" variant="secondary" onPress={() => void reload()} />} />;
 
   return (
     <FlatList

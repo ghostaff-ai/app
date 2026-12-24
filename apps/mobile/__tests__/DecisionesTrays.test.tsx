@@ -1,6 +1,6 @@
 import type { Decision, Episode, Program, Tray } from '@ghostaff/shared';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
-import { clearCache, setCacheOwner, writeCache } from '@/lib/cache';
+import { cacheWritten, clearCache, setCacheOwner, writeCache } from '@/lib/cache';
 import Decisiones from '@/app/(app)/(tabs)/decisiones';
 
 // Decisiones with the agents' trays (sede-and-trays.md, decision 3): beside the deck, a row per tray
@@ -75,8 +75,85 @@ jest.mock('@/components/DecisionDeck', () => {
   return { DecisionDeck: ({ cards }: { cards: Decision[] }) => <Text testID="deck">{cards.length} en el mazo</Text>, DeckToast: () => null };
 });
 
-beforeEach(() => {
+beforeEach(async () => {
   mockPrograms = [];
+  // Each test opens the app anew: nothing answered yet.
+  await clearCache();
+});
+
+describe('«Nada que decidir» and what is kept', () => {
+  beforeEach(() => setCacheOwner('u'));
+  afterEach(() => setCacheOwner(null));
+  const never = <T,>() => new Promise<T>(() => {});
+
+  it('waits for the server on a fresh launch, even with an empty list kept from before', async () => {
+    writeCache('inbox:o', []);
+    writeCache('trays:o', []);
+    await cacheWritten();
+    setCacheOwner(null);
+    setCacheOwner('u');
+    let answer: (list: Decision[]) => void = () => {};
+    mockDecisions = new Promise((r) => (answer = r));
+    mockTrays = [];
+    await render(<Decisiones />);
+    await act(async () => {});
+    expect(screen.getByTestId('skeleton')).toBeTruthy();
+    expect(screen.queryByText('Nada que decidir')).toBeNull();
+    await act(async () => answer([]));
+    expect(screen.getByText('Nada que decidir')).toBeTruthy();
+  });
+
+  it('waits for the trays too', async () => {
+    mockDecisions = [];
+    let answer: (list: Tray[]) => void = () => {};
+    mockTrays = new Promise((r) => (answer = r));
+    await render(<Decisiones />);
+    await act(async () => {});
+    expect(screen.queryByText('Nada que decidir')).toBeNull();
+    await act(async () => answer([]));
+    expect(screen.getByText('Nada que decidir')).toBeTruthy();
+  });
+
+  it('says it at once on a return, and shows what the read brings', async () => {
+    mockDecisions = [];
+    mockTrays = [];
+    const first = await render(<Decisiones />);
+    await screen.findByText('Nada que decidir');
+    await first.unmount();
+    let answer: (list: Decision[]) => void = () => {};
+    mockDecisions = new Promise((r) => (answer = r));
+    await render(<Decisiones />);
+    expect(screen.getByText('Nada que decidir')).toBeTruthy();
+    expect(screen.queryByTestId('skeleton')).toBeNull();
+    await act(async () => answer([decision]));
+    expect(await screen.findByTestId('deck')).toBeTruthy();
+  });
+
+  it('waits again for the next person', async () => {
+    mockDecisions = [];
+    mockTrays = [];
+    const first = await render(<Decisiones />);
+    await screen.findByText('Nada que decidir');
+    await first.unmount();
+    setCacheOwner('v');
+    mockDecisions = never();
+    await render(<Decisiones />);
+    await act(async () => {});
+    expect(screen.queryByText('Nada que decidir')).toBeNull();
+  });
+
+  it('shows «Reintentar» at work after a failed read', async () => {
+    mockDecisions = Promise.reject(new Error('sin red'));
+    mockTrays = [];
+    await render(<Decisiones />);
+    const retry = await screen.findByText('Reintentar');
+    let answer: (list: Decision[]) => void = () => {};
+    mockDecisions = new Promise((r) => (answer = r));
+    await fireEvent.press(retry);
+    expect(screen.getByTestId('skeleton')).toBeTruthy();
+    await act(async () => answer([]));
+    expect(screen.getByText('Nada que decidir')).toBeTruthy();
+  });
 });
 
 describe('Decisiones with trays', () => {
