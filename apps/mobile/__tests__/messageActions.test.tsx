@@ -55,6 +55,16 @@ describe('the message menu', () => {
   });
 });
 
+it('shows the held message small: a photo as a reply names it, words as they are', async () => {
+  const menu = (m: ChatMessage) => <MessageMenu message={m} actions={['reply']} myReaction={null} canReact onReact={jest.fn()} onAction={jest.fn()} onReport={async () => {}} onClose={jest.fn()} />;
+  await render(menu(msg({ parts: [{ type: 'document', path: 'file:///x.png', name: 'x.png', mediaType: 'image/png', size: 1 }] })));
+  expect(screen.getByText('Foto', { includeHiddenElements: true })).toBeTruthy();
+  expect(screen.getByTestId('quote-photo', { includeHiddenElements: true })).toBeTruthy();
+  await render(menu(msg()));
+  expect(screen.getByText('Mañana abro yo', { includeHiddenElements: true })).toBeTruthy();
+  expect(screen.queryByText('Foto', { includeHiddenElements: true })).toBeNull();
+});
+
 describe('reporting an agent’s message', () => {
   const agents = (p: Partial<ChatMessage> = {}) => msg({ authorKind: 'agent', authorUserId: null, authorAgentId: 'a1', authorName: 'Pedidos', ...p });
   const menu = (message: ChatMessage, onReport: (id: string, why: string) => Promise<void>, onClose = jest.fn()) => (

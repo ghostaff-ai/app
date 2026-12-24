@@ -1,9 +1,10 @@
 import type { ChatMessage, ReportReason } from '@ghostaff/shared';
-import { messageText } from '@ghostaff/shared';
+import { messageText, quotePart } from '@ghostaff/shared';
 import { useState } from 'react';
 import { Modal, Pressable, Text, View } from 'react-native';
 import { ModalTouch } from '@/components/ModalTouch';
 import { EmojiPicker, QUICK_REACTIONS } from '@/components/chat/EmojiPicker';
+import { QuotedPicture, QuotedWhat } from '@/components/chat/Quoted';
 import { ReportMessage } from '@/components/chat/ReportMessage';
 import { ArrowUUpLeft, Copy, CursorText, Flag, Icon, PencilSimple, PushPin, ShareFat, Trash } from '@/components/icons';
 import { useColorVars, usePalette } from '@/lib/theme';
@@ -115,12 +116,7 @@ export function MessageMenu({
               </View>
             ) : null}
             {message ? (
-              <View className="mb-2 rounded-2xl bg-card px-3 py-2" accessibilityElementsHidden>
-                <Text className="text-footnote font-semibold text-muted">{message.authorName}</Text>
-                <Text className="text-base text-ink" numberOfLines={4}>
-                  {message.parts.some((p) => p.type === 'voice') ? 'Nota de voz' : messageText(message.parts)}
-                </Text>
-              </View>
+              <Held message={message} />
             ) : null}
             {reporting && message ? (
               <ReportMessage message={message} onReport={(why) => onReport(message.id, why)} onClose={close} />
@@ -175,5 +171,26 @@ export function MessageMenu({
         </Pressable>
       </ModalTouch>
     </Modal>
+  );
+}
+
+/** The message held, small: its words, and what else it carries as a reply names it («Foto», with the photo). */
+function Held({ message }: { message: ChatMessage }) {
+  const quote = quotePart(message);
+  const voice = quote.kind === 'voice';
+  const words = voice ? 'Nota de voz' : quote.text;
+  return (
+    <View className="mb-2 flex-row items-center overflow-hidden rounded-2xl bg-card" accessibilityElementsHidden>
+      <View className="flex-1 px-3 py-2">
+        <Text className="text-footnote font-semibold text-muted">{message.authorName}</Text>
+        {voice ? null : <QuotedWhat quote={{ ...quote, text: '' }} lines={1} />}
+        {words ? (
+          <Text className="text-base text-ink" numberOfLines={4}>
+            {words}
+          </Text>
+        ) : null}
+      </View>
+      <QuotedPicture quote={quote} />
+    </View>
   );
 }
