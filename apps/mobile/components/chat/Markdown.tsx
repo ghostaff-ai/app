@@ -2,7 +2,7 @@ import { splitMentions } from '@ghostaff/shared';
 import { agentMemoryHref, agentMemoryLink, documentPath, MEMORY_LINK_PREFIX, memoryPath } from '@ghostaff/shared';
 import { router } from 'expo-router';
 import { Lexer, type Token, type Tokens } from 'marked';
-import { Fragment, type ReactNode, useMemo } from 'react';
+import { Fragment, memo, type ReactNode, useMemo } from 'react';
 import { Linking, Platform, Text, View } from 'react-native';
 import { HugText, StampRoom } from '@/components/chat/Bubble';
 import { TableGrid } from '@/components/TableGrid';
@@ -192,7 +192,7 @@ function endsInText(tokens: Token[]): boolean {
   return true;
 }
 
-function List({ list, names, tone, stamp = false }: { list: Tokens.List; names: string[]; tone: Tone; stamp?: boolean }) {
+function List({ list, names, tone, stamp = false, linked }: { list: Tokens.List; names: string[]; tone: Tone; stamp?: boolean; linked: boolean }) {
   const start = typeof list.start === 'number' ? list.start : 1;
   return (
     <View>
@@ -206,7 +206,7 @@ function List({ list, names, tone, stamp = false }: { list: Tokens.List; names: 
             {/* Not flex-1: its zero basis measures as nothing in a bubble that sizes to its content, and on iOS
                 the bubble shrank to the agent's name with the item one word per line. */}
             <View className="shrink">
-              <Blocks tokens={tokens} names={names} tone={tone} tight stamp={stamp && i === list.items.length - 1} />
+              <Blocks tokens={tokens} names={names} tone={tone} tight stamp={stamp && i === list.items.length - 1} linked={linked} />
             </View>
           </View>
         );
@@ -218,7 +218,23 @@ function List({ list, names, tone, stamp = false }: { list: Tokens.List; names: 
 /** The blocks that end in a line of text, where a `tail` can follow the last word. */
 const ENDS_IN_TEXT = new Set(['paragraph', 'text', 'heading', 'html']);
 
-function Blocks({ tokens, names, tone, tight = false, tail, stamp = false }: { tokens: Token[]; names: string[]; tone: Tone; tight?: boolean; tail?: ReactNode; stamp?: boolean }) {
+function Blocks({
+  tokens,
+  names,
+  tone,
+  tight = false,
+  tail,
+  stamp = false,
+  linked,
+}: {
+  tokens: Token[];
+  names: string[];
+  tone: Tone;
+  tight?: boolean;
+  tail?: ReactNode;
+  stamp?: boolean;
+  linked: boolean;
+}) {
   // `space` tokens only separate blocks; the gap between blocks is drawn below.
   const blocks = tokens.filter((t) => t.type !== 'space');
   let last = blocks.length - 1;
@@ -228,7 +244,7 @@ function Blocks({ tokens, names, tone, tight = false, tail, stamp = false }: { t
     <>
       {blocks.map((t, i) => (
         <View key={i} className={i > 0 ? (tight ? 'mt-1' : 'mt-3') : ''}>
-          <Block token={t} names={names} tone={tone} tail={inline && i === last ? tail : undefined} stamp={stamp && i === last} />
+          <Block token={t} names={names} tone={tone} tail={inline && i === last ? tail : undefined} stamp={stamp && i === last} linked={linked} />
         </View>
       ))}
       {tail && !inline ? <Text className={BODY}>{tail}</Text> : null}
@@ -236,7 +252,23 @@ function Blocks({ tokens, names, tone, tight = false, tail, stamp = false }: { t
   );
 }
 
-function Block({ token: t, names, tone, tail, stamp = false }: { token: Token; names: string[]; tone: Tone; tail?: ReactNode; stamp?: boolean }) {
+type BlockProps = { token: Token; names: string[]; tone: Tone; tail?: ReactNode; stamp?: boolean; /** The reply defines links by reference. */ linked: boolean };
+
+/**
+ * A growing reply is lexed whole on every word, into new tokens: a block with the same source is drawn as it was.
+ * Unless the reply defines links ([r]: https://…): one changes how a block with the same source reads.
+ */
+const sameBlock = (a: BlockProps, b: BlockProps) =>
+  !a.linked &&
+  !b.linked &&
+  a.token.raw === b.token.raw &&
+  a.token.type === b.token.type &&
+  a.names === b.names &&
+  a.tone === b.tone &&
+  a.tail === b.tail &&
+  a.stamp === b.stamp;
+
+const Block = memo(function Block({ token: t, names, tone, tail, stamp = false, linked }: BlockProps) {
   switch (t.type) {
     case 'paragraph':
     case 'text': {
@@ -248,11 +280,11 @@ function Block({ token: t, names, tone, tail, stamp = false }: { token: Token; n
       return <Paragraph tokens={h.tokens} names={names} tone={tone} className={HEADING} role="header" tail={tail} stamp={stamp} />;
     }
     case 'list':
-      return <List list={t as Tokens.List} names={names} tone={tone} stamp={stamp} />;
+      return <List list={t as Tokens.List} names={names} tone={tone} stamp={stamp} linked={linked} />;
     case 'blockquote':
       return (
         <View className="border-l-2 border-line pl-3">
-          <Blocks tokens={(t as Tokens.Blockquote).tokens} names={names} tone="muted" stamp={stamp} />
+          <Blocks tokens={(t as Tokens.Blockquote).tokens} names={names} tone="muted" stamp={stamp} linked={linked} />
         </View>
       );
     case 'code':
@@ -285,7 +317,7 @@ function Block({ token: t, names, tone, tail, stamp = false }: { token: Token; n
       // html, unknown: its raw text as a paragraph, so nothing is lost.
       return <Paragraph tokens={[{ type: 'text', raw: t.raw, text: t.raw.trim() }]} names={names} tone={tone} tail={tail} stamp={stamp} />;
   }
-}
+}, sameBlock);
 
 /**
  * An agent's markdown reply in ink. `names` are the @mentionable names, to
@@ -294,7 +326,10 @@ function Block({ token: t, names, tone, tail, stamp = false }: { token: Token; n
  * `stamp`: it ends its bubble, whose time floats.
  */
 export function Markdown({ text, names, tail, stamp = false }: { text: string; names: string[]; tail?: ReactNode; stamp?: boolean }): ReactNode {
-  const tokens = useMemo(() => (text.trim() ? new Lexer().lex(text) : []), [text]);
+  const { tokens, linked } = useMemo(() => {
+    const lexed = new Lexer().lex(text.trim() ? text : '');
+    return { tokens: lexed as Token[], linked: Object.keys(lexed.links).length > 0 };
+  }, [text]);
   if (tokens.every((t) => t.type === 'space'))
     return tail || stamp ? (
       <>
@@ -305,7 +340,7 @@ export function Markdown({ text, names, tail, stamp = false }: { text: string; n
   const inText = stamp && endsInText(tokens);
   return (
     <View>
-      <Blocks tokens={tokens} names={names} tone="ink" tail={tail} stamp={inText} />
+      <Blocks tokens={tokens} names={names} tone="ink" tail={tail} stamp={inText} linked={linked} />
       {stamp && !inText ? <StampRoom inline={false} /> : null}
     </View>
   );

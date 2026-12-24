@@ -372,12 +372,14 @@ const SWAP_AT = 150;
  * Swipe a message right to reply to it, as in WhatsApp: it follows the finger, an arrow shows, and past a
  * point it replies. The phone ticks the moment the swipe crosses that point (and again if it comes back
  * and crosses once more), so the hand knows before letting go. Carried further in an agent's chat on a phone,
- * the same swipe brings its widgets instead of replying, with a tick of its own.
+ * the same swipe brings its widgets instead of replying, with a tick of its own. The arrow is six views nobody sees
+ * at rest, so a message gets it on its first swipe, and keeps it to fade as the message springs back.
  */
 function SwipeToReply({ children, onReply }: { children: ReactNode; onReply: () => void }) {
   const c = usePalette();
   const x = useRef(new Animated.Value(0)).current;
   const armed = useRef(false);
+  const [swiping, setSwiping] = useState(false);
   const swap = useSwapDrag();
   const pan = useMemo(
     () => {
@@ -389,6 +391,7 @@ function SwipeToReply({ children, onReply }: { children: ReactNode; onReply: () 
         onMoveShouldSetPanResponder: (_, g) => g.dx > 12 && Math.abs(g.dy) < 10,
         // The panes around it ask for the same swipe on every move: it is the message's until let go.
         onPanResponderTerminationRequest: () => false,
+        onPanResponderGrant: () => setSwiping(true),
         onPanResponderMove: (_, g) => {
           x.setValue(Math.max(0, Math.min(REPLY_MAX, g.dx)));
           swap?.drag(Math.max(0, g.dx - REPLY_MAX));
@@ -412,11 +415,13 @@ function SwipeToReply({ children, onReply }: { children: ReactNode; onReply: () 
   );
   return (
     <View testID="swipe-to-reply" {...pan.panHandlers}>
-      <Animated.View className="absolute left-3 top-0 bottom-0 justify-center" style={{ opacity: x.interpolate({ inputRange: [0, REPLY_AT], outputRange: [0, 1] }) }}>
-        <View className="h-8 w-8 items-center justify-center rounded-full bg-sunk">
-          <Icon icon={ArrowUUpLeft} size={16} color={c.ink} />
-        </View>
-      </Animated.View>
+      {swiping ? (
+        <Animated.View testID="reply-arrow" className="absolute left-3 top-0 bottom-0 justify-center" style={{ opacity: x.interpolate({ inputRange: [0, REPLY_AT], outputRange: [0, 1] }) }}>
+          <View className="h-8 w-8 items-center justify-center rounded-full bg-sunk">
+            <Icon icon={ArrowUUpLeft} size={16} color={c.ink} />
+          </View>
+        </Animated.View>
+      ) : null}
       <Animated.View style={{ transform: [{ translateX: x }] }}>{children}</Animated.View>
     </View>
   );

@@ -6,6 +6,12 @@ import { hasTable, Markdown } from '@/components/chat/Markdown';
 jest.mock('expo-router', () => ({ Link: jest.requireActual('../test/routerLink').Link, router: { push: jest.fn() } }));
 const mockOpenFile = jest.fn(async () => {});
 jest.mock('@/lib/openFile', () => ({ openFile: (...a: unknown[]) => mockOpenFile(...(a as [])) }));
+// Each run of text drawn goes through it once: what a render draws again.
+const mockSplit = jest.fn();
+jest.mock('@ghostaff/shared', () => {
+  const real = jest.requireActual('@ghostaff/shared');
+  return { ...real, splitMentions: (text: string, names: string[]) => (mockSplit(text), real.splitMentions(text, names)) };
+});
 
 /** Every string rendered, joined, to assert on what a person would read. */
 function allText(): string {
@@ -212,5 +218,38 @@ describe('Markdown', () => {
     expect(screen.getByText('Título')).toBeTruthy();
     expect(screen.getByText('cita')).toBeTruthy();
     expect(allText()).not.toMatch(/[#>`_]/);
+  });
+
+  describe('a reply that grows', () => {
+    const names = ['Redes'];
+    const reply = (text: string) => <Markdown text={text} names={names} tail={<></>} />;
+
+    it('does not draw a finished paragraph or list item again as words are added', async () => {
+      const { rerender } = await render(reply('Primero\n\n- uno\n- dos'));
+      mockSplit.mockClear();
+      await rerender(reply('Primero\n\n- uno\n- dos y'));
+      expect(mockSplit.mock.calls).toEqual([['dos y']]);
+      expect(screen.getByText('dos y')).toBeTruthy();
+    });
+
+    it('draws a finished paragraph again when who can be mentioned changes', async () => {
+      const { rerender } = await render(<Markdown text={'Hola @Ana\n\nfin'} names={[]} />);
+      await rerender(<Markdown text={'Hola @Ana\n\nfin'} names={['Ana']} />);
+      expect(screen.getByText('@Ana')).toBeTruthy();
+    });
+
+    it.each([
+      ['a paragraph', 'Mira [web][r]\n\nfin', '\n\n[r]: https://x.y'],
+      ['a list', '- mira [web][r]\n\nfin', '\n\n[r]: https://x.y'],
+      ['a quote', '> mira [web][r]\n\nfin', '\n\n[r]: https://x.y'],
+      ['a paragraph, defined inside a quote', 'Mira [web][r]\n\nfin', '\n\n> [r]: https://x.y'],
+    ])('turns a reference in %s into a link once its address arrives, and back if it goes', async (_, text, definition) => {
+      const { rerender } = await render(reply(text));
+      expect(screen.queryByRole('link')).toBeNull();
+      await rerender(reply(text + definition));
+      expect(screen.getByRole('link')).toHaveTextContent('web');
+      await rerender(reply(text));
+      expect(screen.queryByRole('link')).toBeNull();
+    });
   });
 });

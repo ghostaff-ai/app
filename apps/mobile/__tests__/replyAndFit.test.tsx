@@ -4,6 +4,7 @@ import { Dimensions, Platform } from 'react-native';
 import { Markdown } from '@/components/chat/Markdown';
 import { MessageView } from '@/components/chat/Message';
 import { useMessageActions } from '@/lib/hooks/useMessageActions';
+import { finger } from '../test/touches';
 
 // Replying as in WhatsApp (the keyboard opens to write the reply, an agent's message swipes
 // too), and bubbles that fit what they hold (the time on the last line, as wide as the words).
@@ -56,6 +57,25 @@ describe('replying', () => {
     expect(screen.getByTestId('swipe-to-reply')).toBeTruthy();
     await rerender(<MessageView message={agentMsg()} mine={false} showAuthor names={[]} />);
     expect(screen.queryByTestId('swipe-to-reply')).toBeNull();
+  });
+
+  it('draws the arrow only once a swipe starts, and replies on every swipe', async () => {
+    const onReply = jest.fn();
+    await render(<MessageView message={msg()} mine={false} showAuthor names={[]} onReply={onReply} />);
+    const arrow = () => screen.queryByTestId('reply-arrow', { includeHiddenElements: true });
+    expect(arrow()).toBeNull();
+    for (const times of [1, 2]) {
+      const swipe = await finger(screen.getByTestId('swipe-to-reply'));
+      await swipe.to(30);
+      // Once it has sprung back the native side draws it, out of the test's sight.
+      if (times === 1) expect(arrow()).toHaveStyle({ opacity: 0.5 });
+      expect(arrow()).not.toBeNull();
+      await swipe.to(70);
+      await swipe.up();
+      expect(onReply).toHaveBeenCalledTimes(times);
+      // Still there, to fade as the message springs back.
+      expect(arrow()).not.toBeNull();
+    }
   });
 });
 
