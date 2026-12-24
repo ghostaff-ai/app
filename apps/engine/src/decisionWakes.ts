@@ -13,6 +13,7 @@ import { readLevels } from './autonomy';
 import { type ChatDeps, speakUnasked } from './chat';
 import { briefOf, type DecisionBrief, decisionLine } from './decisionAsks';
 import { log, nameOnly } from './log';
+import { mapAtOnce } from './recordFiles';
 import { NOTHING_NEW } from './runner';
 import { step } from './tools';
 import { openOrg, ORG_IS_OPEN } from './openOrgs';
@@ -43,6 +44,8 @@ export interface DecisionWakeStore {
 
 /** Decisions one tick looks at. */
 const BATCH = 50;
+/** Agents woken at once: each turn may take minutes, and those answered together shouldn't wait for one another. Under CLAUDE_SLOTS, so people's own replies keep a place. */
+const WAKES_AT_ONCE = 3;
 const STEP = step('Retomando', 'decision');
 
 /**
@@ -66,9 +69,9 @@ export function wakeLine(briefs: DecisionBrief[], mayBeDone: boolean, handed: st
 
 /**
  * On the tick, and after a queued sync for `orgId` alone: one turn for each agent whose decisions were answered, in the
- * chat it asked them in, as the person who answered (or, answered in the record, as the person it was talking to), while they can still talk there. A busy
- * chat is tried again on the next tick; a decision that can wake nobody is claimed and passed over. Returns the turns
- * written.
+ * chat it asked them in, as the person who answered (or, answered in the record, as the person it was talking to), while
+ * they can still talk there. A busy chat is tried again on the next tick; a decision that can wake nobody is claimed and
+ * passed over. Returns the turns written.
  */
 export async function wakeAnswered(deps: ChatDeps, store: DecisionWakeStore, orgId?: string): Promise<number> {
   const groups = new Map<string, AnsweredDecision[]>();
@@ -76,15 +79,15 @@ export async function wakeAnswered(deps: ChatDeps, store: DecisionWakeStore, org
     const key = `${d.threadId}/${d.agentId}`;
     groups.set(key, [...(groups.get(key) ?? []), d]);
   }
-  let woken = 0;
-  for (const group of groups.values()) {
+  const spoke = await mapAtOnce([...groups.values()], WAKES_AT_ONCE, async (group) => {
     try {
-      if (await wake(deps, store, group)) woken += 1;
+      return await wake(deps, store, group);
     } catch (e) {
       log.error('engine.decision.wake.failed', { decisionIds: group.map((d) => d.id), error: e });
+      return false;
     }
-  }
-  return woken;
+  });
+  return spoke.filter(Boolean).length;
 }
 
 /**

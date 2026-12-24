@@ -78,7 +78,7 @@ The direction is **«A calm desk»**: one ghost greets you with one sentence; un
 **2026-11-17, the decision screen** (branch `feat/design-calm-desk`):
 
 - [x] por-decidir's optional fields: documented in Órdago's README, read by `packages/shared/src/record/porDecidir.ts`, carried by the sync, stored in `decisions` (`supabase/migrations/20261117100000_decision_parts.sql`).
-- [x] `unanswer_decision()`: whoever answered takes it back until the sync writes it; pgTAP proves nobody else can, and nobody from another organisation.
+- [x] `unanswer_decision()`: whoever answered takes it back for 30 seconds; pgTAP proves nobody else can, and nobody from another organisation.
 - [x] The decision screen with the five parts, the named button, the folded context, the autonomy bar and «Cambiar la respuesta»; a success haptic on the phone.
 - [x] The inbox card: ghost, question, who asks and when it is due; ordered by `vence`.
 - [x] The palette and Rubik headings in `lib/theme.ts`, used by Tailwind, headers and the 3D stage.
