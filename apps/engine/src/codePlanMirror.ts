@@ -193,7 +193,7 @@ export async function mirrorAll(deps: PlanDeps, sources: PlanSourceStore, eviden
 /**
  * How the tick reaches a source: the organisation's record wherever it is, and its code repo on GitHub through
  * the organisation's installation, its files and its commits, pull requests and runs, with one token that can only
- * read them (`prs-read`), minted for this tick. Null without the GitHub App, a record this engine reaches or an
+ * read them (`evidence`), minted for this tick. Null without the GitHub App, a record this engine reaches or an
  * installation.
  */
 export function codeReach(sync: RecordSyncDeps, token: FreshRepoToken | null): SourceReach {
@@ -203,7 +203,7 @@ export function codeReach(sync: RecordSyncDeps, token: FreshRepoToken | null): S
     if (!org?.installation) return null;
     const record = await recordRepoOf(sync, orgId);
     if (!record) return null;
-    const minted = await token(org.installation, repo, 'prs-read');
+    const minted = await token(org.installation, repo, 'evidence');
     return { record, code: githubRepo(repo, minted.token, sync.fetch), host: githubCodeHost(repo, minted.token, sync.fetch) };
   };
 }

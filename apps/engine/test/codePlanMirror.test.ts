@@ -435,7 +435,7 @@ describe('codeReach', () => {
     });
     const got = await reach(ORG, REPO);
     expect(got).not.toBeNull();
-    expect(minted).toEqual([{ installation: 42, repo: REPO, access: 'prs-read' }]);
+    expect(minted).toEqual([{ installation: 42, repo: REPO, access: 'evidence' }]);
   });
 
   it('is null without an installation, a record or the GitHub App', async () => {

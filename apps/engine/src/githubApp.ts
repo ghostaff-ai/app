@@ -50,16 +50,18 @@ export interface MintedToken {
 /**
  * What a token may do with a repo: read its contents, write them, or also handle its pull requests with `gh`
  * (`prs`, agents.repos): PRs and issues, and reading its CI (checks, commit statuses, Actions), which is what a
- * landing script like Órdago's `pnpm pr:land` asks; or read all of that and write none of it (`prs-read`); or set the record's push hook to the engine (`hooks`, recordPush.ts,
- * the «Webhooks» permission). `workflows` is `prs` and changing `.github/workflows/` too. None may start CI: the
- * engine does that for a run (ci.ts). The App must have each permission, and the organisation's
- * installation must have accepted it, or GitHub refuses the token.
+ * landing script like Órdago's `pnpm pr:land` asks; or read all of that and write none of it (`prs-read`); or set the
+ * record's push hook to the engine (`hooks`, recordPush.ts, the «Webhooks» permission). `workflows` is `prs` and
+ * changing `.github/workflows/` too. `evidence` reads what a plan source's code says (codePlanMirror.ts): its contents,
+ * pull requests and Actions runs, nothing more. None may start CI: the engine does that for a run (ci.ts). The App must
+ * have each permission, and the organisation's installation must have accepted it, or GitHub refuses the token.
  */
-export type RepoAccess = 'read' | 'prs-read' | 'write' | 'prs' | 'workflows' | 'hooks';
+export type RepoAccess = 'read' | 'prs-read' | 'evidence' | 'write' | 'prs' | 'workflows' | 'hooks';
 
 /** The installation token's permissions for each RepoAccess. */
 export function repoPermissions(access: RepoAccess): Record<string, 'read' | 'write'> {
   if (access === 'read') return { contents: 'read', metadata: 'read' };
+  if (access === 'evidence') return { contents: 'read', metadata: 'read', pull_requests: 'read', actions: 'read' };
   if (access === 'prs-read') return { contents: 'read', metadata: 'read', pull_requests: 'read', issues: 'read', checks: 'read', statuses: 'read', actions: 'read' };
   if (access === 'write') return { contents: 'write', metadata: 'read' };
   if (access === 'hooks') return { repository_hooks: 'write', metadata: 'read' };
