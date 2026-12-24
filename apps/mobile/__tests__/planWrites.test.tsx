@@ -368,6 +368,16 @@ describe('a task’s field, changed', () => {
     said.mockRestore();
   });
 
+  it('never sends what still waited its turn as whoever signs in meanwhile', async () => {
+    const { unmount } = await render(<TaskScreen />);
+    await fireEvent.press(await screen.findByTestId('plan-task-state-doing'));
+    await fireEvent.press(screen.getByTestId('plan-task-state-done'));
+    await unmount();
+    setCacheOwner('u2');
+    await held[0]!.ok();
+    expect(patches()).toEqual([{ state: 'doing' }]);
+  });
+
   it('opened again while a change is on its way, sends the next one after it', async () => {
     const first = await render(<TaskScreen />);
     await fireEvent.press(await screen.findByTestId('plan-task-state-doing'));

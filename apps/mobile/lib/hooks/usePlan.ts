@@ -3,7 +3,7 @@ import { type EngineAccess, listPlan, listWorkingAgents, updatePlanTask } from '
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useAuth } from '../auth/AuthContext';
-import { fetchShared, readsSettled, useCached, watchCache } from '../cache';
+import { fetchShared, onForget, readsSettled, useCached, watchCache } from '../cache';
 import { type AgentsNow, ownerChoices, ownerInput, planErrorText, planUnreachable, UNREACHABLE } from '../plan';
 import { applyMove, type MovePatch, type MoveTarget, movePatch, moveText, type TaskChange, undoPatch } from '../planBoard';
 import { supabase } from '../supabase';
@@ -89,10 +89,23 @@ export function usePlanWrite(orgId: string | null) {
 
 /** The last write on its way to each task, whichever screen made it: the next one waits for it. */
 const lastWrite = new Map<string, Promise<unknown>>();
+/** Goes up when the signed-in person changes. */
+let turn = 0;
+onForget(() => {
+  turn++;
+  lastWrite.clear();
+});
 
-/** Runs `work` once every write to this task before it is over: two of the same field never land reversed. */
+/**
+ * Runs `work` once every write to this task before it is over: two of the same field never land reversed. The
+ * engine takes a write as whoever is signed in when it goes, so one still waiting when they leave isn't sent.
+ */
 function afterLast<T>(key: string, work: () => Promise<T>): Promise<T> {
-  const mine = (lastWrite.get(key) ?? Promise.resolve()).then(work);
+  const asked = turn;
+  const mine = (lastWrite.get(key) ?? Promise.resolve()).then(() => {
+    if (turn !== asked) throw new Error('not sent: the person who made this change has signed out');
+    return work();
+  });
   const over = mine
     .catch(() => undefined)
     .then(() => {
@@ -106,7 +119,8 @@ function afterLast<T>(key: string, work: () => Promise<T>): Promise<T> {
  * Changes to one task that show the moment they are tapped (a task's page): `changes` is what is on its way, in
  * order, for the page to draw over the task as read (applyMove). They go one after another, and each is dropped
  * with the first plan read after it was made, or as soon as it is refused, when `onError` gets why. `inOrder`
- * runs another write to the same task after them. What was tapped is still sent when the page is left.
+ * runs another write to the same task after them. What was tapped is still sent when the page is left, unless the
+ * person signs out first.
  */
 export function useTaskChanges(orgId: string | null, taskId: string, onError: (why: string | null) => void) {
   const engine = useEngine();
