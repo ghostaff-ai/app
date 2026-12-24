@@ -26,6 +26,7 @@ if [ -n "$LEADS_ORG" ]; then ENV_VARS="$ENV_VARS,LEADS_ORG=$LEADS_ORG"; fi
 if [ -n "$USAGE_DATASET" ]; then ENV_VARS="$ENV_VARS,USAGE_DATASET=$USAGE_DATASET"; fi
 if [ -n "$CLOSINGS_BUCKET" ]; then ENV_VARS="$ENV_VARS,CLOSINGS_BUCKET=$CLOSINGS_BUCKET"; fi
 if [ -n "$HARNESS_TRIAL_AGENTS" ]; then ENV_VARS="$ENV_VARS,HARNESS_TRIAL_AGENTS=$HARNESS_TRIAL_AGENTS"; fi
+if [ -n "$HARNESS_WEB_AGENTS" ]; then ENV_VARS="$ENV_VARS,HARNESS_WEB_AGENTS=$HARNESS_WEB_AGENTS"; fi
 if [ -n "$APP_RETURN_ORIGINS" ]; then ENV_VARS="$ENV_VARS,APP_RETURN_ORIGINS=$APP_RETURN_ORIGINS"; fi
 
 # Whether this project's secret has an enabled version. gcloud's list is read whole: under pipefail, a reader that

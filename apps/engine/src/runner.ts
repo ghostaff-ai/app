@@ -57,6 +57,7 @@ import { EVENT_RUNS_PER_DAY, type EventWakeStore, eventsBrief, type WaitingEvent
 import type { CloudIdentity, GoogleAccess } from './cloudAccounts';
 import { type DueWait, WAIT, type WaitStore, wakeBrief } from './waits';
 import { type UnreadFiles, unreadLines } from './unreadFiles';
+import { givenIn, linksIn } from './links';
 import { askedIn, REQUEST_MESSAGES, type RunFile, runFiles, runFilesLine } from './runFiles';
 import { widgetLine } from './widgetCare';
 
@@ -238,6 +239,8 @@ export interface RunnerDeps {
    * agent's run takes only a Claude subscription.
    */
   trialAgents?: ReadonlySet<string>;
+  /** Those of them whose jobs on a key may search the web, as far as their own tools let them (own-harness.md, «Web search on our loop»). */
+  webAgents?: ReadonlySet<string>;
   now?: () => Date;
 }
 
@@ -287,7 +290,23 @@ export interface RunSpec {
   emulator: boolean;
   /** The files of the conversation that started it, for the runner to fetch into ~/adjuntos/ (runFiles.ts). */
   files: { path: string; name: string }[];
+  /** On our own harness: how much it may search and open, and the links people gave it (apps/runner/src/web.ts). Absent: no search. */
+  web?: RunWeb;
 }
+
+export interface RunWeb {
+  searches: number;
+  pages: number;
+  links: string[];
+  /** Whether nothing of the run was done before. */
+  first: boolean;
+}
+
+/** The most of a whole run: searches are charged one by one (USD 0.01 each). */
+const WEB_LIMITS = { searches: 30, pages: 60 };
+/** What the runner takes. */
+const MAX_WEB_LINKS = 500;
+const MAX_WEB_LINK = 2_000;
 
 /**
  * One of the organisation's secrets for a run: the variable `env`. With its `maker`, the runner keeps `value` to itself
@@ -1633,6 +1652,8 @@ export async function runSpec(chat: ChatDeps, deps: JobDeps, caller: string | nu
   let request: { text: string; from: string } | null = null;
   let files: RunFile[] = [];
   let short: string | null = null;
+  // Only what people wrote: the prompt also holds what other agents and outsiders did (links.ts).
+  const written = [agent.task];
   if (run.origin === 'person' && run.threadId) {
     const thread = await chat.chat.thread(run.threadId);
     if (thread) {
@@ -1640,9 +1661,11 @@ export async function runSpec(chat: ChatDeps, deps: JobDeps, caller: string | nu
       request = requestOf(messages, thread, run);
       short = shortLineFor(messages.filter((m) => m.id === run.askedMessage));
       files = runFiles(askedIn(messages, run), run.orgId);
+      written.push(...askedIn(messages, run).flatMap(givenIn));
     }
   }
   const routine = run.origin === 'routine' && run.routineId ? await runner.store.routineAsk(run.routineId) : null;
+  if (routine) written.push(routine.instruction);
   const brief = run.brief && (request || routine) ? { text: run.brief, short } : null;
   const access = await recordAccess(runner, record, agent.id, run.id);
   // The main agent reads every repo its team uses (direccion-main-agent.md).
@@ -1711,6 +1734,9 @@ export async function runSpec(chat: ChatDeps, deps: JobDeps, caller: string | nu
     browser: agent.browser,
     emulator: agent.emulator && !!runner.emulators,
     files: files.map(({ path, name }) => ({ path, name })),
+    ...(account.with.ai && runner.webAgents?.has(agent.id)
+      ? { web: { ...WEB_LIMITS, links: linksIn(written).filter((l) => l.length <= MAX_WEB_LINK).slice(-MAX_WEB_LINKS), first: !run.resumes } }
+      : {}),
   };
 }
 

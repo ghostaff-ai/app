@@ -13,7 +13,7 @@
 // organisation's record, so a decision the agent opened is in the inbox at once.
 
 import { tellsNothing } from '@ghostaff/shared/services';
-import { atLimit, audioLines, blocksLines, type KeyAskPart, type ChatMessage, fileLine, isDocumentPart, type Limits, limitsFromEvent, messageText, type TokenUsage, tokensFromUsage } from '@ghostaff/shared';
+import { atLimit, audioLines, blocksLines, type KeyAskPart, type ChatMessage, fileLine, isDocumentPart, type Limits, limitsFromEvent, messageText, type TokenUsage, tokensFromUsage, WEB_SEARCH_USD } from '@ghostaff/shared';
 import type { EpisodeStore } from './episodes';
 import { dropOutbox, type OutboxItem, postOutbox, type RunOutboxStore } from './runOutbox';
 import type { Card, ChatAgent, ChatDeps, ChatThreadHead } from './chat';
@@ -249,6 +249,8 @@ export interface RunReport {
   decisions: { id: string; question: string }[];
   /** Our runner only: what Claude Code used, and the subscription's limits it last reported. */
   usage: { model: string | null; tokens: TokenUsage; limits: Limits | null } | null;
+  /** Our harness only: what its web searches used, another model's tokens and searches charged one by one (own-harness.md). */
+  web: { model: string; tokens: TokenUsage; searches: number } | null;
   /** Our runner only: its turns and how Claude Code ended. */
   turns: number | null;
   ending: string | null;
@@ -274,6 +276,13 @@ export function takeHeadline(said: string): { text: string; headline: string | n
   const line = found[1]!.replace(/\s+/g, ' ').trim();
   const text = said.replace(/[`*]*<titular>[\s\S]*?<\/titular>[`*]*/gi, '').trim();
   return { text: text || line, headline: line && line.length <= MAX_HEADLINE ? line : null };
+}
+
+/** A report's web searches; null without any that reads. */
+function webOf(v: unknown): RunReport['web'] {
+  const w = (v ?? {}) as Record<string, unknown>;
+  if (typeof w.model !== 'string' || !Number.isInteger(w.searches) || (w.searches as number) < 0 || (w.searches as number) > 10_000) return null;
+  return { model: w.model.slice(0, 80), tokens: tokensFromUsage(w.usage), searches: w.searches as number };
 }
 
 /** The report's body, checked; a Refusal when it is not one. */
@@ -312,6 +321,7 @@ export function readReport(body: unknown): RunReport {
             limits: limitsFromEvent({ type: 'rate_limit_event', rate_limit_info: b.rateLimit }),
           }
         : null,
+    web: webOf(b.web),
     turns: Number.isInteger(b.turns) && (b.turns as number) >= 0 && (b.turns as number) <= 100_000 ? (b.turns as number) : null,
     ending: typeof b.ending === 'string' && /^[a-z_]{1,40}$/.test(b.ending) ? b.ending : null,
     refused: b.ok === false && b.refused === true,
@@ -360,14 +370,10 @@ async function recordRunUse(chat: ChatDeps, agent: ChatAgent, run: RunRecord, re
       log.error('engine.run.usage.account.read.failed', { runId: run.id, error: e });
       return undefined;
     });
+  const of = { orgId: agent.orgId, connectionId: run.connectionId, agentId: agent.id, messageId: run.messageId, runId: run.id, source: 'run' as const };
   await chat.chat
     .recordAiUse({
-      orgId: agent.orgId,
-      connectionId: run.connectionId,
-      agentId: agent.id,
-      messageId: run.messageId,
-      runId: run.id,
-      source: 'run',
+      ...of,
       outcome: runOutcome(report, now),
       model: u?.model ?? null,
       tokens: u?.tokens ?? { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
@@ -375,6 +381,12 @@ async function recordRunUse(chat: ChatDeps, agent: ChatAgent, run: RunRecord, re
       limits: u?.limits ?? null,
     })
     .catch((e) => log.error('engine.run.usage.record.failed', { error: e }));
+  if (!report.web) return;
+  const { model, tokens, searches } = report.web;
+  const read = account && chat.costOf ? (chat.costOf(account, model, tokens) ?? 0) : 0;
+  await chat.chat
+    .recordAiUse({ ...of, outcome: 'ok', model, tokens, costUsd: read + searches * WEB_SEARCH_USD, limits: null, aside: true })
+    .catch((e) => log.error('engine.run.web.record.failed', { runId: run.id, error: e }));
 }
 
 /** What a run's message says of its decisions until their cards take its place (attachDecisions). */

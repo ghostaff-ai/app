@@ -186,6 +186,9 @@ const PRICES: Record<string, { input: number; output: number; cacheRead?: number
   'gpt-6-luna': { input: 0.1, output: 0.5, cacheRead: 0.01 },
 };
 
+/** What Anthropic and OpenAI both charge for each web search, in dollars, apart from what it reads (2026-12-24). */
+export const WEB_SEARCH_USD = 0.01;
+
 /** What the tokens cost at list price, in dollars; null for a model we have no price for. */
 export function estimateCostUsd(model: string, t: TokenUsage): number | null {
   const p = PRICES[model.replace(/@.*$/, '')];
