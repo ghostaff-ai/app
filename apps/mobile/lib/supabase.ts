@@ -6,7 +6,7 @@ import * as SecureStore from 'expo-secure-store';
 import { Platform } from 'react-native';
 import { connection, watchedFetch } from './connection';
 import { asThePerson } from './auth/asThePerson';
-import { type KeyValueStore, SESSION_KEYCHAIN_SERVICE, sessionStorageKey, sharedSessionStorage } from './auth/sessionStorage';
+import { type KeyValueStore, SESSION_KEYCHAIN_SERVICE, sessionStorageKey, sharedSessionStorage, sharingReads } from './auth/sessionStorage';
 import { shareGroup, supabaseAnonKey, supabaseUrl } from './env';
 
 // The app's one Supabase client, signed in as the person using it. Screens and
@@ -36,7 +36,7 @@ function sessionStore(): KeyValueStore {
   return sharedSessionStorage(keychain, AsyncStorage);
 }
 
-const store = sessionStore();
+const store = sharingReads(sessionStore());
 const storageKey = sessionStorageKey(url);
 
 /**

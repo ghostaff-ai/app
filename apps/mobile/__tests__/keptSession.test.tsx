@@ -46,6 +46,15 @@ afterEach(() => {
 });
 
 describe('the session kept on the device', () => {
+  it('is read once for all who ask at the same time', async () => {
+    await AsyncStorage.setItem(KEY, JSON.stringify(session('kept', 3600)));
+    const reads = jest.spyOn(AsyncStorage, 'getItem');
+    reads.mockClear();
+    const all = await Promise.all(Array.from({ length: 10 }, () => storedSession()));
+    expect(all.map((s) => s?.access_token)).toEqual(Array(10).fill('kept'));
+    expect(reads.mock.calls).toEqual([[KEY]]);
+  });
+
   it('lets the person in before the server renews it, and takes the new one when it comes', async () => {
     await AsyncStorage.setItem(KEY, JSON.stringify(session('old', -7200)));
     await open();
