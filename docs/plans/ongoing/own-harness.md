@@ -98,7 +98,7 @@ ChatGPT plans stay on OpenAI's waitlist ([llm-connectors.md](llm-connectors.md))
 
 ### The web search trial
 
-Proposed 2026-12-24, not started. Productor goes into `HARNESS_TRIAL_AGENTS` and `HARNESS_WEB_AGENTS` on beta, does two jobs asked for by hand, and comes out of both before its next timetabled one, since all its jobs move with it (La Mesa on Mondays, its own on Wednesdays, both with audio, which our loop has not made yet).
+Approved by Álvaro on 2026-12-24, as long as the product keeps working as it is. Two jobs of Productor's run on our loop, and nothing else of its moves: our loop has not made an audio, and La Mesa (Mondays) and its own job (Wednesdays) need one. `HARNESS_TRIAL_RUNS` (`scripts/env.sh`) names each job by its agent and the hash of its note, and the job starts as a wait of the agent's with that note (`agents.wake_at`, `wake_note`), which starts with `[Prueba de nuestro bucle]`. One with the mark that the list doesn't name does not start. Such a run takes only the key with the monthly credit, gets no tool that writes, runs commands or reaches an account, no secrets, and posts nothing: its report is in its row and its transcript.
 
 1. **One question** with a known answer in the BOE: five searches at most. It shows that the maker's search answers as its documentation says, that `ai_usage` has its line, and that a page opens. About USD 0.50.
 2. **A fact-check** of the last script or episode against the web, changing nothing: every claim with its address. About USD 3 to 5: the same job without the web cost 2.57 and 3.39 on 2026-12-16, and 30 searches add 0.30 plus what they read.

@@ -21,7 +21,7 @@ import { passedLines } from './context';
 import { Refusal } from './connections';
 import { endEmulator } from './emulators';
 import { looksForWork, type NothingWhy, takeNothingWhy } from './nothingToDo';
-import { ACCOUNT_REFUSED, ACCOUNTS_REFUSED, endRecordAccess, keyMakers, MAX_HEADLINE, pickAccount, type RunnerDeps, runnerReporter } from './runner';
+import { ACCOUNT_REFUSED, ACCOUNTS_REFUSED, endRecordAccess, isTrialRun, keyMakers, MAX_HEADLINE, pickAccount, type RunnerDeps, runnerReporter } from './runner';
 import { pauseAtLimit } from './runResume';
 import { withoutPing } from './ping';
 import { log } from './log';
@@ -483,7 +483,7 @@ export async function reportRun(chat: ChatDeps, deps: JobDeps, caller: string, b
   const said = report.ok ? (report.text ?? 'He acabado sin nada que contar.') : `No he podido acabar.${why ? `\n\n${why}` : ''}`;
   const text = [said, ...decisionLines(report.decisions)].join('\n');
   // Whether its words are news; what it left in its outbox always is (phone-first-replies.md), posted after them.
-  const told = !report.ok || report.noteworthy || report.decisions.length > 0;
+  const told = !isTrialRun(run) && (!report.ok || report.noteworthy || report.decisions.length > 0);
   const outbox = reporter && deps.outbox ? await deps.outbox.list(run.id).catch(() => []) : [];
   const noteworthy = told || outbox.length > 0;
 

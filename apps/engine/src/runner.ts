@@ -240,8 +240,27 @@ export interface RunnerDeps {
   trialAgents?: ReadonlySet<string>;
   /** Those of them whose jobs on a key may search the web, as far as their own tools let them (own-harness.md, «Web search on our loop»). */
   webAgents?: ReadonlySet<string>;
+  /** Single jobs tried on our harness and the web without moving their agent's others: `trialRunKey` of each. */
+  trialRuns?: ReadonlySet<string>;
   now?: () => Date;
 }
+
+/** How `trialRuns` names a job: its agent and the hash of its note, whole. */
+export const trialRunKey = (agentId: string, note: string) => `${agentId}:${createHash('sha256').update(note, 'utf8').digest('hex')}`;
+
+/** What such a job's note starts with. */
+export const TRIAL_RUN_MARK = '[Prueba de nuestro bucle]';
+
+/**
+ * Whether a run is a trial of ours: started by a wait (startWaited) whose note has the mark. It works only on the key
+ * with a monthly credit, reads and searches and can do nothing else (TRIAL_RUN_TOOLS, no secrets, no accounts), never
+ * pauses, and tells no one: its words stay in its row and its transcript. The mark alone holds it to that, at every
+ * step; one that `trialRuns` does not name does not start (runSpec), so a changed list never turns it into a usual job.
+ */
+export const isTrialRun = (run: { origin?: string; brief?: string | null }): boolean => run.origin === 'wake' && !!run.brief?.startsWith(TRIAL_RUN_MARK);
+
+/** None of them writes a file, runs a command or reaches an account. */
+const TRIAL_RUN_TOOLS = new Set(['Read', 'Glob', 'Grep', 'WebSearch', 'WebFetch', 'Skill', 'TodoWrite']);
 
 /** An organisation's own AI key, as the runner's root takes it (apps/runner/src/claudeProxy.ts AiKey). */
 export interface RunKey {
@@ -554,7 +573,8 @@ class RunnerFailure extends Error {
  * again once REFUSED_RETRY_MS has passed. Claude Code takes only subscriptions.
  * An agent in our harness's trial (`trialAgents`) also takes a key, in the same
  * order, when its maker is the one of the agent's model. `chosen` goes before the others unless it is at a limit:
- * the subscription, or the key with a monthly credit, an extra run was started to use up. Without any, why, said to people.
+ * the subscription, or the key with a monthly credit, an extra run was started to use up. A trial run (`isTrialRun`)
+ * takes only that key. Without any, why, said to people.
  */
 export async function pickAccount(
   chat: ChatDeps,
@@ -562,11 +582,12 @@ export async function pickAccount(
   orgId: string,
   agentId: string,
   chosen: string | null = null,
+  trialRun = false,
 ): Promise<{ id: string; with: Pick<RunSpec, 'claudeToken' | 'ai'> } | { why: string }> {
-  const model = deps.trialAgents?.has(agentId) ? (await deps.store.runnerAgent(agentId))?.model : undefined;
+  const model = trialRun || deps.trialAgents?.has(agentId) ? (await deps.store.runnerAgent(agentId))?.model : undefined;
   const maker = model ? (isOpenAiModel(model) ? 'openai' : 'anthropic') : null;
   let refused = false;
-  const all = await chat.chat.aiAccounts(orgId);
+  const all = (await chat.chat.aiAccounts(orgId)).filter((a) => !trialRun || (a.provider === 'anthropic' && !!a.credit));
   const first = all.filter((a) => a.id === chosen && (a.provider === 'claude' || a.provider === maker) && !a.limited);
   for (const a of [...first, ...all.filter((x) => !first.includes(x))]) {
     if (a.provider === 'vertex' || (a.provider !== 'claude' && a.provider !== maker)) continue;
@@ -593,9 +614,9 @@ async function preflight(chat: ChatDeps, deps: RunnerDeps, { orgId, id }: { orgI
  * the message that waits for it, or for a scheduled run in the chat of everyone
  * who can see the agent.
  */
-export async function failRun(chat: ChatDeps, deps: JobDeps, run: Pick<RunRecord, 'id' | 'messageId' | 'threadId' | 'brief' | 'askedMessage'>, agent: ChatAgent, said: string) {
+export async function failRun(chat: ChatDeps, deps: JobDeps, run: Pick<RunRecord, 'id' | 'messageId' | 'threadId' | 'brief' | 'askedMessage'> & { origin?: RunRecord['origin'] }, agent: ChatAgent, said: string) {
   const took = await deps.jobs.finishRun(run.id, { state: 'failed', summary: said, noteworthy: true, decisionsOpened: 0 }).catch(() => false);
-  if (!took) return;
+  if (!took || isTrialRun(run)) return;
   if (run.messageId) {
     await chat.chat.updateReply(run.messageId, { text: said, state: 'failed' }).catch(() => {});
     if (run.threadId) await chat.chat.touchThread(run.threadId).catch(() => {});
@@ -1225,7 +1246,7 @@ export async function startWaited(chat: ChatDeps, deps: JobDeps): Promise<number
         continue;
       }
       const agent = await chat.chat.agent(w.agentId).catch(() => null);
-      if (agent) await failRun(chat, deps, { id: runId, messageId: null, threadId: null }, agent, NOT_STARTED);
+      if (agent) await failRun(chat, deps, { id: runId, messageId: null, threadId: null, origin: 'wake', brief: claimed?.note }, agent, NOT_STARTED);
     }
   }
   return started;
@@ -1243,6 +1264,11 @@ async function finishedRun(runner: RunnerDeps, orgId: string, run: { repo: strin
     return null;
   }
 }
+
+/** What a trial run is told over the rest of its prompt, which is every run's. */
+const TRIAL_RUN_LINE =
+  'Este trabajo es una prueba y esto manda sobre todo lo demás de este mensaje y sobre tus instrucciones: solo puedes leer y buscar. No hay commits, ni push, ni decisiones, ni memoria, ni esperas. ' +
+  `Tu último mensaje es el informe completo que pide la nota: no llega a ningún chat, así que nunca lo cambies por \`${NOTHING_NEW}\`.`;
 
 /** What an agent with a browser is told about asking a person to take over its tab (browser-live-view). */
 export const HANDOFF_LINE =
@@ -1300,6 +1326,8 @@ export function composePrompt(p: {
   asksLimited?: boolean;
   /** What the sync could not read of its photo, trays and collections last time, and its widgets; null when unknown. */
   unread?: UnreadFiles | null;
+  /** A trial of ours (isTrialRun). */
+  trialRun?: boolean;
 }): string {
   const { agent, orgName } = p;
   const instructions = agentInstructionsPath(agent.slug);
@@ -1486,6 +1514,7 @@ export function composePrompt(p: {
   if (p.heard) parts.push(p.heard);
   if (p.memory?.length) parts.push(p.memory.join('\n'));
   if (p.plan) parts.push(p.plan);
+  if (p.trialRun) parts.push(TRIAL_RUN_LINE);
   if (p.resumed) parts.push(RESUMED_AFRESH);
   parts.push(
     agent.taskInRecord
@@ -1660,7 +1689,9 @@ export async function runSpec(chat: ChatDeps, deps: JobDeps, caller: string | nu
   const run = await runner.store.claimSpec(runId, found.nonceHash!);
   if (!run) throw new Refusal(409, 'already_taken', 'this run’s spec was already fetched, or the run is over');
 
-  const [agent, chatAgent] = await Promise.all([runner.store.runnerAgent(run.agentId), chat.chat.agent(run.agentId)]);
+  const [row, chatAgent] = await Promise.all([runner.store.runnerAgent(run.agentId), chat.chat.agent(run.agentId)]);
+  const trialRun = isTrialRun(run);
+  const agent = row && trialRun ? { ...row, tools: row.tools.filter((t) => TRIAL_RUN_TOOLS.has(t)), secrets: {}, browser: false, emulator: false } : row;
   if (!agent || !chatAgent || agent.orgId !== run.orgId) {
     if (chatAgent) await failRun(chat, deps, run, chatAgent, GONE);
     else if (await deps.jobs.finishRun(run.id, { state: 'failed', summary: GONE, noteworthy: false, decisionsOpened: 0 }).catch(() => false)) {
@@ -1668,9 +1699,13 @@ export async function runSpec(chat: ChatDeps, deps: JobDeps, caller: string | nu
     }
     throw new Refusal(409, 'gone', 'the agent no longer runs here');
   }
+  if (trialRun && !runner.trialRuns?.has(trialRunKey(run.agentId, run.brief!))) {
+    await failRun(chat, deps, run, chatAgent, 'Prueba sin empezar: no está en HARNESS_TRIAL_RUNS.');
+    throw new Refusal(409, 'gone', 'a trial run nobody named');
+  }
   // An extra run works on the subscription it was started to use up; one carrying on after a limit, on whichever is free.
   const chosen = run.origin === 'fill' && !run.resumes ? run.connectionId : null;
-  const [account, record] = await Promise.all([pickAccount(chat, runner, run.orgId, run.agentId, chosen), runner.record(run.orgId)]);
+  const [account, record] = await Promise.all([pickAccount(chat, runner, run.orgId, run.agentId, chosen, trialRun), runner.record(run.orgId)]);
   if ('why' in account || !record) {
     await failRun(chat, deps, run, chatAgent, 'why' in account ? account.why : NO_RECORD);
     throw new Refusal(409, 'why' in account ? 'no_subscription' : 'no_record', 'the organisation cannot run this agent now');
@@ -1698,7 +1733,7 @@ export async function runSpec(chat: ChatDeps, deps: JobDeps, caller: string | nu
   const access = await recordAccess(runner, record, agent.id, run.id);
   // The main agent reads every repo its team uses (direccion-main-agent.md).
   const repos = await reposAccess(runner, record, agent.isMain ? withTeamRepos(agent.repos, await runner.store.teamRepos(run.orgId, agent.id)) : agent.repos);
-  const cloud = await googleToken(runner, agent);
+  const cloud = trialRun ? null : await googleToken(runner, agent);
   const google: RunGoogleAccess | null = cloud ? { ...cloud, project: await googleProject(chat, run.orgId) } : null;
   const secrets = await secretsAccess(runner, run.orgId, agent.secrets);
   // Every runner since keyProxy.ts says it keeps them from the agent; an older one would hand them over.
@@ -1706,7 +1741,7 @@ export async function runSpec(chat: ChatDeps, deps: JobDeps, caller: string | nu
   await noteSecrets(runner, run.orgId, agent.secrets, secrets);
   const { name: orgName, runsBetweenAnswers } = await chat.chat.org(run.orgId);
   // Its connected accounts' tools, only those that read, `esperar` and the CI it may start (runTools.ts); reading the accounts' failing leaves it without them.
-  const toolsLine = await runToolsLine(chat, chatAgent, !!waitsFor(deps, run), runner.actions ? ciLine(agent.repos) : null);
+  const toolsLine = trialRun ? null : await runToolsLine(chat, chatAgent, !!waitsFor(deps, run), runner.actions ? ciLine(agent.repos) : null);
   // No search tool in a run (its engine tools are the accounts' and `esperar`): the summaries are what it gets of General.
   const heard = chat.general ? heardBlock(orgName, await chat.general.digests(run.orgId, DIGESTS_READ).catch(() => []), false) : '';
   // Reading it failing costs the run only this section, and is logged.
@@ -1746,6 +1781,7 @@ export async function runSpec(chat: ChatDeps, deps: JobDeps, caller: string | nu
       rules: ruleLines(rules),
       asksLimited: !!runsBetweenAnswers,
       unread,
+      trialRun,
     }),
     model: agent.model,
     tools: agent.tools,
@@ -1762,7 +1798,7 @@ export async function runSpec(chat: ChatDeps, deps: JobDeps, caller: string | nu
     browser: agent.browser,
     emulator: agent.emulator && !!runner.emulators,
     files: files.map(({ path, name }) => ({ path, name })),
-    ...(account.with.ai && runner.webAgents?.has(agent.id)
+    ...(account.with.ai && (trialRun || runner.webAgents?.has(agent.id))
       ? { web: { ...WEB_LIMITS, links: linksIn(written).filter((l) => l.length <= MAX_WEB_LINK).slice(-MAX_WEB_LINKS), first: !run.resumes } }
       : {}),
   };
