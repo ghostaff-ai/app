@@ -21,8 +21,9 @@ case "${1:-}" in
     # The BigQuery dataset the engine exports usage to (usage-data.md), made by setup-env.sh.
     export USAGE_DATASET=usage
     # Turns on the deletion for good of organisations closed 30 days ago (apps/engine/src/purge.ts): the bucket
-    # `$P-closings` that setup-env.sh makes. Empty: they stay closed and nothing is deleted. A founder's to turn on.
-    export CLOSINGS_BUCKET=
+    # `$P-closings` that setup-env.sh makes. Empty: they stay closed and nothing is deleted. A founder's to turn on:
+    # on here since 2026-12-24 (Álvaro).
+    export CLOSINGS_BUCKET="$P-closings"
     # Temporary machines with an Android emulator, in a project of their own where the engine creates and
     # deletes machines and nothing else (setup-emulators.sh).
     export EMULATORS_P=ghostaff-emulators-beta
