@@ -425,6 +425,7 @@ const chatDeps: ChatDeps = {
   waysIn: supabaseWaysInStore(admin),
   fileOf: (path) => fileStore.get(path),
   chat: chatStore,
+  afterPersonWrite: pushDrain?.poke,
   writerFor: writerFactory(vault, cloudToken),
   costOf,
   toolsFor: (orgId) => toolsFor(accounts, tokenFor, orgId),

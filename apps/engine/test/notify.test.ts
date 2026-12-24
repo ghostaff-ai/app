@@ -2,6 +2,7 @@ import { generateKeyPairSync } from 'node:crypto';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createApp } from '../src/app';
+import type { ChatStore, ChatThreadHead } from '../src/chat';
 import { supabaseChatStore } from '../src/chatStore';
 import { supabaseJobStore } from '../src/jobsStore';
 import {
@@ -18,7 +19,8 @@ import {
   supabaseOutboxStore,
 } from '../src/notify';
 import type { Device, Outcome, Push, PushTransport } from '../src/push/transport';
-import { step } from '../src/tools';
+import { NO_TOOLS, step } from '../src/tools';
+import type { VoiceNoteStore } from '../src/voiceNotes';
 
 const phone = (token: string): Device => ({ token, platform: 'android', apnsEnvironment: null, bundleId: 'club.ordago.ghostaff' });
 
@@ -715,5 +717,109 @@ describe('the stores call afterAgentWrite', () => {
 
   it('is optional', async () => {
     await expect(supabaseChatStore(writes().client).updateReply('m1', { state: 'done' })).resolves.toBeUndefined();
+  });
+});
+
+describe('a person’s message in General', () => {
+  const GENERAL = '30000000-0000-0000-0000-000000000001';
+  const AGENT_CHAT = '30000000-0000-0000-0000-000000000009';
+  const MISSING = '30000000-0000-0000-0000-000000000404';
+  const ORG = '10000000-0000-0000-0000-000000000001';
+  const AGENT = '20000000-0000-0000-0000-000000000001';
+  const agent = { id: AGENT, orgId: ORG, name: 'Secretaría', ghost: 'secretaria', department: 'direccion' };
+  const threads: ChatThreadHead[] = [
+    { id: GENERAL, orgId: ORG, agentId: null, title: 'General' },
+    { id: AGENT_CHAT, orgId: ORG, agentId: AGENT, title: 'Secretaría' },
+  ];
+  /** Ana writes, Carla only reads; the trigger already queued Bea's push. No tick ever runs. */
+  const setup = (agentsRead: Promise<unknown> = Promise.resolve()) => {
+    const m = memory([row({ userId: 'bea' })], { bea: [phone('b')] });
+    const claim = vi.spyOn(m.store, 'claim');
+    const pushes = drainSoon(m.store, scripted({ b: 'delivered' }));
+    const chat = {
+      thread: async (id: string) => threads.find((t) => t.id === id) ?? null,
+      threadLevelFor: async (_t: string, u: string) => ({ ana: 'talk', carla: 'read' })[u] ?? 'none',
+      levelFor: async () => 'talk',
+      agent: async () => agent,
+      agentChat: async () => AGENT_CHAT,
+      org: async () => ({ name: 'Panadería', kind: 'company', previewConnectors: [] }),
+      orgAgents: async () => {
+        await agentsRead;
+        return [agent];
+      },
+      memberNames: async () => ['Ana', 'Bea'],
+      // Answered already: no agent has anything to write.
+      recentMessages: async () => [
+        { id: 'm1', threadId: GENERAL, authorKind: 'agent', authorUserId: null, authorAgentId: AGENT, authorName: 'Secretaría', parts: [{ type: 'text', text: 'Hecho' }], state: 'done', steps: [], createdAt: '2026-12-24T09:00:00Z' },
+      ],
+      touchThread: async () => {},
+    } as unknown as ChatStore;
+    const voice = {
+      putAudio: async () => {},
+      addVoiceNote: async (n: { id: string; threadId: string; userId: string }) => ({ id: n.id, threadId: n.threadId, authorUserId: n.userId, parts: [] }),
+    } as unknown as VoiceNoteStore;
+    const app = createApp({
+      store: {} as never,
+      vault: {} as never,
+      checks: {} as never,
+      userFromToken: async (t) => t,
+      chat: { chat, afterPersonWrite: pushes.poke, flushMs: 0, writerFor: async () => async () => {}, toolsFor: async () => NO_TOOLS },
+      accounts: { publicUrl: 'https://engine' } as never,
+      actions: {} as never,
+      voice,
+      transcriber: { transcribe: async () => '' },
+      pushes,
+    });
+    const reply = (thread: string, user = 'ana') => app.request(`/threads/${thread}/reply`, { method: 'POST', headers: { Authorization: `Bearer ${user}` } });
+    const speak = (path: string, user = 'ana') =>
+      app.request(`${path}/voice-notes?durationMs=4200`, { method: 'POST', headers: { Authorization: `Bearer ${user}`, 'Content-Type': 'audio/mp4' }, body: new Uint8Array([1, 2, 3]) });
+    return { m, claim, reply, speak };
+  };
+
+  it('is sent without a tick when it mentions nobody', async () => {
+    const { m, reply } = setup();
+    const res = await reply(GENERAL);
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ replied: false });
+    expect(m.closed).toEqual({ r1: 'sent' });
+  });
+
+  it('is sent while the agents it calls on are still at work', async () => {
+    vi.useFakeTimers();
+    let done!: () => void;
+    const { m, reply } = setup(new Promise<void>((r) => (done = r)));
+    const answer = Promise.resolve(reply(GENERAL));
+    await vi.advanceTimersByTimeAsync(500);
+    expect(m.closed).toEqual({ r1: 'sent' });
+    done();
+    expect((await answer).status).toBe(200);
+  });
+
+  it('is sent without a tick when it is a voice note', async () => {
+    const { m, speak } = setup();
+    expect((await speak(`/threads/${GENERAL}`)).status).toBe(201);
+    expect(m.closed).toEqual({ r1: 'sent' });
+  });
+
+  it('drains nothing for words or a voice note in an agent’s own chat', async () => {
+    vi.useFakeTimers();
+    const { claim, reply, speak } = setup();
+    expect((await reply(AGENT_CHAT)).status).toBe(200);
+    expect((await speak(`/threads/${AGENT_CHAT}`)).status).toBe(201);
+    expect((await speak(`/agents/${AGENT}`)).status).toBe(201);
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(claim).not.toHaveBeenCalled();
+  });
+
+  it('drains nothing for someone who may not write there', async () => {
+    vi.useFakeTimers();
+    const { claim, reply, speak } = setup();
+    expect((await reply(GENERAL, 'carla')).status).toBe(403);
+    expect((await reply(GENERAL, 'nadie')).status).toBe(403);
+    expect((await reply(MISSING)).status).toBe(404);
+    expect((await speak(`/threads/${GENERAL}`, 'carla')).status).toBe(403);
+    expect((await speak(`/threads/${GENERAL}`, 'nadie')).status).toBe(404);
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(claim).not.toHaveBeenCalled();
   });
 });

@@ -30,7 +30,7 @@ Once, after the person sends their **first message to an agent**: a line of ours
 
 ## How it is sent
 
-- **Approach A: a database trigger fills an outbox; the engine drains it.** When an agent message becomes `done` or `failed`, `messages_notify` writes one `push_outbox` row per person to tell. The engine drains right after it writes a message, and the five-minute tick drains as the safety net and queues the daily one. Every path that writes agent messages, today's (about ten) and tomorrow's, is covered without remembering to call anything, and who is told is one SQL rule.
+- **Approach A: a database trigger fills an outbox; the engine drains it.** When an agent message becomes `done` or `failed`, `messages_notify` writes one `push_outbox` row per person to tell. The engine drains right after it writes a message, and when the app calls it after a person writes in General (the chat with no agent, whose messages the app writes itself), and the five-minute tick drains as the safety net and queues the daily one. Every path that writes agent messages, today's (about ten) and tomorrow's, is covered without remembering to call anything, and who is told is one SQL rule.
 - **Straight to APNs and FCM from our engine**, not Expo's push service, which would add a third company with no stated region (invariant 2). Expo documents this route.
 
 ## Settings (Álvaro, 2026-12-10)

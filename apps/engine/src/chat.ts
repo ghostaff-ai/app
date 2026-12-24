@@ -376,6 +376,8 @@ export interface ChatDeps {
   interviews?: InterviewStore;
   /** Dirección's proposals of ways in (waysIn.ts); without it, it proposes none. */
   waysIn?: WaysInStore;
+  /** Called when a person has written in General, whose pushes the database queued: they go out now, not on the tick (notify.ts, drainSoon). */
+  afterPersonWrite?(): void;
   /** How often the growing text is written to the database. */
   flushMs?: number;
   /** How often a reply being written looks whether someone stopped it (STOP_CHECK_MS). */
@@ -1720,6 +1722,8 @@ export async function replyInThread(deps: ChatDeps, userId: string, threadId: un
   const thread = await deps.chat.thread(threadId);
   if (!thread) throw new Refusal(404, 'not_found', 'thread not found');
   await requireTalkIn(deps, thread.id, userId);
+  // The app asks for a reply after each message: in General, others are told before the agents it calls on answer.
+  if (!thread.agentId) deps.afterPersonWrite?.();
   return answerWaiting(deps, thread, { userId, accessToken });
 }
 
