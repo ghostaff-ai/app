@@ -92,11 +92,20 @@ function isNewer(prev: ChatMessage, next: ChatMessage): boolean {
 }
 
 /**
- * In the order they were written. Not localeCompare: the database writes a whole second without its fraction, and
- * the alphabet has «10:00:00.001+00:00» before «10:00:00+00:00».
+ * Whether `next` changes what `prev` shows. The same message read again doesn't: `prev` stays, the very object, and
+ * the chat doesn't draw it again (chatRedraws.test.tsx).
  */
-function byTime(a: ChatMessage, b: ChatMessage): number {
-  return Date.parse(a.createdAt) - Date.parse(b.createdAt) || (a.createdAt < b.createdAt ? -1 : a.createdAt > b.createdAt ? 1 : 0);
+const replaces = (prev: ChatMessage, next: ChatMessage) => isNewer(prev, next) && JSON.stringify(prev) !== JSON.stringify(next);
+
+/**
+ * In the order they were written. Not localeCompare: the database writes a whole second without its fraction, and
+ * the alphabet has «10:00:00.001+00:00» before «10:00:00+00:00». Each date is read once: it is slow on a phone.
+ */
+function inOrder(list: ChatMessage[]): ChatMessage[] {
+  return list
+    .map((m) => ({ m, at: Date.parse(m.createdAt) }))
+    .sort((a, b) => a.at - b.at || (a.m.createdAt < b.m.createdAt ? -1 : a.m.createdAt > b.m.createdAt ? 1 : 0))
+    .map(({ m }) => m);
 }
 
 /**
@@ -107,14 +116,13 @@ export function addMessage(list: ChatMessage[], m: ChatMessage): ChatMessage[] {
   const i = list.findIndex((x) => x.id === m.id);
   if (i >= 0) {
     const prev = list[i];
-    if (!prev || !isNewer(prev, m)) return list;
+    if (!prev || !replaces(prev, m)) return list;
     const next = list.slice();
     next[i] = m;
     return next;
   }
-  const next = [...list, m];
   // Realtime may deliver out of order; keep them in the order they were written.
-  return next.sort(byTime);
+  return inOrder([...list, m]);
 }
 
 /** What a queued item will hold once stored, drawn from the device meanwhile. */
@@ -226,14 +234,17 @@ const keptHead = (threadId: string) => `head:${threadId}`;
 /** Loaded before a message the chat goes back to, itself included: more than a screen, so the list isn't at its start, asking for more, as it lands. */
 const ABOVE_TARGET = 30;
 
-/** Two stretches of a chat as one, each message once, in its later version, in the order they were written. */
-function merge(more: ChatMessage[], live: ChatMessage[]): ChatMessage[] {
+/** Two stretches of a chat as one, each message once, in its later version, in the order they were written. `live` itself when `more` changes nothing. */
+export function merge(more: ChatMessage[], live: ChatMessage[]): ChatMessage[] {
   const all = new Map(live.map((m) => [m.id, m]));
+  let changed = false;
   for (const m of more) {
     const shown = all.get(m.id);
-    if (!shown || isNewer(shown, m)) all.set(m.id, m);
+    if (shown && !replaces(shown, m)) continue;
+    all.set(m.id, m);
+    changed = true;
   }
-  return [...all.values()].sort(byTime);
+  return changed ? inOrder([...all.values()]) : live;
 }
 
 /**
@@ -304,8 +315,11 @@ export function useThread(threadId: string | null, reachBack?: string, hidden = 
           setHead(h);
           if (first && kept.size) {
             const fetched = new Set(ms.map((m) => m.id));
-            setMessages((live) => ms.reduce(addMessage, live.filter((m) => !kept.has(m.id) || fetched.has(m.id))));
-          } else setMessages((live) => ms.reduce(addMessage, live));
+            setMessages((live) => {
+              const still = live.filter((m) => !kept.has(m.id) || fetched.has(m.id));
+              return merge(ms, still.length === live.length ? live : still);
+            });
+          } else setMessages((live) => merge(ms, live));
           if (first) setHasOlder(ms.length >= CHAT_PAGE);
           if (h) writeCache(keptHead(threadId), h);
           first = false;
