@@ -6,13 +6,14 @@ import {
   type Plan,
   type PlanMilestone,
   planColumns,
+  type PlanOwner,
   type PlanState,
   type PlanTask,
   type PlanTaskPatch,
   stripMilestones,
 } from '@ghostaff/shared';
 import { shortDate } from '@/lib/format';
-import { monthLabel, ownerLook, STATE_TABS } from '@/lib/plan';
+import { monthLabel, ownerKey, ownerLook, STATE_TABS } from '@/lib/plan';
 
 // The board you work on (docs/plans/ongoing/plan-tab-v2.md, «A — the board»): a card moved to another state or
 // milestone, by dragging it on a desktop or from its «Mover» sheet anywhere; what that move writes and how it is
@@ -27,16 +28,22 @@ export interface MoveTarget {
   milestone?: string | null;
 }
 
+/** What a move writes. */
+export type MovePatch = Pick<PlanTaskPatch, 'state' | 'milestone' | 'done'>;
+
+/** What changes on a task without typing, shown before the engine has written it: a move, its day, its owner. */
+export type TaskChange = MovePatch & Pick<PlanTaskPatch, 'due'> & { owner?: PlanOwner | null };
+
 /** What a move writes: only what changes; null when the card lands where it already is. */
-export function movePatch(task: PlanTask, target: MoveTarget): PlanTaskPatch | null {
-  const patch: PlanTaskPatch = {};
+export function movePatch(task: PlanTask, target: MoveTarget): MovePatch | null {
+  const patch: MovePatch = {};
   if (target.state !== undefined && target.state !== task.state) patch.state = target.state;
   if (target.milestone !== undefined && target.milestone !== task.milestone) patch.milestone = target.milestone;
   return Object.keys(patch).length ? patch : null;
 }
 
 /** «Deshacer»: what was there before, for each thing the move changed; a task that was done, on the day it was. */
-export function undoPatch(before: PlanTask, patch: PlanTaskPatch): PlanTaskPatch {
+export function undoPatch(before: PlanTask, patch: MovePatch): MovePatch {
   return {
     ...(patch.state !== undefined ? { state: before.state } : {}),
     ...(patch.state !== undefined && before.state === 'done' && before.done ? { done: before.done } : {}),
@@ -44,19 +51,27 @@ export function undoPatch(before: PlanTask, patch: PlanTaskPatch): PlanTaskPatch
   };
 }
 
-/** A task as the engine will leave it after a move: done today (or on the day the move names) when it becomes done, no done day when it no longer is. */
-export function applyMove(task: PlanTask, patch: PlanTaskPatch, today: string): PlanTask {
+/**
+ * A task as the engine will leave it after a change: done today (or on the day the change names) when it becomes
+ * done, no done day when it no longer is; a new owner who is an agent hasn't been told about it yet.
+ */
+export function applyMove(task: PlanTask, patch: TaskChange, today: string): PlanTask {
   const next = { ...task };
   if (patch.state !== undefined && patch.state !== task.state) {
     next.state = patch.state;
     next.done = patch.state === 'done' ? (patch.done ?? today) : null;
   }
   if (patch.milestone !== undefined) next.milestone = patch.milestone;
+  if (patch.due !== undefined) next.due = patch.due;
+  if (patch.owner !== undefined) {
+    next.owner = patch.owner;
+    if (ownerKey(patch.owner) !== ownerKey(task.owner)) next.agentToldAt = null;
+  }
   return next;
 }
 
 /** The plan as read, with the moves still on their way shown already (optimistic): by task id. */
-export function withMoves(plan: Plan, moves: Readonly<Record<string, PlanTaskPatch>>, today: string): Plan {
+export function withMoves(plan: Plan, moves: Readonly<Record<string, MovePatch>>, today: string): Plan {
   if (!Object.keys(moves).length) return plan;
   return { ...plan, tasks: plan.tasks.map((t) => (moves[t.id] ? applyMove(t, moves[t.id]!, today) : t)) };
 }
@@ -66,7 +81,7 @@ const shortTitle = (title: string) => (title.length > TITLE_IN_BAR ? `${title.sl
 const stateWords = (state: PlanState) => STATE_TABS.find((s) => s.state === state)!.label;
 
 /** What the bar says after a move: «"Ficha de Google Play" movida a Hechas», «… a Por hacer y a Sin hito». */
-export function moveText(task: PlanTask, patch: PlanTaskPatch, milestones: readonly PlanMilestone[]): string {
+export function moveText(task: PlanTask, patch: MovePatch, milestones: readonly PlanMilestone[]): string {
   const where: string[] = [];
   if (patch.state !== undefined) where.push(`a ${stateWords(patch.state)}`);
   if (patch.milestone !== undefined) {

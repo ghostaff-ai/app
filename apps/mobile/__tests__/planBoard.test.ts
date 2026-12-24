@@ -1,5 +1,5 @@
-import type { Agent, Plan } from '@ghostaff/shared';
-import { isOverdue, taskSignal } from '@/lib/plan';
+import type { Agent, OrgMember, Plan } from '@ghostaff/shared';
+import { isOverdue, ownerChoices, ownerInput, ownerKey, ownerLook, pickedOwner, taskSignal } from '@/lib/plan';
 import {
   applyMove,
   boardPrefsKey,
@@ -78,6 +78,17 @@ describe('a move', () => {
     expect(applyMove(finished, { milestone: 'legal' }, TODAY)).toMatchObject({ state: 'done', done: '2026-12-09', milestone: 'legal' });
   });
 
+  it('shows a new day and a new owner at once, an agent not told yet', () => {
+    const told = task('x', { due: '2026-12-20', owner: { kind: 'agent', agentId: 'mk', slug: 'marketing' }, agentToldAt: '2026-12-17T10:00:00Z' });
+    expect(applyMove(told, { due: '2026-12-24' }, TODAY)).toEqual({ ...told, due: '2026-12-24' });
+    expect(applyMove(told, { due: null }, TODAY).due).toBeNull();
+    const fin = { kind: 'agent', agentId: 'fin', slug: 'finanzas' } as const;
+    expect(applyMove(told, { owner: fin }, TODAY)).toEqual({ ...told, owner: fin, agentToldAt: null });
+    expect(applyMove(told, { owner: null }, TODAY)).toMatchObject({ owner: null, agentToldAt: null });
+    // The one who already had it: nothing about it changes.
+    expect(applyMove(told, { owner: { kind: 'agent', agentId: 'mk', slug: 'Marketing' } }, TODAY).agentToldAt).toBe('2026-12-17T10:00:00Z');
+  });
+
   it('overlays the moves still on their way on the plan as read', () => {
     const plan: Plan = { milestones: [], tasks: [t, task('other')] };
     const shown = withMoves(plan, { ficha: { state: 'done' }, gone: { state: 'todo' } }, TODAY);
@@ -95,6 +106,28 @@ describe('a move', () => {
     expect(moveText(t, { state: 'todo', milestone: null }, milestones)).toBe('«Ficha de Google Play» movida a Por hacer y a Sin hito');
     const long = task('l', { title: 'Asesoría legal: contratarla y firmar los términos de uso' });
     expect(moveText(long, { state: 'doing' }, milestones)).toBe('«Asesoría legal: contratarla y firmar lo…» movida a En marcha');
+  });
+});
+
+describe('who a task is given to in the picker', () => {
+  const agents = [agent('mk', 'Marketing')];
+  const members: OrgMember[] = [{ userId: 'u', displayName: 'Jaime', role: 'owner' }];
+  const choices = ownerChoices('u', members, agents, { mk: 'talk' });
+
+  it('is the task’s owner as the plan names them, drawn the same and sent back as it was picked', () => {
+    expect(choices).toHaveLength(2);
+    for (const c of choices) {
+      const owner = pickedOwner(c);
+      expect(ownerLook(owner, agents, members)).toEqual(c.look);
+      expect(ownerKey(owner)).toBe(c.key);
+      expect(ownerInput(owner)).toEqual(c.input);
+    }
+    // By their name, not by «Yo», the picker's word for you.
+    expect(pickedOwner(choices[0]!)).toEqual({ kind: 'person', userId: 'u', name: 'Jaime' });
+  });
+
+  it('is nobody when the one picked is taken off', () => {
+    expect(pickedOwner(null)).toBeNull();
   });
 });
 

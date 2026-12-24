@@ -1,4 +1,4 @@
-import { PLAN_LIMITS, type PlanState, type PlanTaskPatch, stripMilestones } from '@ghostaff/shared';
+import { PLAN_LIMITS, type PlanState, stripMilestones } from '@ghostaff/shared';
 import { deletePlanTask, updatePlanTask } from '@ghostaff/shared/services';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
@@ -10,19 +10,24 @@ import { Signal } from '@/components/plan/TaskCard';
 import { Button, ErrorText, Field, Loading, Notice, Segmented } from '@/components/ui';
 import { decisionHref } from '@/lib/deck';
 import { shortDate, todayIso } from '@/lib/format';
-import { useAgentsNow, usePlan, usePlanPeople, usePlanWrite } from '@/lib/hooks/usePlan';
+import { useAgentsNow, usePlan, usePlanPeople, usePlanWrite, useTaskChanges } from '@/lib/hooks/usePlan';
 import { DESKTOP_PAGE } from '@/lib/layout';
 import { useActiveOrg } from '@/lib/org/ActiveOrgContext';
-import { ownerKey, ownerLook, originLine, planSourceLine, STATE_ONE, takenUpBy, taskSignal, UNREACHABLE } from '@/lib/plan';
-import { stateLock } from '@/lib/planBoard';
+import { type AgentsNow, ownerKey, ownerLook, originLine, pickedOwner, planSourceLine, STATE_ONE, takenUpBy, taskSignal, UNREACHABLE } from '@/lib/plan';
+import { applyMove, moveLock, stateLock, type TaskChange } from '@/lib/planBoard';
 import { usePalette } from '@/lib/theme';
 import { KeyboardScroll } from '@/components/KeyboardScroll';
 
 // A task, open (roadmap.md, design 7): its state, who does it, its milestone, its day and its notes, each
 // changed where it is shown; where it came from; for an agent's task, the decisions it waits on for you, in
 // place, and its chat, where it works. Every change goes through the engine and the plan is read again after
-// it; a task that went meanwhile says so. A task that mirrors a plan of the code names its repo and plan; its
-// title is the plan's, and it neither changes state nor is deleted by hand.
+// it; a task that went meanwhile says so. Its state, owner, milestone and day show the moment they are tapped
+// (useTaskChanges), and go back, saying why, when the engine refuses; its text is saved with a button. A task
+// that mirrors a plan of the code names its repo and plan; its title is the plan's, and it neither changes state
+// nor is deleted by hand.
+
+/** What is said of an agent whose task the plan doesn't have yet: nothing. */
+const NOT_YET: AgentsNow = { working: new Set(), waiting: {} };
 
 export default function TaskScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -34,7 +39,9 @@ export default function TaskScreen() {
   const people = usePlanPeople(orgId);
   const write = usePlanWrite(orgId);
   const now = useAgentsNow(orgId);
-  const task = plan.tasks.find((t) => t.id === id) ?? null;
+  const sent = useTaskChanges(orgId, id, write.setError);
+  const read = plan.tasks.find((t) => t.id === id) ?? null;
+  const task = read && sent.changes.reduce((t, change) => applyMove(t, change, today), read);
   const [title, setTitle] = useState(task?.title ?? '');
   const [notes, setNotes] = useState(task?.notes ?? '');
   const [open, setOpen] = useState<'owner' | 'milestone' | 'due' | null>(null);
@@ -46,9 +53,9 @@ export default function TaskScreen() {
     setNotes(task?.notes ?? '');
   }, [task?.title, task?.notes]);
 
-  if (!task && !ready) return <Loading />;
+  if (!read && !ready) return <Loading />;
   if (write.unreachable) return <Notice icon={WarningCircle} title={UNREACHABLE.title} body={UNREACHABLE.body} />;
-  if (!task)
+  if (!read || !task)
     return (
       <Notice
         icon={WarningCircle}
@@ -62,10 +69,11 @@ export default function TaskScreen() {
   const agentId = task.owner?.kind === 'agent' ? task.owner.agentId : null;
   const milestones = stripMilestones(plan.milestones);
   const milestone = task.milestone ? plan.milestones.find((m) => m.id === task.milestone) : undefined;
-  const signal = taskSignal(task, now, today);
+  // The agent that has it, once the plan says so too: giving it or starting it here doesn't mean it has begun.
+  const askedBy = takenUpBy(task) === takenUpBy(read) ? takenUpBy(task) : null;
+  const signal = taskSignal(task, askedBy ? now : NOT_YET, today);
   // What its agent asks you, on a task it has taken up (as «Te espera» on the board), the most pressing first
   // (the inbox's order): the first in place, the rest in Decisiones.
-  const askedBy = takenUpBy(task);
   const asks = askedBy ? now.decisions.filter((d) => !d.answer && d.agent?.id === askedBy) : [];
   const ask = asks[0] ?? null;
   const from = originLine(task.origin, today);
@@ -74,10 +82,20 @@ export default function TaskScreen() {
   // A mirrored task's title is its plan's: never edited here, never sent.
   const renamed = !task.source && title.trim() !== task.title;
   const edited = renamed || notes.trim() !== (task.notes ?? '');
-  const change = (patch: PlanTaskPatch) => write.run((engine, org) => updatePlanTask(engine, org, task.id, patch));
-  const saveText = () => change({ ...(renamed ? { title: title.trim() } : {}), ...(notes.trim() !== (task.notes ?? '') ? { notes: notes.trim() || null } : {}) });
+  const change = (what: TaskChange) => {
+    if (what.state !== undefined && codeLock) return;
+    // What the engine would refuse for sure is said now, never shown first. Until the person's levels are read, it
+    // is the only judge.
+    const lock = people.ready ? moveLock(task, people.agents, people.levels) : null;
+    if (lock) write.setError(lock);
+    else void sent.make(what);
+  };
+  const saveText = () => {
+    const patch = { ...(renamed ? { title: title.trim() } : {}), ...(notes.trim() !== (task.notes ?? '') ? { notes: notes.trim() || null } : {}) };
+    return write.run((engine, org) => sent.inOrder(() => updatePlanTask(engine, org, task.id, patch)));
+  };
   const remove = async () => {
-    if (await write.run((engine, org) => deletePlanTask(engine, org, task.id))) router.back();
+    if (await write.run((engine, org) => sent.inOrder(() => deletePlanTask(engine, org, task.id)))) router.back();
   };
 
   return (
@@ -139,41 +157,41 @@ export default function TaskScreen() {
               stretch
               label="Estado"
               value={task.state}
-              disabled={write.busy || codeLock !== null}
-              onChange={(state: PlanState) => void change({ state })}
+              disabled={codeLock !== null}
+              onChange={(state: PlanState) => change({ state })}
               options={(['todo', 'doing', 'done'] as const).map((s) => ({ value: s, label: STATE_ONE[s], testID: `plan-task-state-${s}` }))}
             />
             {codeLock ? <Text className="mt-2 text-footnote text-muted">{codeLock}</Text> : null}
           </View>
           <View className="mt-4 overflow-hidden rounded-[14px] border border-line bg-card">
-            <FoldRow testID="plan-task-owner" first disabled={write.busy} label="Quién la hace" value={owner?.name ?? 'Sin asignar'} open={open === 'owner'} onToggle={() => setOpen(open === 'owner' ? null : 'owner')}>
+            <FoldRow testID="plan-task-owner" first label="Quién la hace" value={owner?.name ?? 'Sin asignar'} open={open === 'owner'} onToggle={() => setOpen(open === 'owner' ? null : 'owner')}>
               <OwnerPicker
                 choices={people.choices}
                 value={ownerKey(task.owner)}
                 onChange={(o) => {
                   setOpen(null);
-                  void change({ owner: o?.input ?? null });
+                  change({ owner: pickedOwner(o) });
                 }}
               />
             </FoldRow>
-            <FoldRow testID="plan-task-milestone" disabled={write.busy} label="Hito" value={milestone?.title ?? 'Sin hito'} open={open === 'milestone'} onToggle={() => setOpen(open === 'milestone' ? null : 'milestone')}>
+            <FoldRow testID="plan-task-milestone" label="Hito" value={milestone?.title ?? 'Sin hito'} open={open === 'milestone'} onToggle={() => setOpen(open === 'milestone' ? null : 'milestone')}>
               <MilestoneChoices
                 milestones={milestones}
                 value={task.milestone}
                 today={today}
                 onChange={(m) => {
                   setOpen(null);
-                  if (m !== task.milestone) void change({ milestone: m });
+                  if (m !== task.milestone) change({ milestone: m });
                 }}
               />
             </FoldRow>
-            <FoldRow testID="plan-task-due" disabled={write.busy} label="Para cuándo" value={dueValue(task.due)} open={open === 'due'} onToggle={() => setOpen(open === 'due' ? null : 'due')}>
+            <FoldRow testID="plan-task-due" label="Para cuándo" value={dueValue(task.due)} open={open === 'due'} onToggle={() => setOpen(open === 'due' ? null : 'due')}>
               <DueCalendar
                 value={task.due}
                 today={today}
                 onChange={(day) => {
                   setOpen(null);
-                  if (day !== task.due) void change({ due: day });
+                  if (day !== task.due) change({ due: day });
                 }}
               />
             </FoldRow>

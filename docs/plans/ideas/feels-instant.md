@@ -7,8 +7,9 @@
 Done (2026-12-21/22): the chat's messages, voice notes and files show the moment they are sent, with a clock
 until stored; edit, delete and pin; a decision answered from its chat card or opened whole; the team board's chat
 menu; a check-in's switch; a programme's name; a way-in card's answer; writing to an agent from a card and
-Cerebro's question open the chat at once with the words being sent. The deck, the trays,
-reactions and the settings switches already did.
+Cerebro's question open the chat at once with the words being sent. A plan task's state, owner, milestone and day
+(2026-12-24) show on its page the moment they are tapped, go in order, and go back with the reason if refused. The
+deck, the trays, reactions and the settings switches already did.
 
 Words, photos and files that can't be sent (2026-12-23) stay in the chat and go by themselves, as voice notes do, in one
 queue (`apps/mobile/lib/sendQueue.ts`):
