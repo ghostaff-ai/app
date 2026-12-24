@@ -1,8 +1,9 @@
 // A tapped push opens from the (app) layout only once the person is past every
 // step of the way in (profile, organisation, an AI account for an owner) and its
 // Stack is on screen: any earlier, a guard would redirect the route away.
-import { render } from '@testing-library/react-native';
+import { act, render } from '@testing-library/react-native';
 import type { ReactNode } from 'react';
+import { Platform } from 'react-native';
 import AppLayout, { ErrorBoundary, unstable_settings } from '@/app/(app)/_layout';
 
 const mockOpenPushTap = jest.fn();
@@ -58,6 +59,9 @@ let mockConsent = { agreed: true, known: true, error: null as string | null };
 jest.mock('@/lib/aiConsent', () => ({ useAiConsent: () => ({ ...mockConsent, reload: () => {} }) }));
 const mockClosingSpaces = { mine: [] as object[], known: true, error: null as string | null };
 jest.mock('@/lib/closingSpaces', () => ({ useClosingSpaces: () => ({ ...mockClosingSpaces, reload: () => {} }) }));
+
+const mockBringAhead = jest.fn((): Promise<unknown>[] => []);
+jest.mock('@/components/screensAhead', () => ({ bringScreensAhead: () => mockBringAhead() }));
 
 const lastReady = () => mockOpenPushTap.mock.calls.at(-1)?.[0];
 
@@ -316,4 +320,68 @@ it('sends whoever closed their only space to it, and waits to know before sendin
 // Without it one screen's crash takes the whole navigator down: the sidebar, and where the person was going.
 it('keeps a screen that fails to draw in its own place', () => {
   expect(unstable_settings.screenErrorBoundary).toBe(ErrorBoundary);
+});
+
+describe('the files of the screens people visit next, on the web', () => {
+  const os = Platform.OS;
+  const connection = Object.getOwnPropertyDescriptor(navigator, 'connection');
+  const pass = (ms: number) => act(async () => void (await jest.advanceTimersByTimeAsync(ms)));
+
+  beforeEach(() => {
+    jest.useFakeTimers();
+    mockBringAhead.mockClear();
+    Platform.OS = 'web';
+  });
+  afterEach(() => {
+    jest.useRealTimers();
+    Platform.OS = os;
+    if (connection) Object.defineProperty(navigator, 'connection', connection);
+    else delete (navigator as { connection?: object }).connection;
+  });
+
+  it('come once, when the app has been open a moment', async () => {
+    mockState.org.loading = true;
+    const { rerender } = await render(<AppLayout />);
+    await pass(10_000);
+    expect(mockBringAhead).not.toHaveBeenCalled();
+    mockState.org.loading = false;
+    await rerender(<AppLayout />);
+    await pass(1_400);
+    expect(mockBringAhead).not.toHaveBeenCalled();
+    await pass(200);
+    await rerender(<AppLayout />);
+    await pass(10_000);
+    expect(mockBringAhead).toHaveBeenCalledTimes(1);
+  });
+
+  it('may fail without a word: the visit asks for them again', async () => {
+    const lost = Promise.reject(new Error('sin red'));
+    const handled = jest.spyOn(lost, 'catch');
+    mockBringAhead.mockReturnValueOnce([lost]);
+    await render(<AppLayout />);
+    await pass(2_000);
+    expect(handled).toHaveBeenCalledTimes(1);
+    await expect(handled.mock.results[0]!.value).resolves.toBeUndefined();
+  });
+
+  it('never come on a phone, whose app has them all', async () => {
+    Platform.OS = 'android';
+    await render(<AppLayout />);
+    await pass(10_000);
+    expect(mockBringAhead).not.toHaveBeenCalled();
+  });
+
+  it('don’t come for someone saving data', async () => {
+    Object.defineProperty(navigator, 'connection', { configurable: true, value: { saveData: true } });
+    await render(<AppLayout />);
+    await pass(10_000);
+    expect(mockBringAhead).not.toHaveBeenCalled();
+  });
+
+  it('don’t come after leaving', async () => {
+    const { unmount } = await render(<AppLayout />);
+    await unmount();
+    await pass(10_000);
+    expect(mockBringAhead).not.toHaveBeenCalled();
+  });
 });

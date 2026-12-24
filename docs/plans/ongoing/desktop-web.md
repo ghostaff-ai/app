@@ -54,6 +54,7 @@ What every visit to `/app` downloads before it shows anything: `index.html`'s sc
 
 - **three.js comes apart**, when a ghost is about to be seen live (`components/ghost/GhostStage.tsx`): beside an agent's chat on a desktop, on the way in, and in «Su aspecto». Its picture stands there meanwhile and stays if it can't come. Phones have it in the app as before.
 - **The URL polyfill is the phones' only** (`lib/urlPolyfill.native.ts`).
+- **The next screens' files come 1.5 s after the app opens** (`components/screensAhead.ts`): Empresa, a chat, Plan and Decisiones, not for someone saving data. On the first visit instead, React held each back about 0.3 s: Empresa from 344 to 74 ms and a chat from 375 to 105 (medians of 3, 2026-12-24).
 - **Held by** `__tests__/webFirstLoad.test.ts` (the imports, on each pull request) and `scripts/check-first-load.mjs` (the build itself).
 
 **After a deploy**, which is most visits (`develop` is published many times a day), the browser keeps the packages and downloads only our code (2026-12-24). Two pieces, both only in the hosted build:

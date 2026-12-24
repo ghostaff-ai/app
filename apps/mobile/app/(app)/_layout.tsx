@@ -1,11 +1,12 @@
 import { Stack, usePathname, type ErrorBoundaryProps } from 'expo-router';
 import { AvatarsProvider } from '@/lib/avatars';
-import { useRef } from 'react';
-import { View } from 'react-native';
+import { useEffect, useRef } from 'react';
+import { Platform, View } from 'react-native';
 import { CloseButton } from '@/components/CloseButton';
 import { CrashScreen } from '@/components/CrashScreen';
 import { DesktopListColumn } from '@/components/DesktopListColumn';
 import { NowPlayingBand, NowPlayingTop } from '@/components/player/NowPlaying';
+import { bringScreensAhead } from '@/components/screensAhead';
 import { Sidebar } from '@/components/Sidebar';
 import { Button, Loading, Notice } from '@/components/ui';
 import { useAuth } from '@/lib/auth/AuthContext';
@@ -58,6 +59,9 @@ const WAY_IN = new Set(['/entrar', '/bienvenida', '/empezar', '/crear-empresa', 
 
 /** Those shown only while they are to do: once done, the router takes the person off them and onto `/`, over whatever opened meanwhile. */
 const ONLY_WHILE_TO_DO = new Set(['/bienvenida', '/empezar', '/conectar-ia', '/datos-ia']);
+
+/** On the web, how long after opening the app brings the files of the screens people visit next (screensAhead.ts). */
+const SCREENS_AHEAD_MS = 1500;
 
 export default function AppLayout() {
   const org = useActiveOrg();
@@ -117,6 +121,15 @@ export default function AppLayout() {
   useLaunchStep('connections', !!org.active && !seenConnections.current);
   useLaunchAside(!waiting && !open);
   useLaunchTiming(open, org.active?.id ?? null);
+  useEffect(() => {
+    if (!open || Platform.OS !== 'web') return;
+    if ((navigator as { connection?: { saveData?: boolean } }).connection?.saveData) return;
+    const timer = setTimeout(() => {
+      // One that fails is no loss: the visit itself asks for the file again, and says so if it fails there.
+      for (const file of bringScreensAhead()) file.catch(() => {});
+    }, SCREENS_AHEAD_MS);
+    return () => clearTimeout(timer);
+  }, [open]);
 
   const retry = () => {
     me.reload();
