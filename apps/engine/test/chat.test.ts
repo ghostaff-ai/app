@@ -1175,6 +1175,7 @@ describe("an agent using its organisation's tools", () => {
       write: async ({ onTool, onText }) => {
         onText('Miro tu calendario.');
         onTool('google_calendar_list_events', {});
+        await new Promise((r) => setTimeout(r, 5));
         onText(' No tienes nada.');
       },
     });
@@ -3743,5 +3744,119 @@ describe('how long an agent’s first word waits on the database', () => {
     });
     expect((await both.call('ana', `/threads/${THREAD}/reply`)).status).toBe(500);
     expect(both.updates.at(-1)).toMatchObject({ state: 'failed' });
+  });
+});
+
+describe('a reply as it is written', () => {
+  const reading = { text: 'Leyendo la conversación', kind: 'conversation' };
+  const writing = { text: 'Escribiendo', kind: 'writing' };
+  const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
+  const looking: AgentTools = { ...NO_TOOLS, stepFor: () => step('Mirando el calendario', 'calendar') };
+  const reply = (flushMs: number, write: Writer, tools?: AgentTools) => {
+    const t = setup({ write, tools });
+    t.chatDeps.flushMs = flushMs;
+    return { ...t, run: () => t.call('ana', `/threads/${THREAD}/reply`) };
+  };
+
+  it('the first write carries the step and the words together', async () => {
+    const t = reply(10_000, async ({ onText }) => onText('Vamos bien.'));
+    await t.run();
+    expect(t.updates).toHaveLength(2);
+    expect(t.updates[0]).toEqual({ id: expect.any(String), steps: [reading, writing], text: 'Vamos bien.' });
+    expect(t.updates[1]).toMatchObject({ state: 'done', text: 'Vamos bien.' });
+  });
+
+  it('the sentence before a tool is whole while the tool runs', async () => {
+    let shown: unknown;
+    const t = reply(
+      10_000,
+      async ({ onText, onTool }) => {
+        onText('Miro tu ');
+        await pause(5);
+        onText('calendario.');
+        onTool('google_calendar_list_events', {});
+        await pause(5);
+        shown = { ...t.updates.at(-1) };
+        onText('Nada.');
+      },
+      looking,
+    );
+    await t.run();
+    expect(shown).toMatchObject({ text: 'Miro tu calendario.', steps: [reading, writing, { text: 'Mirando el calendario', kind: 'calendar' }] });
+  });
+
+  it('the last words before a pause are written though none come after, and no write per word', async () => {
+    let shown: Array<string | undefined> = [];
+    const t = reply(30, async ({ onText }) => {
+      for (const w of ['Uno ', 'dos ', 'tres ', 'cuatro']) {
+        onText(w);
+        await pause(1);
+      }
+      await pause(80);
+      shown = t.updates.map((u) => u.text);
+    });
+    await t.run();
+    expect(shown.at(-1)).toBe('Uno dos tres cuatro');
+    // Two when the words come within one interval; a slow machine may stretch them over another.
+    expect(shown.length).toBeLessThan(4);
+  });
+
+  it('has one write in flight, the next with all that came meanwhile, and none after the end', async () => {
+    const t = reply(0, async ({ onText }) => {
+      for (let i = 0; i < 10; i++) {
+        onText(`${i} `);
+        await pause(1);
+      }
+    });
+    const update = t.chatDeps.chat.updateReply;
+    let flying = 0;
+    let most = 0;
+    t.chatDeps.chat.updateReply = async (id, patch) => {
+      most = Math.max(most, ++flying);
+      await pause(15);
+      await update(id, patch);
+      flying -= 1;
+    };
+    await t.run();
+    expect(most).toBe(1);
+    await pause(50);
+    expect(t.updates.at(-1)).toMatchObject({ state: 'done', text: '0 1 2 3 4 5 6 7 8 9' });
+    expect(t.updates.filter((u) => u.state === 'done')).toHaveLength(1);
+  });
+
+  it('what a failed write carried goes with the next', async () => {
+    const t = reply(0, async ({ onText }) => {
+      onText('Vamos ');
+      await pause(5);
+      onText('bien.');
+      await pause(5);
+    });
+    const update = t.chatDeps.chat.updateReply;
+    let first = true;
+    t.chatDeps.chat.updateReply = async (id, patch) => {
+      if (first) {
+        first = false;
+        throw new Error('database down');
+      }
+      await update(id, patch);
+    };
+    await t.run();
+    expect(t.updates[0]).toEqual({ id: expect.any(String), steps: [reading, writing], text: 'Vamos bien.' });
+  });
+
+  it('writes nothing more once it is stopped, not even what it had waiting', async () => {
+    const t = reply(40, async ({ onText, signal }) => {
+      onText('Empiezo');
+      await pause(5);
+      onText(' y sigo');
+      t.stopNow();
+      while (!signal?.aborted) await pause(1);
+      onText(' y esto tampoco');
+      await pause(80);
+    });
+    await t.run();
+    await pause(50);
+    expect(t.updates.map((u) => u.text)).toEqual(['Empiezo']);
+    expect(t.late).toEqual([]);
   });
 });

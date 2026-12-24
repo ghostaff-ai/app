@@ -962,6 +962,80 @@ export async function beforeWriting<T>(deps: ChatDeps, replyId: string, read: ()
 }
 
 /**
+ * Keeps a reply's message up to date while it is written, one write at a time, each with all that changed since the
+ * last: a step or a card goes at once with the words so far, words alone at most every `flushMs`, the last of a pause
+ * too. What a failed write carried goes with the next.
+ */
+function liveReply(write: (patch: { steps?: StepItem[]; text?: string; cards?: Card[] }) => Promise<void>, standing: () => Standing, flushMs: number) {
+  /** What the message does not show yet. */
+  let steps = false;
+  let body = false;
+  let urgent = false;
+  let sentAt = -Infinity;
+  let sending: Promise<void> | null = null;
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  let closed = false;
+  const send = () => {
+    if (timer) clearTimeout(timer);
+    timer = null;
+    const { steps: s, ...shown } = standing();
+    const carried = { steps, body };
+    steps = body = urgent = false;
+    sentAt = performance.now();
+    sending = write({ ...(carried.steps ? { steps: s } : {}), ...(carried.body ? shown : {}) }).then(
+      () => settle(true),
+      () => {
+        const more = steps || body;
+        steps ||= carried.steps;
+        body ||= carried.body;
+        settle(more);
+      },
+    );
+  };
+  const settle = (more: boolean) => {
+    sending = null;
+    if (more) next();
+  };
+  const next = () => {
+    if (closed || sending || !(steps || body)) return;
+    const wait = urgent ? 0 : sentAt + flushMs - performance.now();
+    if (wait <= 0) send();
+    else timer ??= setTimeout(send, wait);
+  };
+  return {
+    /** A step began: it shows at once; `withWords`, together with the words it began with. */
+    step(withWords = false) {
+      steps = urgent = true;
+      body ||= withWords;
+      next();
+    },
+    /** A card was added: it shows at once. */
+    card() {
+      body = urgent = true;
+      next();
+    },
+    words() {
+      body = true;
+      next();
+    },
+    /** Nothing more is written from here on; resolves once the write in flight has ended. */
+    async close(): Promise<void> {
+      closed = true;
+      if (timer) clearTimeout(timer);
+      timer = null;
+      await sending;
+    },
+  };
+}
+
+/** A reply as it stands: its steps, and its words with the cards under them. */
+interface Standing {
+  steps: StepItem[];
+  text: string;
+  cards?: Card[];
+}
+
+/**
  * Writes one reply into the message `replyId`, streaming. Returns when done;
  * never throws (a failure is written into the message). Someone may stop it
  * meanwhile (stop_reply): the database has already ended the message with what
@@ -1002,23 +1076,13 @@ async function writeReply(
   // Every reply may search the conversation it answers in (context.ts).
   const tools = mergeTools(conversationTools(deps.chat, who.threadId, agent.id), given);
   const now = deps.now ?? Date.now;
-  const flushMs = deps.flushMs ?? 400;
   const started = now();
   let text = '';
-  let flushed = 0;
-  let pending: Promise<void> = Promise.resolve();
   // While it works the last step is what it does now: a tool's, or «Escribiendo» once words come (steps.ts).
   const steps: StepItem[] = [first];
-  const showSteps = () => {
-    const snapshot = [...steps];
-    pending = pending.then(() => deps.chat.updateReply(replyId, { steps: snapshot })).catch(() => {});
-  };
   const cards: Card[] = [];
   const withCards = (t: string) => (cards.length ? { text: t, cards: [...cards] } : { text: t });
-  const showCards = () => {
-    const snapshot = text;
-    pending = pending.then(() => deps.chat.updateReply(replyId, withCards(snapshot))).catch(() => {});
-  };
+  const live = liveReply((patch) => deps.chat.updateReply(replyId, patch), () => ({ steps: [...steps], ...withCards(text) }), deps.flushMs ?? 400);
   let proposals: Promise<unknown> = Promise.resolve();
   const proposing = <T>(f: () => Promise<T>): Promise<T> => {
     const run = proposals.then(f, f);
@@ -1026,6 +1090,7 @@ async function writeReply(
     return run;
   };
   const stop = new AbortController();
+  stop.signal.addEventListener('abort', () => void live.close(), { once: true });
   const replyStopped = deps.chat.replyStopped?.bind(deps.chat);
   const watch = replyStopped
     ? setInterval(() => {
@@ -1039,7 +1104,7 @@ async function writeReply(
     : null;
   const stoppedNow = async () => {
     log.info('engine.chat.reply.stopped', { orgId: agent.orgId, agentId: agent.id, messageId: replyId });
-    await pending;
+    await live.close();
     return { text: text.trim(), ok: false, stopped: true };
   };
   /**
@@ -1076,7 +1141,7 @@ async function writeReply(
       );
       if (asked.part) {
         cards.push(asked.part);
-        showCards();
+        live.card();
       }
       return asked.outcome;
     } catch (e) {
@@ -1119,7 +1184,7 @@ async function writeReply(
         return refuse('No he podido guardar la propuesta ahora: cuéntalo en tu mensaje.');
       }
       cards.push({ type: 'decision', decisionId: opened.decisionId, question: p.decision.pregunta });
-      showCards();
+      live.card();
       return {
         content: `Propuesta abierta: «${p.decision.pregunta}». ${p.kind === 'rule' ? 'Solo la firma un propietario.' : 'Si dicen que sí, Ghostaff se lo encarga solo.'} Di en una línea que espera su respuesta.`,
         isError: false,
@@ -1147,7 +1212,7 @@ async function writeReply(
         );
         if (offered.part) {
           cards.push(offered.part);
-          showCards();
+          live.card();
         }
         return offered.outcome;
       }
@@ -1158,7 +1223,7 @@ async function writeReply(
         );
         if (drawn.part) {
           cards.push(drawn.part);
-          showCards();
+          live.card();
         }
         return drawn.outcome;
       }
@@ -1171,7 +1236,7 @@ async function writeReply(
         );
         if (cited.part) {
           cards.push(cited.part);
-          showCards();
+          live.card();
           if (deps.questions && who.userId && !who.unasked) {
             // Keeping it never costs the reply.
             await deps.questions
@@ -1193,7 +1258,7 @@ async function writeReply(
         );
         if (started.part) {
           cards.push(started.part);
-          showCards();
+          live.card();
         }
         return started.outcome;
       }
@@ -1207,7 +1272,7 @@ async function writeReply(
         );
         if (asked.part) {
           cards.push(asked.part);
-          showCards();
+          live.card();
         }
         return asked.outcome;
       }
@@ -1236,7 +1301,7 @@ async function writeReply(
         }
         if (out.card) {
           cards.push(out.card);
-          showCards();
+          live.card();
         }
         return out;
       }
@@ -1292,7 +1357,7 @@ async function writeReply(
           ...(decider === 'requester' && who.userId ? { decider, requestedBy: who.userId } : {}),
           ...editableCard(tools, name, input as Record<string, unknown>),
         });
-        showCards();
+        live.card();
         const approver = decider === 'requester' ? 'la persona que la ha pedido' : 'quien es propietario';
         return {
           content: `Propuesta guardada, pendiente de aprobación: «${label}». No está hecha: ${approver} la aprueba o la rechaza en esta conversación. Dilo así; no digas que ya está hecho.`,
@@ -1329,20 +1394,15 @@ async function writeReply(
             const doing = tools.stepFor(name);
             const detail = doing.detail ?? stepDetail(input);
             steps.push(detail ? { ...doing, detail } : doing);
-            showSteps();
+            live.step();
           },
           onText: (t) => {
             started = true;
             text += t;
             if (t.trim() && steps.at(-1)?.kind !== 'writing') {
               steps.push(WRITING_STEP);
-              showSteps();
-            }
-            if (now() - flushed >= flushMs) {
-              flushed = now();
-              const snapshot = text;
-              pending = pending.then(() => deps.chat.updateReply(replyId, withCards(snapshot))).catch(() => {});
-            }
+              live.step(true);
+            } else live.words();
           },
         });
         void recordUse(deps.chat, deps.costOf, { orgId: agent.orgId, agentId: agent.id, messageId: replyId }, account, 'ok', got.usage);
@@ -1361,6 +1421,7 @@ async function writeReply(
         if (started || last) {
           // Nothing written, and every account at its limit: the reply waits and answers by itself (runResume.ts).
           if (!started && limitsMet.length === accounts.length && opts.pauseAtLimit && deps.chat.pauseReply && !text.trim() && cards.length === 0) {
+            await live.close();
             const free = freeAt(limitsMet, new Date(now())) ?? { at: new Date(now() + SOON_MS), weekly: false };
             await deps.chat.pauseReply(replyId, free.at);
             await deps.chat.updateReply(replyId, { steps: [step(pausedReplyText(free, new Date(now())), 'paused')] });
@@ -1371,14 +1432,14 @@ async function writeReply(
       }
     }
     if (stop.signal.aborted) return await stoppedNow();
-    await pending;
+    await live.close();
     const seconds = Math.max(1, Math.round((now() - started) / 1000));
     await deps.chat.updateReply(replyId, { ...withCards(text.trim() || '…'), steps: [...steps, tookStep(seconds)], state: 'done' });
     return { text: text.trim(), ok: true, cards: cards.filter((c) => c.type === 'action' || c.type === 'decision').length };
   } catch (e) {
     if (stop.signal.aborted) return await stoppedNow();
     log.error('engine.chat.reply.failed', { error: nameOnly(e) });
-    await pending;
+    await live.close();
     const said = text.trim() ? `${text.trim()}\n\n${FAILED}` : FAILED;
     await deps.chat.updateReply(replyId, { ...withCards(said), state: 'failed' }).catch(() => {});
     return { text: said, ok: false };
