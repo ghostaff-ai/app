@@ -12,7 +12,7 @@
   "flows": {
     "tabs": {
       "what": "Abrir la app, entrar en el chat de Dirección y volver, y pasar por las cuatro pestañas. Decisiones va la última: su mazo tapa las pestañas",
-      "data": "La empresa sembrada de los tests: un agente y dos decisiones. Es poco: sirve para el arranque y el cambio de pantalla, no para listas largas",
+      "data": "scripts/e2e/smooth-company.mjs: quince agentes, 42 decisiones y el chat de Dirección con 700 mensajes y una foto distinta cada diez",
       "code": ["apps/mobile/app/(app)/(tabs)", "apps/mobile/components/TabBar.tsx"],
       "as": { "EMAIL": "e2e-smooth@ghostaff.test" },
       "open": [{ "waitFor": "agent-secretaria" }],
@@ -20,6 +20,7 @@
         { "name": "launch", "do": { "launch": true }, "seconds": 8 },
         { "name": "to-chat", "do": { "tap": "agent-secretaria" }, "seconds": 4 },
         { "name": "back", "do": { "key": "KEYCODE_BACK" }, "seconds": 3 },
+        { "name": "team-scroll", "do": { "scroll": 3 }, "seconds": 2 },
         { "name": "to-plan", "do": { "tap": "tab-plan" }, "seconds": 3 },
         { "name": "to-company", "do": { "tap": "tab-empresa" }, "seconds": 3 },
         { "name": "company-scroll", "do": { "scroll": 3 }, "seconds": 2 },
