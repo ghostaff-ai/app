@@ -29,7 +29,7 @@ const send = jest.fn(async () => {});
 const sendVoice = jest.fn(async () => {});
 const dictate = jest.fn(async () => 'mejor el jueves');
 const none = async () => {};
-const actions = { edit: none, remove: none, react: none, pin: none, forward: async () => 'x' };
+const actions = { edit: none, remove: none, react: none, pin: none, forward: async () => 'x', report: async () => {} };
 const hook = () =>
   renderHook(() => useMessageActions({ messages: [], reactions: [], actions, me: 'ana', canWrite: true, pinned: null, agents: [], send, sendVoice, dictate, jumpTo: () => {}, onError: () => {} }));
 

@@ -1,5 +1,5 @@
 import { describeError } from '@ghostaff/shared';
-import type { Agent, ChatMessage, Decision, Reaction } from '@ghostaff/shared';
+import type { Agent, ChatMessage, Decision, Reaction, ReportReason } from '@ghostaff/shared';
 import { isDecisionPart, messageText } from '@ghostaff/shared';
 import * as Clipboard from 'expo-clipboard';
 import { router } from 'expo-router';
@@ -21,7 +21,7 @@ export const ATTACH_FAILED = 'No se ha podido adjuntar. Prueba otra vez.';
 // What you do with the messages of a chat, as in WhatsApp (docs/plans/ongoing/
 // chat-like-whatsapp.md, phase 2), for General and every chat with an agent:
 // hold one for its menu (reactions, reply, copy, forward to an agent, pin,
-// edit, delete, select its text), swipe it to reply (the keyboard opens to write
+// edit, delete, select its text, report an agent's to Ghostaff), swipe it to reply (the keyboard opens to write
 // it), tap a quote to go to it, tap its bubble twice for 👍 (as in Telegram).
 // One hook, so both screens behave the same.
 
@@ -37,6 +37,7 @@ interface Actions {
   react: (messageId: string, emoji: string | null, me: string) => Promise<void>;
   pin: (messageId: string | null) => Promise<void>;
   forward: (messageId: string, agentId: string) => Promise<string>;
+  report: (messageId: string, why: ReportReason) => Promise<void>;
 }
 
 const NO_REACTIONS: Reaction[] = [];
@@ -205,6 +206,18 @@ export function useMessageActions(opts: {
     } else if (a === 'delete') void actions.remove(m.id).catch(fail);
   };
 
+  const menuNow = useRef(menuFor);
+  menuNow.current = menuFor;
+  /** Its menu says when it didn't go; closed by then, the chat's error line does. */
+  const report = async (messageId: string, why: ReportReason) => {
+    try {
+      await actions.report(messageId, why);
+    } catch (e) {
+      if (menuNow.current?.id !== messageId) fail(e);
+      throw e;
+    }
+  };
+
   const replyNow = useRef(replyTo);
   replyNow.current = replyTo;
   /**
@@ -348,6 +361,7 @@ export function useMessageActions(opts: {
         canReact={canWrite}
         onReact={(e) => menuFor && react(menuFor, e)}
         onAction={onAction}
+        onReport={report}
         onClose={() => setMenuFor(null)}
       />
       <SelectText text={selecting ? messageText(selecting.parts) : null} onClose={() => setSelecting(null)} />

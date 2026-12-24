@@ -85,6 +85,7 @@ export const LEFT_OUT: Record<string, string> = {
   export_links: 'the links to this export',
   organisation_closings: 'the slip of its deletion, written once nobody can export it',
   guided_secret_orphans: 'the engine’s queue of secrets to delete',
+  message_reports: 'what a person told Ghostaff of an agent’s message: an owner would learn who complained',
   lesson_reviews: 'the engine’s queue; what was learnt is in the record',
   memories: 'a view of the record, exported whole under registro/',
   my_waiting_tray_items: 'a view of tray_items, exported',
@@ -100,6 +101,7 @@ export const LEFT_OUT: Record<string, string> = {
 
 /** Tables with no organisation in their rows: a person's, or Ghostaff's. The organisation's own row goes out on its own (export.ts). */
 export const NOT_ITS: Record<string, string> = {
+  ai_consents: 'a person’s own permission',
   account_closings: 'a person’s, whose account is being deleted',
   channel_link_codes: 'a person’s, to link their WhatsApp',
   channel_links: 'a person’s',

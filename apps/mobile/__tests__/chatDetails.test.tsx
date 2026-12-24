@@ -119,7 +119,7 @@ const noop = async () => {};
 const hookBase = {
   messages: [msg()],
   reactions: [] as Reaction[],
-  actions: { edit: noop, remove: noop, react: jest.fn(async (_id: string, _emoji: string | null, _me: string) => {}), pin: noop, forward: async () => 'x' },
+  actions: { edit: noop, remove: noop, react: jest.fn(async (_id: string, _emoji: string | null, _me: string) => {}), pin: noop, forward: async () => 'x', report: async () => {} },
   me: 'bea',
   canWrite: true,
   pinned: null,
@@ -233,7 +233,7 @@ describe('«Seleccionar texto»', () => {
 
   it('shows the menu entry with its label', async () => {
     const onAction = jest.fn();
-    await render(<MessageMenu message={msg()} actions={['copy', 'select']} myReaction={null} canReact={false} onReact={() => {}} onAction={onAction} onClose={() => {}} />);
+    await render(<MessageMenu message={msg()} actions={['copy', 'select']} myReaction={null} canReact={false} onReact={() => {}} onAction={onAction} onReport={async () => {}} onClose={() => {}} />);
     await fireEvent.press(screen.getByLabelText('Seleccionar texto'));
     expect(onAction).toHaveBeenCalledWith('select');
   });

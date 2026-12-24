@@ -10,6 +10,7 @@ import { Sidebar } from '@/components/Sidebar';
 import { Button, Loading, Notice } from '@/components/ui';
 import { useAuth } from '@/lib/auth/AuthContext';
 import { useAccountClosing } from '@/lib/accountClosing';
+import { useAiConsent } from '@/lib/aiConsent';
 import { useClosingSpaces } from '@/lib/closingSpaces';
 import { useOnBack } from '@/lib/connection';
 import { hasAiAccount } from '@/lib/connections';
@@ -27,9 +28,10 @@ import { useOpenShare } from '@/lib/share/incoming';
 import { usePalette } from '@/lib/theme';
 
 // Signed in. An account being deleted sees only its day and the way back (cuenta-cerrada): it belongs to no
-// organisation, so only someone without one waits to know. Then the way in has four steps, each a guard: a profile first
+// organisation, so only someone without one waits to know. Then the way in has five steps, each a guard: a profile first
 // (bienvenida), then an organisation (empezar: create one or join one), then,
-// for an owner, an AI account the agents can run on (conectar-ia), then the
+// for an owner, an AI account the agents can run on (conectar-ia), then, once per person, their yes to that
+// AI getting their data (datos-ia, public-release.md), then the
 // tabs (Equipo, Decisiones, Plan, Empresa: three-tabs.md, roadmap.md). A chat, a decision, an
 // agent and the sheets open over the tabs. Creating and joining stay reachable
 // later, from «Tus espacios», the sheet behind the space's name in
@@ -52,7 +54,7 @@ export function ErrorBoundary(props: ErrorBoundaryProps) {
 }
 
 /** The screens of the way in: each leaves by itself once its step is done. */
-const WAY_IN = new Set(['/entrar', '/bienvenida', '/empezar', '/crear-empresa', '/unirme', '/conectar-ia', '/cuenta-cerrada', '/espacio-cerrado']);
+const WAY_IN = new Set(['/entrar', '/bienvenida', '/empezar', '/crear-empresa', '/unirme', '/conectar-ia', '/datos-ia', '/cuenta-cerrada', '/espacio-cerrado']);
 
 export default function AppLayout() {
   const org = useActiveOrg();
@@ -63,13 +65,15 @@ export default function AppLayout() {
   const desktop = useIsDesktop();
   const closing = useAccountClosing();
   const closingSpaces = useClosingSpaces();
+  const userId = useAuth().session?.user.id ?? null;
+  const consent = useAiConsent(userId);
   const connections = useConnections(org.active?.id ?? null);
   // Wait for the connections only on the way in, and only for an owner, whom the AI gate is for: switching or
   // creating an organisation keeps the screens mounted and the gate follows once they're read.
   const seenConnections = useRef(false);
   if (connections.loaded || (org.active && org.active.role !== 'owner')) seenConnections.current = true;
 
-  const waiting = org.loading || me.loading || (!org.active && !(closing.known && closingSpaces.known)) || (!!org.active && !seenConnections.current);
+  const waiting = org.loading || me.loading || (!org.active && !(closing.known && closingSpaces.known)) || (!!org.active && !seenConnections.current) || (!!org.active && !consent.known && !consent.error);
   const error = me.error ?? org.error ?? (org.active ? null : (closing.error ?? closingSpaces.error));
   const hasProfile = !!me.profile;
   const closed = !org.active && !!closing.day;
@@ -78,27 +82,32 @@ export default function AppLayout() {
   // If the connections can't be read, let them in: the engine still says what's missing.
   const needsAi =
     inOrg && org.active?.role === 'owner' && connections.loaded && !connections.error && !hasAiAccount(connections.items);
+  // If their yes can't be read, let them in to what they have: nothing they write is sent (useSendQueue) until it is known.
+  const needsConsent = inOrg && !needsAi && consent.known && !consent.agreed;
+  /** Past every step of the way in. */
+  const inside = inOrg && !needsAi && !needsConsent;
   // A tapped push opens only past every step, with this Stack mounted: any
   // earlier, a guard below would redirect it away.
-  useOpenPushTap(!waiting && !error && inOrg && !needsAi);
+  useOpenPushTap(!waiting && !error && inside);
   // Where each step sends someone who isn't there yet (or is past it).
-  const step = closed ? '/cuenta-cerrada' : !hasProfile ? '/bienvenida' : !org.active ? (closingSpaces.mine.length ? '/espacio-cerrado' : '/empezar') : needsAi ? '/conectar-ia' : '/';
+  const step = closed ? '/cuenta-cerrada' : !hasProfile ? '/bienvenida' : !org.active ? (closingSpaces.mine.length ? '/espacio-cerrado' : '/empezar') : needsAi ? '/conectar-ia' : needsConsent ? '/datos-ia' : '/';
   // On a screen of the way in that isn't their step any more: it is about to go to the next, over whatever opens now.
   const screen = `/${usePathname().split('/')[1]}`;
   const moving = WAY_IN.has(screen) && screen !== step;
   // The link they opened before being let in, on top of the step or the tabs (openedLink.ts). After a tapped push,
   // which was the last thing they asked for and forgets it; before what was shared, which opens over it.
-  const stage = waiting || error || moving ? 'loading' : closed ? 'closing' : !hasProfile ? 'unnamed' : inOrg && !needsAi ? 'in' : 'named';
-  useHeldLink(stage, useAuth().session?.user.id ?? null);
+  const stage = waiting || error || moving ? 'loading' : closed ? 'closing' : !hasProfile ? 'unnamed' : inside ? 'in' : 'named';
+  useHeldLink(stage, userId);
   // What another app shared into Ghostaff (Android) opens «Enviar a» at the same point.
-  useOpenShare(!waiting && !error && inOrg && !needsAi);
+  useOpenShare(!waiting && !error && inside);
   // Usage data (usage-data.md): a visit to a screen of the organisation, once past the way in.
-  useCountScreens(!waiting && !error && inOrg && !needsAi ? (org.active?.id ?? null) : null);
-  // Voice notes on their way go from any screen, what a closed app left included (sendQueue.ts).
-  useSendQueue();
+  useCountScreens(!waiting && !error && inside ? (org.active?.id ?? null) : null);
+  // Voice notes on their way go from any screen, what a closed app left included (sendQueue.ts), once they may reach an AI.
+  useSendQueue(consent.agreed);
   // How long the app took to open on the person's screens, and on what (app-speed.md, step 3).
-  const open = !waiting && !error && inOrg && !needsAi;
-  useLaunchStep('profile', me.loading);
+  const open = !waiting && !error && inside;
+  // The person's own: their profile and, the first time, whether they said yes to the AI.
+  useLaunchStep('profile', me.loading || (!!org.active && !consent.known && !consent.error));
   useLaunchStep('organizations', org.loading);
   useLaunchStep('connections', !!org.active && !seenConnections.current);
   useLaunchAside(!waiting && !open);
@@ -109,6 +118,7 @@ export default function AppLayout() {
     org.reload();
     void closing.reload();
     void closingSpaces.reload();
+    void consent.reload();
   };
   useOnBack(() => {
     if (error) retry();
@@ -126,7 +136,7 @@ export default function AppLayout() {
 
   const stack = (
     <Stack screenOptions={header}>
-      <Stack.Protected guard={inOrg && !needsAi} redirectTo={step}>
+      <Stack.Protected guard={inside} redirectTo={step}>
         <Stack.Screen name="(tabs)" options={{ headerShown: false, title: org.active?.name ?? '' }} />
         {/* A card in focus draws its own «×», on the dark (empresa-equipo-decision.md, decision 6). */}
         <Stack.Screen
@@ -187,6 +197,9 @@ export default function AppLayout() {
       <Stack.Protected guard={needsAi} redirectTo={step}>
         <Stack.Screen name="conectar-ia" options={{ headerShown: false }} />
       </Stack.Protected>
+      <Stack.Protected guard={needsConsent} redirectTo={step}>
+        <Stack.Screen name="datos-ia" options={{ headerShown: false }} />
+      </Stack.Protected>
       <Stack.Protected guard={closed} redirectTo={step}>
         <Stack.Screen name="cuenta-cerrada" options={{ headerShown: false }} />
       </Stack.Protected>
@@ -222,7 +235,7 @@ export default function AppLayout() {
   // Every face drawn inside an organisation can find its photo (lib/avatars.tsx).
   const orgId = org.active?.id ?? null;
   // What plays (escuchar.md) sits on top of every screen: a bar on a phone, a band across a computer's window.
-  if (!desktop || !inOrg || needsAi)
+  if (!desktop || !inside)
     return (
       <AvatarsProvider orgId={orgId}>
         <NowPlayingTop>{stack}</NowPlayingTop>

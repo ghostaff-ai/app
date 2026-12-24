@@ -39,6 +39,7 @@ name: A person chooses which notifications reach them, space by space and agent 
       SERVICE_ROLE_KEY: ${SERVICE_ROLE_KEY}
 - stopApp
 - launchApp
+- runFlow: ../subflows/agree-ai.yaml
 - extendedWaitUntil:
     visible: "Dirección"
     timeout: 60000

@@ -42,6 +42,9 @@ case "${1:-}" in
     # The organisation whose Dirección hears of each «Cuéntanos tu empresa» sent from ghostaff.ai (apps/engine/src/leads.ts),
     # by slug: the founders' own space. Empty turns POST /leads off.
     export LEADS_ORG=ghostaff
+    # The organisation whose Dirección hears that people reported agents' messages (apps/engine/src/messageReports.ts), by
+    # slug: the founders' own space. Empty: they are kept, and the tick logs an error while one waits.
+    export REPORTS_ORG=ghostaff
     # Public by design: the apikey the phones and the live view's channel send. The same value as the GitHub variable
     # SUPABASE_ANON_KEY_BETA (project ghostaff-beta, rggvcvnstbitbdptiwtk, Settings, API Keys, Legacy, anon).
     export SUPABASE_ANON_KEY="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InJnZ3Zjdm5zdGJpdGJkcHRpd3RrIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQ0ODMxNjYsImV4cCI6MjExMDA1OTE2Nn0.MebloerEqbaiSUMuQZKeHziV32CSq6YoDx6N2myvTs0"
@@ -65,6 +68,8 @@ case "${1:-}" in
     export LESSON_REVIEWS=
     # Off: the site posts to beta, where the founders' space is, while production is paused.
     export LEADS_ORG=
+    # Before production opens to anyone: the founders' space there (public-release.md, item 7).
+    export REPORTS_ORG=
     # Public by design. TODO: copy it from supabase.com/dashboard, project ghostaff-prod (krhhndjjqmmkzjmwwazv), Settings,
     # API Keys, Legacy, anon, or from EAS's `production` SUPABASE_ANON_KEY_PROD. Empty stops a deploy to production (scripts/check-auth-settings.sh).
     export SUPABASE_ANON_KEY=

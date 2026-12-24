@@ -37,6 +37,7 @@ name: A new person wants Ghostaff for themselves, gets their personal space and 
       SERVICE_ROLE_KEY: ${SERVICE_ROLE_KEY}
 - stopApp
 - launchApp
+- runFlow: ../subflows/agree-ai.yaml
 # Equipo, the first tab, with Dirección; the space's name is on its own page,
 # called Perfil in a personal space (spaces.ts).
 - extendedWaitUntil:

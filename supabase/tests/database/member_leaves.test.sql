@@ -71,6 +71,7 @@ create function pg_temp.a_persons_here() returns setof text language sql as $$
 $$;
 create temp table kept (tbl text primary key, why text not null);
 insert into kept values
+  ('message_reports', 'what they told Ghostaff of an agent''s message: ours to look into, for 180 days or until they delete their account'),
   ('message_reactions', 'said in the chat, like a message'),
   ('lesson_reviews', 'what the agent learns from their words'),
   ('outside_tool_calls', 'what was done with the organisation''s accounts from outside'),

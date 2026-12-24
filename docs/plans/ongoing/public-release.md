@@ -1,0 +1,39 @@
+# Opening Ghostaff to the public: what the stores ask that the app doesn't have
+
+**Priority:** high — a store can refuse the app without these
+**Gate:** decision:Álvaro sees the pictures of items 1 to 3 before they land
+**Next:** on his yes, land items 1 to 3; then item 4, whose native change needs a new beta build in people's hands; 5 to 7 once production is up ([environments.md](environments.md))
+
+Production coming up empty needs none of this. Checked in the code on 2026-12-24. Álvaro approved 1 to 4 that day, «as long as the product keeps working as it is».
+
+## In the app, and people see it
+
+1. **Permission before the AI gets personal data.** Apple's [guideline 5.1.2(i)](https://developer.apple.com/app-store/review/guidelines/) (read 2026-12-24): «clearly disclose where personal data will be shared with third parties, including with third-party AI, and obtain explicit permission before doing so». Built: below.
+2. **Reporting an answer.** Google Play's [AI-generated content policy](https://support.google.com/googleplay/android-developer/answer/13985936) (read 2026-12-24) asks that people can report offensive AI content to the developer without leaving the app. It names no fields and no deadline. Built: below.
+3. **Privacy policy and terms**, linked under the sign-in buttons, in «Tu cuenta» and on the permission screen. Built, and hidden: an environment shows them once `LEGAL_SITE` in `app.config.ts` names the site that serves `/privacidad` and `/terminos`. None does yet, as the pages wait for a company name and a lawyer.
+4. **The camera's and the photos' permission texts** named only the guides (`app.config.ts`); the chat and the profile photo use them too. It changes the native side: a new build, so it lands on its own.
+
+## Behind it
+
+5. **A way in for the reviewers.** Both stores ask for an account with something in it, and sign-in is a code sent by mail. They also need an organisation with an AI connected, or every agent is mute.
+6. **The store builds.** `eas.json` has the `production` profile but no `submit` for it, and no workflow builds or updates the app from `main` (`beta.yml` is beta's). It needs the App Store Connect and Play records first.
+7. **ghostaff.ai/app moves to production.** The web build uses beta's key and engine (`web`'s `deploy.yml`; `APP_RETURN_ORIGINS`, `LEADS_ORG` and `REPORTS_ORG` in `scripts/env.sh`). Reports made in production are kept from the first one, but reach the founders only once `REPORTS_ORG` names their space there; until then the tick logs an error while one waits, which emails them. Make that space before anyone can sign up: a customer called «Ghostaff» would take its slug, and hear of the reports.
+
+Later, before each is offered to anyone: a consent screen for health data, which is a special category.
+
+## How the permission works (item 1)
+
+- **One screen, once per person**, after their space and its AI are known (so it can name the AI) and before the tabs: `datos-ia.tsx`, a step of the way in like the others. Someone who joins by invitation meets it too. It names the AI their space uses now, the others it could use, and Google for voice notes.
+- **Kept as the person's**, not the space's: `ai_consents`, with the version of the words agreed to. `AI_CONSENT_VERSION` goes up only when who gets the data, or what, changes; then everyone is asked again.
+- **Only the app asks.** The engine reads nothing of it: scheduled work, long jobs, WhatsApp and app versions from before go on as they were. On a database from before the table, the app asks nobody.
+- What another app shares into Ghostaff on an iPhone goes without opening the app, so the spaces to share to are handed over only once the person has agreed, and taken back when we know they haven't.
+- **When their yes can't be read** (no network the first time after the update), they get in to what the phone kept and what they write waits: nothing is sent until it is known, and then the screen asks.
+- **Not built:** taking the permission back. Apple's 5.1.1(ii) asks for an easy way to withdraw consent; today it is leaving the space or deleting the account. A founder's to decide.
+
+## How a report works (item 2)
+
+- **«Denunciar» on an agent's finished message**, for whoever can read it. Before anything is sent the menu says what goes: that message's words, the reason picked, and which account and space it comes from. Nothing else of the chat; of its photos, files or cards, only what kind they are (`carried`). For an offensive picture we would have to ask the person.
+- **The database takes the words itself** (`report_message`): the caller gives a message and a reason, never text. It checks that they can read the message, leaves out what the message quotes, keeps one report per person and message, and at most 20 a day each.
+- **Nobody in the app reads reports**, owners included, and the space's export leaves them out: an owner would learn who complained.
+- **The founders hear of it from their own Dirección** (`REPORTS_ORG`, the engine's tick, `tell_message_reports`), which says how many and why, at most once in three hours, and never what was said. That chat is read by an AI and by whoever is in the space, and a reported text could carry instructions. The words are read with `bash scripts/db-admin.sh beta GET '/rest/v1/message_reports?select=id,org_id,message_id,created_at,reason,said,carried&order=created_at.desc'`.
+- **Gone after 180 days**, or with the space or the account.

@@ -42,6 +42,7 @@ name: Two people talk in General, the people's chat
 # Alone, there is nobody to talk to: no General yet.
 - stopApp
 - launchApp
+- runFlow: ../subflows/agree-ai.yaml
 - extendedWaitUntil:
     visible:
       id: "agent-secretaria"

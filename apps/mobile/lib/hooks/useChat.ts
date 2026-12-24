@@ -1,5 +1,5 @@
 import { describeError } from '@ghostaff/shared';
-import { type AgentLevel, type ChatMember, type ChatMessage, type ChatThread, isVoicePart, type MessagePart, messageText, type OrgMember, quotePart, type Reaction } from '@ghostaff/shared';
+import { type AgentLevel, type ChatMember, type ChatMessage, type ChatThread, isVoicePart, type MessagePart, messageText, type OrgMember, quotePart, type Reaction, type ReportReason } from '@ghostaff/shared';
 import type { Typing } from '@ghostaff/shared/services';
 import {
   askAgent,
@@ -11,6 +11,7 @@ import {
   listReactions,
   pinMessage,
   reactTo,
+  reportMessage,
   subscribeToReactions,
   type EngineAccess,
   getAgentDraftByThread,
@@ -495,6 +496,7 @@ export function useThread(threadId: string | null, reachBack?: string, hidden = 
         if (engine) letAgentAnswer(engine, m.threadId);
         return m.threadId;
       },
+      report: (messageId: string, why: ReportReason) => reportMessage(supabase, messageId, why),
     }),
     [threadId, engine, head?.pinnedMessage, changeAtOnce],
   );

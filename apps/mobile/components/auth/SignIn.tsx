@@ -4,6 +4,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { AppleButton } from '@/components/auth/AppleButton';
 import { CodeStep } from '@/components/auth/CodeStep';
 import { GoogleButton } from '@/components/auth/GoogleButton';
+import { LegalLinks } from '@/components/LegalLinks';
 import { Button, ErrorText } from '@/components/ui';
 import { useAuth } from '@/lib/auth/AuthContext';
 import { friendlyAuthError } from '@/lib/auth/errors';
@@ -98,6 +99,7 @@ export function SignIn() {
             />
           )}
           <ErrorText>{error}</ErrorText>
+          {sent ? null : <LegalLinks />}
         </View>
       </KeyboardColumn>
     </SafeAreaView>

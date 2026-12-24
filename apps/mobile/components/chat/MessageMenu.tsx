@@ -1,19 +1,20 @@
-import type { ChatMessage } from '@ghostaff/shared';
+import type { ChatMessage, ReportReason } from '@ghostaff/shared';
 import { messageText } from '@ghostaff/shared';
 import { useState } from 'react';
 import { Modal, Pressable, Text, View } from 'react-native';
 import { ModalTouch } from '@/components/ModalTouch';
 import { EmojiPicker, QUICK_REACTIONS } from '@/components/chat/EmojiPicker';
-import { ArrowUUpLeft, Copy, CursorText, Icon, PencilSimple, PushPin, ShareFat, Trash } from '@/components/icons';
+import { ReportMessage } from '@/components/chat/ReportMessage';
+import { ArrowUUpLeft, Copy, CursorText, Flag, Icon, PencilSimple, PushPin, ShareFat, Trash } from '@/components/icons';
 import { useColorVars, usePalette } from '@/lib/theme';
 
 // What a held message offers, as in WhatsApp (docs/plans/ongoing/chat-like-whatsapp.md,
 // phase 2): six quick reactions and any other emoji, then Responder, Copiar,
 // Seleccionar texto (to copy only a part, SelectText), Reenviar a un agente,
 // Fijar, and on your own, Editar (15 minutes, text only) and Eliminar (for
-// everyone, after a confirmation).
+// everyone, after a confirmation). An agent's has Denunciar, to Ghostaff (public-release.md).
 
-export type MenuAction = 'reply' | 'copy' | 'select' | 'forward' | 'pin' | 'unpin' | 'edit' | 'delete';
+export type MenuAction = 'reply' | 'copy' | 'select' | 'forward' | 'pin' | 'unpin' | 'edit' | 'delete' | 'report';
 
 const EDIT_WINDOW_MS = 15 * 60_000;
 
@@ -29,6 +30,7 @@ export function actionsFor(m: ChatMessage, opts: { me?: string; canWrite: boolea
   if (opts.canWrite) out.push(opts.pinned ? 'unpin' : 'pin');
   if (mine && !voice && (opts.now ?? Date.now()) - Date.parse(m.createdAt) < EDIT_WINDOW_MS) out.push('edit');
   if (mine) out.push('delete');
+  if (m.authorKind === 'agent' && m.state !== 'working') out.push('report');
   return out;
 }
 
@@ -41,9 +43,10 @@ const LABELS: Record<MenuAction, string> = {
   unpin: 'Desfijar',
   edit: 'Editar',
   delete: 'Eliminar',
+  report: 'Denunciar',
 };
 
-const ICONS = { reply: ArrowUUpLeft, copy: Copy, select: CursorText, forward: ShareFat, pin: PushPin, unpin: PushPin, edit: PencilSimple, delete: Trash };
+const ICONS = { reply: ArrowUUpLeft, copy: Copy, select: CursorText, forward: ShareFat, pin: PushPin, unpin: PushPin, edit: PencilSimple, delete: Trash, report: Flag };
 
 export function MessageMenu({
   message,
@@ -52,6 +55,7 @@ export function MessageMenu({
   canReact,
   onReact,
   onAction,
+  onReport,
   onClose,
 }: {
   message: ChatMessage | null;
@@ -61,6 +65,8 @@ export function MessageMenu({
   canReact: boolean;
   onReact: (emoji: string | null) => void;
   onAction: (a: MenuAction) => void;
+  /** Sends the report; what goes is said before a reason is picked. */
+  onReport: (messageId: string, why: ReportReason) => Promise<void>;
   onClose: () => void;
 }) {
   const c = usePalette();
@@ -68,9 +74,11 @@ export function MessageMenu({
   const themed = useColorVars();
   const [more, setMore] = useState(false);
   const [sure, setSure] = useState(false);
+  const [reporting, setReporting] = useState(false);
   const close = () => {
     setMore(false);
     setSure(false);
+    setReporting(false);
     onClose();
   };
   const react = (e: string) => {
@@ -114,7 +122,9 @@ export function MessageMenu({
                 </Text>
               </View>
             ) : null}
-            {sure ? (
+            {reporting && message ? (
+              <ReportMessage message={message} onReport={(why) => onReport(message.id, why)} onClose={close} />
+            ) : sure ? (
               <View className="overflow-hidden rounded-2xl bg-card">
                 <Text className="px-4 pt-3 text-base text-ink">¿Eliminar este mensaje para todos?</Text>
                 <View className="flex-row justify-end gap-2 p-2">
@@ -144,6 +154,10 @@ export function MessageMenu({
                     onPress={() => {
                       if (a === 'delete') {
                         setSure(true);
+                        return;
+                      }
+                      if (a === 'report') {
+                        setReporting(true);
                         return;
                       }
                       onAction(a);

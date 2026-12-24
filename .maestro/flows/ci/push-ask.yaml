@@ -43,6 +43,7 @@ name: After her first message the chat offers to tell her when the agent answers
 - launchApp:
     permissions:
       notifications: unset
+- runFlow: ../subflows/agree-ai.yaml
 - extendedWaitUntil:
     visible:
       id: "agent-secretaria"

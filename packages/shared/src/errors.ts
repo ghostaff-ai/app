@@ -69,6 +69,7 @@ const KNOWN: readonly { match: RegExp; text: string }[] = [
   { match: /^too many organisations$/, text: 'Ya tienes demasiados espacios.' },
   { match: /^too many agents$/, text: 'Ya tienes demasiados agentes.' },
   { match: /^ten routines per person at most$/, text: 'Puedes tener diez rutinas como mucho.' },
+  { match: /^too many reports today$/, text: 'Hoy ya has denunciado muchos mensajes. Prueba mañana.' },
   { match: /^three pinned chats at most$/, text: 'Solo puedes fijar 3 chats.' },
   { match: /^it is being deleted already$/, text: 'Ya se está borrando: no se puede recuperar.' },
   { match: /^(the only owner cannot leave|an organisation needs an owner)$/, text: 'Tiene que quedar alguien propietario: haz propietario a otra persona antes.' },

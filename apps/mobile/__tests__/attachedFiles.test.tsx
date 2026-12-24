@@ -14,7 +14,7 @@ jest.mock('@/lib/hooks/useDecisions', () => ({ onInboxChange: () => () => {}, op
 jest.mock('@/lib/attach', () => ({ ...jest.requireActual('@/lib/attach'), pickToAttach: jest.fn() }));
 
 const none = async () => {};
-const actions = { edit: none, remove: none, react: none, pin: none, forward: async () => 'x' };
+const actions = { edit: none, remove: none, react: none, pin: none, forward: async () => 'x', report: async () => {} };
 const photo = (name: string): ReadyFile => ({ data: new Blob(['x']), mediaType: 'image/jpeg', name, uri: `file:///${name}`, width: 4, height: 3 });
 const METRICS = { frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 47, left: 0, right: 0, bottom: 34 } };
 

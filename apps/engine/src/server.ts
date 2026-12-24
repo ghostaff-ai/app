@@ -13,6 +13,7 @@ import { supabaseAnswersStore } from './answers';
 import { supabaseHandoffStore } from './handoffs';
 import { supabaseOutsideAvisosStore } from './outsideAvisos';
 import { forgetOldLeads, supabaseLeadsStore } from './leads';
+import { forgetOldReports, tellReports } from './messageReports';
 import { supabaseEventWakeStore, supabaseOutsideEventsStore } from './outsideEvents';
 import { ownSpaceAsPerson, supabaseHealthIngestStore } from './healthIngest';
 import { type HealthReadDeps, healthToolsOf, supabaseHealthReadStore } from './healthTools';
@@ -667,6 +668,9 @@ const cron = {
       },
       // ghostaff.ai's leads, 180 days after they came (leads.ts).
       leadsForgotten: { run: () => forgetOldLeads(admin), fallback: 0 },
+      // The agents' messages people reported (messageReports.ts): the founders hear of the new ones, before the pushes; the old ones go.
+      reportsTold: { run: () => tellReports(admin, process.env.REPORTS_ORG?.trim() ?? ''), fallback: 0 },
+      reportsForgotten: { run: () => forgetOldReports(admin), fallback: 0 },
       // Before the pushes: what fits in each person's questions of the day, and the rest held (questionsADay.ts).
       questionsHeld: { run: () => holdQuestions(admin), fallback: 0 },
       // After the runs and routines, so what they just posted goes out in this tick.

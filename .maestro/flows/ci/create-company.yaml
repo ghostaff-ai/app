@@ -47,6 +47,7 @@ name: A new person creates a company, connects its AI, walks its three tabs and 
 # The app reads the connections again on launch and lets the owner in.
 - stopApp
 - launchApp
+- runFlow: ../subflows/agree-ai.yaml
 # Equipo first: Dirección comes hired with the company. «Añadir agente» opens
 # «Nuevo agente»: an example fills the box and sending it opens the
 # conversation with Dirección, with the agent's card on top. No engine runs in
