@@ -60,7 +60,7 @@ jest.mock('@ghostaff/shared/services', () => {
       listAgents: async () => [{ id: 'dir', orgId: 'o', name: 'Dirección', slug: 'direccion', department: 'direccion', ghost: 'base', isMain: true, accounts: null, role: 'main' }],
       listMembers: async () => [{ userId: 'ana', displayName: 'Ana', role: 'owner' }],
       myAgentLevels: async () => ({ dir: 'talk' }),
-      listThreads: async () => [{ id: 't', kind: 'agent' }],
+      listThreads: async () => [{ id: 't', kind: 'agent', agentId: 'dir' }],
       listConnections: async () => [],
       listRoutines: async () => [],
       getInterview: read('interview', { status: 'done', covered: [] }),
