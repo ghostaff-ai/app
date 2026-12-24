@@ -3516,7 +3516,7 @@ const TASK_COMMITS = 50;
 const TASK_PULLS = 50;
 
 /**
- * The code linked to one plan of a repo, as the engine stored it (20261225100000_code_evidence.sql): its commits,
+ * The code linked to one plan of a repo, as the engine stored it (20261225200000_code_evidence.sql): its commits,
  * newest on the branch first, its pull requests, open ones first, and what the source reads and arrives at.
  */
 export async function listTaskEvidence(sb: SupabaseClient, orgId: string, repo: string, plan: string): Promise<CodeEvidence> {
