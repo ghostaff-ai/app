@@ -2,7 +2,7 @@
 
 **Priority:** medium — Jaime (2026-12-23): the Plan only uses part of what it could; «necesitamos eso, darle una muy buena vuelta»
 **Gate:** none
-**Next:** build Slice 2 («Slice 2: tasks»); settle «Left from Slice 1» before Slice 3 connects a source
+**Next:** land Slice 2 (pnpm pr:land); settle «Left from Slice 1» and «Left from Slice 2» before Slice 3 connects a source
 **Landed:** Slice 1 — #461 (2026-12-24): hidden mirror of a code repo's plans
 
 **Goal:** The Plan tab is the one picture of an organisation's work: what will be done, what is being done and what is finished. It is kept true by what actually happens (agents working, code reaching beta, what people say), not by people moving cards.
@@ -405,7 +405,7 @@ A task without `fuente` is visible as today.
 
 ### Built (Slice 1)
 
-On branch `feat/plan-from-code-slice1`, not landed yet; [architecture.md](../../architecture.md), «Plan from code», describes it. No organisation has a `plan_sources` row, so nothing is mirrored or seen. Where it differs from the tasks as first written (the tasks above now say what was built):
+Landed in #461; [architecture.md](../../architecture.md), «Plan from code», describes it. No organisation has a `plan_sources` row, so nothing is mirrored or seen. Where it differs from the tasks as first written (the tasks above now say what was built):
 
 - **The folder never undoes a task en marcha**, and a change of title alone never moves a state (Task 3).
 - **A hidden mirrored task wakes nobody**, filtered in the database (`mirror_shown`), and agents are told a task from code closes itself (Task 5). Nothing closes it until Slice 2.
@@ -426,7 +426,7 @@ Settle before Slice 3 connects a source:
 
 To pick up with the slice that touches it:
 
-- **A plan moved back to `ready/` stays En marcha** until Slice 2 decides with evidence.
+- **A plan moved back to `ready/` stays En marcha**: Slice 2 demotes nothing, and «Parada» (Slice 5) is what will show one nobody works on.
 - **The wake's claim does not check visibility again**, so a task hidden between `due()` and the claim, in the same tick, is still told.
 - **An unreadable task file that was never projected does not hold its plan back**, so the mirror could write a second task (`-2`) for the plan. The projection reads only one of them and names the other, so nothing freezes, but the second file stays in the record until someone removes one.
 - **A swap of two mirrored tasks' `fuente` by hand** is never read: each file waits for the plan the other's row holds. Nobody but the mirror writes `fuente`.
@@ -447,16 +447,16 @@ Evidence and phase, still hidden: no source is shown until Slice 3, so nobody se
 **What counts, decided here** (Claude, 2026-12-24, from section 3 and 4; Jaime can overturn any):
 - **Evidence is the default branch's first-parent history**: one commit per merged PR (its merge or squash commit carries the whole PR's diff and its number) or per direct push. A PR branch's own commits are not walked one by one.
 - **A commit is linked to a plan** when it changes code (a path not ending in `.md`) and touches that plan's file (`<plansDir>/{ideas,ready,ongoing,ongoing/soak}/<plan>.md`, its old name when renamed). A Markdown-only commit links nothing: a move to `ongoing/` already starts its task through the mirror (Slice 1).
-- **An open PR is linked** the same way, by its files.
-- **A road to beta** is `{ name, workflow, job?, paths }`. `paths` are path prefixes (`apps/engine/`), not globs. A road applies to a commit when one of its changed non-Markdown paths starts with a prefix. A road is reached at a commit when a completed run of `workflow` on the branch, at that commit or a later one, succeeded: the run itself, or, with `job`, every job whose name starts with `job`, and at least one. A run whose matching jobs were all skipped proves nothing.
-- **A commit is in beta** when every road that applies to it is reached at it or after. A commit no road applies to (only `scripts/`, say) is in beta when it is walked: nothing deploys it.
+- **An open PR is linked** the same way, by its files. Every open PR is stored, one that links nothing with no plans, so its files are read again only when its head moves.
+- **A road to beta** is `{ name, workflow, job?, paths }`. `paths` are path prefixes (`apps/engine/`), not globs. A road applies to a commit when one of its changed non-Markdown paths starts with a prefix. A road is reached at a commit when a completed run of `workflow` on the branch, at that commit or a later one, succeeded: the run itself, or, with `job`, every job whose name starts with `job`, and at least one. A run whose matching jobs were all skipped proves nothing. The commit is dated by the oldest proving run at or after it among those read: a later deploy of the same code never moves its date.
+- **A commit is in beta** when every road that applies to it is reached at it or after. A road no longer in the source's settings holds no commit back. A commit no road applies to (only `scripts/`, say) is in beta when it is walked: nothing deploys it. Once in beta it stays so: a rollback is not reflected.
 - **A task's phase**: none without linked code; the branch's name (`develop`) while any linked code commit is not in beta; the environment's name (`beta`) once all are.
 - **State from evidence** (mirrored tasks only; the mirror's own rules from Slice 1 stay):
   - a todo task with a linked code commit or a linked open PR goes to doing, in `ready/` too (evidence wins over the folder);
   - a done task with a linked code commit on a later day than its `done` goes back to doing;
-  - a task whose plan is gone (`retirado`) with linked code is done, on the day its last linked commit reached beta, or today if it hasn't; without linked code it stays as it is, hidden (Slice 1);
+  - a task whose plan is gone (`retirado`) with linked code is done, on the day its last linked commit reached beta, or today if it hasn't (one done before that commit moves to the new day); without linked code it stays as it is, hidden (Slice 1);
   - nothing in this slice demotes a doing task: a plan moved back to `ready/` stays En marcha («Parada», Slice 5, shows one nobody works on).
-- **The first walk** of a source goes back 30 days, at most 500 commits. Later walks stop at the first commit already stored, at 500 at most (a gap, logged).
+- **The first walk** of a source goes back 30 days, at most 500 commits. Later walks stop at the first commit already stored, at 500 at most (a gap, logged). The history is listed 100 at a time, and only a commit not stored is read whole.
 - **The tick reads it**, every minute, as the mirror does; no webhook in this slice.
 - **The token** is `prs-read` (contents, pull requests and Actions, read only), minted once per source per tick as today.
 
@@ -469,9 +469,9 @@ Ghostaff's own roads, for Slice 3 to set (and for tests): `engine` = `ci.yml`, j
     - `roads jsonb not null default '[]'`, checked as an array (each road is checked by the engine, Task 2);
     - `done_env text not null default 'beta'`, checked `^[a-z0-9-]{1,40}$`;
     - `head_branch text`: the branch the engine last read, written with `head_sha`.
-  - `code_commits`: `org_id`, `repo`, `sha`, `seq bigint` (its place on the branch, growing), `committed_at timestamptz`, `author text`, `message text` (its first line, at most 200), `pr integer`, `plans text[] not null default '{}'` (plans it is linked to), `roads text[] not null default '{}'` (roads that apply), `reached_at timestamptz` (when every road was reached; null until then). Primary key `(org_id, repo, sha)`, unique `(org_id, repo, seq)`, foreign key `(org_id, repo)` to `plan_sources` on delete cascade. Every walked commit is stored, linked or not (Slice 5 counts the others).
-  - `code_pulls`: `org_id`, `repo`, `number integer`, `title text`, `head_sha text`, `plans text[] not null`, `open boolean not null`, `updated_at timestamptz`; primary key `(org_id, repo, number)`, same foreign key. Only PRs linked to a plan are stored.
-  - `code_roads`: `org_id`, `repo`, `road text`, `sha text`, `seq bigint`, `run_id bigint`, `run_at timestamptz`; primary key `(org_id, repo, road)`, same foreign key.
+  - `code_commits`: `org_id`, `repo`, `sha`, `seq bigint` (its place on the branch, growing), `committed_at timestamptz`, `author text` (nullable: GitHub may give none), `message text` (its first line, at most 200), `pr integer`, `plans text[] not null default '{}'` (plans it is linked to), `roads text[] not null default '{}'` (roads that apply), `reached_at timestamptz` (when every road was reached; null until then). Primary key `(org_id, repo, sha)`, unique `(org_id, repo, seq)`, foreign key `(org_id, repo)` to `plan_sources` on delete cascade. Every walked commit is stored, linked or not (Slice 5 counts the others).
+  - `code_pulls`: `org_id`, `repo`, `number integer`, `title text`, `head_sha text`, `plans text[] not null`, `open boolean not null`, `updated_at timestamptz`; primary key `(org_id, repo, number)`, same foreign key. Every open PR read is stored, with no plans when it links none.
+  - `code_roads`: `org_id`, `repo`, `road text`, `sha text`, `seq bigint`, `run_id bigint`, `run_at timestamptz` (the run that proved the road furthest along; all four null until one did), `judged_at timestamptz` (when the newest run read on a stored commit completed); primary key `(org_id, repo, road)`, same foreign key.
   - Members read their organisation's rows of the three tables; only the engine writes.
   - `public.code_phase(t public.plan_tasks) returns text`, a computed field like `mirror_shown`, for members and the engine: null without a source or a linked code commit (`plans @> array[t.source_plan]`); the source's `head_branch` while one of them has `reached_at` null; else its `done_env`.
 - pgTAP, `supabase/tests/database/code_evidence.test.sql`: another organisation's member reads none of the three tables; a member writes none; `code_phase` gives null, the branch and the environment in the three cases; a bad `done_env` and a `roads` that is no array are refused; deleting a source deletes its evidence.
@@ -480,29 +480,31 @@ Ghostaff's own roads, for Slice 3 to set (and for tests): `engine` = `ci.yml`, j
 ### Task 2: the shared model
 - `packages/shared/src/plan.ts`:
   - `PlanTask.phase: string | null` (`code_phase`);
-  - `export interface PlanSourceRoad { name: string; workflow: string; job: string | null; paths: string[] }` and `export function planSourceRoads(raw: unknown): { roads: PlanSourceRoad[]; refused: string[] }`, keeping the valid ones and saying, in Spanish, why each other was refused (no name, a workflow that is no `.yml`/`.yaml` file name, no paths, a path starting with `/` or holding `..`);
+  - `export interface PlanSourceRoad { name: string; workflow: string; job: string | null; paths: string[] }` and `export function planSourceRoads(raw: unknown): { roads: PlanSourceRoad[]; refused: string[] }`, keeping the valid ones and saying, in Spanish, why each other was refused (no name or a repeated one, a workflow that is no `.yml`/`.yaml` file name, a `job` that says nothing, no paths, a path starting with `/` or holding `..`);
   - `export interface CodeEvidence { commits: CodeCommitEvidence[]; pulls: CodePullEvidence[]; branch: string | null; doneEnv: string }`, with `CodeCommitEvidence { sha; message; pr: number | null; committedAt; reachedAt: string | null }` and `CodePullEvidence { number; title; open: boolean }`.
 - `packages/shared/src/services/index.ts`:
   - `PLAN_TASK_COLUMNS` and `planTaskFromRow` carry `code_phase`;
-  - `export async function listTaskEvidence(sb, orgId, repo, plan): Promise<CodeEvidence>`: the linked code commits, newest first, 50 at most; the linked PRs, open first; the source's `head_branch` and `done_env`.
+  - `export async function listTaskEvidence(sb, orgId, repo, plan): Promise<CodeEvidence>`: the linked code commits, newest first, 50 at most; the linked PRs, open first, 50 at most; the source's `head_branch` and `done_env`.
 - Tests: `planSourceRoads` keeps and refuses each case; `planServices.test.ts` for the columns and `listTaskEvidence`'s queries; `plan.db.test.ts`: `listPlan` gives `phase` in the three cases.
 
 ### Task 3: evidence (pure)
 `apps/engine/src/codeEvidence.ts`:
-- `export interface CodeCommit { sha: string; parents: string[]; message: string; author: string | null; date: string; files: { path: string; previous: string | null }[] }`.
+- `export interface CodeCommit { sha: string; parents: string[]; message: string; author: string | null; date: string; files: { path: string; previous: string | null }[] }` (`date` is the committer's).
 - `export function commitLinks(files: CodeCommit['files'], plansDir: string): { plans: string[]; code: boolean }`: `plans` is empty unless `code` (rules above); a name that is no record id is left out; sorted, without repeats.
 - `export function commitPr(message: string): number | null`: `Merge pull request #N …` or a first line ending `(#N)`.
 - `export function roadsFor(files: CodeCommit['files'], roads: PlanSourceRoad[]): string[]`.
-- `export function reachedRoad(runs: RoadRun[], seqOf: (sha: string) => number | null): RoadRun | null`, with `RoadRun { id: number; sha: string; at: string; conclusion: string | null; jobs: { name: string; conclusion: string | null }[] | null }` (jobs only for a road with `job`, already filtered by its prefix): the newest run that proves the road and whose sha is a stored commit.
-- `export function inBeta(commit: { seq: number; roads: string[] }, reached: ReadonlyMap<string, { seq: number; at: string }>): string | null`: the day it reached them all (the latest of their `at`), or null.
-- `export function evidenceChanges(tasks: MirroredTask[], evidence: ReadonlyMap<string, PlanEvidence>, today: string): MirrorChange[]`, with `PlanEvidence { lastCommitDay: string | null; reachedDay: string | null; openPull: boolean }` and `MirroredTask` gaining `done: string | null`: the state rules above, except retirement.
-- `codePlans.ts`: `mirrorChanges` takes the same evidence map as a sixth parameter, and a plan gone with linked code (`lastCommitDay` not null) is done on `reachedDay ?? today`.
-- Tests in `apps/engine/test/codeEvidence.test.ts` and `codePlans.test.ts`, one per rule, plus: a renamed plan file links by its old name too; a commit touching two plans links both; a plan in `ideas/` touched with code is linked (its task, when it reaches `ready/`, starts at once); a done task with a commit the same day stays done; a run on a sha that isn't stored is passed over; a road whose matching jobs were all skipped is not reached by that run.
+- `export function proves(run: RoadRun): boolean` and `export function roadReachedAt(seq: number, proofs: { seq: number; at: string }[]): string | null`, with `RoadRun { id: number; sha: string; at: string; conclusion: string | null; jobs: { name: string; conclusion: string | null }[] | null }` (`at` is when it completed; jobs only for a road with `job`, already filtered by its prefix): whether a run proves its road, and the earliest `at` of the proofs at `seq` or later.
+- `export function inBeta(commit: { seq: number; roads: string[] }, reached: ReadonlyMap<string, { seq: number; at: string }>, walkedAt: string): string | null`: when it reached them all (the latest of their `at`), `walkedAt` when no road applies, or null while one is not reached.
+- `export function evidenceChanges(tasks: MirroredTask[], evidence: ReadonlyMap<string, PlanEvidence>): MirrorChange[]`, with `PlanEvidence { lastCommitDay: string | null; reachedDay: string | null; openPull: boolean }` and `MirroredTask` gaining `done: string | null`: the state rules above, except retirement. `withEvidence(mirror, tasks, evidence)` writes them over the mirror's changes, the tasks those create included.
+- `codePlans.ts`: `mirrorChanges` takes the same evidence map as a sixth parameter, and a plan gone with linked code (`lastCommitDay` not null) is done on `reachedDay ?? today`, one already done too when that code is later than its `done`.
+- Tests in `apps/engine/test/codeEvidence.test.ts` and `codePlans.test.ts`, one per rule, plus: a renamed plan file links by its old name too; a commit touching two plans links both; a plan in `ideas/` touched with code is linked (its task, when it reaches `ready/`, starts at once); a done task with a commit the same day stays done; a road whose matching jobs were all skipped is not reached by that run. A run on a sha that isn't stored is passed over (Task 5's tests).
 
 ### Task 4: reading GitHub
 `apps/engine/src/codeHost.ts`, the GitHub calls the evidence needs, apart from `RecordRepo` (a record never needs them):
-- `export interface CodeHost { commit(sha: string): Promise<CodeCommit>; openPulls(): Promise<{ number: number; title: string; headSha: string; updatedAt: string }[]>; pullFiles(number: number): Promise<CodeCommit['files']>; runs(workflow: string, branch: string): Promise<{ id: number; sha: string; at: string; conclusion: string | null }[]>; jobs(runId: number): Promise<{ name: string; conclusion: string | null }[]> }`;
+- `export interface CodeHost { head(branch: string | null): Promise<{ branch: string; sha: string }>; history(sha: string): Promise<Pick<CodeCommit, 'sha' | 'parents' | 'date'>[]>; commit(sha: string): Promise<CodeCommit>; openPulls(): Promise<{ number: number; title: string; headSha: string; updatedAt: string }[]>; pullFiles(number: number): Promise<CodeCommit['files']>; runs(workflow: string, branch: string): Promise<{ id: number; sha: string; at: string; conclusion: string | null }[]>; jobs(runId: number): Promise<{ name: string; conclusion: string | null }[]> }`;
 - `export function githubCodeHost(repo: string, token: string, f?: Fetch): CodeHost`:
+  - `head` reads the repo's default branch when `branch` is null;
+  - `history` is one page of 100 commits from `sha`, newest first, without their files;
   - `commit` reads every page of a commit's files (GitHub gives 300 at most per page, 3000 in all; more is said in the log and the commit is taken as it was read);
   - `openPulls` and `pullFiles` read 100 per page, every page;
   - `runs` gives the 20 newest completed runs of the workflow on the branch;
@@ -511,13 +513,13 @@ Ghostaff's own roads, for Slice 3 to set (and for tests): `engine` = `ci.yml`, j
 - Tests in `apps/engine/test/codeHost.test.ts` against a fake `fetch`: the URLs, the paging, a 404.
 
 ### Task 5: the evidence sync and the tick
-- `apps/engine/src/recordStore.ts`, `CodeEvidenceStore` (service role): `knownShas(orgId, repo, shas): Promise<Map<string, number>>` (sha → `seq`, for the walk's stop and for `reachedRoad`'s `seqOf`), `lastSeq(orgId, repo)`, `mirroredRows(orgId, repo): Promise<MirroredTask[]>` (the projected tasks of that repo, hidden ones too), `addCommits(orgId, repo, rows)`, `pulls(orgId, repo)`, `savePulls(orgId, repo, rows)`, `pendingRoads(orgId, repo)` (roads some stored commit waits on), `roads(orgId, repo)`, `saveRoad(orgId, repo, road)`, `pending(orgId, repo)` and `reached(orgId, repo, shas, at)`, and `evidence(orgId, repo): Promise<Map<string, PlanEvidence>>`. `PlanSourceRow` gains `branch`, `roads` (through `planSourceRoads`; a refused road is logged as `engine.plan.evidence.road` and left out) and `doneEnv`; `mirrored` also writes `head_branch`.
+- `CodeEvidenceStore` (declared in `codeEvidenceSync.ts`; `apps/engine/src/recordStore.ts` implements it with the service role): `knownShas(orgId, repo, shas): Promise<Map<string, number>>` (sha → `seq`, for the walk's stop and to place a run), `lastSeq(orgId, repo)`, `mirroredRows(orgId, repo): Promise<MirroredTask[]>` (the projected tasks of that repo, hidden ones too), `addCommits(orgId, repo, branch, rows)` (writes `head_branch` first: a task's phase names it), `pulls(orgId, repo)` (the open ones), `savePulls(orgId, repo, rows)`, `pending(orgId, repo)` (the commits not in beta, with the roads each waits on), `roads(orgId, repo)`, `saveRoad(orgId, repo, road)`, `reached(orgId, repo, shas, at)` and `evidence(orgId, repo): Promise<Map<string, PlanEvidence>>`. `PlanSourceRow` gains `branch`, `roads` (through `planSourceRoads`; a refused road is logged as `engine.plan.evidence.road` and left out) and `doneEnv`; `mirrored(orgId, repo, head)` also writes `head_branch`.
 - `apps/engine/src/codeEvidenceSync.ts`, `export async function syncEvidence(store: CodeEvidenceStore, host: CodeHost, source: PlanSourceRow, head: { branch: string; sha: string }, now: Date): Promise<{ changed: boolean }>`, in this order:
   1. walk the first parents from `head.sha` (rules above), then store the new commits in one call, oldest first, with their `seq`, links, roads and, for a commit no road applies to, `reached_at` now;
   2. read the open PRs; read the files of each whose head moved; store the linked ones, and mark closed the stored ones no longer open;
-  3. for each road some stored commit waits on, read its runs (and their jobs, for a road with `job`) until `reachedRoad` finds one, save it when it is newer, then set `reached_at` for the commits it completes (`inBeta`);
+  3. for each road in the settings that some stored commit waits on, read its runs and judge those on stored commits not judged yet (`judged_at`), each once (and their jobs, for a road with `job`); save the road's proof only when it is at a commit further on; then set `reached_at` for the commits now complete (`roadReachedAt`, `inBeta`). A road whose runs can't be read is logged (`engine.plan.evidence.runs.failed`) and the others go on;
   4. `changed` is true when a linked commit was stored or a linked PR opened or closed (logged; what to commit is decided from the tasks, below).
-- `codePlanMirror.ts`: `mirrorSource` becomes: read the head; `syncEvidence`; when the head moved read the plans (as today); when the head moved, or `evidenceChanges` on `mirroredRows` gives anything (so a commit that failed is tried again next tick, without reading the record every minute), one `commitPlan` with `mirrorChanges` (only when the plans were read) then `evidenceChanges` on the tasks as they were left. `codeReach` gives the record, the code repo and a `CodeHost` with one `prs-read` token.
+- `codePlanMirror.ts`: `mirrorSource` becomes: read the head; `syncEvidence` (a failure is logged as `engine.plan.evidence.failed` and the plans still mirror, on the evidence already stored); when the head moved read the plans (as today); when the head moved, or `evidenceChanges` on `mirroredRows` gives anything (so a commit that failed is tried again next tick, without reading the record every minute), one `commitPlan` with `mirrorChanges` (only when the plans were read) then `evidenceChanges` on the tasks as they were left (`withEvidence`). `codeReach` gives the record, the code repo and a `CodeHost` with one `prs-read` token.
 - Tests: `apps/engine/test/codeEvidenceSync.test.ts` with the fake host and a fake store: first walk (30 days, 500 at most), a later walk stopping at a stored commit, a gap logged, a merge commit's PR number, an open PR linking then closing, a road reached later, a commit no road applies to, a refusal halfway storing nothing; `codePlanMirror.test.ts`: a todo task in `ready/` goes doing on an open PR without the head moving, a retired plan with code is done, a done task with new code reopens; `codeEvidence.db.test.ts` for the store's queries against Postgres.
 
 ### Task 6: the app
@@ -527,13 +529,45 @@ Ghostaff's own roads, for Slice 3 to set (and for tests): `engine` = `ci.yml`, j
   - `Creada, 18-dic`;
   - `<agente> empieza, 19-dic` when it was told (`agentToldAt`);
   - each linked commit, oldest first: `PR #356 · develop, 19-dic → beta, 20-dic` (the commit's short sha when it has no PR; `→ beta` only once reached), opening the PR or the commit on GitHub with a tap;
-  - each open PR: `PR #371 abierto`;
+  - each open PR: `PR #371 abierto` (a closed one is not listed: merged, its commit says it; dropped, nothing does);
   - `Hecha, 20-dic` when done.
 - Tests: `planBoard`/`plan` tests for the signal order; `planWrites.test.tsx` (or a new `taskHistory.test.tsx`) for the lines above, an empty history, and a commit not yet in beta.
 
 ### Task 7: the docs
 - This plan: «Built (Slice 2)» and «Left from Slice 2», as Slice 1 has them.
 - [architecture.md](../../architecture.md), «Plan from code»: the evidence tables, the sync, the phase.
+
+### Built (Slice 2)
+
+On branch `feat/plan-from-code-slice2`, not landed yet; [architecture.md](../../architecture.md), «Plan from code», describes it. No organisation has a `plan_sources` row, so no evidence is read and nothing is seen. Where it differs from the tasks as first written (the tasks above now say what was built):
+
+- **A commit is dated by its first deploy**, not the newest run: each run is judged once (`code_roads.judged_at`), and a road's proof is saved only when it is further along the branch, so a redeploy of older code never takes a commit out of beta. `reachedRoad` became `proves` and `roadReachedAt` (Tasks 3 and 5).
+- **A road removed from the settings stops holding commits** (Task 5).
+- **Every open PR is stored**, linked or not, so an unlinked one's files are not read every minute (Tasks 1 and 5).
+- **A commit's author may be null** (Task 1).
+- **`CodeHost` also reads the head and the history** (`head(branch)`, `history(sha)`), so the source's `branch` is honoured and a walk reads whole only the commits it stores (Task 4).
+- **An evidence failure does not stop the plan mirror** (Task 5).
+- **A retired plan's done task moves to the day of later code** (Task 3).
+- **«Historia» lists only open PRs**, and a task's evidence is capped at 50 commits and 50 PRs (Tasks 2 and 6).
+
+### Left from Slice 2
+
+Settle before Slice 3 connects a source:
+
+- **The app's road can say «En beta» for a change that did not ship.** `beta.yml`'s «Beta (» job succeeds when it decides to build nothing, without `EXPO_TOKEN`, and on an iPhone build sent with `--no-wait` that fails later on EAS. Settle it when setting Ghostaff's roads.
+- **A refused road counts as removed**: a mistake in the settings marks its waiting commits in beta, and that is never recomputed.
+- **Evidence failures repeat on every tick**, with the back-off of «Left from Slice 1»: `engine.plan.evidence.road` (a refused road), `engine.plan.evidence.runs.failed` and `engine.plan.evidence.failed` (an error).
+
+To pick up with the slice that touches it:
+
+- **A tick's cost grows**: every linked commit is read from the database each time (`evidence`), a source without a set `branch` takes two GitHub calls for its head, and one whose head is older than 30 days lists its history again, having stored nothing.
+- **A commit waiting on several roads can be dated late**: `code_roads` keeps only each road's furthest proof, so an earlier one is forgotten by the time the last road is reached.
+- **A run on a commit not walked yet can be passed over for good**, once a newer run on a stored commit has been judged.
+- **A plan retired in a head whose evidence failed to read** stays open if it had no linked code stored before, until the head moves again: nothing but a read of the plans closes a retired task.
+- **A held (unreadable) task can make the tick read the record every minute** to change nothing.
+- **A PR closed while the open ones are paged** can hide another that is still open for one tick.
+- **`listTaskEvidence` restates `done_env`'s default** (`beta`), which the column already holds.
+- **No test renders a card with a phase**, or the warning for a PR of 3000 files or more.
 
 ### Slice 2: review focus (what no task's tests cover by name, and where each is pinned)
 1. **A merge commit with more than 300 files**, the plan's file on a later page: still linked (Task 4, paging test; Task 3, `commitLinks` on a long list).
