@@ -67,8 +67,13 @@ cmd_verify() (
   copy=$(mktemp -d)
   trap 'rm -rf "$copy"' EXIT
   cp -R "$FIXTURE/." "$copy"
-  sync_cli por-decidir --org "$slug" --record "$copy" --write-back
   dir="$copy/por-decidir"
+  sync_cli por-decidir --org "$slug" --record "$copy" --write-back
+  # An answer can be taken back for 30 seconds and none is written back before (UNDO_SECONDS): the last one may be that young.
+  if [[ $(cat "$dir"/*.yaml | grep -c '^  decision: ') -lt 2 ]]; then
+    sleep 35
+    sync_cli por-decidir --org "$slug" --record "$copy" --write-back
+  fi
   grep -q '^  decision: no$' "$dir/secretaria-horario-navidad.yaml" || { echo "secretaria-horario-navidad: no «decision: no» written back" >&2; ok=0; }
   grep -q '^  decision: ok$' "$dir/secretaria-proveedor-harina.yaml" || { echo "secretaria-proveedor-harina: no «decision: ok» written back" >&2; ok=0; }
   [[ $(grep -c ',secretaria-' "$copy/agentes/historial-decisiones.csv") == 2 ]] || { echo "the decisions' history has not both answers" >&2; ok=0; }
