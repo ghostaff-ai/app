@@ -13,7 +13,7 @@ let mockLevelsLoading = false;
 let mockRole = 'member';
 
 jest.mock('expo-router', () => ({
-  router: { push: jest.fn() },
+  Link: jest.requireActual('../test/routerLink').Link, router: { push: jest.fn() },
   Stack: { Screen: () => null },
   useFocusEffect: jest.fn(),
   useLocalSearchParams: () => mockParams,

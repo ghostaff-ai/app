@@ -6,7 +6,7 @@ import { type AskControls, asksToResume } from '@/lib/hooks/useAccountAsks';
 jest.mock('@/lib/supabase', () => ({ supabase: {} }));
 jest.mock('@/lib/haptics', () => ({ success: jest.fn() }));
 jest.mock('expo-web-browser', () => ({ openBrowserAsync: jest.fn() }));
-jest.mock('expo-router', () => ({ router: { push: jest.fn() } }));
+jest.mock('expo-router', () => ({ Link: jest.requireActual('../test/routerLink').Link, router: { push: jest.fn() } }));
 const mockFind = jest.fn();
 const mockConnectMailbox = jest.fn();
 const mockListBanks = jest.fn();

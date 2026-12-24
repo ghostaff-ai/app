@@ -46,7 +46,7 @@ export default function Routines() {
       title={r.title}
       subtitle={r.paused ? (r.pausedReason === 'creator_gone' ? 'En pausa: quien la creó ya no puede usarla' : 'En pausa') : describeWhen(r)}
       chevron={mayChange(r)}
-      onPress={mayChange(r) ? () => router.push({ pathname: '/tarea-programada', params: { agent: agent.id, id: r.id } }) : undefined}
+      href={mayChange(r) ? { pathname: '/tarea-programada', params: { agent: agent.id, id: r.id } } : undefined}
     />
   );
 

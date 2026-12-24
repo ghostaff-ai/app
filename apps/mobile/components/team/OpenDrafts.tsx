@@ -1,4 +1,4 @@
-import { router, useFocusEffect } from 'expo-router';
+import { useFocusEffect } from 'expo-router';
 import { useCallback } from 'react';
 import { Image, Pressable, View } from 'react-native';
 import { partsLine } from '@/components/team/DraftCard';
@@ -33,7 +33,7 @@ export function OpenDrafts({ orgId, owner }: { orgId: string; owner: boolean }) 
             leading={<Image source={GHOSTS[d.ghost].picture} style={{ width: 40, height: 40, opacity: 0.6 }} resizeMode="contain" />}
             title={name}
             subtitle={d.name ? `A medio crear · ${partsLine(d)}` : partsLine(d)}
-            onPress={() => router.push(`/nuevo-agente?draft=${d.id}`)}
+            href={`/nuevo-agente?draft=${d.id}`}
             controls={
               <Pressable
                 testID="discard-draft"

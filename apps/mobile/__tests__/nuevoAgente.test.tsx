@@ -19,7 +19,7 @@ const mockEngine = { url: 'https://mockEngine', token: async () => 't' };
 
 jest.mock('@/lib/supabase', () => ({ supabase: {} }));
 jest.mock('expo-router', () => ({
-  router: { push: jest.fn(), replace: jest.fn(), setParams: jest.fn() },
+  Link: jest.requireActual('../test/routerLink').Link, router: { push: jest.fn(), replace: jest.fn(), setParams: jest.fn() },
   Stack: { Screen: () => null },
   useLocalSearchParams: () => mockParams,
   useFocusEffect: () => {},

@@ -6,7 +6,7 @@ import { MessageView } from '@/components/chat/Message';
 // The record's files an agent's answer comes from (agent-memory.md decision 17), under its text, each opening in Cerebro.
 jest.mock('@/components/chat/DecisionInChat', () => ({ DecisionInChat: () => null, DecisionQuote: () => null }));
 jest.mock('@/lib/hooks/useConnections', () => ({ useEngine: () => ({}) }));
-jest.mock('expo-router', () => ({ router: { push: jest.fn() } }));
+jest.mock('expo-router', () => ({ Link: jest.requireActual('../test/routerLink').Link, router: { push: jest.fn() } }));
 
 const said = (parts: ChatMessage['parts']): ChatMessage => ({
   id: 'm1',

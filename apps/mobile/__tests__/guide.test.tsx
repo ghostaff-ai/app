@@ -24,7 +24,7 @@ jest.mock('@/lib/org/ActiveOrgContext', () => ({ useActiveOrg: () => ({ active: 
 jest.mock('expo-router', () => ({
   useLocalSearchParams: () => ({ id: 'g1' }),
   Stack: { Screen: () => null },
-  router: { back: jest.fn(), replace: jest.fn(), push: jest.fn(), canGoBack: () => true },
+  Link: jest.requireActual('../test/routerLink').Link, router: { back: jest.fn(), replace: jest.fn(), push: jest.fn(), canGoBack: () => true },
 }));
 // The keyboard's page needs the safe area, which only the app's root provides.
 jest.mock('@/lib/keyboard', () => {

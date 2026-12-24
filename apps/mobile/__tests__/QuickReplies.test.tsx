@@ -6,7 +6,7 @@ import type { QuickPicks } from '@/lib/hooks/useQuickPicks';
 // Dirección's quick answers under its question (direccion-goes-after-you.md).
 jest.mock('@/components/chat/DecisionInChat', () => ({ DecisionInChat: () => null, DecisionQuote: () => null }));
 jest.mock('@/lib/hooks/useConnections', () => ({ useEngine: () => ({}) }));
-jest.mock('expo-router', () => ({ router: { push: jest.fn() } }));
+jest.mock('expo-router', () => ({ Link: jest.requireActual('../test/routerLink').Link, router: { push: jest.fn() } }));
 
 const asked: ChatMessage = {
   id: 'm2',

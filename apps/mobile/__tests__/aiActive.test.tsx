@@ -9,7 +9,7 @@ const mockSet = jest.fn(async (..._a: unknown[]) => {});
 const mockReload = jest.fn(async () => {});
 const mockState = { params: {} as Record<string, string>, items: [] as Connection[] };
 
-jest.mock('expo-router', () => ({ router: {}, Stack: { Screen: () => null }, useLocalSearchParams: () => mockState.params }));
+jest.mock('expo-router', () => ({ Link: jest.requireActual('../test/routerLink').Link, router: {}, Stack: { Screen: () => null }, useLocalSearchParams: () => mockState.params }));
 jest.mock('expo-web-browser', () => ({}));
 jest.mock('@/lib/supabase', () => ({ supabase: {} }));
 jest.mock('@/lib/haptics', () => ({ success: jest.fn() }));

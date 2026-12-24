@@ -186,7 +186,7 @@ export default function Horario() {
           title="Tareas programadas"
           subtitle="Lo que la gente le pide hacer a una hora, además de esto"
           chevron
-          onPress={() => router.push(`/tareas-programadas/${agent.id}`)}
+          href={`/tareas-programadas/${agent.id}`}
         />
       </ListSection>
     </KeyboardScroll>

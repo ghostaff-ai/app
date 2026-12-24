@@ -24,7 +24,7 @@ const mockRows = [
 let mockPartsFail = 0;
 
 jest.mock('expo-router', () => ({
-  router: { back: jest.fn() },
+  Link: jest.requireActual('../test/routerLink').Link, router: { back: jest.fn() },
   Stack: { Screen: () => null },
   useLocalSearchParams: () => ({ id: 'a1' }),
 }));

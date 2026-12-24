@@ -1,5 +1,4 @@
 import type { PendingGuide } from '@ghostaff/shared';
-import { router } from 'expo-router';
 import { useRef, useState } from 'react';
 import { Text, View } from 'react-native';
 import { Announced, Button, ListRow, ListSection } from '@/components/ui';
@@ -34,7 +33,7 @@ function PendingRow({ guide, decide }: { guide: PendingGuide; decide: (id: strin
         title={guide.app}
         subtitle={`${guide.agentName} · hecho por ${guide.completedByName} ${checkedWhen(guide.checkedAt)}`.trim()}
         chevron
-        onPress={() => router.push(`/guia/${guide.id}`)}
+        href={`/guia/${guide.id}`}
       />
       <View className="flex-row gap-2 px-4 pb-4">
         <Button label="Aprobar" size="small" busy={busy === 'approve'} disabled={busy !== null} onPress={() => void run('approve')} />

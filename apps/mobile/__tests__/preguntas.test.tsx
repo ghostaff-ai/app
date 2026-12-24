@@ -8,7 +8,7 @@ const mockCreate = jest.fn();
 const mockPause = jest.fn();
 const mockReload = jest.fn(async () => {});
 jest.mock('@/lib/supabase', () => ({ supabase: {} }));
-jest.mock('expo-router', () => ({ router: { push: jest.fn() } }));
+jest.mock('expo-router', () => ({ Link: jest.requireActual('../test/routerLink').Link, router: { push: jest.fn() } }));
 jest.mock('@/lib/haptics', () => ({ selection: jest.fn() }));
 jest.mock('@/lib/tabs', () => ({ useTabStackScreenTop: () => 0 }));
 jest.mock('@/lib/auth/AuthContext', () => ({ useAuth: () => ({ session: { user: { id: 'me' } } }) }));

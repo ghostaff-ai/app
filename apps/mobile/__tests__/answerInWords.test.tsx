@@ -17,7 +17,7 @@ jest.mock('@/lib/hooks/useDecisions', () => ({
   openDecisionsOf: (ids: string[]) => mockOpen(ids),
   answerInWords: (...a: unknown[]) => (mockAnswer as unknown as (...x: unknown[]) => Promise<void>)(...a),
 }));
-jest.mock('expo-router', () => ({ router: { push: jest.fn() } }));
+jest.mock('expo-router', () => ({ Link: jest.requireActual('../test/routerLink').Link, router: { push: jest.fn() } }));
 jest.mock('expo-clipboard', () => ({ setStringAsync: jest.fn() }));
 jest.mock('@/lib/haptics', () => ({ tap: jest.fn(), success: jest.fn(), selection: jest.fn() }));
 jest.mock('@/lib/attach', () => ({ pickToAttach: jest.fn(), MAX_FILE_BYTES: 1 }));

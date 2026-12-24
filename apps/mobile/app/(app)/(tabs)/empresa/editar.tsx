@@ -124,7 +124,7 @@ export default function EditarEmpresa() {
 
       <ListSection>
         {exportsReady ? <ExportRow orgId={orgId} /> : null}
-        <ListRow testID="close-org" leading={<RowIcon icon={XCircle} tone="danger" />} title={`Cerrar ${active.name}`} tone="danger" chevron onPress={() => router.push('/empresa/cerrar')} />
+        <ListRow testID="close-org" leading={<RowIcon icon={XCircle} tone="danger" />} title={`Cerrar ${active.name}`} tone="danger" chevron href="/empresa/cerrar" />
       </ListSection>
     </KeyboardScroll>
   );

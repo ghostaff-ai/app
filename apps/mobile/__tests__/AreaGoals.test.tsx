@@ -5,7 +5,7 @@ import { AreaGoals, areaGoals } from '@/components/photo/AreaGoals';
 
 // «Cómo va cada área» on Empresa (agent-photo.md PR 3).
 
-jest.mock('expo-router', () => ({ router: { push: jest.fn() } }));
+jest.mock('expo-router', () => ({ Link: jest.requireActual('../test/routerLink').Link, router: { push: jest.fn() } }));
 jest.mock('@/lib/supabase', () => ({ supabase: {} }));
 
 const agent = (id: string, name: string, ghost: Agent['ghost']): Agent => ({ id, name, ghost, orgId: 'o', department: 'finanzas' }) as unknown as Agent;

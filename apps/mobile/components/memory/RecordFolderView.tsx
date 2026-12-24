@@ -1,5 +1,5 @@
 import { type RecordEntry, recordSize } from '@ghostaff/shared';
-import { router } from 'expo-router';
+import { type Href } from 'expo-router';
 import type { ReactNode } from 'react';
 import { FlatList, RefreshControl, View } from 'react-native';
 import { FileText, FolderSimple, WarningCircle } from '@/components/icons';
@@ -57,7 +57,7 @@ export function RecordFolderView({ folder }: { folder: string | null }): ReactNo
           title={item.name}
           subtitle={describe(item)}
           chevron
-          onPress={() => router.push((item.folder ? `/cerebro/archivos/${recordRoute(`${folder}${item.name}`)}` : `/cerebro/archivo/${recordRoute(`${folder}${item.name}`)}`) as never)}
+          href={(item.folder ? `/cerebro/archivos/${recordRoute(`${folder}${item.name}`)}` : `/cerebro/archivo/${recordRoute(`${folder}${item.name}`)}`) as Href}
         />
       )}
     />

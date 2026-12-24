@@ -253,7 +253,7 @@ export function ConnectionsList() {
         {/* Keys for a system of the company's own (approvals-and-autonomy.md PR 1): owners only. */}
         {owner ? (
           <ListSection footer="Para que un sistema vuestro sepa qué ha respondido una persona, o avise en el chat de un agente.">
-            <ListRow testID="open-answer-keys" title="Claves para vuestros sistemas" chevron onPress={() => router.push('/empresa/claves-lectura')} />
+            <ListRow testID="open-answer-keys" title="Claves para vuestros sistemas" chevron href="/empresa/claves-lectura" />
           </ListSection>
         ) : null}
 

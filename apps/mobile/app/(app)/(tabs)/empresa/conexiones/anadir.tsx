@@ -1,6 +1,5 @@
 import { type AiProvider, CONNECTOR_AREAS, type ConnectorArea } from '@ghostaff/shared';
 import { listConnectorRequests, requestConnector, type ConnectorRequest } from '@ghostaff/shared/services';
-import { router } from 'expo-router';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ScrollView, Text, View } from 'react-native';
 import { AskForConnector } from '@/components/connections/AskForConnector';
@@ -105,7 +104,7 @@ export default function AddConnection() {
                 title={PROVIDERS[p].name}
                 subtitle={PROVIDERS[p].short}
                 chevron
-                onPress={() => router.push(`/empresa/conexiones/ia/${p}`)}
+                href={`/empresa/conexiones/ia/${p}`}
               />
             ))}
           </Group>
@@ -121,7 +120,7 @@ export default function AddConnection() {
                 title="Una clave o contraseña"
                 subtitle="Se guarda cifrada y nadie vuelve a verla."
                 chevron
-                onPress={() => router.push('/empresa/conexiones/clave')}
+                href="/empresa/conexiones/clave"
               />,
             ]}
           </Group>
@@ -140,7 +139,7 @@ export default function AddConnection() {
                     subtitle={connectorWhat(connector)}
                     trailing={connected.has(connector.id) ? <Text className="text-footnote text-muted">Conectada</Text> : undefined}
                     chevron
-                    onPress={() => router.push(`/empresa/conexiones/${connector.id}`)}
+                    href={`/empresa/conexiones/${connector.id}`}
                   />
                 ))}
               </Group>

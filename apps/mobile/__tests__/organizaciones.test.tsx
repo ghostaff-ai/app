@@ -10,7 +10,7 @@ let mockSpaces: Space[] = [];
 let mockActive: Space | null = null;
 
 jest.mock('expo-router', () => ({
-  router: { push: (p: string) => mockPush(p), back: jest.fn(), replace: jest.fn(), canGoBack: () => true },
+  Link: jest.requireActual('../test/routerLink').Link, router: { push: (p: string) => mockPush(p), back: jest.fn(), replace: jest.fn(), canGoBack: () => true },
 }));
 jest.mock('@/lib/supabase', () => ({ supabase: {} }));
 jest.mock('@/lib/profile/ProfileContext', () => ({ useProfile: () => ({ profile: null }) }));

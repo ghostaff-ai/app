@@ -9,7 +9,7 @@ type Space = { id: string; slug: string; name: string; kind: 'personal' | 'compa
 const mockOrdago: Space = { id: 'c1', slug: 'ordago', name: 'Órdago', kind: 'company', role: 'owner', displayName: 'Jaime', logoPath: null };
 const mockCultuvilla: Space = { ...mockOrdago, id: 'c2', slug: 'cultuvilla', name: 'Cultuvilla' };
 
-jest.mock('expo-router', () => ({ router: { push: (...a: unknown[]) => mockPush(...a) } }));
+jest.mock('expo-router', () => ({ Link: jest.requireActual('../test/routerLink').Link, router: { push: (...a: unknown[]) => mockPush(...a) } }));
 jest.mock('@/lib/supabase', () => ({ supabase: {} }));
 jest.mock('react-native-safe-area-context', () => ({ useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }) }));
 jest.mock('@ghostaff/shared/services', () => require('@/test/fakeServices').fakeServices({}));

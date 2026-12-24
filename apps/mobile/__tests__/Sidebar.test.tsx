@@ -7,7 +7,7 @@ import { Sidebar } from '@/components/Sidebar';
 
 let mockPath = '/';
 jest.mock('expo-router', () => ({
-  Link: ({ children }: { children: unknown }) => children,
+  Link: jest.requireActual('../test/routerLink').Link,
   router: { push: jest.fn() },
   usePathname: () => mockPath,
   useGlobalSearchParams: () => ({}),

@@ -29,7 +29,7 @@ const mockPush = jest.fn();
 const mockBack = jest.fn();
 const mockAnswerCard = jest.fn(async () => {});
 const mockInboxChanged = jest.fn();
-jest.mock('expo-router', () => ({ useFocusEffect: () => {}, router: { push: (...a: unknown[]) => mockPush(...a), back: () => mockBack(), canGoBack: () => true } }));
+jest.mock('expo-router', () => ({ useFocusEffect: () => {}, Link: jest.requireActual('../test/routerLink').Link, router: { push: (...a: unknown[]) => mockPush(...a), back: () => mockBack(), canGoBack: () => true } }));
 jest.mock('expo-status-bar', () => ({ StatusBar: () => null }));
 jest.mock('@/lib/auth/AuthContext', () => ({ useAuth: () => ({ session: { user: { id: 'me' } } }) }));
 jest.mock('react-native-safe-area-context', () => ({ useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }) }));

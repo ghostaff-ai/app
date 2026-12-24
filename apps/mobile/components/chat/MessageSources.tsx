@@ -1,7 +1,8 @@
-import { router } from 'expo-router';
-import { Pressable, Text, View } from 'react-native';
+import { type Href } from 'expo-router';
+import { Text, View } from 'react-native';
 import { recordRoute } from '@/components/memory/RecordFolderView';
 import { FileText, Icon } from '@/components/icons';
+import { PressableLink } from '@/components/ui';
 import { usePalette } from '@/lib/theme';
 
 // The record's files an agent's answer comes from (agent-memory.md decision 17, «Pregunta»), checked by the
@@ -17,12 +18,11 @@ export function MessageSources({ paths, missing }: { paths: string[]; missing: s
     <View testID="message-sources" className="mt-2">
       {paths.length ? <Text className="text-caption text-muted">Sale de</Text> : null}
       {paths.map((p) => (
-        <Pressable
+        <PressableLink
           key={p}
           testID="message-source"
-          accessibilityRole="link"
           accessibilityLabel={`Abrir ${p}`}
-          onPress={() => router.push(`/cerebro/archivo/${recordRoute(p)}` as never)}
+          href={`/cerebro/archivo/${recordRoute(p)}` as Href}
           className="min-h-11 flex-row items-center active:opacity-60"
         >
           <Icon icon={FileText} size={16} color={c.accent} />
@@ -36,7 +36,7 @@ export function MessageSources({ paths, missing }: { paths: string[]; missing: s
               </Text>
             ) : null}
           </View>
-        </Pressable>
+        </PressableLink>
       ))}
       {missing ? (
         <Text testID="message-source-missing" className="mt-1 text-caption text-muted">

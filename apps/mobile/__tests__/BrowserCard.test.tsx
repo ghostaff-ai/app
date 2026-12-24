@@ -5,7 +5,7 @@ import { BrowserCard } from '@/components/chat/BrowserCard';
 
 // The card an agent's «necesito_persona» posts in its chat: the button is the asked person's alone.
 
-jest.mock('expo-router', () => ({ router: { push: jest.fn() } }));
+jest.mock('expo-router', () => ({ Link: jest.requireActual('../test/routerLink').Link, router: { push: jest.fn() } }));
 
 const NOW = new Date('2026-12-20T10:00:00.000Z');
 const part = (o: Partial<BrowserPart> = {}): BrowserPart => ({

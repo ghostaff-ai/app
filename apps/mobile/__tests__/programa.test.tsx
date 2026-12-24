@@ -41,7 +41,7 @@ jest.mock('expo-router', () => {
   return {
     useLocalSearchParams: () => ({ id: 'p1', ...mockLink }),
     useFocusEffect: (f: () => void | (() => void)) => useEffect(f, [f]),
-    router: { push: jest.fn(), navigate: jest.fn(), back: jest.fn(), canGoBack: () => true, setParams: (p: object) => mockSetParams(p) },
+    Link: jest.requireActual('../test/routerLink').Link, router: { push: jest.fn(), navigate: jest.fn(), back: jest.fn(), canGoBack: () => true, setParams: (p: object) => mockSetParams(p) },
     // The header's right side, drawn in place so its three dots can be pressed.
     Stack: { Screen: ({ options }: { options?: { headerRight?: () => unknown } }) => options?.headerRight?.() ?? null },
   };

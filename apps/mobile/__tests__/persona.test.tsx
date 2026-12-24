@@ -21,7 +21,7 @@ const mockConnected = jest.fn();
 
 jest.mock('@/lib/tabs', () => ({ useTabStackScreenTop: () => 0 }));
 jest.mock('@/lib/supabase', () => ({ supabase: {} }));
-jest.mock('expo-router', () => ({ router: { back: () => mockBack(), replace: (p: string) => mockReplace(p) }, useLocalSearchParams: () => ({ id: mockId }) }));
+jest.mock('expo-router', () => ({ Link: jest.requireActual('../test/routerLink').Link, router: { back: () => mockBack(), replace: (p: string) => mockReplace(p) }, useLocalSearchParams: () => ({ id: mockId }) }));
 jest.mock('@/lib/org/ActiveOrgContext', () => ({ useActiveOrg: () => ({ active: { ...mockActive, kind: 'company', role: mockRole }, enter: mockEnter, reload: mockReloadSpaces }) }));
 jest.mock('@/lib/auth/AuthContext', () => ({ useAuth: () => ({ session: { user: { id: 'ana' } } }) }));
 jest.mock('@/lib/hooks/useChat', () => ({ useMembers: () => ({ members: mockMembers, loading: false, error: mockUnread, reload: mockReload }) }));

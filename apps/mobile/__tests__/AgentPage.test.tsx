@@ -4,7 +4,7 @@ import { AgentPage } from '@/components/agent/AgentPage';
 import type { AgentOverview } from '@/lib/hooks/useAgentOverview';
 import { widgetAskText } from '@/lib/widgetAsks';
 
-jest.mock('expo-router', () => ({ router: { push: jest.fn() }, useFocusEffect: () => {} }));
+jest.mock('expo-router', () => ({ Link: jest.requireActual('../test/routerLink').Link, router: { push: jest.fn() }, useFocusEffect: () => {} }));
 jest.mock('@/components/ghost/GhostViewer', () => ({ GhostViewer: () => null }));
 jest.mock('@/components/collection/CollectionView', () => ({ AgentCollections: () => null }));
 jest.mock('@/components/DecisionCard', () => {

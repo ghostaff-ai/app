@@ -36,7 +36,7 @@ jest.mock('@ghostaff/shared/services', () =>
   }),
 );
 const mockBack = jest.fn();
-jest.mock('expo-router', () => ({ useLocalSearchParams: () => ({ id: 't1' }), useFocusEffect: () => {}, router: { canGoBack: () => true, back: () => mockBack(), navigate: jest.fn() } }));
+jest.mock('expo-router', () => ({ useLocalSearchParams: () => ({ id: 't1' }), useFocusEffect: () => {}, Link: jest.requireActual('../test/routerLink').Link, router: { canGoBack: () => true, back: () => mockBack(), navigate: jest.fn() } }));
 jest.mock('@/lib/hooks/useConnections', () => ({ useEngine: () => null }));
 jest.mock('@/lib/org/ActiveOrgContext', () => ({ useActiveOrg: () => ({ active: { id: 'o' } }) }));
 jest.mock('react-native-safe-area-context', () => ({ useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }) }));

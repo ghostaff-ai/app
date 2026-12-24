@@ -1,5 +1,5 @@
 import { type KeyRow, keyRows, MAIN_AGENT_NAME, spendUse } from '@ghostaff/shared';
-import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { type Href, router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { type ReactNode, useCallback, useMemo } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 import { AiSpend } from '@/components/connections/AiSpend';
@@ -112,14 +112,14 @@ export default function Empresa() {
                 subtitle={t.account.subtitle ?? undefined}
                 trailing={t.account.failing ? <Text className="text-footnote font-medium text-no">Falla</Text> : undefined}
                 chevron
-                onPress={() => router.push(t.account.href as never)}
+                href={t.account.href as Href}
               />
             ) : (
               <KeyListRow key={t.key.name} row={t.key} said="Clave" chevron onPress={() => openKey(t.key)} />
             ),
           )}
           {connections.loaded && secrets.loaded && tools.length === 0 && keys.other.length === 0 ? <ListRow title="Aún no hay ninguna conectada" /> : null}
-          <ListRow testID="open-tools" leading={<RowIcon icon={Plus} />} title="Añadir herramienta" chevron onPress={() => router.push('/empresa/conexiones/anadir')} />
+          <ListRow testID="open-tools" leading={<RowIcon icon={Plus} />} title="Añadir herramienta" chevron href="/empresa/conexiones/anadir" />
         </ListSection>
         {keys.other.length ? (
           <ListSection header="Otras claves">
@@ -142,7 +142,7 @@ export default function Empresa() {
             below={a.provider === 'claude' ? <WeekBar connection={a} testID={`ai-week-${a.id}`} /> : undefined}
             trailing={a.status === 'failing' ? <Text className="text-footnote font-medium text-no">Revisar</Text> : undefined}
             chevron
-            onPress={() => router.push(`/empresa/conexiones/ia/${a.provider}?id=${a.id}` as never)}
+            href={`/empresa/conexiones/ia/${a.provider}?id=${a.id}` as Href}
           />
         ))}
         {/* Their order, which one goes first, and adding another: all in Conexiones. */}
@@ -152,14 +152,14 @@ export default function Empresa() {
           title="Conexiones"
           subtitle={connections.loaded && aiAccounts.length === 0 ? 'Aún no hay ninguna cuenta de IA' : 'Añadir otra y elegir cuál va primero'}
           chevron
-          onPress={() => router.push('/empresa/conexiones')}
+          href="/empresa/conexiones"
         />
       </ListSection>
     ),
     people: (
       <PeopleList space={active} members={members} onOpen={(id) => router.push(`/empresa/persona/${id}`)}>
         {/* Nobody is invited to a personal space (welcome-and-spaces.md): the database refuses it too. */}
-        {owner && active.kind === 'company' ? <ListRow leading={<RowIcon icon={UserPlus} />} title="Invitar a alguien" chevron onPress={() => router.push('/invitar')} /> : null}
+        {owner && active.kind === 'company' ? <ListRow leading={<RowIcon icon={UserPlus} />} title="Invitar a alguien" chevron href="/invitar" /> : null}
       </PeopleList>
     ),
     memory: (
@@ -170,7 +170,7 @@ export default function Empresa() {
           title={`Lo que sabe ${MAIN_AGENT_NAME}`}
           subtitle="Lo último que ha aprendido, y cada archivo"
           chevron
-          onPress={() => router.push('/empresa/memoria')}
+          href="/empresa/memoria"
         />
         {/* Dirección's questions are a personal space's only (direccion-goes-after-you.md, decision 2). */}
         {active.kind === 'personal' ? (
@@ -180,11 +180,11 @@ export default function Empresa() {
             title={`Preguntas de ${MAIN_AGENT_NAME}`}
             subtitle="Lo que te pregunta cada día, y a qué hora"
             chevron
-            onPress={() => router.push('/empresa/preguntas')}
+            href="/empresa/preguntas"
           />
         ) : null}
-        <ListRow leading={<RowIcon icon={Tray} />} title="Registro" subtitle="Lo decidido, lo último primero" chevron onPress={() => router.push('/empresa/registro')} />
-        <ListRow testID="files" leading={<RowIcon icon={FolderSimple} />} title="Archivos" subtitle="Fotos y documentos de los chats" chevron onPress={() => router.push('/archivos')} />
+        <ListRow leading={<RowIcon icon={Tray} />} title="Registro" subtitle="Lo decidido, lo último primero" chevron href="/empresa/registro" />
+        <ListRow testID="files" leading={<RowIcon icon={FolderSimple} />} title="Archivos" subtitle="Fotos y documentos de los chats" chevron href="/archivos" />
         <ListRow
           testID="open-externals"
           leading={<RowIcon icon={Handshake} />}
@@ -192,11 +192,11 @@ export default function Empresa() {
           subtitle="Personas, empresas y servicios de fuera"
           value={externals.loaded && externals.items.length ? String(externals.items.length) : undefined}
           chevron
-          onPress={() => router.push('/empresa/externos')}
+          href="/empresa/externos"
         />
         {/* A company's owner changes its name and logo; a personal space has neither. */}
         {owner && active.kind === 'company' ? (
-          <ListRow testID="edit-org" leading={<RowIcon icon={PencilSimple} />} title="Nombre y logo" chevron onPress={() => router.push('/empresa/editar')} />
+          <ListRow testID="edit-org" leading={<RowIcon icon={PencilSimple} />} title="Nombre y logo" chevron href="/empresa/editar" />
         ) : null}
       </ListSection>
     ),

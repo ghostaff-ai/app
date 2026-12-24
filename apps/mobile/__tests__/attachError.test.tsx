@@ -5,7 +5,7 @@ import { ATTACH_FAILED, useMessageActions } from '@/lib/hooks/useMessageActions'
 // The clip's picker failing (it didn't open, or the photo couldn't be read) says so in the
 // chat, rather than doing nothing: on the iPhone a picker that never opened went unseen.
 
-jest.mock('expo-router', () => ({ router: { push: jest.fn() } }));
+jest.mock('expo-router', () => ({ Link: jest.requireActual('../test/routerLink').Link, router: { push: jest.fn() } }));
 jest.mock('expo-clipboard', () => ({ setStringAsync: jest.fn() }));
 jest.mock('@/lib/haptics', () => ({ tap: jest.fn(), success: jest.fn(), selection: jest.fn() }));
 jest.mock('@/lib/hooks/useDecisions', () => ({ onInboxChange: () => () => {}, openDecisionsOf: async () => [], answerInWords: async () => {} }));

@@ -16,7 +16,7 @@ jest.mock('@/lib/supabase', () => ({ supabase: {} }));
 jest.mock('@/lib/auth/AuthContext', () => ({ useAuth: () => ({ session: null }) }));
 jest.mock('expo-router', () => ({
   router: { push: jest.fn(), replace: jest.fn() },
-  Link: ({ children }: { children: unknown }) => children,
+  Link: jest.requireActual('../test/routerLink').Link,
   Stack: { Screen: () => null },
   usePathname: () => '/empresa/conexiones',
   useGlobalSearchParams: () => ({}),

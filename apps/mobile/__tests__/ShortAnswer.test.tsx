@@ -6,7 +6,7 @@ import { writingReply } from '@/lib/hooks/useChat';
 
 // An agent's answer as General shows it (docs/plans/ongoing/general-chat.md, decision 8).
 
-jest.mock('expo-router', () => ({ router: { push: jest.fn() } }));
+jest.mock('expo-router', () => ({ Link: jest.requireActual('../test/routerLink').Link, router: { push: jest.fn() } }));
 jest.mock('@/components/chat/working/WorkingFace', () => ({ WorkingFace: () => null }));
 
 const short = (p: Partial<ChatMessage> = {}): ChatMessage => ({
