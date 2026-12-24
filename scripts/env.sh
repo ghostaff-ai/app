@@ -38,8 +38,8 @@ case "${1:-}" in
     export HARNESS_WEB_AGENTS=
     # Single jobs tried on our harness and the web while the rest of their agent's stay where they are, spaced:
     # <agent id>:<sha256 of the wait's note, whole> (apps/engine/src/runner.ts isTrialRun). Read-only, on the key with the
-    # monthly credit, and said in no chat. These two are Productor's web search trial (own-harness.md); empty it after.
-    export HARNESS_TRIAL_RUNS="7f2bdd98-af53-4def-941d-3634c4fd0227:84b127fc960e19fd6ff770c40579a3a0d580703efc42c43770150d4761c20738 7f2bdd98-af53-4def-941d-3634c4fd0227:f0db953cfbcd2c1d8cce6ea52047d4a8eb6ce65f6467cda95301dcef0b01874b"
+    # monthly credit, and said in no chat. Productor's web search trial used it (own-harness.md); empty it after each one.
+    export HARNESS_TRIAL_RUNS=
     # The organisations whose people's corrections become lessons their agents keep (apps/engine/src/lessons.ts): slugs
     # or ids separated by spaces, or `all`; empty is off. On since Álvaro read the test lessons (2026-12-16).
     export LESSON_REVIEWS="ghostaff ordago"
