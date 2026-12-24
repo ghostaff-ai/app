@@ -51,8 +51,8 @@ server = createServer((request, response) => {
   }
   if (isFile) asked.set(url, (asked.get(url) ?? 0) + 1);
   const served = isFile ? file : join(out, 'index.html');
-  const cache = served.endsWith('.html') ? 'no-cache' : 'public, max-age=31536000, immutable';
-  response.writeHead(200, { 'content-type': TYPES[extname(served)] ?? 'application/octet-stream', 'cache-control': cache }).end(readFileSync(served));
+  // Nothing is kept, or the browser's cache would hide a file that is downloaded twice.
+  response.writeHead(200, { 'content-type': TYPES[extname(served)] ?? 'application/octet-stream', 'cache-control': 'no-store' }).end(readFileSync(served));
 });
 await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
 
