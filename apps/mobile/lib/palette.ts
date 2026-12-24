@@ -29,10 +29,12 @@ export type Palette = {
   onWaiting: string;
   /** A date that has passed on what isn't done (Plan's «vencida»): text and its clock, never a fill. */
   late: string;
-  /** The chat's background, behind the messages. */
+  /** The chat's background, behind the messages: the middle of its gradient. */
   chat: string;
-  /** The faint pattern drawn on the chat's background. */
-  chatPattern: string;
+  /** The top of the chat's background, its deepest. */
+  chatTop: string;
+  /** The bottom of the chat's background, where the last messages are. */
+  chatBottom: string;
   /** Your own message bubble. */
   mine: string;
   /** Secondary text inside your bubble. */
@@ -71,8 +73,9 @@ export const LIGHT: Palette = {
   waitingText: '#B44503',
   onWaiting: '#16151E',
   late: '#B3261E',
-  chat: '#ECEAF3',
-  chatPattern: '#D6D2E6',
+  chat: '#F0EEF8',
+  chatTop: '#E8E5F4',
+  chatBottom: '#F7F6FB',
   mine: '#E4DFFB',
   mineMuted: '#5D5581',
   mineSunk: '#D6CFF6',
@@ -102,8 +105,9 @@ export const DARK: Palette = {
   waitingText: '#FF8A4C',
   onWaiting: '#16151E',
   late: '#FF7B6E',
-  chat: '#0E0F16',
-  chatPattern: '#1C1E29',
+  chat: '#12121D',
+  chatTop: '#1B1830',
+  chatBottom: '#0C0D13',
   mine: '#352F63',
   mineMuted: '#A9A3D6',
   mineSunk: '#2A2550',
