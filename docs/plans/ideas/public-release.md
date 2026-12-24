@@ -1,6 +1,6 @@
 # Opening Ghostaff to the public: what the stores ask that the app doesn't have
 
-**Priority:** high — a review refuses the app without these, and none was in a plan
+**Priority:** high — a store can refuse the app without these
 **Gate:** decision:the founders — how each of the first four looks and reads in the app
 **Next:** on a yes, build 1 to 4 on beta; 5 to 7 once production is up ([environments.md](../ongoing/environments.md))
 

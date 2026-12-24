@@ -62,7 +62,7 @@ case "${1:-}" in
     # Off: the site posts to beta, where the founders' space is, while production is paused.
     export LEADS_ORG=
     # Public by design. TODO: copy it from supabase.com/dashboard, project ghostaff-prod (krhhndjjqmmkzjmwwazv), Settings,
-    # API Keys, Legacy, anon, or from EAS's `production` SUPABASE_ANON_KEY_PROD. Empty keeps the live view off.
+    # API Keys, Legacy, anon, or from EAS's `production` SUPABASE_ANON_KEY_PROD. Empty stops a deploy to production (scripts/check-auth-settings.sh).
     export SUPABASE_ANON_KEY=
     ;;
   *)

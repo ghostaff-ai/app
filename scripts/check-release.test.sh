@@ -12,6 +12,7 @@ mkdir "$fakes/bin"
 cat >"$fakes/bin/gcloud" <<'FAKE'
 #!/usr/bin/env bash
 [ -n "${FAKE_BREAK:-}" ] && [[ "$*" == *"$FAKE_BREAK"* ]] && exit 1
+[ -n "${FAKE_KILL:-}" ] && [[ "$*" == *"$FAKE_KILL"* ]] && { kill -9 "$PPID"; exit 1; }
 case "$*" in
   "secrets versions list $FAKE_EMPTY_SECRET "*) ;;
   "secrets versions list"*) echo 1 ;;
@@ -58,10 +59,19 @@ run
 [ "$code" = 0 ] || fail "everything there: exit $code: $out"
 [[ "$out" == *"beta is ready"* ]] || fail "everything there: not said ready"
 [[ "$out" != *hidden-value* && "$out" != *sbp_token* && ! -e "$fakes/leak" ]] || fail "a secret or the token shows"
+# A key of the right project but the wrong role: in a copy of the scripts, as env.sh holds it.
+copy="$fakes/copy"; mkdir -p "$copy/supabase/storage"; cp -r "$root/scripts" "$copy/"; cp -r "$root/supabase/storage/ghost-parts" "$copy/supabase/storage/"
+payload=$(printf '{"ref":"rggvcvnstbitbdptiwtk","role":"service_role"}' | base64 | tr -d '\n=' | tr '+/' '-_')
+sed -i.bak "s/^\( *export SUPABASE_ANON_KEY=\)\"ey.*/\1\"x.$payload.x\"/" "$copy/scripts/env.sh"
+real=$root; root=$copy
+misses "its public key is in scripts/env.sh"
+root=$real
+# A check killed before it answers.
+misses "the record store runs" FAKE_KILL="instances describe"
 misses "«Confirm email» is on" FAKE_AUTOCONFIRM=true
 misses "the project answers" FAKE_BREAK=supabase.co
 misses "mail goes out through our own SMTP" SUPABASE_ACCESS_TOKEN=
-misses "the secret apns-auth-key" FAKE_EMPTY_SECRET=apns-auth-key
+misses "the secret RECORD_WEBHOOK_SECRET" FAKE_EMPTY_SECRET=RECORD_WEBHOOK_SECRET
 misses "the record store runs" FAKE_BREAK="instances describe"
 
 if [ "$failures" -gt 0 ]; then echo "$failures failure(s)" >&2; exit 1; fi
