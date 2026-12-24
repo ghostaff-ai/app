@@ -63,6 +63,27 @@ describe('the session kept on the device', () => {
     expect(screen.getByText('new')).toBeTruthy();
   });
 
+  it('draws nothing again when the browser announces the same one, and does for a renewed token', async () => {
+    const same = session('kept', 3600);
+    await AsyncStorage.setItem(KEY, JSON.stringify(same));
+    const drawn = jest.fn();
+    const Reader = () => {
+      drawn(useAuth().session?.access_token);
+      return null;
+    };
+    await render(
+      <AuthProvider>
+        <Reader />
+      </AuthProvider>,
+    );
+    await act(async () => {});
+    drawn.mockClear();
+    await act(async () => tell('SIGNED_IN', JSON.parse(JSON.stringify(same)) as Session));
+    expect(drawn).not.toHaveBeenCalled();
+    await act(async () => tell('TOKEN_REFRESHED', { ...same, access_token: 'new' }));
+    expect(drawn).toHaveBeenLastCalledWith('new');
+  });
+
   it('is still theirs when there is no network to renew it', async () => {
     await AsyncStorage.setItem(KEY, JSON.stringify(session('old', -7200)));
     await open();

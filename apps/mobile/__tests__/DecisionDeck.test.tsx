@@ -3,7 +3,9 @@ import { act, fireEvent, render, renderHook, screen, waitFor, within } from '@te
 import { tapCardMic } from '@/test/cardMic';
 import { AccessibilityInfo } from 'react-native';
 import { DecisionDeck, DeckToast } from '@/components/DecisionDeck';
-import { useDeck } from '@/lib/hooks/useDecisions';
+import { clearCache, setCacheOwner } from '@/lib/cache';
+import { connection } from '@/lib/connection';
+import { inboxChanged, useDeck } from '@/lib/hooks/useDecisions';
 
 // The deck in focus (empresa-equipo-decision.md, decisions 6–9): the top card whole, round buttons,
 // «Más tarde», a pull down passing it to the end of today's queue, and «Deshacer».
@@ -35,6 +37,7 @@ const d = (id: string, more: Partial<Decision> = {}): Decision => ({
 });
 
 const mockOpen = jest.fn(async (..._a: unknown[]) => [d('a'), d('b'), d('c')]);
+const mockAsked = jest.fn(async (..._a: unknown[]): Promise<ReadonlySet<string>> => new Set());
 const mockAnswerWithWords = jest.fn(async (..._a: unknown[]) => {});
 jest.mock('@/lib/supabase', () => ({ supabase: {} }));
 jest.mock('@/lib/auth/AuthContext', () => ({ useAuth: () => ({ session: { user: { id: 'me' } } }) }));
@@ -49,7 +52,7 @@ jest.mock('@ghostaff/shared/services', () =>
       listHeldQuestions: async () => [],
       listMySnoozes: async () => ({}),
       listMyActionSnoozes: async () => ({}),
-      listAskedDecisions: async () => new Set(),
+      listAskedDecisions: (...a: unknown[]) => mockAsked(...a),
     },
     { real: ['sortInbox'] },
   ),
@@ -242,5 +245,52 @@ describe('useDeck', () => {
     await act(() => result.current.act(top, 'no', undefined, { note: 'Mejor en enero' }));
     expect(mockAnswerWithWords).toHaveBeenCalledWith({ url: 'http://engine' }, top, 'no', undefined, { note: 'Mejor en enero' });
     expect(result.current.cards.map((c) => c.id)).toEqual(['b', 'c']);
+  });
+
+  describe('«Preguntaste», with the open decisions the same as before', () => {
+    const asked = (r: { current: ReturnType<typeof useDeck> }) => [...r.current.asked];
+    const back = new Set<() => void>();
+    beforeEach(() => {
+      setCacheOwner('u');
+      jest.spyOn(connection, 'onBack').mockImplementation((f) => {
+        back.add(f);
+        return () => back.delete(f);
+      });
+    });
+    afterEach(async () => {
+      jest.mocked(connection.onBack).mockRestore();
+      mockAsked.mockImplementation(async () => new Set());
+      setCacheOwner(null);
+      await clearCache();
+    });
+    const open = async () => {
+      const hook = await renderHook(({ org }: { org: string }) => useDeck(org, 'u'), { initialProps: { org: 'o' } });
+      await waitFor(() => expect(hook.result.current.cards).toHaveLength(3));
+      expect(asked(hook.result)).toEqual([]);
+      return hook;
+    };
+
+    it.each([
+      ['the person comes back from asking', (r: { current: ReturnType<typeof useDeck> }) => r.current.reload()],
+      ['a decision is answered elsewhere on the phone', async () => inboxChanged()],
+      ['the connection is back', async () => back.forEach((f) => f())],
+    ])('is read again when %s', async (_when, happens) => {
+      const { result } = await open();
+      const cards = result.current.cards;
+      mockAsked.mockImplementation(async () => new Set(['b']));
+      await act(() => happens(result));
+      expect(asked(result)).toEqual(['b']);
+      expect(result.current.cards[0]).toBe(cards[0]);
+    });
+
+    it("a late answer for another organisation isn't taken", async () => {
+      const { result, rerender } = await open();
+      let late!: (s: ReadonlySet<string>) => void;
+      mockAsked.mockImplementationOnce(() => new Promise((r) => (late = r)));
+      await act(async () => void result.current.reload());
+      await rerender({ org: 'p' });
+      await act(async () => late(new Set(['a'])));
+      expect(asked(result)).toEqual([]);
+    });
   });
 });

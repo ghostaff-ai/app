@@ -66,7 +66,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const show = (s: Session | null) => {
       setCacheOwner(s?.user.id ?? null);
       noteSignedIn(!!s);
-      setSession(s);
+      // A browser tab shown again announces the same session as a new object: nothing to redraw. A renewed token differs.
+      setSession((now) => (JSON.stringify(now) === JSON.stringify(s) ? now : s));
       setLoading(false);
     };
     // The session kept on the device lets the app in at once. supabase-js renews a token over an hour old before

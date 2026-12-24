@@ -4,7 +4,7 @@
 import type { ChatMessage } from '@ghostaff/shared';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { act, renderHook } from '@testing-library/react-native';
-import { cacheWritten, clearCache, fetchShared, peekCache, readCache, setCacheOwner, useCached, writeCache } from '@/lib/cache';
+import { cacheWritten, clearCache, fetchShared, MAX_STORED, peekCache, readCache, setCacheOwner, useCached, watchCache, writeCache } from '@/lib/cache';
 import { useThread } from '@/lib/hooks/useChat';
 
 let mockListMessages: () => Promise<ChatMessage[]> = async () => [];
@@ -108,6 +108,92 @@ describe('useCached', () => {
     writeCache('agents:o1', ['Fin']);
     await cacheWritten();
     expect(await AsyncStorage.getAllKeys()).toEqual([]);
+  });
+});
+
+describe('an answer that says the same as what is kept', () => {
+  const team = () => [{ id: 'a1', name: 'Fin' }];
+  const PHONE = 'ghostaff.cache.ana:agents:o1';
+  /** The values written to the phone while `work` runs, by key; the index apart. */
+  const written = async (work: () => unknown) => {
+    await cacheWritten();
+    const set = AsyncStorage.setItem as jest.Mock;
+    set.mockClear();
+    await work();
+    await cacheWritten();
+    return set.mock.calls.map(([k]) => k as string).filter((k) => k !== 'ghostaff.cache.index');
+  };
+  const stop: (() => void)[] = [];
+  afterEach(() => stop.splice(0).forEach((f) => f()));
+
+  it('keeps the object, tells nobody and writes nothing', async () => {
+    const kept = writeCache('agents:o1', team());
+    const told = jest.fn();
+    stop.push(watchCache('agents:o1', told));
+    expect(await written(async () => expect(await fetchShared('agents:o1', async () => team())).toBe(kept))).toEqual([]);
+    expect(peekCache('agents:o1')).toBe(kept);
+    expect(told).not.toHaveBeenCalled();
+  });
+
+  it('a changed one replaces it, is told and written', async () => {
+    writeCache('agents:o1', team());
+    const told = jest.fn();
+    stop.push(watchCache('agents:o1', told));
+    const next = [{ id: 'a1', name: 'Finanzas' }];
+    expect(await written(() => fetchShared('agents:o1', async () => next))).toEqual([PHONE]);
+    expect(peekCache('agents:o1')).toBe(next);
+    expect(told).toHaveBeenCalledWith(next);
+    expect(await AsyncStorage.getItem(PHONE)).toBe(JSON.stringify(next));
+  });
+
+  it("a screen keeps the phone's copy it shows", async () => {
+    writeCache('agents:o1', team());
+    await cacheWritten();
+    setCacheOwner(null);
+    setCacheOwner('ana');
+    let answer!: (v: unknown) => void;
+    const fetch = () => new Promise<unknown>((r) => (answer = r));
+    const { result } = await renderHook(() => useCached<unknown>('agents:o1', fetch, null));
+    await settle();
+    const shown = result.current.data;
+    expect(shown).toEqual(team());
+    await act(async () => answer(team()));
+    expect(result.current).toMatchObject({ loading: false });
+    expect(result.current.data).toBe(shown);
+  });
+
+  it('stays on the phone however many newer ones come, and what nobody reads goes', async () => {
+    writeCache('agents:o1', team());
+    writeCache('old', 1);
+    for (let n = 0; n < MAX_STORED + 10; n++) {
+      writeCache(`messages:t${n}`, n);
+      if (n % 50 === 0) writeCache('agents:o1', team());
+    }
+    await cacheWritten();
+    expect(await AsyncStorage.getItem(PHONE)).toBe(JSON.stringify(team()));
+    expect(await AsyncStorage.getItem('ghostaff.cache.ana:old')).toBeNull();
+    expect(JSON.parse((await AsyncStorage.getItem('ghostaff.cache.index'))!)).toHaveLength(MAX_STORED);
+  });
+
+  it('is written after all when the last write failed, or the phone dropped it', async () => {
+    await cacheWritten();
+    (AsyncStorage.setItem as jest.Mock).mockRejectedValueOnce(new Error('full'));
+    writeCache('agents:o1', team());
+    await cacheWritten();
+    expect(await AsyncStorage.getItem(PHONE)).toBeNull();
+    expect(await written(() => writeCache('agents:o1', team()))).toEqual([PHONE]);
+    await AsyncStorage.clear();
+    expect(await written(() => writeCache('agents:o1', team()))).toEqual([PHONE]);
+  });
+
+  it('is new again once everything was forgotten', async () => {
+    writeCache('agents:o1', team());
+    await cacheWritten();
+    await clearCache();
+    expect(await written(() => writeCache('agents:o1', team()))).toEqual([PHONE]);
+    setCacheOwner('bea');
+    const hers = team();
+    expect(writeCache('agents:o1', hers)).toBe(hers);
   });
 });
 
