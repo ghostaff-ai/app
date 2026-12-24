@@ -176,6 +176,16 @@ export function ownerChoices(me: string | null, members: readonly OrgMember[], a
   return [...mine, ...others, ...talkable];
 }
 
+/**
+ * Who was picked in «Quién la hace», as a task names its owner, to show it before the engine has written it. The app
+ * doesn't know an agent's folder, so its name stands in for it: only an agent that is gone is shown by it.
+ */
+export function pickedOwner(choice: OwnerChoice | null): PlanOwner | null {
+  if (!choice) return null;
+  const { input, look } = choice;
+  return input.kind === 'agent' ? { kind: 'agent', agentId: input.agentId, slug: look.name } : { kind: 'person', userId: input.userId, name: look.name };
+}
+
 /** An owner as the engine takes it back; null when it is no one the plan can name by id any more. */
 export function ownerInput(owner: PlanOwner | null): PlanOwnerInput | null {
   if (!owner) return null;

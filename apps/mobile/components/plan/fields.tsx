@@ -49,7 +49,6 @@ export function FoldRow({
   open,
   onToggle,
   first,
-  disabled,
   testID,
   children,
 }: {
@@ -58,7 +57,6 @@ export function FoldRow({
   open: boolean;
   onToggle: () => void;
   first?: boolean;
-  disabled?: boolean;
   testID?: string;
   children: ReactNode;
 }) {
@@ -69,9 +67,8 @@ export function FoldRow({
         testID={testID}
         accessibilityRole="button"
         accessibilityLabel={`${label}: ${value}`}
-        accessibilityState={{ expanded: open, disabled: !!disabled }}
+        accessibilityState={{ expanded: open }}
         onPress={onToggle}
-        disabled={disabled}
         className="min-h-[50px] flex-row items-center justify-between px-3.5 active:bg-sunk hover:bg-sunk"
       >
         <Text className="text-[15px] text-muted">{label}</Text>

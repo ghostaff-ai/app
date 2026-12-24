@@ -1,11 +1,11 @@
-import type { Plan, PlanMilestone, PlanTask, PlanTaskPatch } from '@ghostaff/shared';
+import type { Plan, PlanMilestone, PlanTask } from '@ghostaff/shared';
 import { type EngineAccess, listPlan, listWorkingAgents, updatePlanTask } from '@ghostaff/shared/services';
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useAuth } from '../auth/AuthContext';
-import { fetchShared, readsSettled, useCached } from '../cache';
-import { type AgentsNow, ownerChoices, planErrorText, planUnreachable, UNREACHABLE } from '../plan';
-import { applyMove, type MoveTarget, movePatch, moveText, undoPatch } from '../planBoard';
+import { fetchShared, onForget, readsSettled, useCached, watchCache } from '../cache';
+import { type AgentsNow, ownerChoices, ownerInput, planErrorText, planUnreachable, UNREACHABLE } from '../plan';
+import { applyMove, type MovePatch, type MoveTarget, movePatch, moveText, type TaskChange, undoPatch } from '../planBoard';
 import { supabase } from '../supabase';
 import { waitingByAgent } from '../team/status';
 import { useAgents } from './useAgents';
@@ -29,9 +29,13 @@ export function usePlan(orgId: string | null) {
   return { plan: data, ...rest };
 }
 
-/** Reads the plan again and hands it to every screen showing it, after any read from before the write. */
-async function readAgain(orgId: string): Promise<void> {
+/**
+ * Reads the plan again and hands it to every screen showing it, after any read from before the write. `onStart`
+ * runs once those are over: whatever plan comes after it was read after the write.
+ */
+async function readAgain(orgId: string, onStart?: () => void): Promise<void> {
   await readsSettled(keyOf(orgId));
+  onStart?.();
   await fetchShared(keyOf(orgId), () => listPlan(supabase, orgId));
 }
 
@@ -83,6 +87,90 @@ export function usePlanWrite(orgId: string | null) {
   return { run, busy, error, setError, unreachable };
 }
 
+/** The last write on its way to each task, whichever screen made it: the next one waits for it. */
+const lastWrite = new Map<string, Promise<unknown>>();
+/** Goes up when the signed-in person changes. */
+let turn = 0;
+onForget(() => {
+  turn++;
+  lastWrite.clear();
+});
+
+/**
+ * Runs `work` once every write to this task before it is over: two of the same field never land reversed. The
+ * engine takes a write as whoever is signed in when it goes, so one still waiting when they leave isn't sent.
+ */
+function afterLast<T>(key: string, work: () => Promise<T>): Promise<T> {
+  const asked = turn;
+  const mine = (lastWrite.get(key) ?? Promise.resolve()).then(() => {
+    if (turn !== asked) throw new Error('not sent: the person who made this change has signed out');
+    return work();
+  });
+  const over = mine
+    .catch(() => undefined)
+    .then(() => {
+      if (lastWrite.get(key) === over) lastWrite.delete(key);
+    });
+  lastWrite.set(key, over);
+  return mine;
+}
+
+/**
+ * Changes to one task that show the moment they are tapped (a task's page): `changes` is what is on its way, in
+ * order, for the page to draw over the task as read (applyMove). They go one after another, and each is dropped
+ * with the first plan read after it was made, or as soon as it is refused, when `onError` gets why. `inOrder`
+ * runs another write to the same task after them. What was tapped is still sent when the page is left, unless the
+ * person signs out first.
+ */
+export function useTaskChanges(orgId: string | null, taskId: string, onError: (why: string | null) => void) {
+  const engine = useEngine();
+  const key = `${orgId ?? ''}/${taskId}`;
+  const [sent, setSent] = useState<readonly { id: number; key: string; change: TaskChange; made: boolean }[]>([]);
+  const nextId = useRef(0);
+  /** The task on screen; null once the page has gone. */
+  const current = useRef<string | null>(key);
+  useEffect(() => {
+    current.current = key;
+    return () => {
+      current.current = null;
+    };
+  }, [key]);
+
+  // A change that was made leaves together with the plan that brings it.
+  useEffect(() => {
+    if (!orgId) return;
+    return watchCache<Plan>(keyOf(orgId), () => setSent((all) => (all.some((s) => s.made) ? all.filter((s) => !s.made) : all)));
+  }, [orgId]);
+
+  const inOrder = useCallback(<T,>(work: () => Promise<T>) => afterLast(key, work), [key]);
+
+  const make = useCallback(
+    async (change: TaskChange) => {
+      if (!engine || !orgId) return onError(UNREACHABLE.title);
+      const id = ++nextId.current;
+      onError(null);
+      setSent((all) => [...all, { id, key, change, made: false }]);
+      const { owner, ...rest } = change;
+      try {
+        await afterLast(key, () => updatePlanTask(engine, orgId, taskId, { ...rest, ...(owner === undefined ? {} : { owner: ownerInput(owner) }) }));
+      } catch (e) {
+        if (current.current !== null) setSent((all) => all.filter((s) => s.id !== id));
+        if (current.current === key) onError(planUnreachable(e) ? UNREACHABLE.title : planErrorText(e));
+        await readAgain(orgId).catch(() => undefined);
+        return;
+      }
+      // A read that fails here leaves the change on screen until the next one that doesn't.
+      await readAgain(orgId, () => {
+        if (current.current !== null) setSent((all) => all.map((s) => (s.id === id ? { ...s, made: true } : s)));
+      }).catch(() => undefined);
+    },
+    [engine, orgId, taskId, key, onError],
+  );
+
+  const changes = useMemo(() => sent.filter((s) => s.key === key).map((s) => s.change), [sent, key]);
+  return { changes, make, inOrder };
+}
+
 /** What the bar at the bottom of the board says after a move: what was done and its «Deshacer», or why it wasn't. */
 export interface MoveNotice {
   /** A new one each time: its timer starts again. */
@@ -100,7 +188,7 @@ export interface MoveNotice {
  */
 export function usePlanMoves(orgId: string | null, milestones: readonly PlanMilestone[], today: string) {
   const engine = useEngine();
-  const [moves, setMoves] = useState<Record<string, { seq: number; patch: PlanTaskPatch }>>({});
+  const [moves, setMoves] = useState<Record<string, { seq: number; patch: MovePatch }>>({});
   const [notice, setNotice] = useState<MoveNotice | null>(null);
   const seq = useRef(0);
   const current = useRef(orgId);
@@ -113,7 +201,7 @@ export function usePlanMoves(orgId: string | null, milestones: readonly PlanMile
   }, [orgId]);
 
   const send = useCallback(
-    async (task: PlanTask, patch: PlanTaskPatch, undo: PlanTaskPatch | null) => {
+    async (task: PlanTask, patch: MovePatch, undo: MovePatch | null) => {
       const mine = ++seq.current;
       if (!engine || !orgId) {
         setNotice({ id: mine, text: `No se ha movido. ${UNREACHABLE.title}`, undo: null });

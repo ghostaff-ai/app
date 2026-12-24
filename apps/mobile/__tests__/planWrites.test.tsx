@@ -1,12 +1,12 @@
 import type { Agent, OrgMember, Plan } from '@ghostaff/shared';
 import { EngineError } from '@ghostaff/shared/services';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import MilestoneScreen from '@/app/(app)/plan/hito';
 import NewTask from '@/app/(app)/plan/nueva';
 import Proposals from '@/app/(app)/plan/propuestas';
 import TaskScreen from '@/app/(app)/plan/tarea/[id]';
 import { MoveSheet } from '@/components/plan/MoveSheet';
-import { setCacheOwner } from '@/lib/cache';
+import { fetchShared, setCacheOwner } from '@/lib/cache';
 import { milestone, task } from '@/test/planFixtures';
 
 // Plan's writes (roadmap.md, PR 2): each one goes to the engine with what the person chose, the plan is read
@@ -15,6 +15,7 @@ import { milestone, task } from '@/test/planFixtures';
 
 let mockPlan: Plan = { milestones: [], tasks: [] };
 let mockParams: Record<string, string> = {};
+let mockWorking: string[] = [];
 const agents = [
   { id: 'dir', name: 'Dirección', ghost: 'secretaria', isMain: true },
   { id: 'mk', name: 'Marketing', ghost: 'redes', isMain: false },
@@ -42,7 +43,7 @@ jest.mock('@ghostaff/shared/services', () =>
       listMembers: async () => members,
       // Finanzas only for reading: not offered as an owner.
       myAgentLevels: async () => ({ dir: 'talk', mk: 'talk', fin: 'read' }),
-      listWorkingAgents: async () => new Set(),
+      listWorkingAgents: async () => new Set(mockWorking),
       listOpenDecisions: async () => [],
       listPendingActions: async () => [],
       listPhotoProposals: async () => [],
@@ -83,6 +84,8 @@ beforeEach(() => {
   setCacheOwner(null);
   setCacheOwner('u');
   mockParams = {};
+  mockWorking = [];
+  mockListPlan.mockImplementation(async () => mockPlan);
   for (const f of [mockBack, mockListPlan, mockCreate, mockUpdate, mockDelete, mockAnswer, mockCreateMilestone, mockUpdateMilestone]) f.mockClear();
   mockAnswer.mockImplementation(async () => {});
   mockCreate.mockImplementation(async () => ({ id: 'x' }));
@@ -187,6 +190,207 @@ describe('a task, open', () => {
   });
 });
 
+describe('a task’s field, changed', () => {
+  /** The engine's answers, each held until the test gives it: what a slow engine does. */
+  interface Held {
+    patch: Record<string, unknown>;
+    ok: () => Promise<void>;
+    refuse: (e: unknown) => Promise<void>;
+  }
+  let held: Held[];
+  const patches = () => held.map((h) => h.patch);
+  const checked = (id: string) => screen.getByTestId(id).props.accessibilityState.checked;
+  const row = (id: string) => screen.getByTestId(id).props.accessibilityLabel;
+  const refusal = () => new EngineError('not_allowed', 403, 'No puedes cambiar esta tarea.');
+  const put = (over: Partial<Plan['tasks'][number]>) => {
+    mockPlan = { ...mockPlan, tasks: mockPlan.tasks.map((t) => ({ ...t, ...over })) };
+  };
+
+  beforeEach(() => {
+    held = [];
+    mockParams = { id: 'posts' };
+    mockPlan = {
+      milestones: [milestone('clientes', { title: 'Primeros 10 clientes' }), milestone('android', { title: 'Android en la tienda' })],
+      tasks: [task('posts', { title: 'Calendario de posts', owner: { kind: 'person', userId: 'u', name: 'Jaime' }, milestone: 'clientes' })],
+    };
+    mockUpdate.mockImplementation(
+      (...a: unknown[]) =>
+        new Promise<void>((resolve, reject) => {
+          held.push({
+            patch: a[3] as Record<string, unknown>,
+            ok: () => act(async () => resolve()),
+            refuse: (e) => act(async () => reject(e)),
+          });
+        }),
+    );
+  });
+
+  // Answered to the last one: a task's next write waits for the one before, in the next test too.
+  afterEach(async () => {
+    for (let i = 0; i < held.length; i++) await held[i]!.ok();
+  });
+
+  it('shows on the tap, before the engine answers, and leaves every field usable', async () => {
+    await render(<TaskScreen />);
+    await fireEvent.press(await screen.findByTestId('plan-task-state-doing'));
+    expect(checked('plan-task-state-doing')).toBe(true);
+    expect(screen.getByTestId('plan-task-state-done').props.accessibilityState.disabled).toBe(false);
+
+    await fireEvent.press(screen.getByTestId('plan-task-milestone'));
+    await fireEvent.press(screen.getByTestId('plan-milestone-android'));
+    expect(row('plan-task-milestone')).toBe('Hito: Android en la tienda');
+
+    await fireEvent.press(screen.getByTestId('plan-task-due'));
+    await fireEvent.press(screen.getByTestId('plan-day-2026-12-24'));
+    expect(row('plan-task-due')).toBe('Para cuándo: 24 dic');
+
+    await fireEvent.press(screen.getByTestId('plan-task-owner'));
+    await fireEvent.press(screen.getByTestId('plan-owner-person:u2'));
+    expect(row('plan-task-owner')).toBe('Quién la hace: Álvaro');
+
+    // Nothing has been answered: only the first is on its way.
+    expect(patches()).toEqual([{ state: 'doing' }]);
+    for (let i = 0; i < 4; i++) await held[i]!.ok();
+    expect(patches()).toEqual([{ state: 'doing' }, { milestone: 'android' }, { due: '2026-12-24' }, { owner: { kind: 'person', userId: 'u2' } }]);
+  });
+
+  it('goes back when the engine refuses, says why, and keeps the page and what was typed', async () => {
+    await render(<TaskScreen />);
+    await fireEvent.changeText(await screen.findByTestId('plan-task-notes'), 'Tres por semana');
+    await fireEvent.press(screen.getByTestId('plan-task-state-done'));
+    expect(checked('plan-task-state-done')).toBe(true);
+    await held[0]!.refuse(refusal());
+    expect(checked('plan-task-state-done')).toBe(false);
+    expect(checked('plan-task-state-todo')).toBe(true);
+    expect(screen.getByText('No puedes cambiar esta tarea.')).toBeTruthy();
+    expect(screen.getByTestId('plan-task-notes').props.value).toBe('Tres por semana');
+    // The next tap starts clean.
+    await fireEvent.press(screen.getByTestId('plan-task-state-doing'));
+    expect(screen.queryByText('No puedes cambiar esta tarea.')).toBeNull();
+  });
+
+  it('keeps the page when the record can’t be reached, and says so under the fields', async () => {
+    await render(<TaskScreen />);
+    await fireEvent.changeText(await screen.findByTestId('plan-task-notes'), 'Tres por semana');
+    await fireEvent.press(screen.getByTestId('plan-task-state-done'));
+    await held[0]!.refuse(new EngineError('no_record', 409, 'this organisation has no record this engine reaches'));
+    expect(screen.getByText('El plan no se puede cambiar ahora')).toBeTruthy();
+    expect(checked('plan-task-state-todo')).toBe(true);
+    expect(screen.getByTestId('plan-task-notes').props.value).toBe('Tres por semana');
+  });
+
+  it('sends two quick changes of the same field in order, and shows the last one all along', async () => {
+    await render(<TaskScreen />);
+    await fireEvent.press(await screen.findByTestId('plan-task-state-doing'));
+    // Back to what the plan still says: it is a change all the same.
+    await fireEvent.press(screen.getByTestId('plan-task-state-todo'));
+    expect(patches()).toEqual([{ state: 'doing' }]);
+    put({ state: 'doing' });
+    await held[0]!.ok();
+    expect(checked('plan-task-state-todo')).toBe(true);
+    expect(patches()).toEqual([{ state: 'doing' }, { state: 'todo' }]);
+    put({ state: 'todo' });
+    await held[1]!.ok();
+    expect(checked('plan-task-state-todo')).toBe(true);
+  });
+
+  it('holds the second change when the first is refused', async () => {
+    await render(<TaskScreen />);
+    await fireEvent.press(await screen.findByTestId('plan-task-state-done'));
+    await fireEvent.press(screen.getByTestId('plan-task-milestone'));
+    await fireEvent.press(screen.getByTestId('plan-milestone-android'));
+    await held[0]!.refuse(refusal());
+    expect(checked('plan-task-state-todo')).toBe(true);
+    expect(row('plan-task-milestone')).toBe('Hito: Android en la tienda');
+    expect(patches()).toEqual([{ state: 'done' }, { milestone: 'android' }]);
+  });
+
+  it('keeps showing a change that was made until the plan is read again, even when that read fails', async () => {
+    await render(<TaskScreen />);
+    await fireEvent.press(await screen.findByTestId('plan-task-state-done'));
+    mockListPlan.mockImplementation(async () => {
+      throw new Error('offline');
+    });
+    await held[0]!.ok();
+    expect(checked('plan-task-state-done')).toBe(true);
+    // The next read there is has the last word: someone took it up again meanwhile.
+    put({ state: 'doing' });
+    mockListPlan.mockImplementation(async () => mockPlan);
+    await act(async () => void (await fetchShared('plan:o', mockListPlan)));
+    expect(checked('plan-task-state-doing')).toBe(true);
+  });
+
+  it('sends the notes after what was tapped before them', async () => {
+    await render(<TaskScreen />);
+    await fireEvent.press(await screen.findByTestId('plan-task-state-doing'));
+    await fireEvent.changeText(screen.getByTestId('plan-task-notes'), 'Tres por semana');
+    await fireEvent.press(screen.getByTestId('plan-task-save'));
+    expect(patches()).toEqual([{ state: 'doing' }]);
+    await held[0]!.ok();
+    expect(patches()).toEqual([{ state: 'doing' }, { notes: 'Tres por semana' }]);
+  });
+
+  it('given to an agent at work, doesn’t say it has started before the engine agrees', async () => {
+    mockWorking = ['mk'];
+    put({ state: 'doing' });
+    await render(<TaskScreen />);
+    await fireEvent.press(await screen.findByTestId('plan-task-owner'));
+    await fireEvent.press(await screen.findByTestId('plan-owner-agent:mk'));
+    expect(row('plan-task-owner')).toBe('Quién la hace: Marketing');
+    expect(screen.queryByText('Trabajando')).toBeNull();
+    put({ owner: { kind: 'agent', agentId: 'mk', slug: 'marketing' } });
+    await held[0]!.ok();
+    expect(screen.getByText('Trabajando')).toBeTruthy();
+  });
+
+  it('never shows a change on a task of an agent the person can’t talk to, and says why at once', async () => {
+    put({ owner: { kind: 'agent', agentId: 'fin', slug: 'finanzas' } });
+    await render(<TaskScreen />);
+    // The agents they may talk to are read: those are the ones offered.
+    await fireEvent.press(await screen.findByTestId('plan-task-owner'));
+    await screen.findByTestId('plan-owner-agent:mk');
+    await fireEvent.press(screen.getByTestId('plan-task-state-done'));
+    expect(checked('plan-task-state-done')).toBe(false);
+    expect(screen.getByText('«Calendario de posts» es de Finanzas, y no puedes hablar con ese agente.')).toBeTruthy();
+    expect(mockUpdate).not.toHaveBeenCalled();
+  });
+
+  it('left before a late refusal, still sends what was tapped and touches nothing after', async () => {
+    const said = jest.spyOn(console, 'error').mockImplementation(() => {});
+    const { unmount } = await render(<TaskScreen />);
+    await fireEvent.press(await screen.findByTestId('plan-task-state-doing'));
+    await fireEvent.press(screen.getByTestId('plan-task-state-done'));
+    await unmount();
+    await held[0]!.refuse(refusal());
+    expect(patches()).toEqual([{ state: 'doing' }, { state: 'done' }]);
+    await held[1]!.ok();
+    expect(said).not.toHaveBeenCalled();
+    said.mockRestore();
+  });
+
+  it('never sends what still waited its turn as whoever signs in meanwhile', async () => {
+    const { unmount } = await render(<TaskScreen />);
+    await fireEvent.press(await screen.findByTestId('plan-task-state-doing'));
+    await fireEvent.press(screen.getByTestId('plan-task-state-done'));
+    await unmount();
+    setCacheOwner('u2');
+    await held[0]!.ok();
+    expect(patches()).toEqual([{ state: 'doing' }]);
+  });
+
+  it('opened again while a change is on its way, sends the next one after it', async () => {
+    const first = await render(<TaskScreen />);
+    await fireEvent.press(await screen.findByTestId('plan-task-state-doing'));
+    await first.unmount();
+    await render(<TaskScreen />);
+    await fireEvent.press(await screen.findByTestId('plan-task-state-done'));
+    expect(patches()).toEqual([{ state: 'doing' }]);
+    await held[0]!.ok();
+    expect(patches()).toEqual([{ state: 'doing' }, { state: 'done' }]);
+    await held[1]!.ok();
+  });
+});
+
 describe('a task that mirrors a plan of the code', () => {
   const source = { repo: 'ghostaff-ai/app', plan: 'plan-tab-v2', stage: 'ongoing' as const };
   const mirrored = task('tablero', { title: 'El tablero del plan', state: 'doing', source });
@@ -201,6 +405,7 @@ describe('a task that mirrors a plan of the code', () => {
     expect(screen.getByText('ghostaff-ai/app · plan-tab-v2')).toBeTruthy();
     expect(screen.getByTestId('plan-task-state-done').props.accessibilityState).toMatchObject({ disabled: true });
     await fireEvent.press(screen.getByTestId('plan-task-state-done'));
+    expect(screen.getByTestId('plan-task-state-doing').props.accessibilityState).toMatchObject({ checked: true });
     expect(mockUpdate).not.toHaveBeenCalled();
     expect(screen.queryByTestId('plan-task-delete')).toBeNull();
     // Its milestone stays the person's to change.
