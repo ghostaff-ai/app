@@ -1,7 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { type Decision, RULE_KIND } from '@ghostaff/shared';
 import { act, renderHook } from '@testing-library/react-native';
-import { cacheWritten, clearCache, setCacheOwner, writeCache } from '@/lib/cache';
+import { cacheWritten, clearCache, peekCache, setCacheOwner, writeCache } from '@/lib/cache';
 import { inboxChanged, useDecision } from '@/lib/hooks/useDecisions';
 
 // One decision on screen twice, as a card in its chat and opened whole: both say the same.
@@ -159,6 +159,22 @@ describe('shown at once as a list last had it', () => {
     pending();
     const { result } = await renderHook(() => useDecision('d1'));
     expect(result.current.decision).toEqual(answered);
+  });
+
+  it('opened again after its answer was taken back, is not shown answered', async () => {
+    writeCache('decided:o', [answered, { ...answered, id: 'd2' }]);
+    writeCache('inbox:o', [open]);
+    mockGet.mockResolvedValue(answered);
+    mockUnanswer.mockResolvedValue(open);
+    const first = await renderHook(() => useDecision('d1'));
+    await act(async () => {});
+    mockGet.mockResolvedValue(open);
+    await act(async () => first.result.current.takeBack());
+    await first.unmount();
+    pending();
+    const { result } = await renderHook(() => useDecision('d1'));
+    expect(result.current.decision).toEqual(open);
+    expect(peekCache<Decision[]>('decided:o')?.map((d) => d.id)).toEqual(['d2']);
   });
 
   it('waits for the read for a rule, whose text is signed', async () => {

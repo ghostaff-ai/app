@@ -27,7 +27,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActionFailed } from '../answerCard';
 import { cardsAside, deckOf, tomorrowMorning, withPassed } from '../deck';
 import { answerWithWords } from '../writeAboutCard';
-import { fetchShared, peekCache, readCache, useCached } from '../cache';
+import { fetchShared, peekCache, readCache, useCached, writeCache } from '../cache';
 import { connection } from '../connection';
 import { useActiveOrg } from '../org/ActiveOrgContext';
 import { supabase } from '../supabase';
@@ -140,6 +140,18 @@ async function readKeptDecision(id: string, orgId: string): Promise<Decision | n
     if (kept) return kept;
   }
   return null;
+}
+
+/** Takes an answer back. The list of answered ones is read again only in Registro: until then its copy would show the decision answered. */
+async function takeAnswerBack(id: string, orgId: string): Promise<Decision> {
+  const decision = await unanswerDecision(supabase, id);
+  const key = `decided:${orgId}`;
+  // Read from the phone first, then taken as it is now: somebody else may have signed in meanwhile.
+  void readCache(key).then(() => {
+    const kept = peekCache<Decision[]>(key);
+    if (kept?.some((d) => d.id === id)) writeCache(key, kept.filter((d) => d.id !== id));
+  });
+  return decision;
 }
 
 /** `answered`: the database has said, even that there is no such decision, and what the phone kept no longer counts. */
@@ -265,7 +277,9 @@ export function useDecision(id: string | undefined) {
   }, [id, me, write]);
 
   const takeBack = useCallback(async () => {
-    if (id) await write((d) => ({ ...d, answer: null }), () => unanswerDecision(supabase, id));
+    // The decision's own organisation: a link may open one of another.
+    const of = now.current?.orgId;
+    if (id && of) await write((d) => ({ ...d, answer: null }), () => takeAnswerBack(id, of));
   }, [id, write]);
 
   return { decision, loading, error, answer, takeBack, streak };
@@ -473,7 +487,7 @@ export function useDeck(orgId: string | null, userId: string | null = null) {
           return n;
         });
       } else {
-        await unanswerDecision(supabase, decision.id);
+        await takeAnswerBack(decision.id, decision.orgId);
         inboxChanged();
       }
       stay(decision.id);
