@@ -41,9 +41,9 @@ export function fakeRepo(files: Record<string, string> = {}) {
       if (state.moveOnce) {
         state.moveOnce = false;
         state.head++;
-        return false;
+        return null;
       }
-      if (head.sha !== shaOf(state.head)) return false;
+      if (head.sha !== shaOf(state.head)) return null;
       for (const f of changed) {
         if (f.content === null) delete state.files[f.path];
         else state.files[f.path] = f.content;
@@ -51,7 +51,7 @@ export function fakeRepo(files: Record<string, string> = {}) {
       state.head++;
       state.commits.push({ message, files: changed, sha: shaOf(state.head) });
       snapshots.set(shaOf(state.head), { ...state.files });
-      return true;
+      return shaOf(state.head);
     },
     async history(path, _ref, max) {
       return state.commits

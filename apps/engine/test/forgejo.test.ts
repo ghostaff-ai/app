@@ -83,12 +83,13 @@ describe('forgejoRepo', () => {
 
   it('commits updates with the sha they had at the head, and new files as creations', async () => {
     let sent: any;
-    const { f } = fake({ ...base, 'POST /repos/records/org-1/contents': (b) => ((sent = b), { status: 201, body: {} }) });
-    const ok = await forgejoRepo(CFG, repo, f).commit({ branch: 'main', sha: 'head1' }, [
+    const { f } = fake({ ...base, 'POST /repos/records/org-1/contents': (b) => ((sent = b), { status: 201, body: { commit: { sha: 'landed' } } }) });
+    const sha = await forgejoRepo(CFG, repo, f).commit({ branch: 'main', sha: 'head1' }, [
       { path: 'por-decidir/a.yaml', content: 'respuesta: si\n' },
       { path: 'agentes/historial.csv', content: 'x\n' },
     ], 'por-decidir: respuestas');
-    expect(ok).toBe(true);
+    // Forgejo's own: a commit can land on a head newer than the one read.
+    expect(sha).toBe('landed');
     expect(sent).toEqual({
       branch: 'main',
       message: 'por-decidir: respuestas',
@@ -101,12 +102,12 @@ describe('forgejoRepo', () => {
 
   it('deletes a file with the sha it had, and skips one already gone', async () => {
     let sent: any;
-    const { f } = fake({ ...base, 'POST /repos/records/org-1/contents': (b) => ((sent = b), { status: 201, body: {} }) });
+    const { f } = fake({ ...base, 'POST /repos/records/org-1/contents': (b) => ((sent = b), { status: 201, body: { commit: { sha: 'landed' } } }) });
     const r = forgejoRepo(CFG, repo, f);
-    expect(await r.commit({ branch: 'main', sha: 'head1' }, [{ path: 'por-decidir/a.yaml', content: null }, { path: 'nada.md', content: null }], 'externos')).toBe(true);
+    expect(await r.commit({ branch: 'main', sha: 'head1' }, [{ path: 'por-decidir/a.yaml', content: null }, { path: 'nada.md', content: null }], 'externos')).toBe('landed');
     expect(sent.files).toEqual([{ operation: 'delete', path: 'por-decidir/a.yaml', sha: 's-a' }]);
     sent = undefined;
-    expect(await r.commit({ branch: 'main', sha: 'head1' }, [{ path: 'nada.md', content: null }], 'externos')).toBe(true);
+    expect(await r.commit({ branch: 'main', sha: 'head1' }, [{ path: 'nada.md', content: null }], 'externos')).toBe('head1');
     expect(sent).toBeUndefined();
   });
 
@@ -154,9 +155,14 @@ describe('forgejoRepo', () => {
     expect(await r.blobBytes('b2')).toEqual(png);
   });
 
-  it('answers false when the record moved under a file (409)', async () => {
+  it('answers null when the record moved under a file (409)', async () => {
     const { f } = fake({ ...base, 'POST /repos/records/org-1/contents': () => ({ status: 409, body: { message: 'sha does not match' } }) });
-    expect(await forgejoRepo(CFG, repo, f).commit({ branch: 'main', sha: 'head1' }, [{ path: 'por-decidir/a.yaml', content: 'x' }], 'm')).toBe(false);
+    expect(await forgejoRepo(CFG, repo, f).commit({ branch: 'main', sha: 'head1' }, [{ path: 'por-decidir/a.yaml', content: 'x' }], 'm')).toBeNull();
+  });
+
+  it('throws when Forgejo gives no sha for the commit, rather than make one up', async () => {
+    const { f } = fake({ ...base, 'POST /repos/records/org-1/contents': () => ({ status: 201, body: {} }) });
+    await expect(forgejoRepo(CFG, repo, f).commit({ branch: 'main', sha: 'head1' }, [{ path: 'a', content: 'x' }], 'm')).rejects.toThrow('no sha');
   });
 
   it('throws on anything else', async () => {

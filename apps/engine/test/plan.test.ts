@@ -333,7 +333,7 @@ describe('a person’s changes', () => {
     const moving = {
       ...s.repo,
       head: async () => {
-        if (heads++ === 2) {
+        if (heads++ === 1) {
           s.state.files[`${TASKS}/otra.yaml`] = 'titulo: Otra\nestado: por-hacer\n';
           s.state.head++;
         }
@@ -356,7 +356,7 @@ describe('a person’s changes', () => {
     s.state.moveOnce = true;
     await updateTask(s.deps, s.repo, ANA, 'ficha', { state: 'doing' });
     expect(s.state.commits).toHaveLength(1);
-    const stuck = { ...s.repo, commit: async () => false } as RecordRepo;
+    const stuck = { ...s.repo, commit: async () => null } as RecordRepo;
     await expect(updateTask(s.deps, stuck, ANA, 'ficha', { state: 'done' })).rejects.toMatchObject({ code: 'record_moved', status: 409 });
   });
 

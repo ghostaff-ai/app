@@ -192,7 +192,7 @@ export async function changeWidgets(
     const content = writeWidgetSettings(after);
     // The row first: a sync between the commit and the row would take this file for an agent's and put the old one back.
     await deps.setSettings(ctx.agentId, after, gitBlobSha(content));
-    let committed = false;
+    let committed: string | null = null;
     try {
       committed = await repo.commit(head, [{ path, content }], `foto: ${who} ${widgetVerb(change, photo.blocks, before)} (${ctx.agentName})`);
     } finally {

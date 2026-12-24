@@ -31,9 +31,9 @@ function repo(opts: { moves?: number; fails?: boolean } = {}) {
     head: async () => ({ branch: 'main', sha: 'abc' }),
     commit: async (_head: unknown, files: unknown, message: string) => {
       if (opts.fails) throw new Error('forgejo down');
-      if (moves-- > 0) return false;
+      if (moves-- > 0) return null;
       commits.push({ files, message });
-      return true;
+      return `c${commits.length}`;
     },
   } as unknown as RecordRepo;
   return { r, commits };

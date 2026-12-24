@@ -191,7 +191,7 @@ export class GithubError extends Error {
  * organisation that brings its own repo) or our record store (forgejoRepo in forgejo.ts).
  */
 export interface RecordRepo {
-  /** The default branch and the commit at its head. */
+  /** The default branch and the commit at its head, read each time; the branch's name only the first (a client serves one request or one sync). */
   head(): Promise<{ branch: string; sha: string }>;
   /** The files directly in `dir` at `ref`; empty when the folder does not exist. */
   files(dir: string, ref: string): Promise<{ name: string; content: string }[]>;
@@ -208,8 +208,12 @@ export interface RecordRepo {
   blob(sha: string): Promise<string>;
   /** A blob's bytes as they are, text or not. */
   blobBytes(sha: string): Promise<Buffer>;
-  /** One commit on top of `head` writing these files, or deleting those whose content is null; false when the record moved meanwhile. */
-  commit(head: { branch: string; sha: string }, files: RecordChange[], message: string): Promise<boolean>;
+  /**
+   * One commit on top of `head` writing these files, or deleting those whose content is null. The commit's sha as the
+   * host gives it (on Forgejo its parent may be newer than `head`), `head`'s own when there was nothing to write, or
+   * null when the record moved meanwhile.
+   */
+  commit(head: { branch: string; sha: string }, files: RecordChange[], message: string): Promise<string | null>;
   /** The commits reachable from `ref` that touched `path`, the latest first, `max` at most: a memory file's history (memoryEdits.ts). */
   history(path: string, ref: string, max: number): Promise<RecordCommit[]>;
 }
@@ -257,12 +261,13 @@ export function githubRepo(repo: string, token: string, f: Fetch = fetch): Recor
     const list = await call<Array<{ name: string; type: string; sha: string }>>('GET', `/contents${parts.length ? `/${parts.join('/')}` : ''}?ref=${ref}`);
     return (Array.isArray(list) ? list : []).find((e) => e.name === name && e.type === 'dir')?.sha ?? null;
   };
+  let branch: string | null = null;
   return {
     /** The default branch and the commit at its head. */
     async head(): Promise<{ branch: string; sha: string }> {
-      const r = must(await call<{ default_branch: string }>('GET', ''), repo);
-      const ref = must(await call<{ object: { sha: string } }>('GET', `/git/ref/heads/${encodeURIComponent(r.default_branch)}`), 'head');
-      return { branch: r.default_branch, sha: ref.object.sha };
+      const name = (branch ??= must(await call<{ default_branch: string }>('GET', ''), repo).default_branch);
+      const ref = must(await call<{ object: { sha: string } }>('GET', `/git/ref/heads/${encodeURIComponent(name)}`), 'head');
+      return { branch: name, sha: ref.object.sha };
     },
     /** The files directly in `dir` at `ref`; empty when the folder does not exist. */
     async files(dir: string, ref: string): Promise<{ name: string; content: string }[]> {
@@ -290,8 +295,8 @@ export function githubRepo(repo: string, token: string, f: Fetch = fetch): Recor
     },
     blob,
     blobBytes,
-    /** One commit on top of `head` with these files; false when the branch moved meanwhile. */
-    async commit(head: { branch: string; sha: string }, files: RecordChange[], message: string): Promise<boolean> {
+    /** One commit on top of `head` with these files: its sha, or null when the branch moved meanwhile. */
+    async commit(head: { branch: string; sha: string }, files: RecordChange[], message: string): Promise<string | null> {
       const parent = must(await call<{ tree: { sha: string } }>('GET', `/git/commits/${head.sha}`), 'commit');
       const tree = must(
         await call<{ sha: string }>('POST', '/git/trees', {
@@ -304,9 +309,9 @@ export function githubRepo(repo: string, token: string, f: Fetch = fetch): Recor
       const commit = must(await call<{ sha: string }>('POST', '/git/commits', { message, tree: tree.sha, parents: [head.sha] }), 'commit');
       try {
         await call('PATCH', `/git/refs/heads/${encodeURIComponent(head.branch)}`, { sha: commit.sha, force: false });
-        return true;
+        return commit.sha;
       } catch (e) {
-        if (e instanceof GithubError && e.status === 422) return false; // not a fast-forward: someone pushed
+        if (e instanceof GithubError && e.status === 422) return null; // not a fast-forward: someone pushed
         throw e;
       }
     },

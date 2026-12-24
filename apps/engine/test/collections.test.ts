@@ -69,10 +69,10 @@ function repo(files: Record<string, string>, opts: { moves?: number } = {}) {
         .map(([p, content]) => ({ name: p.slice(dir.length + 1), content }));
     },
     async commit(_head: unknown, changed: Array<{ path: string; content: string | null }>, message: string) {
-      if (moves-- > 0) return false;
+      if (moves-- > 0) return null;
       commits.push({ message, files: changed });
       for (const f of changed) if (f.content !== null) files[f.path] = f.content;
-      return true;
+      return `c${commits.length}`;
     },
   };
   return { r: r as unknown as RecordRepo, reads, commits, shaOf };

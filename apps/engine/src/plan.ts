@@ -45,6 +45,7 @@ import {
   writePlanTask,
 } from '@ghostaff/shared/record';
 import { log } from './log';
+import { gitBlobSha } from './memory';
 import { findDuplicate } from './planDuplicates';
 import type { RecordChange, RecordRepo, RecordSyncStore } from './recordSync';
 
@@ -167,11 +168,11 @@ function oncePerPlan(read: ReadTaskFile[], stored: StoredPlanTask[], kept: Reado
  * Projects the plan's files at `ref` into the database: a file read again only when its blob changed, a
  * file that can't be read skipped and named (its row, if it had one, stays as it was), a row whose file
  * went removed, and one task per plan of a repo (`oncePerPlan`). Returns what it did, for the sync's summary.
+ * `texts` are files the caller has already, by blob (a write's own): any other is downloaded.
  * Throws when the record or the database fails: syncOrg records that as a line, and a write logs it.
  */
-export async function projectPlan(store: Store, repo: RecordRepo, orgId: string, ref: string): Promise<string[]> {
-  const files = await repo.tree(PLAN_DIR, ref);
-  const stored = await store.planFiles(orgId);
+export async function projectPlan(store: Store, repo: RecordRepo, orgId: string, ref: string, texts: ReadonlyMap<string, string> = new Map()): Promise<string[]> {
+  const [files, stored] = await Promise.all([repo.tree(PLAN_DIR, ref), store.planFiles(orgId)]);
   if (!files.length && !stored.milestones.length && !stored.tasks.length) return [];
   const [agents, members] = await Promise.all([store.agents(orgId), store.planMembers(orgId)]);
   const resolve = ownerResolver(agents, members);
@@ -201,7 +202,7 @@ export async function projectPlan(store: Store, repo: RecordRepo, orgId: string,
       }
       continue;
     }
-    const raw = await repo.blob(f.sha);
+    const raw = texts.get(f.sha) ?? (await repo.blob(f.sha));
     try {
       if (what.kind === 'milestone') p.milestones.push({ recordId: id, sha: f.sha, ...readPlanMilestone(raw) });
       else {
@@ -326,16 +327,18 @@ export class PlanAt {
 }
 
 /**
- * Projects the plan after a write, again while the head moved under the projection: another write's
- * projection of a newer head may have run in between, and the last word must be the newest head's. The
+ * Projects the plan after a write, from its commit's sha and with the texts it wrote, again while the head
+ * moved under the projection: another write's projection of a newer head may have run in between,
+ * and the last word must be the newest head's. The
  * record has the change: a failure here is logged, not returned (a retried create would write it twice),
  * and the push's sync shows it.
  */
-async function reproject(deps: PlanDeps, repo: RecordRepo, orgId: string): Promise<void> {
+async function reproject(deps: PlanDeps, repo: RecordRepo, orgId: string, committed: string, changes: RecordChange[]): Promise<void> {
   try {
-    let head = (await repo.head()).sha;
+    const texts = new Map(changes.flatMap(({ content }) => (content === null ? [] : [[gitBlobSha(content), content] as const])));
+    let head = committed;
     for (let round = 0; round < 3; round++) {
-      const notes = await projectPlan(deps.store, repo, orgId, head);
+      const notes = await projectPlan(deps.store, repo, orgId, head, texts);
       const skipped = notes.filter((n) => n.includes('not read'));
       if (skipped.length) log.warn('engine.plan.project.skipped', { orgId, skipped });
       const now = (await repo.head()).sha;
@@ -361,13 +364,20 @@ export async function commitPlan<T>(deps: PlanDeps, repo: RecordRepo, orgId: str
     const { message, result } = await work(at);
     const changes = at.changes();
     if (!changes.length) return result;
-    if (await repo.commit(head, changes, message)) {
+    const committed = await repo.commit(head, changes, message);
+    if (committed) {
       log.info('engine.plan.commit.ok', { orgId, files: changes.length });
-      await reproject(deps, repo, orgId);
+      await reproject(deps, repo, orgId, committed, changes);
       return result;
     }
   }
   throw new PlanRefusal(409, 'record_moved', MOVED);
+}
+
+/** A read started before it is needed, beside the record's head: whoever awaits it gets its failure, and nobody need. */
+function begun<T>(read: Promise<T>): Promise<T> {
+  read.catch(() => {});
+  return read;
 }
 
 /** Today in Madrid, the day a task is created or done. */
@@ -517,10 +527,10 @@ export async function updateTask(deps: PlanDeps, repo: RecordRepo, author: Perso
   const day = today(deps);
   if (patch.done !== undefined && patch.done > day) throw new PlanRefusal(400, 'bad_done', 'Una tarea no puede estar hecha un día que aún no ha llegado.');
   const owner = patch.owner === undefined || patch.owner === null ? patch.owner : await resolveOwner(deps, author.orgId, patch.owner);
-  const agents = await deps.store.agents(author.orgId);
+  const agents = begun(deps.store.agents(author.orgId));
   await commitPlan(deps, repo, author.orgId, async (at) => {
     const { raw, task } = await taskAt(at, id);
-    await mayTouch(author, agents, task);
+    await mayTouch(author, await agents, task);
     if (owner !== undefined) await mayGive(author, task.owner, owner);
     if (task.source && patch.state !== undefined) {
       throw new PlanRefusal(409, 'moves_with_code', `«${task.title}» se mueve con el código: su estado cambia con lo que llega a develop y a beta.`);
@@ -551,7 +561,7 @@ export async function updateTask(deps: PlanDeps, repo: RecordRepo, author: Perso
 /** A person deletes a task. One already gone is no error: the plan is as they want it. */
 export async function deleteTask(deps: PlanDeps, repo: RecordRepo, author: PersonAuthor, id: string): Promise<void> {
   planId(id, 'task');
-  const agents = await deps.store.agents(author.orgId);
+  const agents = begun(deps.store.agents(author.orgId));
   await commitPlan(deps, repo, author.orgId, async (at) => {
     const raw = await at.file('task', id);
     if (raw === null) return { message: '', result: undefined };
@@ -563,7 +573,7 @@ export async function deleteTask(deps: PlanDeps, repo: RecordRepo, author: Perso
     } catch {
       // A file that can't be read goes all the same, named by its id: it names no agent the app shows.
     }
-    if (task) await mayTouch(author, agents, task);
+    if (task) await mayTouch(author, await agents, task);
     if (task?.source) throw new PlanRefusal(409, 'moves_with_code', `«${title}» se mueve con el código: si la borras, volvería con su plan.`);
     at.put('task', id, null);
     return { message: `plan: ${author.name} borra «${title}»`, result: undefined };
@@ -580,7 +590,7 @@ export async function answerProposals(deps: PlanDeps, repo: RecordRepo, author: 
   const accept = answer.accept ?? [];
   const owners = new Map<string, ResolvedOwner | null>();
   for (const a of accept) if (a.owner !== undefined) owners.set(a.id, a.owner ? await resolveOwner(deps, author.orgId, a.owner) : null);
-  const agents = await deps.store.agents(author.orgId);
+  const agents = begun(deps.store.agents(author.orgId));
   await commitPlan(deps, repo, author.orgId, async (at) => {
     const accepted: string[] = [];
     const discarded: string[] = [];
@@ -610,7 +620,7 @@ export async function answerProposals(deps: PlanDeps, repo: RecordRepo, author: 
       const owner = owners.has(a.id) ? owners.get(a.id)! : undefined;
       // Accepting a task for an agent gives it to the agent, whether the proposal named it or the person did.
       const final = owner === undefined ? task.owner : (owner?.file ?? null);
-      const agent = final?.kind === 'agent' ? agents.find((x) => x.slug === final.slug) : undefined;
+      const agent = final?.kind === 'agent' ? (await agents).find((x) => x.slug === final.slug) : undefined;
       await mayGive(author, null, agent ? { file: final!, label: agent.name, agentId: agent.id } : null);
       const change: PlanTaskFileChange = { proposal: false, doubt: null, milestone: a.milestone, due: a.due, ...(owner === undefined ? {} : { owner: owner?.file ?? null }) };
       at.put('task', a.id, written(`«${task.title}»`, () => writePlanTask(raw, change)));

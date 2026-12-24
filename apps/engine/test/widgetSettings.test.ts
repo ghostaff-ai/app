@@ -30,12 +30,12 @@ function record(files: Record<string, string>, opts: { moves?: number } = {}) {
     async commit(head: { sha: string }, changes: RecordChange[], message: string) {
       if (moves > 0 || head.sha !== sha) {
         moves--;
-        return false;
+        return null;
       }
       for (const c of changes) if (c.content !== null) files[c.path] = c.content;
       commits.push({ files: changes, message });
       sha = `c${commits.length}`;
-      return true;
+      return sha;
     },
   } as unknown as RecordRepo;
   return { repo, files, commits };

@@ -458,17 +458,17 @@ export function supabaseRecordStore(db: SupabaseClient): RecordSyncStore & Pick<
       }
     },
     async planFiles(orgId) {
-      const milestones = await allRows<{ record_id: string; sha: string }>((from, to) =>
-        db.from('plan_milestones').select('record_id, sha').eq('org_id', orgId).order('record_id').range(from, to),
-      );
-      const tasks = await allRows<PlanTaskFileRow>((from, to) =>
-        db
-          .from('plan_tasks')
-          .select('record_id, sha, owner_kind, owner_name, agent_id, person_id, milestone, card:origin->>card, source_repo, source_plan, source_stage')
-          .eq('org_id', orgId)
-          .order('record_id')
-          .range(from, to),
-      );
+      const [milestones, tasks] = await Promise.all([
+        allRows<{ record_id: string; sha: string }>((from, to) => db.from('plan_milestones').select('record_id, sha').eq('org_id', orgId).order('record_id').range(from, to)),
+        allRows<PlanTaskFileRow>((from, to) =>
+          db
+            .from('plan_tasks')
+            .select('record_id, sha, owner_kind, owner_name, agent_id, person_id, milestone, card:origin->>card, source_repo, source_plan, source_stage')
+            .eq('org_id', orgId)
+            .order('record_id')
+            .range(from, to),
+        ),
+      ]);
       return {
         milestones: milestones.map((m) => ({ recordId: m.record_id, sha: m.sha })),
         tasks: tasks.map((t) => ({

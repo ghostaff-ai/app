@@ -56,7 +56,7 @@ describe.skipIf(!url || !token)('the record store, live', () => {
       writeFileSync(join(dir, 'memoria', 'empresa', 'precios.md'), 'x\n');
       git(['add', '-A']);
       git(['commit', '-qm', 'no debería']);
-      expect(() => git(['push', '-q', 'origin', 'main'])).toThrow(/la guarda Secretaría/);
+      expect(() => git(['push', '-q', 'origin', 'main'])).toThrow(/la cambian las personas desde Ghostaff/);
       git(['reset', '-q', '--hard', 'origin/main']);
 
       // Main is protected: no force push.
@@ -68,8 +68,12 @@ describe.skipIf(!url || !token)('the record store, live', () => {
       const r = forgejoRepo(cfg, repo);
       const head = await r.head();
       expect(await r.file('memoria/agentes/finanzas/informe.md', head.sha)).toBe('En tres líneas\n');
-      expect(await r.commit(head, [{ path: 'memoria/agentes/finanzas/informe.md', content: 'En dos líneas\n' }], 'corregido en la app')).toBe(true);
-      expect(await r.commit(head, [{ path: 'memoria/agentes/finanzas/informe.md', content: 'Otra\n' }], 'tarde')).toBe(false);
+      expect(await r.commit(head, [{ path: 'memoria/agentes/finanzas/informe.md', content: 'En dos líneas\n' }], 'corregido en la app')).toBe((await r.head()).sha);
+      expect(await r.commit(head, [{ path: 'memoria/agentes/finanzas/informe.md', content: 'Otra\n' }], 'tarde')).toBeNull();
+      // A commit that touches other files lands over the newer head, and answers with its own sha.
+      const over = await r.commit(head, [{ path: 'memoria/empresa/otra.md', content: 'x\n' }], 'encima');
+      expect(over).toBe((await r.head()).sha);
+      expect(await r.file('memoria/agentes/finanzas/informe.md', over!)).toBe('En dos líneas\n');
 
       expect(await admin.agentUsers()).toContain(user);
       await admin.revokeRunTokens(user, run);
@@ -115,7 +119,7 @@ describe.skipIf(!url || !token)('the record store, live', () => {
       saveRecordFiles: async (_o, saved) => saved.forEach((f) => copy.set(f.path, f)),
       removeRecordFiles: async (_o, paths) => paths.forEach((p) => copy.delete(p)),
     };
-    expect(await repo.commit(head, [{ path: 'marca/logo.png', content: '\u0000PNG' }], 'logo')).toBe(true);
+    expect(await repo.commit(head, [{ path: 'marca/logo.png', content: '\u0000PNG' }], 'logo')).toBe((await repo.head()).sha);
     const now = await repo.head();
     await projectRecord(files, repo, 'o', now.sha);
     expect([...copy.keys()].sort()).toEqual(['AGENTS.md', 'marca/logo.png', 'memoria/empresa/.gitkeep', 'memoria/empresa/facturas/2026/10-acme.md', 'memoria/empresa/proveedores/gestoria.md']);
