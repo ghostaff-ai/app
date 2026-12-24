@@ -1,6 +1,6 @@
 import { router, Stack, useFocusEffect } from 'expo-router';
 import { useHeaderHeight } from 'expo-router/react-navigation';
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { decideAction, dictateNote, isMainAgent, undoSettingChange } from '@ghostaff/shared/services';
 import { GroupFace } from '@/components/chat/GroupFace';
@@ -20,6 +20,7 @@ import { useAccountAsks } from '@/lib/hooks/useAccountAsks';
 import { useAgents } from '@/lib/hooks/useAgents';
 import { useEngine } from '@/lib/hooks/useConnections';
 import { useGeneralChat, useMembers, useMyLevels, useTyping, writingReply } from '@/lib/hooks/useChat';
+import { useActionError } from '@/lib/hooks/useActionError';
 import { useGoToMessage } from '@/lib/hooks/useGoToMessage';
 import { useGuideCards } from '@/lib/hooks/useGuideCards';
 import { ChatError } from '@/components/chat/ChatError';
@@ -49,9 +50,9 @@ export default function General() {
   const { items: agents, reload: reloadAgents } = useAgents(orgId);
   const { members } = useMembers(orgId);
   const { levels } = useMyLevels(orgId);
-  const { chatId, messages, openedAt, readByAll, reactions, actions, pinned, sendFiles, stop, loadOlder, reach, loading, missing, error, send, sendVoice, retryTranscript } = useGeneralChat(orgId);
-  const [actionError, setActionError] = useState<string | null>(null);
-  const { searching, setSearching, startAt, onStarted, pick } = useGoToMessage(reach);
+  const { chatId, messages, openedAt, readByAll, reactions, actions, pinned, pinnedOlder, sendFiles, stop, loadOlder, reach, loading, missing, error, send, sendVoice, retryTranscript } = useGeneralChat(orgId);
+  const [actionError, setActionError] = useActionError();
+  const { searching, setSearching, startAt, onStarted, pick, jumpRef, jumpTo } = useGoToMessage(reach, undefined, setActionError);
   // How tall the composer and what floats with it is, for the messages to end above it.
   const [dock, setDock] = useState(0);
   const myName = members.find((m) => m.userId === me)?.displayName ?? '';
@@ -59,8 +60,6 @@ export default function General() {
   const typingNow = typingLine(typing.others);
   // An agent at work here says what it is doing, as in its own chat (agent-working-look.md, decision 4).
   const atWork = useMemo(() => teamAtWork(messages), [messages]);
-  const jump = useRef<((id: string) => void) | null>(null);
-  const jumpTo = useCallback((id: string) => jump.current?.(id), []);
 
   // While General is on screen, its pushes aren't shown.
   const { setOnScreen } = usePush();
@@ -109,6 +108,7 @@ export default function General() {
     me,
     canWrite: true,
     pinned,
+    pinnedOlder,
     agents: talkable,
     send,
     sendVoice: engine ? (note, tagged, quoted) => sendVoice(note, agentIdsNamed(talkable, tagged), quoted) : undefined,
@@ -227,7 +227,7 @@ export default function General() {
                 me={me}
                 openedAt={openedAt}
                 readByAll={readByAll}
-                jumpRef={jump}
+                jumpRef={jumpRef}
                 startAt={startAt}
                 onStarted={onStarted}
                 onReachStart={loadOlder}
@@ -236,7 +236,7 @@ export default function General() {
             )}
           </View>
           <ChatDock onHeight={setDock}>
-            <ChatError text={error ?? actionError} />
+            <ChatError texts={[error, actionError]} />
             <Composer
               placeholder="Mensaje"
               names={names}

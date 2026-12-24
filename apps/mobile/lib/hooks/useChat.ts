@@ -1,4 +1,4 @@
-import { describeError } from '@ghostaff/shared';
+import { describeError, saysNoConnection } from '@ghostaff/shared';
 import { type AgentLevel, type ChatMember, type ChatMessage, type ChatThread, isVoicePart, type MessagePart, messageText, type OrgMember, quotePart, type Reaction, type ReportReason } from '@ghostaff/shared';
 import type { Typing } from '@ghostaff/shared/services';
 import {
@@ -15,6 +15,7 @@ import {
   subscribeToReactions,
   type EngineAccess,
   getAgentDraftByThread,
+  getMessage,
   getThread,
   listChatMembers,
   listMembers,
@@ -222,6 +223,9 @@ const KEEP_AFTER_MS = 1_000;
 const keptMessages = (threadId: string) => `messages:${threadId}`;
 const keptHead = (threadId: string) => `head:${threadId}`;
 
+/** Loaded before a message the chat goes back to, itself included: more than a screen, so the list isn't at its start, asking for more, as it lands. */
+const ABOVE_TARGET = 30;
+
 /** Two stretches of a chat as one, each message once, in its later version, in the order they were written. */
 function merge(more: ChatMessage[], live: ChatMessage[]): ChatMessage[] {
   const all = new Map(live.map((m) => [m.id, m]));
@@ -349,7 +353,11 @@ export function useThread(threadId: string | null, reachBack?: string, hidden = 
       (h) => alive && setHead((prev) => (prev ? { ...prev, pinnedMessage: h.pinnedMessage } : prev)),
     );
     void load();
-    const stopBack = connection.onBack(() => void load());
+    const stopBack = connection.onBack(() => {
+      // Whatever couldn't be read, older messages included: that nothing answered is over.
+      setError((e) => (e && saysNoConnection(e) ? null : e));
+      void load();
+    });
     catchUp.current = () => {
       timers.forEach(clearTimeout);
       timers = CATCH_UP_MS.map((ms) => setTimeout(() => void load(), ms));
@@ -369,7 +377,7 @@ export function useThread(threadId: string | null, reachBack?: string, hidden = 
   }, [threadId, markRead]);
 
   /**
-   * Loads back to a message older than the ones loaded: everything from it to the oldest, so the chat has no gap.
+   * Loads back to a message older than the ones loaded: everything from a little before it to the oldest, so the chat has no gap.
    * Later loads of the latest merge in and keep these. False when it isn't there to reach; rejects when it can't be read.
    */
   const reach = useCallback(
@@ -379,8 +387,12 @@ export function useThread(threadId: string | null, reachBack?: string, hidden = 
       if (!threadId) return false;
       const older = await listMessagesBackTo(supabase, threadId, messageId, have[0]?.createdAt ?? null);
       // Another chat opened meanwhile: these aren't its messages.
-      if (threadNow.current !== threadId || !older?.some((m) => m.id === messageId)) return false;
-      setMessages((live) => merge(older, live));
+      const target = older?.find((m) => m.id === messageId);
+      if (threadNow.current !== threadId || !older || !target) return false;
+      const above = await listMessages(supabase, threadId, ABOVE_TARGET, target.createdAt);
+      if (threadNow.current !== threadId) return false;
+      setMessages((live) => merge([...above, ...older], live));
+      if (above.length < ABOVE_TARGET) setHasOlder(false);
       return true;
     },
     [threadId],
@@ -396,6 +408,26 @@ export function useThread(threadId: string | null, reachBack?: string, hidden = 
       alive = false;
     };
   }, [reach, reachBack, loaded]);
+
+  // The pinned message, when it is older than the ones loaded: its bar shows it without loading the chat back to it.
+  const [pinnedOlder, setPinnedOlder] = useState<ChatMessage | null>(null);
+  const pinned = head?.pinnedMessage ?? null;
+  const pinnedAway = fresh === threadId && !!pinned && !messages.some((m) => m.id === pinned) ? pinned : null;
+  useEffect(() => {
+    if (!threadId || !pinnedAway) return setPinnedOlder(null);
+    let alive = true;
+    const read = () =>
+      void getMessage(supabase, threadId, pinnedAway).then(
+        (m) => alive && setPinnedOlder(m),
+        (e: unknown) => alive && setError(describeError(e).text),
+      );
+    read();
+    const stopBack = connection.onBack(read);
+    return () => {
+      alive = false;
+      stopBack();
+    };
+  }, [threadId, pinnedAway]);
 
   const loadingOlder = useRef(false);
   const loadOlder = useCallback(() => {
@@ -529,7 +561,7 @@ export function useThread(threadId: string | null, reachBack?: string, hidden = 
     [writingId],
   );
 
-  return { head, messages, error, add, expectReply, openedAt, readByAll, reactions, actions, stop, loadOlder: hasOlder ? loadOlder : undefined, reach };
+  return { head, messages, error, pinnedOlder, add, expectReply, openedAt, readByAll, reactions, actions, stop, loadOlder: hasOlder ? loadOlder : undefined, reach };
 }
 
 /**
@@ -701,6 +733,7 @@ export function useAgentChat(orgId: string | null, agentId: string | null, reach
     reactions: chat.reactions,
     actions: chat.actions,
     pinned: chat.head?.pinnedMessage ?? null,
+    pinnedOlder: chat.pinnedOlder,
     stop: chat.stop,
     loadOlder: chat.loadOlder,
     reach: chat.reach,
@@ -744,6 +777,7 @@ export function useGeneralChat(orgId: string | null) {
     reactions: chat.reactions,
     actions: chat.actions,
     pinned: chat.head?.pinnedMessage ?? null,
+    pinnedOlder: chat.pinnedOlder,
     stop: chat.stop,
     loadOlder: chat.loadOlder,
     reach: chat.reach,
@@ -779,7 +813,9 @@ export function useDraftChat(threadId: string | null) {
     reactions: chat.reactions,
     actions: chat.actions,
     pinned: chat.head?.pinnedMessage ?? null,
+    pinnedOlder: chat.pinnedOlder,
     stop: chat.stop,
+    reach: chat.reach,
     error: chat.error,
     expectReply: chat.expectReply,
     retryTranscript,

@@ -4,9 +4,9 @@ import { Image, Modal, Pressable, ScrollView, Text, View } from 'react-native';
 import { ModalTouch } from '@/components/ModalTouch';
 import { type Quoted, QuotedPicture, QuotedWhat, quotedWords } from '@/components/chat/Quoted';
 import { Icon, PencilSimple, PushPin, X } from '@/components/icons';
-import { personColour } from '@/lib/chat';
+import { personColour, personNameColour } from '@/lib/chat';
 import { GHOSTS } from '@/lib/team';
-import { useColorVars, usePalette } from '@/lib/theme';
+import { useColorVars, usePalette, useScheme } from '@/lib/theme';
 
 // The small bars of a chat as in WhatsApp (docs/plans/ongoing/chat-like-whatsapp.md,
 // phase 2): what you are replying to or editing, above the box; the pinned
@@ -22,14 +22,15 @@ const inBar = (m: ChatMessage): Quoted => {
 export function ReplyBar({ message, editing, onClose }: { message: ChatMessage; editing?: boolean; onClose: () => void }) {
   const c = usePalette();
   const quoted = inBar(message);
-  const colour = editing ? c.ink : personColour(message.authorUserId ?? message.authorAgentId ?? message.authorName);
+  const scheme = useScheme();
+  const author = message.authorUserId ?? message.authorAgentId ?? message.authorName;
   return (
     <View testID={editing ? 'editing-bar' : 'reply-bar'} className="mx-1 mb-2 flex-row items-center overflow-hidden rounded-xl bg-card">
-      <View className="self-stretch" style={{ width: 4, backgroundColor: colour }} />
+      <View className="self-stretch" style={{ width: 4, backgroundColor: editing ? c.ink : personColour(author) }} />
       <View className="flex-1 px-3 py-1.5">
         <View className="flex-row items-center">
           {editing ? <Icon icon={PencilSimple} size={13} color={c.muted} /> : null}
-          <Text className={`text-footnote font-semibold ${editing ? 'ml-1 text-muted' : ''}`} style={editing ? undefined : { color: colour }} numberOfLines={1}>
+          <Text className={`text-footnote font-semibold ${editing ? 'ml-1 text-muted' : ''}`} style={editing ? undefined : { color: personNameColour(author, scheme) }} numberOfLines={1}>
             {editing ? 'Editando el mensaje' : message.authorName}
           </Text>
         </View>

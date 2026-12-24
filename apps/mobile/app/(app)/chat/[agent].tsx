@@ -11,7 +11,7 @@ import { Wallpaper } from '@/components/chat/Wallpaper';
 import { ChatDock } from '@/components/chat/ChatDock';
 import { ChatList, type RenderMessage } from '@/components/chat/ChatList';
 import { ChatMenu } from '@/components/chat/ChatMenu';
-import { Composer, ReadOnlyComposer } from '@/components/chat/Composer';
+import { Composer, ReadOnlyComposer, UnknownComposer } from '@/components/chat/Composer';
 import { cardControls, MessageView } from '@/components/chat/Message';
 import { ChartLineUp, ChatsCircle, Clock, Icon, MagnifyingGlass } from '@/components/icons';
 import { ChatShapes } from '@/components/Skeleton';
@@ -24,6 +24,7 @@ import { useCountWidgets } from '@/lib/hooks/useCountWidgets';
 import { useAccountAsks } from '@/lib/hooks/useAccountAsks';
 import { ChatAgentContext } from '@/lib/chatAgent';
 import { useAgents } from '@/lib/hooks/useAgents';
+import { useActionError } from '@/lib/hooks/useActionError';
 import { useGoToMessage } from '@/lib/hooks/useGoToMessage';
 import { useGuideCards } from '@/lib/hooks/useGuideCards';
 import { ChatError } from '@/components/chat/ChatError';
@@ -115,14 +116,12 @@ export default function Chat() {
   const onWidgets = !desktop && side === 'widgets';
   const { items: agents, loading: agentsLoading, reload: reloadAgents } = useAgents(orgId);
   const { members } = useMembers(orgId);
-  const { levels, loading: levelsLoading } = useMyLevels(orgId);
-  const { chatId, messages, openedAt, readByAll, reactions, actions, pinned, sendFiles, stop, loadOlder, reach, loading, error, send, sendVoice, retryTranscript } = useAgentChat(orgId, agentId ?? null, openAt, onWidgets);
-  const [actionError, setActionError] = useState<string | null>(null);
-  const { searching, setSearching, startAt, onStarted, pick } = useGoToMessage(reach, openAt);
+  const { levels, loading: levelsLoading, ready: levelsReady, error: levelsError, reload: reloadLevels } = useMyLevels(orgId);
+  const { chatId, messages, openedAt, readByAll, reactions, actions, pinned, pinnedOlder, sendFiles, stop, loadOlder, reach, loading, error, send, sendVoice, retryTranscript } = useAgentChat(orgId, agentId ?? null, openAt, onWidgets);
+  const [actionError, setActionError] = useActionError();
+  const { searching, setSearching, startAt, onStarted, pick, jumpRef, jumpTo } = useGoToMessage(reach, openAt, setActionError);
   // How tall the composer and what floats with it is, for the messages to end above it.
   const [dock, setDock] = useState(0);
-  const jump = useRef<((id: string) => void) | null>(null);
-  const jumpTo = useCallback((id: string) => jump.current?.(id), []);
   const { items: routines, reload: reloadRoutines } = useRoutines(orgId, agentId ?? null);
   const palette = usePalette();
   const headerHeight = useHeaderHeight();
@@ -194,6 +193,8 @@ export default function Chat() {
   const owners = useMemo(() => members.filter((m) => m.role === 'owner').map((m) => m.displayName), [members]);
   const asks = useAccountAsks({ orgId, messages, agents, reloadAgents, owners, isOwner, returnPath: `chat/${agentId}` });
   const canTalk = !!agent && levels[agent.id] === 'talk';
+  // Not known is not «no»: without it, the chat can't say that the person may only read.
+  const levelKnown = !!agent && (agent.id in levels || (levelsReady && !levelsError));
   const guides = useGuideCards({ messages, isOwner, owners, canTalk });
   // The card updates itself when the engine rewrites the message.
   const decide = useMemo(
@@ -232,6 +233,7 @@ export default function Chat() {
     me,
     canWrite: canTalk,
     pinned,
+    pinnedOlder,
     agents: forwardTo,
     send: sendAndNote,
     sendVoice: engine ? (note, tagged, quoted) => sendVoice(note, agentIdsNamed(agents, tagged), quoted) : undefined,
@@ -390,7 +392,7 @@ export default function Chat() {
                 me={me}
                 openedAt={openedAt}
                 readByAll={readByAll}
-                jumpRef={jump}
+                jumpRef={jumpRef}
                 startAt={startAt}
                 onStarted={onStarted}
                 onReachStart={loadOlder}
@@ -399,7 +401,7 @@ export default function Chat() {
             )}
           </View>
           <ChatDock onHeight={setDock}>
-            <ChatError text={error ?? actionError} />
+            <ChatError texts={[error, actionError]} />
             {!desktop && canTalk && overview.photo?.proposal ? (
               <OtherSideBar
                 testID="widget-proposal-bar"
@@ -427,8 +429,10 @@ export default function Chat() {
                 draftKey={me && orgId && agentId ? draftKey(me, orgId, `agent:${agentId}`) : null}
                 onPassword={asks.offerPassword}
               />
-            ) : (
+            ) : levelKnown ? (
               <ReadOnlyComposer note={owner ? `Pide acceso a ${owner}` : null} />
+            ) : (
+              <UnknownComposer onRetry={levelsError ? () => void reloadLevels() : null} />
             )}
           </ChatDock>
         </View>

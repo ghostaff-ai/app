@@ -46,8 +46,8 @@ export function ChatList({
   readByAll: string | null;
   /** Draws a message. Every row it has drawn is drawn again when this changes: keep it with useCallback, with all the rows depend on in its list. */
   renderMessage: RenderMessage;
-  /** Filled with a way to go to a message (a quote, the pinned one), which then flashes. */
-  jumpRef?: { current: ((messageId: string) => void) | null };
+  /** Filled with a way to go to a message (a quote, the pinned one), which then flashes; false when it isn't loaded. */
+  jumpRef?: { current: ((messageId: string) => boolean) | null };
   /** A message to go to once it is among the rows: a card's «Ver en el chat» (card-screen.md, PR 4), or one found in the search. */
   startAt?: string;
   /** It has gone to `startAt`. */
@@ -73,10 +73,11 @@ export function ChatList({
   const [flash, setFlash] = useState<string | null>(null);
   const jumpTo = (id: string) => {
     const index = rows.findIndex((r) => r.key === id);
-    if (index < 0) return;
+    if (index < 0) return false;
     void list.current?.scrollToIndex({ index, animated: true, viewPosition: 0.4 });
     setFlash(id);
     setTimeout(() => setFlash((f) => (f === id ? null : f)), 1400);
+    return true;
   };
   if (jumpRef) jumpRef.current = jumpTo;
   // Once, when its row is there and the list has drawn it; rows that change meanwhile put it off, never lose it.

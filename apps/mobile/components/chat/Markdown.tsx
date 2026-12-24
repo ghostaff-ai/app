@@ -5,6 +5,8 @@ import { Lexer, type Token, type Tokens } from 'marked';
 import { Fragment, type ReactNode, useMemo } from 'react';
 import { Linking, Platform, Text, View } from 'react-native';
 import { HugText, StampRoom } from '@/components/chat/Bubble';
+import { TableGrid } from '@/components/TableGrid';
+import { plainLine } from '@/lib/chat';
 import { openFile } from '@/lib/openFile';
 
 // An agent's reply, its markdown rendered (team-chat.md, step 5). marked's lexer
@@ -166,14 +168,22 @@ function Paragraph({
   );
 }
 
+const hasLink = (tokens: Token[]): boolean => tokens.some((t) => t.type === 'link' || ('tokens' in t && !!t.tokens && hasLink(t.tokens)));
+
+/** A table's second line: only bars, dashes and colons. */
+const TABLE_RULE = /^[ \t|:-]*-[ \t|:-]*$/m;
+
+/** Whether a reply holds a table, whose columns share the bubble's whole width. */
+export const hasTable = (text: string): boolean => text.includes('|') && TABLE_RULE.test(text) && new Lexer().lex(text).some((t) => t.type === 'table');
+
 /** The blocks that count: `space` only separates them, a reference definition draws nothing. */
 const drawn = (tokens: Token[]) => tokens.filter((t) => t.type !== 'space' && t.type !== 'def');
 
 /** Whether the last of these blocks ends in a line of text the stamp can sit on (not a rule). */
 function endsInText(tokens: Token[]): boolean {
   const last = drawn(tokens).at(-1);
-  // A rule or a code block's grey box: the stamp takes a row of its own under it.
-  if (!last || last.type === 'hr' || last.type === 'code') return false;
+  // A rule, a table or a code block's grey box: the stamp takes a row of its own under it.
+  if (!last || last.type === 'hr' || last.type === 'code' || last.type === 'table') return false;
   if (last.type === 'list') {
     const item = (last as Tokens.List).items.at(-1);
     return !!item && endsInText(item.tokens.filter((t) => t.type !== 'checkbox'));
@@ -206,7 +216,7 @@ function List({ list, names, tone, stamp = false }: { list: Tokens.List; names: 
 }
 
 /** The blocks that end in a line of text, where a `tail` can follow the last word. */
-const ENDS_IN_TEXT = new Set(['paragraph', 'text', 'heading', 'table', 'html']);
+const ENDS_IN_TEXT = new Set(['paragraph', 'text', 'heading', 'html']);
 
 function Blocks({ tokens, names, tone, tight = false, tail, stamp = false }: { tokens: Token[]; names: string[]; tone: Tone; tight?: boolean; tail?: ReactNode; stamp?: boolean }) {
   // `space` tokens only separate blocks; the gap between blocks is drawn below.
@@ -253,13 +263,26 @@ function Block({ token: t, names, tone, tail, stamp = false }: { token: Token; n
           </Text>
         </View>
       );
+    case 'table': {
+      const table = t as Tokens.Table;
+      const cell = (c: Tokens.TableCell) => <Inline tokens={c.tokens} names={names} />;
+      return (
+        <TableGrid
+          header={table.header.map(cell)}
+          rows={table.rows.map((r) => r.map(cell))}
+          align={table.align}
+          // A row read whole would hide the links in it.
+          labels={table.rows.map((r) => (r.some((c) => hasLink(c.tokens)) ? null : r.map((c, j) => `${plainLine(table.header[j]?.text ?? '')}: ${plainLine(c.text) || '—'}`).join(', ')))}
+        />
+      );
+    }
     case 'def':
       // A reference definition ([r]: https://…) is bookkeeping for links, not text.
       return null;
     case 'hr':
       return <View className="h-px bg-line" />;
     default:
-      // table, html, unknown: its raw text as a paragraph, so nothing is lost.
+      // html, unknown: its raw text as a paragraph, so nothing is lost.
       return <Paragraph tokens={[{ type: 'text', raw: t.raw, text: t.raw.trim() }]} names={names} tone={tone} tail={tail} stamp={stamp} />;
   }
 }

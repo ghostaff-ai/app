@@ -3,6 +3,7 @@ import { join } from 'path';
 import resolveConfig from 'tailwindcss/resolveConfig';
 import { FILE_COLOURS } from '../components/chat/fileColours';
 import { kebab, mutedOnWash, type Palette, PALETTES, type Scheme, TEXT_COLORS, WIDGET_GLOW, WIDGET_TONES } from '../lib/palette';
+import { PERSON_COLOURS } from '../lib/chat';
 import tailwind from '../tailwind.config';
 import { contrast, over, type Rgb, rgb } from '../test/contrast';
 
@@ -82,6 +83,16 @@ describe.each(Object.keys(PALETTES) as Scheme[])('contrast in %s', (scheme) => {
 
   it('reads white on the button that removes', () => {
     expect(contrast(rgb('#FFFFFF'), rgb(p.no))).toBeGreaterThanOrEqual(4.5);
+  });
+});
+
+describe.each(PERSON_COLOURS.map((c) => [c.fill, c] as const))('a person in %s', (_fill, person) => {
+  it('reads their initials on it', () => {
+    expect(contrast(rgb('#FFFFFF'), rgb(person.fill))).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it.each(Object.keys(PALETTES) as Scheme[])('reads their name on a bubble, a quote and a bar in %s', (scheme) => {
+    for (const on of ['theirs', 'card', 'sunk', 'mineSunk'] as const) expect(contrast(rgb(person[scheme]), rgb(PALETTES[scheme][on]))).toBeGreaterThanOrEqual(4.5);
   });
 });
 

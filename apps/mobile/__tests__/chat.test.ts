@@ -1,5 +1,5 @@
 import type { Agent, ChatMessage, ChatThread } from '@ghostaff/shared';
-import { chatRows, plainLine, dayLabel, emojiOnly, firstSentence, generalChat, generalLastLine, groupSubtitle, noteLength, personColour, shortTime, showAuthors, silencedFor, timeOf } from '@/lib/chat';
+import { chatRows, plainLine, dayLabel, emojiOnly, firstSentence, generalChat, generalLastLine, groupSubtitle, noteLength, PERSON_COLOURS, personColour, personNameColour, shortTime, showAuthors, silencedFor, timeOf } from '@/lib/chat';
 import { addMessage } from '@/lib/hooks/useChat';
 
 const agent = (id: string, ghost: Agent['ghost'], isMain = ghost === 'secretaria'): Agent => ({
@@ -127,6 +127,7 @@ describe('a chat drawn as WhatsApp does (chat-like-whatsapp.md)', () => {
 
   it('gives each person one colour', () => {
     expect(personColour('alvaro')).toBe(personColour('alvaro'));
+    expect(PERSON_COLOURS.find((c) => c.fill === personColour('alvaro'))?.dark).toBe(personNameColour('alvaro', 'dark'));
   });
 });
 

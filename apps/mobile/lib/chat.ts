@@ -1,5 +1,6 @@
 import { type Agent, type ChatMessage, type ChatThread, isAudioPart, isVoicePart } from '@ghostaff/shared';
 import { MONTHS_LONG, shortDate, todayIso } from './format';
+import type { Scheme } from './palette';
 import type { Track } from './player';
 
 // The team chat's small rules for the screens (docs/plans/ongoing/team-chat.md).
@@ -34,14 +35,32 @@ export function dayLabel(iso: string, now = new Date()): string {
   return t.getFullYear() === now.getFullYear() ? date : `${date} de ${t.getFullYear()}`;
 }
 
-/** Each person's colour in a group (their name, their avatar), the same on every screen. Mid tones, read on light and dark. */
-export const PERSON_COLOURS = ['#1D9E75', '#378ADD', '#D4537E', '#BA7517', '#7F77DD', '#D85A30', '#3E8A8A', '#639922'];
+/**
+ * Each person's colour in a group, the same on every screen: `fill` under white initials, and its tone where it is
+ * their name, by day and after dark, legible on a bubble and on a quote inside one (__tests__/contrast.test.ts).
+ */
+export const PERSON_COLOURS: ReadonlyArray<{ fill: string } & Record<Scheme, string>> = [
+  { fill: '#188562', light: '#13674D', dark: '#2DA57F' },
+  { fill: '#3078C0', light: '#255D95', dark: '#4B96E0' },
+  { fill: '#C34C74', light: '#973B59', dark: '#DB7094' },
+  { fill: '#A66814', light: '#7F5010', dark: '#C28633' },
+  { fill: '#716AC5', light: '#585298', dark: '#8F88E1' },
+  { fill: '#C3512B', light: '#983F22', dark: '#DE7552' },
+  { fill: '#3A8080', light: '#2D6363', dark: '#5D9D9D' },
+  { fill: '#54821D', light: '#416516', dark: '#6EA031' },
+];
 
-export function personColour(key: string): string {
+function colourOf(key: string) {
   let h = 0;
   for (const ch of key) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
   return PERSON_COLOURS[h % PERSON_COLOURS.length] ?? PERSON_COLOURS[0]!;
 }
+
+/** A person's colour as a fill: their avatar, a quote's bar, a cover without a picture. */
+export const personColour = (key: string): string => colourOf(key).fill;
+
+/** A person's colour as words: their name. */
+export const personNameColour = (key: string, scheme: Scheme): string => colourOf(key)[scheme];
 
 /** `10:42`: when a message was written, in the phone's own time, inside its bubble. */
 export function timeOf(iso: string): string {

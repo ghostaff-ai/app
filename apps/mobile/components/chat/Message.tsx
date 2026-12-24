@@ -16,6 +16,7 @@ import { GuideCard } from '@/components/chat/GuideCard';
 import { QuickReplies } from '@/components/chat/QuickReplies';
 import type { QuickPicks } from '@/lib/hooks/useQuickPicks';
 import { WayInCard, type WayInControls } from '@/components/chat/WayInCard';
+import { hasTable } from '@/components/chat/Markdown';
 import { FlowingReply } from '@/components/chat/working/FlowingReply';
 import { WorkingFace } from '@/components/chat/working/WorkingFace';
 import { WorkingSteps } from '@/components/chat/working/WorkingSteps';
@@ -30,12 +31,12 @@ import { ArrowsOutSimple, ArrowUUpLeft, ChatCircleDots, Clock, Icon, Prohibit, S
 import { selection, tap } from '@/lib/haptics';
 import { Announced, Field } from '@/components/ui';
 import type { AskControls } from '@/lib/hooks/useAccountAsks';
-import { emojiOnly, firstLink, personColour, timeOf } from '@/lib/chat';
+import { emojiOnly, firstLink, personColour, personNameColour, timeOf } from '@/lib/chat';
 import type { GuideControls } from '@/lib/hooks/useGuideCards';
 import { useChatAgent } from '@/lib/chatAgent';
 import { useSwapDrag } from '@/components/agent/SwapPanes';
 import type { GhostId } from '@/lib/team';
-import { usePalette } from '@/lib/theme';
+import { usePalette, useScheme } from '@/lib/theme';
 
 // One message of a chat, as in WhatsApp (chat-like-whatsapp.md): everyone in
 // a bubble, yours on the right, colleagues and agents on the left with their
@@ -317,7 +318,7 @@ export function changedTexts(fields: readonly EditableField[], draft: Record<str
 /** What a reply quotes, or a forward carries: who said it, what it was and its words, with a bar in their colour. */
 function QuoteBlock({ part, mine, onPress }: { part: QuotePart | ForwardPart; mine: boolean; onPress?: () => void }) {
   const c = usePalette();
-  const colour = personColour(part.authorName);
+  const nameColour = personNameColour(part.authorName, useScheme());
   return (
     <Pressable
       onPress={onPress}
@@ -326,10 +327,10 @@ function QuoteBlock({ part, mine, onPress }: { part: QuotePart | ForwardPart; mi
       accessibilityLabel={`Responde a ${part.authorName}: ${quotedWords(part)}`}
       className="mb-1 flex-row overflow-hidden rounded-lg"
     >
-      <View style={{ width: 3, backgroundColor: colour }} />
+      <View style={{ width: 3, backgroundColor: personColour(part.authorName) }} />
       <View className="shrink grow flex-row items-center" style={{ backgroundColor: mine ? c.mineSunk : c.sunk }}>
         <View className="shrink grow px-2 py-1">
-          <Text className="text-caption font-semibold" style={{ color: colour }} numberOfLines={1}>
+          <Text className="text-caption font-semibold" style={{ color: nameColour }} numberOfLines={1}>
             {part.authorName}
           </Text>
           <QuotedWhat quote={part} lines={2} tone={mine ? 'mine' : 'theirs'} />
@@ -586,6 +587,7 @@ export const MessageView = memo(function MessageView({
   onStop?: () => Promise<void>;
 }) {
   const inChatOf = useChatAgent();
+  const scheme = useScheme();
   const c = usePalette();
   const heldUp = useHeldUp(message.id);
   // A hand-off's card replaces its text part, which is only there for builds that do not know the card.
@@ -603,7 +605,7 @@ export const MessageView = memo(function MessageView({
   const time = timeOf(message.createdAt);
   const stamped = { time, ticks: mine ? ticks : null, edited: !!message.editedAt, from: importedFrom(message.importKey) };
   const tail = showAuthor;
-  const colour = personColour(message.authorUserId ?? message.authorAgentId ?? message.authorName);
+  const colour = personNameColour(message.authorUserId ?? message.authorAgentId ?? message.authorName, scheme);
   const chips = reactionChips(reactions, me);
   const below = chips.length ? <ReactionChips chips={chips} onPress={onReact} /> : null;
   const quoteParts = message.parts.filter(isQuotePart);
@@ -692,7 +694,7 @@ export const MessageView = memo(function MessageView({
         nameColour={colour}
         avatar={face}
         wide
-        fill={drawn.length > 0 || decisions.length > 0}
+        fill={drawn.length > 0 || decisions.length > 0 || hasTable(text)}
         stamp={<Stamp time={time} mine={false} />}
         stampFloat={textLast}
         accessibilityLabel={`${message.authorName}: ${said}. ${time}`}

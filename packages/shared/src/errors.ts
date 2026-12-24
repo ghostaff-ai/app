@@ -60,6 +60,9 @@ export const TEXTS = {
   unknown: 'Algo ha fallado. Prueba otra vez.',
 } as const;
 
+/** Whether a sentence shown to a person says only that nothing answered. */
+export const saysNoConnection = (text: string): boolean => text === TEXTS.network || text === TEXTS.timeout;
+
 /**
  * Our database functions' own messages (`raise exception '…'` in
  * supabase/migrations), the ones a person can meet: in Spanish, with the kind
