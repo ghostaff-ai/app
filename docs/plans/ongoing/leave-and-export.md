@@ -1,8 +1,8 @@
 # Leaving Ghostaff: remove a member, export everything, close an organisation, delete an account
 
 **Priority:** high — blocks the first production release (Álvaro, 2026-12-23): the privacy draft promises it, Apple and Google Play require account deletion
-**Gate:** decision:Álvaro — turning on the deletion for good on beta (below); all that can be undone is built and on beta
-**Next:** a founder turns the deletion on on beta, and an agent proves it there on the test organisation with its date brought forward. The backend (#427, #429, #434) and the screens (#435, #436, #439, #443) are in; «Descargar todo» shows on beta only (`EXPORTS_READY`, `apps/mobile/lib/env.ts`)
+**Gate:** blocked:production's own steps, a founder's (below); everything is built and on beta, the deletion for good too
+**Next:** the founder's steps for production, and the screens tried on an iPhone and an Android phone. The deletion for good is on, on beta, since 2026-12-24 (#464). The backend (#427, #429, #434) and the screens (#435, #436, #439, #443) are in; «Descargar todo» shows on beta only (`EXPORTS_READY`, `apps/mobile/lib/env.ts`)
 
 ## Goal
 
@@ -107,7 +107,7 @@ The two tests above, checked by a second agent on 2026-12-23. Red when a table, 
 - **`close_organization(target_org, typed_name)`**: an owner; the name typed must match. Writes `organizations.closes_on` and tells the other owners. **`reopen_organization`**: any of its owners, until its deletion begins.
 - **While it closes nothing runs and nobody gets in.** Closing moves the members to `closing_members`, instead of the check in every function this plan first proposed: whatever asks who belongs to it says no by itself, and so will what is written later. Reopening puts them back with their agents and tasks. The tick's queries leave closing organisations out (`openOrgs.ts`), and no message, run or membership can be added to one. Tests sign in as an owner and walk every table, and walk every step of the tick. Runs under way are ended in the database, so the engine refuses whatever they ask from then on; the machine itself stops at its own time limit. Owners keep three things: see the date, export, reopen.
 - **Accounts stay connected but unused** in those days, so that reopening gives everything back; an owner who wants them out now disconnects first.
-- **On the day, `closedPurged`** (`apps/engine/src/purge.ts`), a step of the tick, off until a founder sets `CLOSINGS_BUCKET`. It can be repeated at any point: each part checks what is left and deletes it, and the database row goes last, so a failure half way never leaves something nobody can find. It starts by writing its slip.
+- **On the day, `closedPurged`** (`apps/engine/src/purge.ts`), a step of the tick, on where `CLOSINGS_BUCKET` is set (beta since 2026-12-24; not production). It can be repeated at any point: each part checks what is left and deletes it, and the database row goes last, so a failure half way never leaves something nobody can find. It starts by writing its slip.
   1. Outside grants revoked where the provider lets us (Google, Microsoft and Instagram don't: there the token is deleted and the person removes the access in their account). A failure is logged and doesn't block: the token is deleted next.
   2. Vault: every secret labelled `org_id=<org>` or named `org-<org>-`.
   3. Its folders in every bucket (`organisation_objects`), through the Storage API.
@@ -151,8 +151,8 @@ Only existing pieces: `ListSection`, `ListRow` with the red tone, `Field`, `Butt
 
 ## Not verified
 
-- **The deletion against the real services:** Google Cloud's service accounts, BigQuery, Secret Manager and the bucket for the slips have only been tried with stand-ins; the database, the files and the record store, for real on a local copy. Nor whether the engine's account has the roles for all of it.
-- **The deletion on beta** (slices 3 and 4), on an organisation and an account made for it: it waits for it to be turned on there.
+- **The deletion of what the test organisation didn't have:** a connected account revoked at its provider, an agent's Google Cloud account and its user in the record store. Those have only been tried with stand-ins (the record store's users, for real on a local copy). Listing the Google Cloud accounts works on beta; deleting one was not tried there.
+- **The record's repo gone from beta's store**, seen from outside: the store is only reachable by the engine, which goes on to the next step only when the store has confirmed it.
 - **The screens on an iPhone or an Android phone:** walked in the web app on beta, at a phone's width, not in the installed app. Signing in again with Google or Apple before deleting an account was read in code only.
 - Whether hosted Supabase writes `auth.audit_log_entries`, and whether we may delete from it.
 - **What a real session says after Google or Apple:** `delete_my_account` takes `otp` and `oauth`. The mailed code was tried against a real Auth; `oauth` was read in its source.
@@ -166,10 +166,12 @@ Known and left: invitations to an address the person changed before deleting the
 
 **Proven on beta (2026-12-23)**, in the web app with a test organisation and two test accounts: change a role, take someone out, leave, close, recover, delete an account and bring it back, each with its answer cut on the way back and asked again; the only owner refused until there is another; the last person's organisation closing and coming back with their account. The ZIP opens, a photo and a PDF come out of it byte for byte, and the links of the real downloads are in none of the project's logs.
 
+**The deletion for good, proven on beta (2026-12-24)**, on that organisation and those two accounts, their dates brought forward one at a time. Two ticks with the three closing and none due deleted nothing. Then the organisation went in one tick: its row and all that hung from it, two files, a secret added for this, its record and its usage rows. Each account went in one tick. No table and no usage row names any of the three any more, except the organisation's slip; the bucket has a slip for each. Of the other seven organisations and nine accounts nothing was missing: files, secrets, Google Cloud accounts, and rows in each table, counted before and after.
+
 ## Only a founder can do
 
 - **Before the app offers the export** in production: `bash scripts/setup-env.sh prod`, which keeps the export's links out of the request log, then `prod: true` in `EXPORTS_READY`. Done on beta.
-- **Turning on the deletion for good**, per environment, beta first: the same script (it makes the private bucket `<project>-closings` and lets the engine write in it), then `CLOSINGS_BUCKET=$P-closings` in `scripts/env.sh`. Until then what is closed stays closed and nothing is deleted.
+- **Turning on the deletion for good in production** (beta's is on): the same script (it makes the private bucket `<project>-closings` and lets the engine write in it), then `CLOSINGS_BUCKET=$P-closings` in `scripts/env.sh`. Until then what is closed stays closed and nothing is deleted.
 - **A Sign in with Apple key**, into the vault: without it, deleting an account doesn't cancel that sign-in (slice 4), and it is not built.
 - **The privacy text and the terms** reviewed by someone who knows the law, then published. The review also answers: may a name stay on what a person decided once their account is deleted, or does it become «Antiguo miembro» there too? That is `names_kept()`, and `decidedBy` on the cards in the chat.
 - **`ghostaff.ai/borrar-cuenta`** published.
