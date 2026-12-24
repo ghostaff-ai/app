@@ -1,8 +1,8 @@
 import { type LinkPreview, linkPreview } from '@ghostaff/shared/services';
-import * as WebBrowser from 'expo-web-browser';
 import { useEffect, useState } from 'react';
-import { Image, Platform, Pressable, Text, View } from 'react-native';
+import { Image, Pressable, Text, View } from 'react-native';
 import { useEngine } from '@/lib/hooks/useConnections';
+import { openLink } from '@/lib/openLink';
 import { usePalette } from '@/lib/theme';
 
 // A link's preview in its bubble, as in WhatsApp (docs/plans/ready/
@@ -29,12 +29,11 @@ export function LinkCard({ url, mine }: { url: string; mine: boolean }) {
     };
   }, [engine, url]);
   if (!preview || (!preview.title && !preview.description)) return null;
-  const open = () => (Platform.OS === 'web' ? window.open(url, '_blank', 'noopener') : void WebBrowser.openBrowserAsync(url));
   return (
     <Pressable
       accessibilityRole="link"
       accessibilityLabel={`${preview.title ?? preview.site}, ${preview.site}`}
-      onPress={open}
+      onPress={() => openLink(url)}
       className="mb-1 overflow-hidden rounded-lg"
       // As wide as the bubble's text, and never narrower than a readable card.
       style={{ backgroundColor: mine ? c.mineSunk : 'rgba(0,0,0,0.05)', alignSelf: 'stretch', minWidth: 220 }}

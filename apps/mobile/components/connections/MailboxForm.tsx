@@ -1,14 +1,14 @@
 import { MAIL_PROVIDER_GUIDES, mailAddress, type MailProvider, type MailServerLookup } from '@ghostaff/shared';
 import { connectMailbox, EngineError, findMailServer } from '@ghostaff/shared/services';
 import { router } from 'expo-router';
-import * as WebBrowser from 'expo-web-browser';
 import { useEffect, useState } from 'react';
-import { Platform, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 import { Icon, LockSimple } from '@/components/icons';
 import { Button, ErrorText, Field } from '@/components/ui';
 import { accountErrorMessage } from '@/lib/connections';
 import { success } from '@/lib/haptics';
 import { useEngine } from '@/lib/hooks/useConnections';
+import { openLink } from '@/lib/openLink';
 import { usePalette } from '@/lib/theme';
 
 // Connecting one mailbox (docs/plans/ongoing/mail-from-direccion.md): Conexiones › Correo, and the card an agent
@@ -152,7 +152,7 @@ export function MailboxForm({
               <Text className="text-base leading-[22px] text-ink">{guide.steps}</Text>
               {guide.link ? (
                 <View className="mt-3 self-start">
-                  <Button label={guide.link.label} variant="secondary" size="small" onPress={() => void openLink(guide.link!.url)} />
+                  <Button label={guide.link.label} variant="secondary" size="small" onPress={() => openLink(guide.link!.url)} />
                 </View>
               ) : null}
             </View>
@@ -202,5 +202,3 @@ export function MailboxForm({
     </View>
   );
 }
-
-const openLink = (url: string) => (Platform.OS === 'web' ? window.open(url, '_blank', 'noopener') : WebBrowser.openBrowserAsync(url));
