@@ -69,11 +69,13 @@ function update(task: MirroredTask, found: CodePlan | undefined, evidence: PlanE
   const moved = stage !== task.source.stage;
   // An idea is never read, so what it is called is not known: its task keeps its title.
   const renamed = found !== undefined && found.stage !== 'ideas' && found.title !== task.title;
-  // Retiring a plan whose code was written was its review: the task is done the day that code reached beta.
-  const closes = !found && task.state !== 'done' && !!evidence?.lastCommitDay;
+  // Retiring a plan whose code was written was its review: the task is done the day that code reached beta. One
+  // done before that code's last commit is done again, on the new day.
+  const last = evidence?.lastCommitDay;
+  const closes = !found && !!last && (task.state !== 'done' || (task.done !== null && last > task.done));
   if (!moved && !renamed && !closes) return null;
-  // Evidence wins over the folder (the wake puts a task en marcha while its plan is still in ready/): only a move
-  // to ongoing/ changes a state, and never a done task's.
+  // Evidence wins over the folder (the wake puts a task en marcha while its plan is still in ready/): of the folders,
+  // only a move to ongoing/ changes a state, and never a done task's.
   const starts = moved && stage === 'ongoing' && task.state === 'todo';
   return {
     ...(renamed && { title: found.title }),

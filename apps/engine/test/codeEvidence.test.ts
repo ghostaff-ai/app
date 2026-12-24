@@ -8,7 +8,6 @@ import type { MirroredTask } from '../src/codePlans';
 // roads to beta apply to it and when it got there, and what that says about the task's state.
 
 const PLANS_DIR = 'docs/plans';
-const TODAY = '2026-12-24';
 
 const files = (...paths: string[]): CodeCommit['files'] => paths.map((path) => ({ path, previous: null }));
 const links = (...paths: string[]) => commitLinks(files(...paths), PLANS_DIR);
@@ -95,6 +94,12 @@ describe('reachedRoad', () => {
     expect(reachedRoad([run(1, 'a'), run(3, 'c'), run(2, 'b')], stored)).toEqual(run(3, 'c'));
   });
 
+  it('takes the run that completed last, though its sha is behind the other’s', () => {
+    const behind = run(2, 'a', { at: '2026-12-22T10:00:00Z' });
+    const ahead = run(1, 'c', { at: '2026-12-21T10:00:00Z' });
+    expect(reachedRoad([ahead, behind], stored)).toEqual(behind);
+  });
+
   it('passes over a run that did not succeed', () => {
     expect(reachedRoad([run(1, 'a'), run(2, 'b', { conclusion: 'failure' }), run(3, 'c', { conclusion: null })], stored)).toEqual(run(1, 'a'));
   });
@@ -116,23 +121,24 @@ describe('reachedRoad', () => {
 });
 
 describe('inBeta', () => {
+  const WALKED = '2026-12-24T09:00:00Z';
   const reached = new Map([
     ['engine', { seq: 5, at: '2026-12-20T10:00:00Z' }],
     ['app', { seq: 7, at: '2026-12-22T10:00:00Z' }],
   ]);
 
   it('is when the last of its roads reached it, at its commit or a later one', () => {
-    expect(inBeta({ seq: 5, roads: ['app', 'engine'] }, reached)).toBe('2026-12-22T10:00:00Z');
-    expect(inBeta({ seq: 4, roads: ['engine'] }, reached)).toBe('2026-12-20T10:00:00Z');
+    expect(inBeta({ seq: 5, roads: ['app', 'engine'] }, reached, WALKED)).toBe('2026-12-22T10:00:00Z');
+    expect(inBeta({ seq: 4, roads: ['engine'] }, reached, WALKED)).toBe('2026-12-20T10:00:00Z');
   });
 
   it('is null while one of its roads is behind it or was never reached', () => {
-    expect(inBeta({ seq: 6, roads: ['engine', 'app'] }, reached)).toBeNull();
-    expect(inBeta({ seq: 1, roads: ['engine', 'web'] }, reached)).toBeNull();
+    expect(inBeta({ seq: 6, roads: ['engine', 'app'] }, reached, WALKED)).toBeNull();
+    expect(inBeta({ seq: 1, roads: ['engine', 'web'] }, reached, WALKED)).toBeNull();
   });
 
-  it('gives no day for a commit no road applies to, which the walk dates', () => {
-    expect(inBeta({ seq: 1, roads: [] }, reached)).toBeNull();
+  it('is when it was walked for a commit no road applies to', () => {
+    expect(inBeta({ seq: 9, roads: [] }, reached, WALKED)).toBe(WALKED);
   });
 });
 
@@ -142,7 +148,7 @@ const task = (name: string, over: Partial<MirroredTask> & { stage?: MirroredTask
   return { id: name, title: `Plan ${name}`, state: 'todo', done: null, source: { repo: REPO, plan: name, stage }, ...rest };
 };
 const proof = (over: Partial<PlanEvidence> = {}): PlanEvidence => ({ lastCommitDay: null, reachedDay: null, openPull: false, ...over });
-const changes = (tasks: MirroredTask[], evidence: Record<string, PlanEvidence>) => evidenceChanges(tasks, new Map(Object.entries(evidence)), TODAY);
+const changes = (tasks: MirroredTask[], evidence: Record<string, PlanEvidence>) => evidenceChanges(tasks, new Map(Object.entries(evidence)));
 
 describe('evidenceChanges', () => {
   it('starts a todo task with a linked commit, its plan still in ready/', () => {

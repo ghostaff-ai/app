@@ -51,6 +51,7 @@ export function roadsFor(files: CodeCommit['files'], roads: PlanSourceRoad[]): s
 export interface RoadRun {
   id: number;
   sha: string;
+  /** When the run completed: GitHub's `updated_at` of a completed run. */
   at: string;
   conclusion: string | null;
   /** For a road with `job`, the run's jobs whose name starts with it; null for a road the whole run proves. */
@@ -64,7 +65,7 @@ function proves(run: RoadRun): boolean {
 }
 
 /**
- * The newest run that proves a road on a stored commit (`seqOf` gives its place on the branch): one on a sha that
+ * The last completed run that proves a road on a stored commit (`seqOf` gives its place on the branch): one on a sha that
  * was not walked says nothing of where the branch got to.
  */
 export function reachedRoad(runs: RoadRun[], seqOf: (sha: string) => number | null): RoadRun | null {
@@ -74,9 +75,10 @@ export function reachedRoad(runs: RoadRun[], seqOf: (sha: string) => number | nu
 
 /**
  * When a commit reached beta: the latest `at` of its roads, once each was reached at it or at a later commit; null
- * until then. A commit no road applies to is null too: nothing deploys it, so whoever walks it dates it.
+ * until then. A commit no road applies to is in beta from `walkedAt`, when it was walked: nothing deploys it.
  */
-export function inBeta(commit: { seq: number; roads: string[] }, reached: ReadonlyMap<string, { seq: number; at: string }>): string | null {
+export function inBeta(commit: { seq: number; roads: string[] }, reached: ReadonlyMap<string, { seq: number; at: string }>, walkedAt: string): string | null {
+  if (!commit.roads.length) return walkedAt;
   let latest: string | null = null;
   for (const road of commit.roads) {
     const got = reached.get(road);
@@ -99,9 +101,9 @@ export interface PlanEvidence {
 /**
  * The task files the linked code of one repo changes, in the order of the plans' names: a todo task with a linked
  * commit or open pull request starts, and a done one with a commit of a later day is reopened. Nothing is demoted,
- * and a retired task is left to the mirror. `evidence` is by plan name. No rule dates anything with today.
+ * and a retired task is left to the mirror. `evidence` is by plan name.
  */
-export function evidenceChanges(tasks: MirroredTask[], evidence: ReadonlyMap<string, PlanEvidence>, _today: string): MirrorChange[] {
+export function evidenceChanges(tasks: MirroredTask[], evidence: ReadonlyMap<string, PlanEvidence>): MirrorChange[] {
   const sorted = [...tasks].sort((a, b) => compare(a.source.plan, b.source.plan) || compare(a.id, b.id));
   return sorted.flatMap((task): MirrorChange[] => {
     const found = evidence.get(task.source.plan);

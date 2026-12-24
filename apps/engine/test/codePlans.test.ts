@@ -130,10 +130,24 @@ describe('mirrorChanges', () => {
     expect(mirrorWith([], [task('x', { stage: 'retirado' })], { lastCommitDay: '2026-12-20' })).toEqual([{ kind: 'update', id: 'x', file: { state: 'done', done: TODAY } }]);
   });
 
-  it('keeps the day of a task already done whose plan is gone', () => {
+  it('keeps the day of a done task whose plan is gone with no commit of a later day', () => {
+    const done = { state: 'done' as const, done: '2026-12-20' };
+    for (const lastCommitDay of ['2026-12-20', '2026-12-19']) {
+      expect(mirrorWith([], [task('x', { stage: 'ongoing', ...done })], { lastCommitDay })).toEqual([{ kind: 'update', id: 'x', file: { source: { repo: REPO, plan: 'x', stage: 'retirado' } } }]);
+      expect(mirrorWith([], [task('x', { stage: 'retirado', ...done })], { lastCommitDay })).toEqual([]);
+    }
+    expect(mirrorWith([], [task('x', { stage: 'retirado', state: 'done' })], { lastCommitDay: '2026-12-21' })).toEqual([]);
+  });
+
+  it('moves the day of a done task whose plan is gone with a commit of a later day', () => {
     const done = { state: 'done' as const, done: '2026-12-01' };
-    expect(mirrorWith([], [task('x', { stage: 'ongoing', ...done })], { lastCommitDay: '2026-12-20' })).toEqual([{ kind: 'update', id: 'x', file: { source: { repo: REPO, plan: 'x', stage: 'retirado' } } }]);
-    expect(mirrorWith([], [task('x', { stage: 'retirado', ...done })], { lastCommitDay: '2026-12-20' })).toEqual([]);
+    const evidence = { lastCommitDay: '2026-12-20', reachedDay: '2026-12-21' };
+    expect(mirrorWith([], [task('x', { stage: 'ongoing', ...done })], evidence)).toEqual([
+      { kind: 'update', id: 'x', file: { source: { repo: REPO, plan: 'x', stage: 'retirado' }, state: 'done', done: '2026-12-21' } },
+    ]);
+    expect(mirrorWith([], [task('x', { stage: 'retirado', ...done })], { lastCommitDay: '2026-12-20' })).toEqual([{ kind: 'update', id: 'x', file: { state: 'done', done: TODAY } }]);
+    // Once moved, the same evidence moves it no more.
+    expect(mirrorWith([], [task('x', { stage: 'retirado', state: 'done', done: '2026-12-21' })], evidence)).toEqual([]);
   });
 
   it('closes no task whose plan is gone with only an open pull request', () => {
