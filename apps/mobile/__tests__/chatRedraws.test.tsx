@@ -42,9 +42,10 @@ const msg = (n: number, over: Partial<ChatMessage> = {}): ChatMessage =>
   ({ id: `m${n}`, threadId: 't', authorKind: 'person', authorUserId: 'bea', authorAgentId: null, authorName: 'Bea', parts: [{ type: 'text', text: `mensaje ${n}` }], state: 'done', steps: [], createdAt: new Date(Date.parse('2026-12-07T10:00:00Z') + n * 1000).toISOString(), ...over }) as ChatMessage;
 const reply = (text: string, over: Partial<ChatMessage> = {}) =>
   msg(50, { id: 'reply', authorKind: 'agent', authorUserId: null, authorAgentId: 'dir', authorName: 'Dirección', state: 'working', parts: [{ type: 'text', text }], ...over });
-const mockHistory = [msg(1), msg(2, { authorUserId: 'ana', authorName: 'Ana' }), msg(3, { authorKind: 'agent', authorUserId: null, authorAgentId: 'dir', authorName: 'Dirección' }), msg(4)];
+let mockHistory = [msg(1), msg(2, { authorUserId: 'ana', authorName: 'Ana' }), msg(3, { authorKind: 'agent', authorUserId: null, authorAgentId: 'dir', authorName: 'Dirección' }), msg(4)];
 
 let mockArrives: (m: ChatMessage) => void = () => {};
+let mockLive: () => void = () => {};
 let mockReacts: (r: Reaction, removed: boolean) => void = () => {};
 let mockTypes: (others: { userId: string; name: string; kind: string }[]) => void = () => {};
 jest.mock('@/lib/supabase', () => ({ supabase: {} }));
@@ -80,7 +81,8 @@ jest.mock('@ghostaff/shared/services', () => ({
     listWaysIn: async () => [],
     offerInterview: async () => {},
     getThread: async () => ({ id: 't', agentId: 'dir', kind: 'agent', pinnedMessage: null }),
-    listMessages: async () => mockHistory,
+    // A copy each time, as each answer of the database is.
+    listMessages: async () => structuredClone(mockHistory),
     myReadMark: async () => null,
     markThreadRead: async () => {},
     readByAllUntil: async () => '2026-12-08T10:00:00Z',
@@ -89,8 +91,9 @@ jest.mock('@ghostaff/shared/services', () => ({
       mockReacts = on;
       return () => {};
     },
-    subscribeToThread: (_c: unknown, _t: string, on: typeof mockArrives) => {
+    subscribeToThread: (_c: unknown, _t: string, on: typeof mockArrives, live: () => void) => {
       mockArrives = on;
+      mockLive = live;
       return () => {};
     },
     joinTyping: (_c: unknown, _t: string, _me: unknown, on: typeof mockTypes) => {
@@ -123,6 +126,22 @@ describe.each([
     const dock = screen.getByTestId('chat-dock');
     for (const height of [60, 90, 120]) await act(async () => dock.props.onLayout({ nativeEvent: { layout: { height } } }));
     expect(mockDrawn).not.toHaveBeenCalled();
+  });
+
+  it('nothing when it is read again and nothing changed', async () => {
+    await open();
+    await act(async () => mockLive());
+    await act(async () => mockArrives(structuredClone(mockHistory[0]!)));
+    expect(mockDrawn).not.toHaveBeenCalled();
+  });
+
+  it('only the message edited meanwhile, when it is read again', async () => {
+    await open();
+    const before = mockHistory;
+    mockHistory = before.map((m) => (m.id === 'm1' ? { ...m, parts: [{ type: 'text', text: 'mensaje 1 bis' }], editedAt: '2026-12-07T11:00:00Z' } : m));
+    await act(async () => mockLive());
+    mockHistory = before;
+    expect(mockDrawn.mock.calls.map(([label]) => label)).toEqual([expect.stringMatching(/^Bea: mensaje 1 bis/)]);
   });
 
   it('only the reply, while it is written', async () => {

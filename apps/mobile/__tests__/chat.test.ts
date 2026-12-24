@@ -1,6 +1,6 @@
 import type { Agent, ChatMessage, ChatThread } from '@ghostaff/shared';
 import { chatRows, plainLine, dayLabel, emojiOnly, firstSentence, generalChat, generalLastLine, groupSubtitle, noteLength, PERSON_COLOURS, personColour, personNameColour, shortTime, showAuthors, silencedFor, timeOf } from '@/lib/chat';
-import { addMessage } from '@/lib/hooks/useChat';
+import { addMessage, merge } from '@/lib/hooks/useChat';
 
 const agent = (id: string, ghost: Agent['ghost'], isMain = ghost === 'secretaria'): Agent => ({
   id,
@@ -76,6 +76,44 @@ describe('the chat rules', () => {
     list = addMessage(list, w('Hola, Ana.', 'done'));
     list = addMessage(list, w('Hola, Ana. Y m')); // a working copy after it finished
     expect(list[0]?.state).toBe('done');
+  });
+
+  describe('a page read again', () => {
+    const at = (id: string, createdAt: string, over: Partial<ChatMessage> = {}): ChatMessage => ({ ...msg(id, 'ana', createdAt), ...over });
+    const text = (t: string) => [{ type: 'text' as const, text: t }];
+    const a = at('a', '2026-11-18T10:00:00+00:00');
+    const b = at('b', '2026-11-18T10:00:00.001+00:00');
+    const c = at('c', '2026-11-18T10:01:00+00:00');
+    const twin = at('twin', '2026-11-18T10:01:00+00:00');
+    const writing = at('w', '2026-11-18T10:02:00+00:00', { state: 'working', parts: text('Hola, ') });
+
+    // As a page, or one by one as Realtime brings them: the same chat.
+    it.each<[string, ChatMessage[], ChatMessage[], string[]]>([
+      ['into an empty chat', [a, b, c], [], ['a', 'b', 'c']],
+      ['over what the phone kept', [a, b, c], [b, c], ['a', 'b', 'c']],
+      ['out of order', [c, a, b], [], ['a', 'b', 'c']],
+      ['with two of the same instant', [a, c, twin], [twin], ['a', 'twin', 'c']],
+      ['with an older copy of a reply being written', [{ ...writing, parts: text('Ho') }], [a, writing], ['a', 'w']],
+      ['with more of it', [{ ...writing, parts: text('Hola, Ana') }], [a, writing], ['a', 'w']],
+      ['with it finished', [{ ...writing, state: 'done', parts: text('Hola') }], [a, writing], ['a', 'w']],
+      ['with a working copy once it finished', [writing], [a, { ...writing, state: 'done' }], ['a', 'w']],
+      ['with an edit', [{ ...a, parts: text('otra cosa'), editedAt: '2026-11-18T11:00:00Z' }], [a, b], ['a', 'b']],
+    ])('gives the same list as one by one: %s', (_name, page, live, ids) => {
+      const list = merge(page, live);
+      expect(list.map((m) => m.id)).toEqual(ids);
+      expect(list).toEqual(page.reduce(addMessage, live));
+    });
+
+    it('is the very list there was when nothing changed, and the very messages that did not change', () => {
+      const live = [a, b, writing];
+      expect(merge(structuredClone(live), live)).toBe(live);
+      expect(addMessage(live, structuredClone(b))).toBe(live);
+      const next = merge(structuredClone([a, { ...b, parts: text('otra') }, writing, c]), live);
+      expect([next[0], next[3]]).toEqual([a, writing]);
+      expect(next[0]).toBe(a);
+      expect(next[3]).toBe(writing);
+      expect(next[1]!.parts).toEqual(text('otra'));
+    });
   });
 
   it('shows General once there are two people, with a voice note as its length, not its transcript', () => {

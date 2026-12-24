@@ -90,6 +90,34 @@ describe('useThread marks read only while seen', () => {
     expect(mockMark).toHaveBeenCalledTimes(1);
   });
 
+  it('marks a reply as it starts and as it ends, not at each piece of it', async () => {
+    await renderHook(() => useThread('t1'));
+    await settle();
+    mockMark.mockClear();
+    const piece = (text: string, over: Partial<ChatMessage> = {}) => act(async () => mockOnMessage({ ...reply, state: 'working', parts: [{ type: 'text', text }], ...over }));
+    await piece('Voy');
+    expect(mockMark).toHaveBeenCalledTimes(1);
+    await piece('Voy a');
+    await piece('Voy a mirarlo');
+    expect(mockMark).toHaveBeenCalledTimes(1);
+    await piece('Voy a mirarlo.', { state: 'done' });
+    expect(mockMark).toHaveBeenCalledTimes(2);
+    await piece('Lo he mirado.', { state: 'done', editedAt: '2026-11-25T10:05:00Z' });
+    expect(mockMark).toHaveBeenCalledTimes(3);
+  });
+
+  it.each<[string, Partial<ChatMessage>]>([
+    ['fails', { state: 'failed' }],
+    ['is stopped', { state: 'done', stoppedAt: '2026-11-25T10:00:05Z' }],
+  ])('marks a reply that %s', async (_how, end) => {
+    await renderHook(() => useThread('t1'));
+    await settle();
+    await act(async () => mockOnMessage({ ...reply, state: 'working' }));
+    mockMark.mockClear();
+    await act(async () => mockOnMessage({ ...reply, ...end }));
+    expect(mockMark).toHaveBeenCalledTimes(1);
+  });
+
   it("doesn't mark read a reply that arrives in the background, and marks it once back", async () => {
     await renderHook(() => useThread('t1'));
     await settle();

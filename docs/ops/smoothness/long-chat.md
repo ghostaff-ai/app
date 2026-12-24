@@ -17,6 +17,16 @@ Some 19 messages are mounted at a time. How many message draws each step cost, i
 | Five reactions arrive | 120 | 5 | 121–128 → 29 ms |
 | Scroll 18 000 px up | 94 | 94 (each is new) | the same |
 
+Reading the chat again when nothing changed (2026-12-24, counted in the tests, timed in Node): it happens as the chat goes
+live and six times after each message sent.
+
+| Step | Before | After |
+|---|---|---|
+| Messages drawn again | all on screen, 19–20 | 0 |
+| Messages asked for, opening it | 900 (three reads of 300) | 380 |
+| Messages asked for, after one is sent | 1 800 | 240 |
+| Putting the first 300 in the list | 12 ms | 0.1 ms |
+
 And what scrolling downloads, with a photo in ten messages (442 kB each):
 
 | Step | Before | After |
@@ -41,6 +51,9 @@ pictures could tell it was the same photo.
 - The cards' controls go only to messages with such a card (`cardControls`).
 - Every picture's link is kept 50 of its 60 minutes and shared by all who draw it (`lib/links.ts`): the chat's photos,
   quotes, Archivos, covers and faces. It is forgotten on signing out, and asked again if it ran out on screen.
+- A message read again that says the same stays the very object it was (`merge` in `useChat.ts`), and only the first
+  read and those after a dropped connection ask for the whole page: the rest ask for the newest 40, and for the page
+  when the oldest of those isn't on screen (`__tests__/useThreadCatchUp.test.tsx`).
 - `__tests__/chatRedraws.test.tsx` mounts both screens and fails if any of that breaks.
 
 ## What still costs most
