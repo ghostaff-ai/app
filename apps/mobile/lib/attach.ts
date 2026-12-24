@@ -1,5 +1,5 @@
 import * as DocumentPicker from 'expo-document-picker';
-import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
+import { ImageManipulator, type ImageResult, SaveFormat } from 'expo-image-manipulator';
 import * as ImagePicker from 'expo-image-picker';
 import { Platform } from 'react-native';
 
@@ -32,17 +32,24 @@ async function blobOf(uri: string): Promise<Blob> {
   return (await fetch(uri)).blob();
 }
 
+/** A photo as a JPEG in one render, shrunk as it is read (on the web a full-size render freezes the page). */
+async function shrunk(uri: string): Promise<ImageResult> {
+  const context = ImageManipulator.manipulate(uri, { maxWidth: PHOTO_LONG_SIDE, maxHeight: PHOTO_LONG_SIDE });
+  try {
+    const image = await context.renderAsync();
+    try {
+      return await image.saveAsync({ format: SaveFormat.JPEG, compress: PHOTO_QUALITY });
+    } finally {
+      image.release();
+    }
+  } finally {
+    context.release();
+  }
+}
+
 /** A photo shrunk and saved as JPEG. */
 export async function readyPhoto(uri: string, n: number): Promise<ReadyFile> {
-  const original = await ImageManipulator.manipulate(uri).renderAsync();
-  const { width, height } = original;
-  const image =
-    Math.max(width, height) > PHOTO_LONG_SIDE
-      ? await ImageManipulator.manipulate(original)
-          .resize(width >= height ? { width: PHOTO_LONG_SIDE } : { height: PHOTO_LONG_SIDE })
-          .renderAsync()
-      : original;
-  const saved = await image.saveAsync({ format: SaveFormat.JPEG, compress: PHOTO_QUALITY });
+  const saved = await shrunk(uri);
   const stamp = new Date().toISOString().slice(0, 19).replace(/[-:T]/g, '');
   return { data: await blobOf(saved.uri), mediaType: 'image/jpeg', name: `foto-${stamp}${n ? `-${n + 1}` : ''}.jpg`, uri: Platform.OS === 'web' ? undefined : saved.uri, width: saved.width, height: saved.height };
 }
