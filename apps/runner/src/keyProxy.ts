@@ -351,6 +351,8 @@ export async function holdKeys(o: {
       no_proxy: direct,
       // node's own fetch reads neither the proxy nor the machine's authorities unless told; Python's requests and httpx bring a list of their own.
       NODE_USE_ENV_PROXY: '1',
+      // That makes node 22 warn «EnvHttpProxyAgent is experimental» in every command's output, which the agent reads.
+      NODE_NO_WARNINGS: '1',
       NODE_EXTRA_CA_CERTS: trusted.authority,
       SSL_CERT_FILE: trusted.bundle,
       REQUESTS_CA_BUNDLE: trusted.bundle,
