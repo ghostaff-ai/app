@@ -73,7 +73,7 @@ jest.mock('@/lib/hooks/useConnections', () => {
   const engine = { url: 'http://engine', token: async () => 't' };
   return { useEngine: () => engine };
 });
-jest.mock('@/lib/avatars', () => ({ useAvatars: () => ({ pathOf: () => null }), usePhotoUrl: () => null }));
+jest.mock('@/lib/avatars', () => ({ useAvatars: () => ({ pathOf: () => null }), usePhoto: () => ({ url: null, failed: () => {} }) }));
 jest.mock('react-native-safe-area-context', () => ({ ...jest.requireActual('react-native-safe-area-context'), useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }) }));
 jest.mock('@/lib/format', () => ({ ...jest.requireActual('@/lib/format'), todayIso: () => '2026-12-18' }));
 

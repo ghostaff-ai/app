@@ -13,7 +13,7 @@ jest.mock('expo-router', () => ({ Link: jest.requireActual('../test/routerLink')
 jest.mock('@/lib/supabase', () => ({ supabase: {} }));
 jest.mock('react-native-safe-area-context', () => ({ useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }) }));
 jest.mock('@ghostaff/shared/services', () => require('@/test/fakeServices').fakeServices({}));
-jest.mock('@/lib/avatars', () => ({ usePhotoUrl: (path: string | null) => (path ? `https://photos/${path}` : null), useAvatars: () => ({ pathOf: () => null }) }));
+jest.mock('@/lib/avatars', () => ({ usePhoto: (path: string | null) => ({ url: path ? `https://photos/${path}` : null, failed: () => {} }), useAvatars: () => ({ pathOf: () => null }) }));
 let mockProfile: { fullName: string | null; avatarPath: string | null } | null = null;
 jest.mock('@/lib/profile/ProfileContext', () => ({ useProfile: () => ({ profile: mockProfile }) }));
 jest.mock('@/lib/auth/AuthContext', () => ({ useAuth: () => ({ session: { user: { email: 'jaime@example.com' } } }) }));

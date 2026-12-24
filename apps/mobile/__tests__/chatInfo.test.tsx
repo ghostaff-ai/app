@@ -32,7 +32,7 @@ jest.mock('@/lib/hooks/useChat', () => ({
     error: mockFail.members ?? null,
   }),
 }));
-jest.mock('@/lib/avatars', () => ({ useAvatars: () => ({ pathOf: () => null }), usePhotoUrl: () => null }));
+jest.mock('@/lib/avatars', () => ({ useAvatars: () => ({ pathOf: () => null }), usePhoto: () => ({ url: null, failed: () => {} }) }));
 jest.mock('@/lib/supabase', () => ({ supabase: {} }));
 // isMainAgent lives in settings.ts, which loads after the fake is asked for: given here.
 jest.mock('@ghostaff/shared/services', () => ({

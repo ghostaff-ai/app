@@ -1,11 +1,13 @@
 import { avatarUrl, fileUrl } from '@ghostaff/shared/services';
 import { useCallback, useEffect, useState } from 'react';
-import { onForget } from './cache';
+import { onForget, readCache, writeCache } from './cache';
 import { supabase } from './supabase';
 
 // The links pictures are drawn from: faces, a chat's photos, covers. The buckets are private, so each is signed for
 // an hour, with a new token every time: asked again, the same picture is a new address, and the phone and the browser
-// download it again. So a link is kept 50 of its 60 minutes and every place that draws the picture shares it.
+// download it again. So a link is kept 50 of its 60 minutes and every place that draws the picture shares it, also after
+// the app is opened again: they stay on the phone as one entry of the signed-in person's cache (cache.ts).
+// A link opens its picture for whoever holds it, so it is never logged.
 // Audio isn't here: it is read as it plays, so its link has to last as long as the listening (lib/player.tsx).
 
 const SIGN = { avatars: avatarUrl, documents: fileUrl };
@@ -15,20 +17,59 @@ const KEEP_MS = 50 * 60_000;
 /** A link this new that doesn't open hasn't expired: another wouldn't open either. */
 const NEW_MS = 60_000;
 
-const links = new Map<string, { url: string; at: number }>();
+/** The links kept on the phone, as one entry: the newest, so a long scroll through photos can't fill it. */
+const STORED = 'signedLinks';
+const MAX_STORED = 100;
+/** A screen signs many at once: they are written together, this long after the first. */
+const WRITE_MS = 1000;
+
+type Link = { url: string; at: number };
+const links = new Map<string, Link>();
 const inFlight = new Map<string, Promise<string>>();
 
 const keyOf = (bucket: PictureBucket, path: string) => `${bucket}/${path}`;
 
+/** Not one signed «later» either: the phone's clock was put back, and its age can't be told. */
+function lasts({ at }: Link): boolean {
+  const age = Date.now() - at;
+  return age >= 0 && age < KEEP_MS;
+}
+
 function kept(key: string): string | null {
   const hit = links.get(key);
-  return hit && Date.now() - hit.at < KEEP_MS ? hit.url : null;
+  return hit && lasts(hit) ? hit.url : null;
+}
+
+let loading: Promise<void> | null = null;
+let writing: ReturnType<typeof setTimeout> | null = null;
+
+/** The links the phone kept from before the app was opened, read once for whoever is signed in. */
+function loadKept(): Promise<void> {
+  if (loading) return loading;
+  const mine: Promise<void> = readCache<Record<string, Link>>(STORED).then((stored) => {
+    // Someone else signed in, or this person left, while it was read.
+    if (loading !== mine) return;
+    for (const [key, link] of Object.entries(stored ?? {})) if (lasts(link)) links.set(key, link);
+  });
+  loading = mine;
+  return mine;
+}
+
+function keepOnPhone(): void {
+  writing ??= setTimeout(() => {
+    writing = null;
+    const newest = [...links].filter(([, link]) => lasts(link)).sort(([, a], [, b]) => b.at - a.at);
+    writeCache(STORED, Object.fromEntries(newest.slice(0, MAX_STORED)));
+  }, WRITE_MS);
 }
 
 // Whose links they are goes with who is signed in (cache.ts): what was asked for before isn't kept when it arrives.
 onForget(() => {
   links.clear();
   inFlight.clear();
+  loading = null;
+  if (writing) clearTimeout(writing);
+  writing = null;
 });
 
 /** A picture's link: the one kept, else a new one, asked once however many places want it at the same time. */
@@ -38,9 +79,15 @@ export function signedLink(bucket: PictureBucket, path: string): Promise<string>
   if (url) return Promise.resolve(url);
   const running = inFlight.get(key);
   if (running) return running;
-  const asked = SIGN[bucket](supabase, path)
-    .then((signed) => {
-      if (inFlight.get(key) === asked) links.set(key, { url: signed, at: Date.now() });
+  const asked: Promise<string> = loadKept()
+    .then(async () => {
+      const stored = inFlight.get(key) === asked ? kept(key) : null;
+      if (stored) return stored;
+      const signed = await SIGN[bucket](supabase, path);
+      if (inFlight.get(key) === asked) {
+        links.set(key, { url: signed, at: Date.now() });
+        keepOnPhone();
+      }
       return signed;
     })
     .finally(() => {
