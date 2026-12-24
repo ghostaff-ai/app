@@ -39,6 +39,7 @@
     "e2e:avd": "bash scripts/e2e/android.sh avd",
     "e2e:build": "bash scripts/e2e/android.sh build",
     "e2e": "bash scripts/e2e/android.sh test",
+    "e2e:covered-chat": "bash scripts/lib/stack-lock.sh covered-chat node scripts/e2e/covered-chat.mjs",
     "e2e:google": "bash scripts/e2e/android.sh test .maestro/flows/google"
   },
   "devDependencies": {
