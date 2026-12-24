@@ -842,3 +842,26 @@ pillow there is some noise too».
   the middle of the neck. 8 and 22 degrees are on the page.
 - **Travel pillow**: smoothed 80 times instead of 40. Making its surface again (a voxel
   remesh) left specks along its side.
+
+## Round 22: the rosette even, three parts smoother (2026-12-24)
+
+Álvaro: «could we edit the sash pls the lower part of the flower doesnt look as good as the top
+petals. the jacket needs to be smoothed. also the lab coat. also the travel pillow».
+
+- **Sash**: Tripo crushed the rosette's lower petals into the band. The petals' front layer
+  (between the round middle and 13 cm out, at most 5 cm behind the middle's top) is made again
+  as the upper half mirrored onto the lower (`petals` in `rigid`, `even_petals`). The middle,
+  the band and the tails behind are left as they are. Repeating one top petal round the circle
+  left jagged slivers where the copies met.
+- **Jacket**: smoothed 25 times instead of 12. 45 began to show a lump at the hem.
+- **Lab coat**: left as round 21 made it. Smoothed (15 and 35 times) and pushed back out of the
+  body, the preview took away its left sleeve's dents, but in the creator's detailed fit the
+  sleeves shrank into the arms and crumpled when pushed back out.
+- `polish` on a worn part is given for 20,000 triangles, as the preview fits it, and is scaled
+  by the part's own count (never below what is given): smoothing spreads about one edge a round,
+  so the creator's detailed fit, which is what the jacket and the pillow are cut from, kept noise
+  the preview had smoothed away.
+- The jacket's and lab coat's left sleeve still have dents with specks where the arm meets them.
+  They don't come from the jacket's surface, which is smoothed as much as the preview's. They
+  come back after smoothing, where the dense detailed arm meets the sleeve.
+- **Travel pillow**: smoothed 160 times instead of 80. 300 began to thin it.
