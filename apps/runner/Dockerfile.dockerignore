@@ -1,0 +1,16 @@
+# What the runner's image leaves out, read by docker instead of the root's .dockerignore, and by
+# scripts/deploy-runner.sh: a change to any of this deploys no new image. Plain paths and globs only, no `!`.
+# The root's, whole:
+**/node_modules
+**/.env
+**/.env.*
+.git
+.claude
+secrets
+apps/mobile
+supabase
+**/test
+# The parts of shared the runner never loads (apps/runner/test/image.test.ts holds it), and that change most.
+packages/shared/src/services
+packages/shared/src/record
+packages/shared/src/health
