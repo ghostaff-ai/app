@@ -211,7 +211,7 @@ export function ChatList({
             <View className={item.key === flash ? 'bg-sunk' : ''}>{renderMessage(item, ticksOf(item.message))}</View>
           )
         }
-        estimatedItemSize={64}
+        estimatedItemSize={115}
         extraData={listExtra}
         alignItemsAtEnd
         initialScrollAtEnd
