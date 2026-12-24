@@ -79,7 +79,7 @@ async function mirroredAt(deps: PlanDeps, record: RecordRepo, at: PlanAt, source
       continue;
     }
     if (task.source?.repo !== source.repo) continue;
-    tasks.push({ id, source: task.source, state: task.state, title: task.title });
+    tasks.push({ id, source: task.source, state: task.state, title: task.title, done: task.done });
     raws.set(id, raw);
   }
   return { tasks, raws, held };
@@ -101,6 +101,8 @@ export async function mirrorSource(deps: PlanDeps, record: RecordRepo, code: Rec
       await at.ids('task'),
       today(deps),
       source.repo,
+      // No code is read yet, so no plan has evidence.
+      new Map(),
     );
     for (const c of changes) {
       const raw = c.kind === 'create' ? null : raws.get(c.id);

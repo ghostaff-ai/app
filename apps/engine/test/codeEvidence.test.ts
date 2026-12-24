@@ -1,0 +1,196 @@
+import { describe, expect, it } from 'vitest';
+import type { PlanSourceRoad } from '@ghostaff/shared';
+import { readPlanTask, writePlanTask } from '@ghostaff/shared/record';
+import { commitLinks, commitPr, evidenceChanges, inBeta, reachedRoad, roadsFor, type CodeCommit, type PlanEvidence, type RoadRun } from '../src/codeEvidence';
+import type { MirroredTask } from '../src/codePlans';
+
+// The code behind a mirrored task (plan «Plan sees the work», slice 2): which plans a commit is linked to, which
+// roads to beta apply to it and when it got there, and what that says about the task's state.
+
+const PLANS_DIR = 'docs/plans';
+const TODAY = '2026-12-24';
+
+const files = (...paths: string[]): CodeCommit['files'] => paths.map((path) => ({ path, previous: null }));
+const links = (...paths: string[]) => commitLinks(files(...paths), PLANS_DIR);
+
+describe('commitLinks', () => {
+  it('links a commit that changes code and a plan’s file, in any of its folders', () => {
+    for (const folder of ['ideas', 'ready', 'ongoing', 'ongoing/soak']) {
+      expect(links('src/a.ts', `docs/plans/${folder}/x.md`), folder).toEqual({ plans: ['x'], code: true });
+    }
+  });
+
+  it('links nothing from a Markdown-only commit', () => {
+    expect(links('docs/plans/ongoing/x.md', 'README.md')).toEqual({ plans: [], code: false });
+  });
+
+  it('says a commit with code and no plan file is code', () => {
+    expect(links('src/a.ts', 'docs/plans/README.md', 'docs/other/ready/y.md', 'other/docs/plans/ready/z.md', 'docs/plans-old/ready/w.md')).toEqual({ plans: [], code: true });
+  });
+
+  it('links a renamed plan file by its old name too', () => {
+    expect(commitLinks([...files('src/a.ts'), { path: 'docs/plans/ongoing/nuevo.md', previous: 'docs/plans/ready/viejo.md' }], PLANS_DIR)).toEqual({ plans: ['nuevo', 'viejo'], code: true });
+  });
+
+  it('takes a file renamed from code to Markdown as a change of code', () => {
+    expect(commitLinks([{ path: 'notas.md', previous: 'src/a.ts' }, ...files('docs/plans/ready/x.md')], PLANS_DIR)).toEqual({ plans: ['x'], code: true });
+  });
+
+  it('links every plan a commit touches, sorted and without repeats', () => {
+    expect(commitLinks([{ path: 'docs/plans/ongoing/soak/b.md', previous: 'docs/plans/ongoing/b.md' }, ...files('src/a.ts', 'docs/plans/ready/a.md')], PLANS_DIR).plans).toEqual(['a', 'b']);
+  });
+
+  it('leaves out a name that is no record id', () => {
+    expect(links('src/a.ts', 'docs/plans/ready/Plan_X.md', 'docs/plans/ready/diseño.md', `docs/plans/ready/${'a'.repeat(81)}.md`).plans).toEqual([]);
+  });
+
+  it('finds the plan’s file in a long list', () => {
+    const many = Array.from({ length: 700 }, (_, i) => `src/${i}.ts`);
+    expect(links(...many, 'docs/plans/ongoing/x.md').plans).toEqual(['x']);
+  });
+});
+
+describe('commitPr', () => {
+  it('reads a merge commit’s pull request', () => {
+    expect(commitPr('Merge pull request #356 from ghostaff-ai/feat/x\n\nfeat: x')).toBe(356);
+  });
+
+  it('reads a squash commit’s pull request, at the end of its first line', () => {
+    expect(commitPr('feat: the plan (#12)\r\n\nbody')).toBe(12);
+    expect(commitPr('Revert "feat: x (#3)" (#5)')).toBe(5);
+  });
+
+  it('is null for anything else', () => {
+    for (const message of ['feat: x', 'fix: see #4', 'fix: (#4) again', 'feat: x\n\nMerge pull request #4', 'feat: x\n\n(#4)']) {
+      expect(commitPr(message), message).toBeNull();
+    }
+  });
+});
+
+const road = (name: string, ...paths: string[]): PlanSourceRoad => ({ name, workflow: 'ci.yml', job: null, paths });
+const ROADS = [road('engine', 'apps/engine/', 'packages/'), road('app', 'apps/mobile/', 'packages/shared/'), road('web', 'apps/web/')];
+
+describe('roadsFor', () => {
+  it('applies the roads whose path prefixes a changed path starts with', () => {
+    expect(roadsFor(files('apps/engine/src/a.ts'), ROADS)).toEqual(['engine']);
+    expect(roadsFor(files('packages/shared/src/a.ts', 'apps/web/a.ts'), ROADS)).toEqual(['engine', 'app', 'web']);
+    expect(roadsFor(files('scripts/a.mjs', 'x/apps/web/a.ts'), ROADS)).toEqual([]);
+  });
+
+  it('counts no Markdown path', () => {
+    expect(roadsFor(files('apps/engine/README.md', 'apps/web/a.ts'), ROADS)).toEqual(['web']);
+  });
+
+  it('counts where a renamed file came from', () => {
+    expect(roadsFor([{ path: 'scripts/a.ts', previous: 'apps/web/a.ts' }], ROADS)).toEqual(['web']);
+  });
+});
+
+const run = (id: number, sha: string, over: Partial<RoadRun> = {}): RoadRun => ({ id, sha, at: `2026-12-${10 + id}T10:00:00Z`, conclusion: 'success', jobs: null, ...over });
+const job = (name: string, conclusion: string | null) => ({ name, conclusion });
+const stored = (sha: string) => ({ a: 1, b: 2, c: 3 })[sha] ?? null;
+
+describe('reachedRoad', () => {
+  it('takes the newest run that succeeded, however they come', () => {
+    expect(reachedRoad([run(1, 'a'), run(3, 'c'), run(2, 'b')], stored)).toEqual(run(3, 'c'));
+  });
+
+  it('passes over a run that did not succeed', () => {
+    expect(reachedRoad([run(1, 'a'), run(2, 'b', { conclusion: 'failure' }), run(3, 'c', { conclusion: null })], stored)).toEqual(run(1, 'a'));
+  });
+
+  it('passes over a run on a sha that is not stored', () => {
+    expect(reachedRoad([run(1, 'a'), run(2, 'zzz')], stored)).toEqual(run(1, 'a'));
+    expect(reachedRoad([run(2, 'zzz')], stored)).toBeNull();
+  });
+
+  it('asks every job of a road with a job to have succeeded, whatever the run did', () => {
+    const ok = run(1, 'a', { conclusion: 'failure', jobs: [job('Beta (ios)', 'success'), job('Beta (android)', 'success')] });
+    const half = run(2, 'b', { jobs: [job('Beta (ios)', 'success'), job('Beta (android)', 'failure')] });
+    expect(reachedRoad([ok, half], stored)).toEqual(ok);
+  });
+
+  it('is not reached by a run whose matching jobs were all skipped, or that has none', () => {
+    expect(reachedRoad([run(1, 'a', { jobs: [job('Beta (ios)', 'skipped'), job('Beta (android)', 'skipped')] }), run(2, 'b', { jobs: [] })], stored)).toBeNull();
+  });
+});
+
+describe('inBeta', () => {
+  const reached = new Map([
+    ['engine', { seq: 5, at: '2026-12-20T10:00:00Z' }],
+    ['app', { seq: 7, at: '2026-12-22T10:00:00Z' }],
+  ]);
+
+  it('is when the last of its roads reached it, at its commit or a later one', () => {
+    expect(inBeta({ seq: 5, roads: ['app', 'engine'] }, reached)).toBe('2026-12-22T10:00:00Z');
+    expect(inBeta({ seq: 4, roads: ['engine'] }, reached)).toBe('2026-12-20T10:00:00Z');
+  });
+
+  it('is null while one of its roads is behind it or was never reached', () => {
+    expect(inBeta({ seq: 6, roads: ['engine', 'app'] }, reached)).toBeNull();
+    expect(inBeta({ seq: 1, roads: ['engine', 'web'] }, reached)).toBeNull();
+  });
+
+  it('gives no day for a commit no road applies to, which the walk dates', () => {
+    expect(inBeta({ seq: 1, roads: [] }, reached)).toBeNull();
+  });
+});
+
+const REPO = 'ghostaff-ai/app';
+const task = (name: string, over: Partial<MirroredTask> & { stage?: MirroredTask['source']['stage'] } = {}): MirroredTask => {
+  const { stage = 'ready', ...rest } = over;
+  return { id: name, title: `Plan ${name}`, state: 'todo', done: null, source: { repo: REPO, plan: name, stage }, ...rest };
+};
+const proof = (over: Partial<PlanEvidence> = {}): PlanEvidence => ({ lastCommitDay: null, reachedDay: null, openPull: false, ...over });
+const changes = (tasks: MirroredTask[], evidence: Record<string, PlanEvidence>) => evidenceChanges(tasks, new Map(Object.entries(evidence)), TODAY);
+
+describe('evidenceChanges', () => {
+  it('starts a todo task with a linked commit, its plan still in ready/', () => {
+    expect(changes([task('x')], { x: proof({ lastCommitDay: '2026-12-20' }) })).toEqual([{ kind: 'update', id: 'x', file: { state: 'doing' } }]);
+  });
+
+  it('starts a todo task with a linked open pull request', () => {
+    expect(changes([task('x')], { x: proof({ openPull: true }) })).toEqual([{ kind: 'update', id: 'x', file: { state: 'doing' } }]);
+  });
+
+  it('starts at once the task of a plan that had code while in ideas/', () => {
+    expect(links('src/a.ts', 'docs/plans/ideas/x.md').plans).toEqual(['x']);
+    expect(changes([task('x')], { x: proof({ lastCommitDay: '2026-12-01' }) })).toEqual([{ kind: 'update', id: 'x', file: { state: 'doing' } }]);
+  });
+
+  it('leaves a task without linked code or pull request as it is', () => {
+    expect(changes([task('x'), task('y', { state: 'doing' }), task('z', { state: 'done', done: '2026-12-01' })], { x: proof() })).toEqual([]);
+  });
+
+  it('demotes no task en marcha', () => {
+    expect(changes([task('x', { state: 'doing' })], { x: proof({ lastCommitDay: '2026-12-20', reachedDay: '2026-12-21' }) })).toEqual([]);
+  });
+
+  it('reopens a done task on a commit of a later day, taking its done day away', () => {
+    const out = changes([task('x', { state: 'done', done: '2026-12-20' })], { x: proof({ lastCommitDay: '2026-12-21' }) });
+    expect(out).toEqual([{ kind: 'update', id: 'x', file: { state: 'doing', done: null } }]);
+    const before = writePlanTask(null, { title: 'x', state: 'done', done: '2026-12-20' });
+    expect(readPlanTask(writePlanTask(before, out[0]!.file))).toMatchObject({ state: 'doing', done: null });
+  });
+
+  it('keeps a done task done on a commit of the same day or before', () => {
+    for (const lastCommitDay of ['2026-12-20', '2026-12-19']) {
+      expect(changes([task('x', { state: 'done', done: '2026-12-20' })], { x: proof({ lastCommitDay }) })).toEqual([]);
+    }
+  });
+
+  it('keeps a done task done on an open pull request, or without a day to compare', () => {
+    expect(changes([task('x', { state: 'done', done: '2026-12-20' })], { x: proof({ openPull: true }) })).toEqual([]);
+    expect(changes([task('x', { state: 'done' })], { x: proof({ lastCommitDay: '2026-12-21' }) })).toEqual([]);
+  });
+
+  it('leaves a retired task to the mirror', () => {
+    const evidence = { x: proof({ lastCommitDay: '2026-12-21', openPull: true }) };
+    expect(changes([task('x', { stage: 'retirado' }), task('x', { id: 'y', stage: 'retirado', state: 'done', done: '2026-12-20' })], evidence)).toEqual([]);
+  });
+
+  it('gives its changes in the order of the plans’ names', () => {
+    const evidence = { a: proof({ openPull: true }), b: proof({ openPull: true }) };
+    expect(changes([task('b'), task('a')], evidence).map((c) => c.id)).toEqual(['a', 'b']);
+  });
+});
