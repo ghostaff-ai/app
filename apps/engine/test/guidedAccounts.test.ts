@@ -2,7 +2,7 @@ import { createServer, type Server } from 'node:net';
 import type { GuideLanding } from '@ghostaff/shared';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { checkLanding, type GuidedAccess, type GuidedStore, guidedToolsFor, underBase } from '../src/guidedAccounts';
-import { fetchPublic } from '../src/publicFetch';
+import { fetchPublic } from '@ghostaff/harness';
 import { guidedSecretName, MemoryVault } from '../src/vault';
 
 const ORG = '10000000-0000-0000-0000-000000000001';

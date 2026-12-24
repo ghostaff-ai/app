@@ -31,7 +31,7 @@ What the first way in can reuse:
 - **The record interface** `RecordRepo` (`apps/engine/src/recordSync.ts`, `forgejoRepo` in `forgejo.ts`): `head`, `files(dir)` (one folder, not recursive), `file`, `commit` (UTF-8 text only), the engine as admin.
 - **A projection pattern:** `projectInstructions` reads `agentes/<slug>/AGENTS.md` into `agents.task` on the tick, the record winning; `por-decidir/` writes back on top of the head it read.
 - **Pictures already travel in a turn** (`ModelTurn.images`, used by guides): JPEG only, on the Messages API (`streamWith` in `chatStore.ts`) and the subscription (`claudeWriter.ts` writes them to files).
-- **Fetching a public page safely:** `fetchPublic` in `publicFetch.ts` (public addresses only).
+- **Fetching a public page safely:** `fetchPublic` in `packages/harness` (public addresses only).
 - **Secretaría** is each organisation's main agent (`agents.is_main`, `isMainAgent`), a chat agent (`runner = 'chat'`).
 
 What is missing:

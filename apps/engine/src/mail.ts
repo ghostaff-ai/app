@@ -19,7 +19,7 @@ import { AGENT_SCHEDULE_TIMEZONE, type MailProvider } from '@ghostaff/shared';
 import { convert as htmlToText } from 'html-to-text';
 import { ImapFlow, type FetchMessageObject, type MessageAddressObject, type MessageStructureObject, type SearchObject } from 'imapflow';
 import MailComposer from 'nodemailer/lib/mail-composer/index.js';
-import { isPublicAddress } from './publicFetch';
+import { isPublicAddress } from '@ghostaff/harness';
 
 /** Everything needed to open one mailbox. `password` never leaves the engine. */
 export interface MailboxAccess {

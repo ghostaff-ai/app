@@ -1,3 +1,5 @@
 export * from './anthropic';
 export * from './maker';
-export * from './openai';
+export { isOpenAiModel, openaiMaker } from './openai';
+export * from './publicFetch';
+export * from './webSearch';
