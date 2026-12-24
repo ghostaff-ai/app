@@ -4,7 +4,7 @@ import { Text, View } from 'react-native';
 import Svg, { Circle, Defs, LinearGradient, RadialGradient, Rect, Stop } from 'react-native-svg';
 import { ChartBar, ChartLine, Hash, Icon, type IconComponent, ListBullets, Newspaper, PushPin, Table, Target, UsersThree } from '@/components/icons';
 import { verdictTones } from '@/components/photo/verdict';
-import { type Ink, WidgetBody } from '@/components/photo/widget/WidgetBody';
+import { type Ink, TILE_TEXT_GROWTH, WidgetBody } from '@/components/photo/widget/WidgetBody';
 import { mutedOnWash, PALETTES, usePalette, WIDGET_GLOW, WIDGET_TONES } from '@/lib/theme';
 
 // One widget as a tile (widget-look.md): its frame in its style — Claro, a card with its colour as an accent; Tinte,
@@ -85,7 +85,7 @@ export function WidgetTile({ widget, width, height }: { widget: Widget; width: n
           <View className="h-[18px] w-[18px] items-center justify-center rounded-md" style={{ backgroundColor: filled ? 'rgba(255,255,255,0.24)' : ink.accent }}>
             <Icon icon={KIND_ICON[widget.block.kind]} size={12} color={ink.onAccent} weight="bold" />
           </View>
-          <Text className="flex-1 text-footnote font-semibold" style={{ color: ink.muted }} numberOfLines={1}>
+          <Text maxFontSizeMultiplier={TILE_TEXT_GROWTH} className="flex-1 text-footnote font-semibold" style={{ color: ink.muted }} numberOfLines={1}>
             {widget.name}
           </Text>
           {widget.pinned ? <Icon icon={PushPin} size={13} color={filled ? '#FFFFFF' : ink.accent} weight="fill" /> : null}

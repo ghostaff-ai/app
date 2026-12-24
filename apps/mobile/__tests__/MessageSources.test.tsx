@@ -36,7 +36,7 @@ describe('the sources of an agent’s answer', () => {
     expect(screen.getByText('Sale de')).toBeTruthy();
     expect(screen.getByText('2026.beancount')).toBeTruthy();
     expect(screen.getByText('contabilidad/mis facturas')).toBeTruthy();
-    expect(screen.getByLabelText('Dirección: 41,20 € en nube., contabilidad/mis facturas/2026.beancount, README.md')).toBeTruthy();
+    expect(screen.getByLabelText('Dirección: 41,20 € en nube., contabilidad/mis facturas/2026.beancount, README.md', { exact: false })).toBeTruthy();
     await fireEvent.press(screen.getByLabelText('Abrir contabilidad/mis facturas/2026.beancount'));
     await fireEvent.press(screen.getByLabelText('Abrir README.md'));
     expect((router.push as jest.Mock).mock.calls).toEqual([['/cerebro/archivo/contabilidad/mis%20facturas/2026.beancount'], ['/cerebro/archivo/README.md']]);

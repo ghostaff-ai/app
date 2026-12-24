@@ -62,8 +62,8 @@ export function TeamFilterBar({
       >
         <Icon icon={FunnelSimple} size={18} color={c.ink} />
         {count ? (
-          <View testID="filter-count" className="absolute -right-1 -top-1 h-[18px] min-w-[18px] items-center justify-center rounded-full bg-chat-accent px-1">
-            <Text className="text-[11px] font-bold text-on-chat-accent">{count}</Text>
+          <View testID="filter-count" className="absolute -right-1 -top-1 min-h-[18px] min-w-[18px] items-center justify-center rounded-full bg-chat-accent px-1">
+            <Text className="text-caption font-bold text-on-chat-accent">{count}</Text>
           </View>
         ) : null}
       </Pressable>

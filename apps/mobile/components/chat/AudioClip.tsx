@@ -185,7 +185,7 @@ export function AudioClip({
           })}
         </View>
         <View testID="voice-meta" className="mt-0.5 flex-row items-center">
-          <Text className={`text-[11px] ${t.text}`} style={{ fontVariant: ['tabular-nums'] }}>
+          <Text className={`text-caption ${t.text}`} style={{ fontVariant: ['tabular-nums'] }}>
             {load === 'failed' ? 'No se puede reproducir aquí' : total > 0 ? clock(Math.round(started ? at : total)) : '–:––'}
           </Text>
           {showDot ? <View testID="voice-unplayed" className="ml-1.5 h-2 w-2 rounded-full bg-chat-accent" /> : null}
@@ -195,7 +195,7 @@ export function AudioClip({
       {started ? (
         <Pressable accessibilityRole="button" accessibilityLabel={`Velocidad ${rateLabel(rate)}, cambiar`} onPress={player.nextRate} hitSlop={8} className="min-w-9 items-center overflow-hidden rounded-full px-2 py-0.5 active:opacity-70">
           <View style={[StyleSheet.absoluteFill, { backgroundColor: c.chatAccent, opacity: 0.15 }]} />
-          <Text className={"text-[12px] font-semibold text-ink"}>{rateLabel(rate)}</Text>
+          <Text className={"text-caption font-semibold text-ink"}>{rateLabel(rate)}</Text>
         </Pressable>
       ) : null}
     </View>

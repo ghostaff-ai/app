@@ -7,7 +7,7 @@ import { ActivityIndicator, Animated, Image, PanResponder, Platform, Pressable, 
 import { AccountAskCard } from '@/components/chat/AccountAskCard';
 import { BrowserCard } from '@/components/chat/BrowserCard';
 import { KeyAskCard } from '@/components/chat/KeyAskCard';
-import { Bubble, HugText, Stamp, StampRoom, type Ticks, useDoubleTap } from '@/components/chat/Bubble';
+import { Bubble, HugText, Stamp, StampRoom, stampWords, type Ticks, useDoubleTap } from '@/components/chat/Bubble';
 import { FileBubble } from '@/components/chat/FileBubble';
 import { QuotedPicture, QuotedWhat, quotedWords } from '@/components/chat/Quoted';
 import { LinkCard } from '@/components/chat/LinkCard';
@@ -428,6 +428,7 @@ function EmojiMessage({
   name,
   label,
   nameColour,
+  when,
   avatar,
   stamp,
   below,
@@ -442,6 +443,8 @@ function EmojiMessage({
   /** Who wrote it, for the screen reader (the name above is shown only in groups). */
   label: string;
   nameColour: string;
+  /** Its time and ticks in words, read with it. */
+  when: string;
   avatar: ReactNode;
   stamp: ReactNode;
   below: ReactNode;
@@ -464,7 +467,7 @@ function EmojiMessage({
           onPress={onPress}
           onLongPress={onLongPress}
           delayLongPress={350}
-          accessibilityLabel={`${label}: ${text}`}
+          accessibilityLabel={`${label}: ${text}. ${when}`}
           accessibilityHint={onLongPress ? 'Mantén pulsado para reaccionar, responder y más' : undefined}
           accessibilityActions={onLongPress ? [{ name: 'longpress', label: 'Opciones del mensaje' }] : undefined}
           onAccessibilityAction={onLongPress ? () => onLongPress() : undefined}
@@ -596,6 +599,7 @@ export const MessageView = memo(function MessageView({
   const quote = message.parts.find(isDecisionQuotePart);
   const proposalQuote = message.parts.find(isProposalQuotePart);
   const time = timeOf(message.createdAt);
+  const stamped = { time, ticks: mine ? ticks : null, edited: !!message.editedAt, from: importedFrom(message.importKey) };
   const tail = showAuthor;
   const colour = personColour(message.authorUserId ?? message.authorAgentId ?? message.authorName);
   const chips = reactionChips(reactions, me);
@@ -689,7 +693,7 @@ export const MessageView = memo(function MessageView({
         fill={drawn.length > 0 || decisions.length > 0}
         stamp={<Stamp time={time} mine={false} />}
         stampFloat={textLast}
-        accessibilityLabel={`${message.authorName}: ${said}`}
+        accessibilityLabel={`${message.authorName}: ${said}. ${time}`}
         below={below}
         onLongPress={message.state === 'working' ? undefined : onMenu}
         onDoubleTap={message.state === 'working' ? undefined : onDoubleTap}
@@ -753,7 +757,7 @@ export const MessageView = memo(function MessageView({
         onRetry={mine && !message.importKey && onRetryTranscript && (transcript === 'tap' || voice.tags) ? () => onRetryTranscript(message.id) : undefined}
         tone={mine ? 'mine' : 'theirs'}
         unplayed={unplayed}
-        stamp={<Stamp time={time} ticks={mine ? ticks : null} mine={mine} edited={!!message.editedAt} from={importedFrom(message.importKey)} />}
+        stamp={<Stamp {...stamped} mine={mine} />}
       />
     </>
   ) : (
@@ -767,9 +771,10 @@ export const MessageView = memo(function MessageView({
         tail={tail}
         name={group && !mine ? message.authorName : null}
         label={mine ? 'Tú' : message.authorName}
+        when={stampWords(stamped)}
         nameColour={colour}
         avatar={<Avatar name={message.authorName} id={message.authorUserId ?? message.authorName} />}
-        stamp={<Stamp time={time} ticks={mine ? ticks : null} mine={mine} edited={!!message.editedAt} from={importedFrom(message.importKey)} />}
+        stamp={<Stamp {...stamped} mine={mine} />}
         below={below}
         onLongPress={onMenu}
         onReply={onReply}
@@ -784,9 +789,9 @@ export const MessageView = memo(function MessageView({
       name={group && !mine ? message.authorName : null}
       nameColour={colour}
       avatar={<Avatar name={message.authorName} id={message.authorUserId ?? message.authorName} />}
-      stamp={voice ? undefined : <Stamp time={time} ticks={mine ? ticks : null} mine={mine} edited={!!message.editedAt} from={importedFrom(message.importKey)} />}
+      stamp={voice ? undefined : <Stamp {...stamped} mine={mine} />}
       stampFloat={!voice && !!text}
-      accessibilityLabel={`${mine ? 'Tú' : message.authorName}: ${voice ? 'nota de voz' : files.length ? `${files.map((f) => f.name).join(', ')}${text ? `. ${text}` : ''}` : text}`}
+      accessibilityLabel={`${mine ? 'Tú' : message.authorName}: ${voice ? 'nota de voz' : files.length ? `${files.map((f) => f.name).join(', ')}${text ? `. ${text}` : ''}` : text}. ${stampWords(stamped)}`}
       below={below}
       onLongPress={onMenu}
       onDoubleTap={onDoubleTap}

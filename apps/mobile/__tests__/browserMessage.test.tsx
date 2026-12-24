@@ -43,5 +43,5 @@ it('shows the card, not its text part', async () => {
 
 it('its bubble tells a screen reader the motivo', async () => {
   await render(<MessageView message={message} mine={false} showAuthor names={[]} me="u1" />);
-  expect(screen.getByLabelText(`Empleo: ${MOTIVO}`)).toBeOnTheScreen();
+  expect(screen.getByLabelText(`Empleo: ${MOTIVO}`, { exact: false })).toBeOnTheScreen();
 });

@@ -247,7 +247,7 @@ export function ChatList({
           <Icon icon={CaretDoubleDown} size={18} color={c.ink} weight="bold" />
           {missed > 0 ? (
             <View className="absolute -top-1.5 -right-1 min-w-5 items-center rounded-full bg-chat-accent px-1">
-              <Text className="text-[11px] font-semibold" style={{ color: c.onChatAccent }}>{missed}</Text>
+              <Text className="text-caption font-semibold" style={{ color: c.onChatAccent }}>{missed}</Text>
             </View>
           ) : null}
         </Pressable>

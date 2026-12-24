@@ -1,6 +1,7 @@
 import type { ChatMessage } from '@ghostaff/shared';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { MessageView } from '@/components/chat/Message';
+import { timeOf } from '@/lib/chat';
 import { LIGHT } from '@/lib/palette';
 
 // The decision card reads the database; these tests are about the bubble.
@@ -24,7 +25,7 @@ const base: ChatMessage = {
   createdAt: new Date().toISOString(),
 };
 
-const classOf = (label: string) => String(screen.getByLabelText(label).props.className);
+const classOf = (label: string) => String(screen.getByLabelText(label, { exact: false }).props.className);
 
 describe('a message bubble', () => {
   it('draws your bubble in lavender with ink text', async () => {
@@ -39,6 +40,18 @@ describe('a message bubble', () => {
     const msg = { ...base, parts: [{ type: 'text' as const, text: '©' }] };
     await render(<MessageView message={msg} mine showAuthor names={[]} />);
     expect(String(screen.getByText('©').props.className)).toContain('text-ink');
+  });
+
+  it('says when it was written, and that it was read, with its words: a phone reads the bubble whole', async () => {
+    const at = timeOf(base.createdAt);
+    const { rerender } = await render(<MessageView message={base} mine showAuthor names={[]} ticks="read" />);
+    expect(screen.getByLabelText(`Tú: Hola. ${at}, leído`)).toBeTruthy();
+    await rerender(<MessageView message={{ ...base, editedAt: base.createdAt }} mine={false} showAuthor names={[]} />);
+    expect(screen.getByLabelText(`Ana: Hola. Editado, ${at}`)).toBeTruthy();
+    await rerender(<MessageView message={{ ...base, parts: [{ type: 'text', text: '😆' }] }} mine showAuthor names={[]} ticks="sent" />);
+    expect(screen.getByLabelText(`Tú: 😆. ${at}, enviado`)).toBeTruthy();
+    await rerender(<MessageView message={{ ...base, authorKind: 'agent', authorAgentId: 'a', authorUserId: null }} mine={false} showAuthor names={[]} />);
+    expect(screen.getByLabelText(`Ana: Hola. ${at}`)).toBeTruthy();
   });
 
   it('draws theirs white without a border', async () => {
@@ -93,7 +106,7 @@ describe('a message bubble', () => {
     expect(String(emoji.props.className)).not.toContain('bg-mine');
     expect(String(screen.getByText('😆😁').props.className)).not.toContain('bg-mine');
     expect(JSON.stringify(screen.getByText('😆😁').props.style)).toMatch(/"fontSize":(4\d|[5-9]\d)/);
-    expect(screen.getByLabelText('Tú: 😆😁')).toBeTruthy();
+    expect(screen.getByLabelText('Tú: 😆😁', { exact: false })).toBeTruthy();
     expect(screen.queryByTestId('bubble-tail')).toBeNull();
     await fireEvent(emoji, 'longPress');
     expect(onMenu).toHaveBeenCalledTimes(1);
@@ -108,7 +121,7 @@ describe('a message bubble', () => {
   it('labels someone else\'s emoji with its author, even when the chat is not a group, and keeps it on the left', async () => {
     const message = { ...base, authorName: 'Álvaro', parts: [{ type: 'text', text: '😆' }] as ChatMessage['parts'] };
     await render(<MessageView message={message} mine={false} showAuthor group={false} names={[]} />);
-    expect(screen.getByLabelText('Álvaro: 😆')).toBeTruthy();
+    expect(screen.getByLabelText('Álvaro: 😆', { exact: false })).toBeTruthy();
     expect(screen.queryByText('Álvaro')).toBeNull();
     expect(screen.getByText('Á', { includeHiddenElements: true })).toBeTruthy();
     expect(String(screen.getByTestId('emoji-message').parent?.props.className)).toContain('items-start');

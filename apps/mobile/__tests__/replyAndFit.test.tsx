@@ -1,6 +1,6 @@
 import type { Agent, ChatMessage } from '@ghostaff/shared';
 import { act, render, renderHook, screen } from '@testing-library/react-native';
-import { Platform } from 'react-native';
+import { Dimensions, Platform } from 'react-native';
 import { Markdown } from '@/components/chat/Markdown';
 import { MessageView } from '@/components/chat/Message';
 import { useMessageActions } from '@/lib/hooks/useMessageActions';
@@ -25,6 +25,13 @@ const msg = (p: Partial<ChatMessage> = {}): ChatMessage => ({
   ...p,
 });
 const agentMsg = (p: Partial<ChatMessage> = {}) => msg({ authorKind: 'agent', authorUserId: null, authorAgentId: 'a1', authorName: 'Finanzas', ...p });
+
+/** The phone's text size: 1 as it comes, 2 for someone who needs it twice as big. */
+const textSize = (fontScale: number) => {
+  const { window, screen: whole } = { window: Dimensions.get('window'), screen: Dimensions.get('screen') };
+  Dimensions.set({ window: { ...window, fontScale }, screen: { ...whole, fontScale } });
+};
+beforeEach(() => textSize(1));
 
 const noop = async () => {};
 const actions = { edit: noop, remove: noop, react: noop, pin: noop, forward: async () => 'x' };
@@ -145,6 +152,21 @@ describe('a bubble that fits its words', () => {
       await layOut('Mañana abro yo', [290, 280], 300);
       expect(style('Mañana abro yo')).toContain('"width":291');
       expect(style('Mañana abro yo')).toContain('"paddingBottom":14');
+    });
+
+    it('makes a taller strip for a bigger time, when the phone’s text is bigger', async () => {
+      textSize(2);
+      await render(say('Mañana abro yo'));
+      await layOut('Mañana abro yo', [290, 280], 300);
+      expect(style('Mañana abro yo')).toContain('"paddingBottom":28');
+    });
+
+    it('measures its lines again when the phone’s text size changes', async () => {
+      await render(say('Mañana abro yo'));
+      await layOut('Mañana abro yo', [180, 96]);
+      expect(style('Mañana abro yo')).toContain('"width":181');
+      await act(async () => textSize(1.5));
+      expect(style('Mañana abro yo')).not.toContain('"width":181');
     });
 
     it('on one line, grows by the time when the bubble allows, else takes the strip', async () => {

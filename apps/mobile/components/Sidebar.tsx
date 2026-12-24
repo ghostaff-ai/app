@@ -149,9 +149,9 @@ export function Sidebar() {
                   <View
                     accessibilityElementsHidden
                     importantForAccessibility="no-hide-descendants"
-                    className="absolute -right-0.5 -top-0.5 min-w-4 items-center rounded-full bg-waiting px-1"
+                    className="absolute -right-0.5 -top-0.5 min-w-[18px] items-center rounded-full bg-waiting px-1"
                   >
-                    <Text className="text-[10px] font-semibold leading-4 text-on-waiting">{badge}</Text>
+                    <Text className="text-caption font-semibold text-on-waiting">{badge}</Text>
                   </View>
                 ) : null}
               </Pressable>

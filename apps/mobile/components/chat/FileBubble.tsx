@@ -48,7 +48,15 @@ export function FileBadge({ name, small }: { name: string; small?: boolean }) {
   const ext = extensionOf(name);
   return (
     <View className={`items-center justify-center rounded-md ${small ? 'h-9 w-8' : 'h-11 w-9'}`} style={{ backgroundColor: fileColour(ext) }}>
-      <Text className="text-[9px] font-bold text-white">{ext.slice(0, 4)}</Text>
+      <Text
+        // A picture of the kind more than text to read: its card says it again beside, in the scale's size. The badge
+        // has a fixed width, four letters to fill it, so it doesn't grow with the phone's text.
+        maxFontSizeMultiplier={1}
+        numberOfLines={1}
+        className="text-[10px] font-bold text-white"
+      >
+        {ext.slice(0, 4)}
+      </Text>
     </View>
   );
 }

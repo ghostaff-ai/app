@@ -23,6 +23,8 @@ const BubbleInner = createContext<number | null>(null);
 
 /** Before the stamp has measured itself: about «12:34» and two ticks. */
 const STAMP_GUESS = 52;
+/** The stamp's height, and so the strip it takes under a text with no room beside its last word. */
+const STAMP_HEIGHT = 14;
 /** Between the text's last word and the stamp. */
 const STAMP_GAP = 6;
 
@@ -36,8 +38,9 @@ const STAMP_GAP = 6;
  */
 export function StampRoom({ inline = true, beside = false }: { inline?: boolean; /** In a row of views, after its last one (no Text around). */ beside?: boolean }) {
   const width = useContext(StampWidth);
+  const { fontScale } = useWindowDimensions();
   if (width === null || (inline && !beside && Platform.OS === 'android')) return null;
-  return <View testID="stamp-room" style={inline ? { width: width + STAMP_GAP, height: 10 } : { height: 14, width: width + STAMP_GAP, alignSelf: 'flex-end' }} />;
+  return <View testID="stamp-room" style={inline ? { width: width + STAMP_GAP, height: 10 } : { height: STAMP_HEIGHT * fontScale, width: width + STAMP_GAP, alignSelf: 'flex-end' }} />;
 }
 
 /** What the text measured of itself, for the words and window it was laid out with. */
@@ -49,7 +52,7 @@ type Measured = Required<Seen>;
  * The width a text takes from its measured lines: its longest line once wrapped and, with `stampWidth`, the room
  * for the floating stamp after its last line when the room it was offered allows, otherwise a strip under it.
  */
-function fitOf(m: Measured, stampWidth: number | null, inner: number | null): TextStyle | null {
+function fitOf(m: Measured, stampWidth: number | null, inner: number | null, fontScale: number): TextStyle | null {
   const widest = m.lines.length < 2 ? null : Math.ceil(Math.max(...m.lines.map((l) => l.width))) + 1;
   const next: TextStyle | null = widest === null ? null : { width: widest };
   if (stampWidth === null) return next;
@@ -59,15 +62,15 @@ function fitOf(m: Measured, stampWidth: number | null, inner: number | null): Te
   // and may grow as far as the bubble's text may go, less where it starts (a list's marker).
   const may = widest !== null ? m.width : inner !== null ? inner - m.x - 2 : Infinity;
   if (need <= may) return widest !== null ? { width: Math.max(widest, need) } : { minWidth: need };
-  return { ...(next ?? {}), paddingBottom: 14 };
+  return { ...(next ?? {}), paddingBottom: STAMP_HEIGHT * fontScale };
 }
 
 /**
  * A Text as wide as its longest line. Android measures wrapped text as wide as the room it
  * was offered, whatever its lines take, so a bubble of two short lines stood a hand wider
  * than its words (iOS and the web measure the lines). Once laid out, it takes the width of
- * its longest line, and measures again when `hugKey` (its words) or the window's width
- * changes. While a reply is still being written its words change on every piece; the last
+ * its longest line, and measures again when `hugKey` (its words), the window's width or
+ * the phone's text size changes. While a reply is still being written its words change on every piece; the last
  * width stays as a floor until the new one is measured, so the bubble only grows instead of
  * flicking wide and narrow. A narrower window drops it at once: it would run off the screen.
  *
@@ -78,17 +81,17 @@ function fitOf(m: Measured, stampWidth: number | null, inner: number | null): Te
  * that waited for a new measurement never came and the time covered the last word.
  */
 export function HugText({ hugKey, stamp = false, style, onTextLayout, onLayout, ...props }: TextProps & { hugKey: string; stamp?: boolean }) {
-  const room = useWindowDimensions().width;
+  const { width: room, fontScale } = useWindowDimensions();
   const stampWidth = useContext(StampWidth);
   const inner = useContext(BubbleInner);
   const [measured, setMeasured] = useState<Measured | null>(null);
   const floor = useRef<{ room: number; width: number } | null>(null);
   const seen = useRef<Seen>({ key: '' });
   if (Platform.OS !== 'android') return <Text style={style} onTextLayout={onTextLayout} onLayout={onLayout} {...props} />;
-  const textKey = `${hugKey}|${room}`;
+  const textKey = `${hugKey}|${room}|${fontScale}`;
   const settled = measured?.key === textKey;
   const fit = settled
-    ? fitOf(measured, stamp ? stampWidth : null, inner)
+    ? fitOf(measured, stamp ? stampWidth : null, inner, fontScale)
     : floor.current && floor.current.room === room
       ? { minWidth: floor.current.width }
       : null;
@@ -147,12 +150,29 @@ export function useDoubleTap(action?: () => void): (() => void) | undefined {
 /** Yours: still being sent (a clock), not going by itself, sent, or read by everyone else in the chat. */
 export type Ticks = 'sending' | 'failed' | 'sent' | 'read';
 
-/** The time and your ticks, as they sit in the bubble's corner. */
-export function Stamp({ time, ticks, mine, edited, from }: { time: string; ticks?: Ticks | null; mine: boolean; edited?: boolean; /** The app it was imported from (importedFrom). */ from?: string | null }) {
+interface Stamped {
+  time: string;
+  ticks?: Ticks | null;
+  edited?: boolean;
+  /** The app it was imported from (importedFrom). */
+  from?: string | null;
+}
+
+const TICK_WORDS: Record<Ticks, string> = { read: 'leído', sent: 'enviado', sending: 'enviando', failed: 'sin enviar' };
+
+/** What the stamp says, for a screen reader: a bubble is read whole, by its label, so it goes in there too. */
+export const stampWords = ({ time, ticks, edited, from }: Stamped) => [from ? `De ${from}` : null, edited ? 'Editado' : null, time, ticks ? TICK_WORDS[ticks] : null].filter(Boolean).join(', ');
+
+/**
+ * The time and your ticks, as they sit in the bubble's corner. At 11, below the type scale's smallest, as in WhatsApp:
+ * it is on every message and must stay out of the words' way. It grows with the phone's text size, and the words make
+ * room for it as it does.
+ */
+export function Stamp({ time, ticks, mine, edited, from }: Stamped & { mine: boolean }) {
   const c = usePalette();
   const tone = mine ? 'text-mine-muted' : 'text-muted';
   return (
-    <View className="flex-row items-center" accessibilityLabel={`${from ? `De ${from}, ` : ''}${edited ? 'Editado, ' : ''}${time}${ticks === 'read' ? ', leído' : ticks === 'sent' ? ', enviado' : ticks === 'sending' ? ', enviando' : ticks === 'failed' ? ', sin enviar' : ''}`}>
+    <View className="flex-row items-center" accessibilityLabel={stampWords({ time, ticks, edited, from })}>
       {from ? <Text className={`mr-1 text-[11px] ${tone}`}>{from}</Text> : null}
       {edited ? <Text className={`mr-1 text-[11px] ${tone}`}>editado</Text> : null}
       <Text className={`text-[11px] ${tone}`} style={{ fontVariant: ['tabular-nums'] }}>
@@ -217,8 +237,8 @@ export function Bubble({
   const c = usePalette();
   const onPress = useDoubleTap(onDoubleTap);
   const dark = useScheme() === 'dark';
-  const [stampWidth, setStampWidth] = useState(STAMP_GUESS);
-  const windowWidth = useWindowDimensions().width;
+  const { width: windowWidth, fontScale } = useWindowDimensions();
+  const [stampWidth, setStampWidth] = useState(STAMP_GUESS * fontScale);
   // The column's share of the row (px-3 each side, and the avatar's 30 plus ml-1 for theirs), less the bubble's px-2.5.
   const column = (windowWidth - 24 - (mine ? 0 : 34)) * (wide ? 0.88 : 0.78);
   const inner = (fill ? Math.min(column, 560) : column) - 20;
