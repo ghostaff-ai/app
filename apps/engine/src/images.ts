@@ -230,7 +230,7 @@ const SPEC: ToolSpec = {
       formato: {
         type: 'string',
         enum: [...FORMATS],
-        description: 'jpg para una portada, una foto o una ilustración: pesa mucho menos y se ve antes. png solo si lleva texto, es un logo o necesita fondo transparente.',
+        description: 'jpg para una portada, una foto o una ilustración: pesa mucho menos y se ve antes. png solo si es un logo, es solo texto o necesita fondo transparente.',
       },
       titulo: { type: 'string', description: 'Un nombre corto para la imagen (Portada La Mesa).' },
     },
