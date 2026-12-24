@@ -150,7 +150,7 @@ export function DueCalendar({ value, onChange, today }: { value: string | null; 
           </Text>
         ))}
       </View>
-      <View className="mt-1 flex-row flex-wrap">
+      <View accessibilityRole="radiogroup" accessibilityLabel="Día" className="mt-1 flex-row flex-wrap">
         {cells.map((d, i) => {
           if (d === null) return <View key={`x${i}`} style={{ width: `${100 / 7}%` }} className="h-11" />;
           const day = iso(shown.y, shown.m, d);

@@ -74,7 +74,7 @@ export function CollectionView({
       {collection.explanation ? <Text className="ml-1 mt-0.5 text-footnote text-muted">{collection.explanation}</Text> : null}
 
       {filters.map((f) => (
-        <SideScroll key={f.key} showsHorizontalScrollIndicator={false} className="mt-3" contentContainerClassName="items-center gap-2 px-1">
+        <SideScroll key={f.key} showsHorizontalScrollIndicator={false} className="mt-3" contentContainerClassName="items-center gap-2 px-1" accessibilityRole="radiogroup" accessibilityLabel={capitalised(f.key)}>
           <Text className="mr-1 text-footnote text-muted">{capitalised(f.key)}</Text>
           {f.values.map((v) => (
             <Chip
@@ -106,7 +106,7 @@ export function CollectionView({
         </SideScroll>
       ) : (
         <>
-          <SideScroll showsHorizontalScrollIndicator={false} className="mt-3" contentContainerClassName="gap-2 px-1" accessibilityRole="radiogroup">
+          <SideScroll showsHorizontalScrollIndicator={false} className="mt-3" contentContainerClassName="gap-2 px-1" accessibilityRole="radiogroup" accessibilityLabel="Fase">
             {collection.stages.map((s) => (
               <Chip key={s.id} testID={`stage-${s.id}`} label={`${s.name} · ${byStage.get(s.id)!.length}`} on={s.id === current} onPress={() => setStage(s.id)} />
             ))}

@@ -1,6 +1,7 @@
 import type { AiProvider } from '@ghostaff/shared';
 import { router } from 'expo-router';
 import { useState } from 'react';
+import { View } from 'react-native';
 import { ConnectorLogo } from '@/components/connections/ConnectorLogo';
 import { Buildings } from '@/components/icons';
 import { DeleteAccountLink } from '@/components/onboarding/DeleteAccountLink';
@@ -38,17 +39,19 @@ export default function ConnectAi() {
       action={<Button label="Conectar" onPress={() => router.push(`/conectar-ia/${picked}`)} />}
       link={<DeleteAccountLink />}
     >
-      {RUNS_AGENTS.map((p) => (
-        <OptionCard
-          key={p}
-          testID={`connect-ai-${p}`}
-          leading={<ConnectorLogo id={`ai-${p}`} name={PROVIDERS[p].name} size={28} />}
-          title={PROVIDERS[p].name}
-          body={PROVIDERS[p].short}
-          selected={picked === p}
-          onPress={() => setPicked(p)}
-        />
-      ))}
+      <View accessibilityRole="radiogroup" accessibilityLabel="Tu cuenta de IA">
+        {RUNS_AGENTS.map((p) => (
+          <OptionCard
+            key={p}
+            testID={`connect-ai-${p}`}
+            leading={<ConnectorLogo id={`ai-${p}`} name={PROVIDERS[p].name} size={28} />}
+            title={PROVIDERS[p].name}
+            body={PROVIDERS[p].short}
+            selected={picked === p}
+            onPress={() => setPicked(p)}
+          />
+        ))}
+      </View>
 
       {others.length > 0 ? (
         <ListSection header="O ve a otro espacio">

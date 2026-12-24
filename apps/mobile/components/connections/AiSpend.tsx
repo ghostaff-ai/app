@@ -196,7 +196,7 @@ function PeriodMenu({
     <Modal visible={open} transparent animationType="fade" onRequestClose={onClose}>
       <Pressable style={themed} accessibilityLabel="Cerrar" onPress={onClose} className="flex-1 justify-center bg-black/50 px-6">
         <Pressable testID="ai-spend-periods" onPress={() => {}} className="self-center" style={{ width: '100%', maxWidth: 360 }}>
-          <View className="overflow-hidden rounded-2xl bg-card">
+          <View accessibilityRole="radiogroup" accessibilityLabel="Periodo del gasto" className="overflow-hidden rounded-2xl bg-card">
             <Text accessibilityRole="header" className="px-4 pb-1 pt-3 text-footnote font-semibold text-muted">
               Gasto en IA de…
             </Text>

@@ -202,7 +202,7 @@ export function ConnectionsList() {
 
         {/* Shown with one subscription too while it is chosen, so it can be undone where it was made. */}
         {owner && aiPick.pick && (subscriptions > 1 || mostLeft) ? (
-          <ListSection header="Qué cuenta usan primero" footer={aiPick.error ?? undefined}>
+          <ListSection header="Qué cuenta usan primero" choice="Qué cuenta usan primero" footer={aiPick.error ?? undefined}>
             {PICKS.map((p) => (
               <ListRow
                 key={p.value}

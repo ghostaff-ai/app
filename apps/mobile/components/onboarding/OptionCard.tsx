@@ -26,9 +26,9 @@ export function OptionCard({
   return (
     <Pressable
       testID={testID}
-      accessibilityRole="button"
+      accessibilityRole="radio"
       accessibilityLabel={`${title}. ${body}`}
-      accessibilityState={{ selected }}
+      accessibilityState={{ checked: selected }}
       onPress={onPress}
       className={`mb-3 flex-row items-center rounded-2xl border-2 bg-card p-4 active:opacity-80 ${selected ? 'border-ink' : 'border-transparent'}`}
     >

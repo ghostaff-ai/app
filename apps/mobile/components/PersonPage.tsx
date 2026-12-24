@@ -124,7 +124,7 @@ function PersonIn({ active, id, top, held }: { active: MyOrganization; id: strin
       </ScreenTitle>
 
       {owner && !me ? (
-        <ListSection header="Qué es en la empresa">
+        <ListSection header="Qué es en la empresa" choice="Qué es en la empresa">
           {ROLES.map((r) => (
             <ListRow key={r.role} testID={`role-${r.role}`} title={r.title} subtitle={r.subtitle} checked={role === r.role} onPress={() => void change(r.role)} />
           ))}

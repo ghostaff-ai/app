@@ -154,7 +154,7 @@ export default function Autonomia() {
       ) : null}
       {kinds.map((k) => (
         <View key={k.kind} testID={`autonomy-section-${k.kind}`}>
-          <ListSection header={heading(k)} footer={k.current ? undefined : `${agent.name} ya no la tiene. Si vuelve a tenerla, empieza sin elegir.`}>
+          <ListSection choice={owner && k.current ? `Cuánto decide solo: ${heading(k)}` : undefined} header={heading(k)} footer={k.current ? undefined : `${agent.name} ya no la tiene. Si vuelve a tenerla, empieza sin elegir.`}>
             {owner && k.current ? (
               CHOICES.map((c) => (
                 <ListRow

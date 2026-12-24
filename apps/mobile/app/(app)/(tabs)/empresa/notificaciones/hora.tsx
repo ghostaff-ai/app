@@ -13,7 +13,7 @@ export default function HoraDelResumen() {
   return (
     <PushPage>
       <ScreenTitle subtitle="Si hay decisiones que te esperan, te llega un aviso a esta hora.">Resumen diario</ScreenTitle>
-      <ListSection>
+      <ListSection choice="Hora del resumen">
         {HOURS.map((h) => (
           <ListRow
             key={h}

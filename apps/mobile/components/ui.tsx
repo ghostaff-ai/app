@@ -410,12 +410,15 @@ const RowPlace = createContext({ first: true });
 export function ListSection({
   header,
   footer,
+  choice,
   flat,
   flush,
   children,
 }: {
   header?: ReactNode;
   footer?: ReactNode;
+  /** Its rows are the options of one choice (`checked`): what is chosen, for the screen reader to say with them. */
+  choice?: string;
   /** Inside a menu, which is already a card: no corners or margin of its own, a line above. */
   flat?: boolean;
   /** Right under what is above it: no margin of its own. */
@@ -434,7 +437,11 @@ export function ListSection({
           header
         )
       ) : null}
-      <View className={`bg-card ${flat ? '' : 'overflow-hidden rounded-2xl'}`}>
+      <View
+        accessibilityRole={choice ? 'radiogroup' : undefined}
+        accessibilityLabel={choice}
+        className={`bg-card ${flat ? '' : 'overflow-hidden rounded-2xl'}`}
+      >
         {rows.map((row, i) => (
           <RowPlace.Provider key={row.key ?? i} value={{ first: i === 0 }}>
             {row}
@@ -465,6 +472,7 @@ export function ListRow({
   accessibilityLabel,
   accessibilityHint,
   checked,
+  multiple,
   selected,
   href,
   replace,
@@ -495,6 +503,8 @@ export function ListRow({
   accessibilityHint?: string;
   /** One of a few choices: read out as a radio button, with a check when chosen. */
   checked?: boolean;
+  /** With `checked`: several may be on at once, so it is a checkbox, not a radio button. */
+  multiple?: boolean;
   /** The item open beside its list, on a desktop (lib/layout.ts). */
   selected?: boolean;
   /** It goes somewhere: a link on the web (a new tab with a modifier click), a push on a phone. */
@@ -584,7 +594,7 @@ export function ListRow({
     ) : (
       <Pressable
         testID={testID}
-        accessibilityRole={checked === undefined ? 'button' : 'radio'}
+        accessibilityRole={checked === undefined ? 'button' : multiple ? 'checkbox' : 'radio'}
         accessibilityState={checked !== undefined ? { checked } : selected !== undefined ? { selected } : undefined}
         accessibilityLabel={label}
         accessibilityHint={accessibilityHint}
