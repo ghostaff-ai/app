@@ -60,7 +60,7 @@ run
 [[ "$out" == *"beta is ready"* ]] || fail "everything there: not said ready"
 [[ "$out" != *hidden-value* && "$out" != *sbp_token* && ! -e "$fakes/leak" ]] || fail "a secret or the token shows"
 # A key of the right project but the wrong role: in a copy of the scripts, as env.sh holds it.
-copy="$fakes/copy"; mkdir -p "$copy/supabase/storage"; cp -r "$root/scripts" "$copy/"; cp -r "$root/supabase/storage/ghost-parts" "$copy/supabase/storage/"
+copy="$fakes/copy"; mkdir -p "$copy/supabase/storage"; cp -RP "$root/scripts" "$copy/"; cp -RP "$root/supabase/storage/ghost-parts" "$copy/supabase/storage/"
 payload=$(printf '{"ref":"rggvcvnstbitbdptiwtk","role":"service_role"}' | base64 | tr -d '\n=' | tr '+/' '-_')
 sed -i.bak "s/^\( *export SUPABASE_ANON_KEY=\)\"ey.*/\1\"x.$payload.x\"/" "$copy/scripts/env.sh"
 real=$root; root=$copy
