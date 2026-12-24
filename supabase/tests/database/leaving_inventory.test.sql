@@ -116,6 +116,7 @@ insert into personal_text values
   ('external_parties.name', 'outsider'), ('external_parties.email', 'outsider'), ('external_parties.phone', 'outsider'),
   ('external_parties.added_by_name', 'member'), ('external_parties.proposed_by_name', 'member'),
   ('leads.name', 'outsider'), ('leads.email', 'outsider'), ('leads.phone', 'outsider'),
+  ('code_commits.author', 'outsider'), -- a commit's author as GitHub names them, tied to no account
   ('channel_links.external_id', 'member'), ('health.sources.external_user_id', 'member'), ('product_events.actor', 'member'),
   ('cloud_accounts.email', 'not_a_person'), ('agent_cloud_accounts.email', 'not_a_person'),
   ('organizations.name', 'not_a_person'), ('agents.name', 'not_a_person'), ('agents.job_name', 'not_a_person'),

@@ -2201,6 +2201,7 @@ export const DATABASE_FUNCTIONS: Record<string, FunctionReach> = {
   helpers_reach: { reach: 'not_a_setting' },
   plan_tasks_agent_changed: { reach: 'not_a_setting' },
   mirror_shown: { reach: 'not_a_setting' },
+  code_phase: { reach: 'not_a_setting' },
   hand_helper_ask: { reach: 'not_a_setting' },
   tell_helper_ask: { reach: 'not_a_setting' },
   agents_hand_over_asks: { reach: 'not_a_setting' },

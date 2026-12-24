@@ -1,0 +1,101 @@
+-- The plan sees the work (docs/plans/ongoing/plan-sees-the-work.md, slice 2): what the engine reads of a source's
+-- GitHub repo (its commits, pull requests and road runs) and the phase that gives a mirrored task. Members read
+-- their organisation's rows; only the engine writes them.
+
+alter table public.plan_sources
+  -- The branch to read; null for the repo's default.
+  add column branch text,
+  -- The ways a change reaches the environment: `{ name, workflow, job?, paths }`. The engine checks each one.
+  add column roads jsonb not null default '[]' check (jsonb_typeof(roads) = 'array'),
+  -- The environment a change arrives at once every road of its own is reached.
+  add column done_env text not null default 'beta' check (done_env ~ '^[a-z0-9-]{1,40}$'),
+  -- The branch last read, written with `head_sha`.
+  add column head_branch text;
+
+-- Every commit of the branch's first-parent history the engine walked, linked to a plan or not.
+create table public.code_commits (
+  org_id uuid not null,
+  repo text not null,
+  sha text not null,
+  -- Its place on the branch, growing.
+  seq bigint not null,
+  committed_at timestamptz not null,
+  author text not null,
+  -- Its first line.
+  message text not null check (char_length(message) <= 200),
+  -- The pull request it merged; null for a direct push.
+  pr integer,
+  -- The plans it is linked to, by their file name without `.md`.
+  plans text[] not null default '{}',
+  -- The names of the roads that apply to it.
+  roads text[] not null default '{}',
+  -- When every one of its roads was reached; null until then.
+  reached_at timestamptz,
+  primary key (org_id, repo, sha),
+  unique (org_id, repo, seq),
+  foreign key (org_id, repo) references public.plan_sources (org_id, repo) on delete cascade
+);
+
+-- The pull requests linked to a plan.
+create table public.code_pulls (
+  org_id uuid not null,
+  repo text not null,
+  number integer not null,
+  title text not null,
+  head_sha text not null,
+  plans text[] not null,
+  open boolean not null,
+  updated_at timestamptz not null,
+  primary key (org_id, repo, number),
+  foreign key (org_id, repo) references public.plan_sources (org_id, repo) on delete cascade
+);
+
+-- The last successful run of each road: the commit it ran at, and its place on the branch.
+create table public.code_roads (
+  org_id uuid not null,
+  repo text not null,
+  road text not null,
+  sha text not null,
+  seq bigint not null,
+  run_id bigint not null,
+  run_at timestamptz not null,
+  primary key (org_id, repo, road),
+  foreign key (org_id, repo) references public.plan_sources (org_id, repo) on delete cascade
+);
+
+alter table public.code_commits enable row level security;
+alter table public.code_pulls enable row level security;
+alter table public.code_roads enable row level security;
+
+create policy "members read their organisation's commits"
+  on public.code_commits for select to authenticated
+  using (public.is_member(org_id));
+create policy "members read their organisation's pull requests"
+  on public.code_pulls for select to authenticated
+  using (public.is_member(org_id));
+create policy "members read their organisation's road runs"
+  on public.code_roads for select to authenticated
+  using (public.is_member(org_id));
+
+revoke all on public.code_commits, public.code_pulls, public.code_roads from anon;
+revoke insert, update, delete, truncate on public.code_commits, public.code_pulls, public.code_roads from authenticated;
+grant select on public.code_commits, public.code_pulls, public.code_roads to authenticated;
+
+-- A mirrored task's phase, from the commits linked to its plan: null without a source or such a commit; the branch
+-- the engine read while one of them has not reached the environment; the environment's name once all have. A
+-- computed field like mirror_shown, reading as its caller, so a member gets it from their own organisation's rows.
+create function public.code_phase(t public.plan_tasks)
+returns text
+language sql
+stable
+set search_path = ''
+as $$
+  select case when bool_and(c.reached_at is not null) then s.done_env else s.head_branch end
+    from public.plan_sources s
+    join public.code_commits c on c.org_id = s.org_id and c.repo = s.repo
+   where s.org_id = t.org_id and s.repo = t.source_repo and c.plans @> array[t.source_plan]
+   group by s.done_env, s.head_branch
+$$;
+
+revoke execute on function public.code_phase(public.plan_tasks) from public, anon;
+grant execute on function public.code_phase(public.plan_tasks) to authenticated, service_role;
