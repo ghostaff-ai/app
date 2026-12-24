@@ -314,6 +314,7 @@ export function useThread(threadId: string | null, reachBack?: string, hidden = 
     setHead(headNow());
     setHasOlder(false);
     setOpenedAt(undefined);
+    setError(null);
   }
 
   useEffect(() => {

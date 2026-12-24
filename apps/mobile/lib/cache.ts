@@ -168,7 +168,7 @@ export function watchCache<T>(key: string, onValue: (value: T) => void): () => v
  * while loading (`loading && !data.length`) opens at once; one that waits for the answer (a «not found») still waits.
  * With no key, `empty`. `ready` says something is known for this key: kept from before, or the network has answered
  * (or failed); a gate that must not guess (the way in) waits for it rather than for the network. `answered` says the
- * network itself has, since this mounted: an empty answer is then the truth, not something still unread.
+ * network itself has, since this key was opened: an empty answer is then the truth, not something still unread.
  */
 export function useCached<T>(key: string | null, fetch: (() => Promise<T>) | null, empty: T) {
   const [data, setData] = useState<T>(() => (key ? (peekCache<T>(key) ?? empty) : empty));
@@ -210,6 +210,7 @@ export function useCached<T>(key: string | null, fetch: (() => Promise<T>) | nul
 
   useEffect(() => {
     fresh.current = null;
+    setAnsweredFor(null);
     if (!key) return;
     const known = peekCache<T>(key);
     setData(known !== undefined ? known : emptyRef.current);

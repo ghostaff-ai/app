@@ -114,6 +114,29 @@ describe('the first frame', () => {
       expect(frames.map((r) => r.messages).filter((ms) => ms.join() !== shown.join())).toEqual([]);
     }
   });
+
+  it('has them too on coming back from a chat whose row never came', async () => {
+    writeCache('threads:o:', [row('t', 'a'), row('u', 'b')]);
+    keepChat('t');
+    mockListThreads.mockImplementation((agent) => (agent === 'a' ? Promise.resolve([row('t', 'a')]) : never()));
+    const { frames, rerender } = await openChat();
+    await settle();
+    await rerender({ agent: 'b' });
+    await settle();
+    frames.length = 0;
+    await rerender({ agent: 'a' });
+    await settle();
+    expect(frames.filter((r) => r.messages.join() !== 't-m1')).toEqual([]);
+  });
+
+  it("of the next chat never has the one before's error", async () => {
+    mockListMessages.mockImplementation((id) => (id === 't' ? Promise.reject(new Error('roto')) : never()));
+    const { result, rerender } = await renderHook(({ id }: { id: string }) => useThread(id), { initialProps: { id: 't' } });
+    await settle();
+    expect(result.current.error).not.toBeNull();
+    await rerender({ id: 'u' });
+    expect(result.current.error).toBeNull();
+  });
 });
 
 describe("the agent's chat before its row is read", () => {
