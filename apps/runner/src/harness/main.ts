@@ -10,6 +10,7 @@ import Anthropic from '@anthropic-ai/sdk';
 import { anthropicMaker, anthropicSearch, isOpenAiModel, type Maker, type MakerOptions, openaiMaker, openaiSearch, type WebSearch } from '@ghostaff/harness';
 import OpenAI from 'openai';
 import { guardFor } from '../guard';
+// Only log.warn and log.error here: they go to stderr, and stdout is the stream-json the runner reads.
 import { log } from '../log';
 import { webEvent, type WebFile } from '../web';
 import { recordInstructions, runSkills, systemPrompt } from './instructions';

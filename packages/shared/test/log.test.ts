@@ -103,4 +103,14 @@ describe('createLog', () => {
     expect(line).toMatchObject({ note: 'sent [secreto]', error: { message: 'refused [secreto]', cause: { message: 'with [secreto]' } } });
     expect((line?.error as { stack: string }).stack).toContain('refused [secreto]');
   });
+
+  it('hides a secret across the stack\u2019s cut and clips each of its lines', () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const held = `${Array.from({ length: 14 }, (_, i) => `linea ${i}`).join('\n')}`;
+    const hidden = createLog({ hide: (text) => text.split(held).join('[secreto]') });
+    hidden.error('test.key.failed', { error: new Error(`refused ${held} ${'x '.repeat(400)}`) });
+    const stack = (lines(error)[0]?.error as { stack: string }).stack;
+    expect(stack).not.toContain('linea');
+    expect(stack.split('\n').every((l) => l.length <= 501)).toBe(true);
+  });
 });

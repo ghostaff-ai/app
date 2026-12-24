@@ -89,7 +89,8 @@ export function describeError(e: unknown, clean: Clean = redact): ErrorInfo {
   if (e && typeof e === 'object' && NAME_ONLY in e) return { name: (e as unknown as { name: string }).name };
   const info: ErrorInfo = shallow(e, clean);
   if (e instanceof Error) {
-    if (e.stack) info.stack = clean(e.stack.split('\n').slice(0, MAX_STACK_LINES).join('\n'));
+    // Cleaned whole before it is cut, so a secret across the cut still matches; its first line repeats the message.
+    if (e.stack) info.stack = clean(e.stack).split('\n').slice(0, MAX_STACK_LINES).map(clip).join('\n');
     // fetch puts the real reason behind its «fetch failed» here.
     if (e.cause !== undefined) info.cause = shallow(e.cause, clean);
   }
