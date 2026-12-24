@@ -41,7 +41,8 @@ starts empty and reads everything again, on every visit.
    records a `screen_waited` usage event: the screen, and the wait in steps a person feels (`under_300ms` …
    `over_10s`, or `left` when they went elsewhere first). A screen that showed what it had at once records nothing,
    so the share of a screen's visits that waited is `screen_waited` over `screen_viewed`. `app_opened` records how
-   long a launch took to reach the person's screens (not one where they signed in on the way). In development the
+   long a launch took to reach the person's screens (not one where they signed in, or did a first step, on the way),
+   and, since 2026-12-23, which step took longest (`step`) and how long that one took (`step_wait`). In development the
    exact milliseconds are logged (`[waits]`). Read them on the beta with
    `bash scripts/db-admin.sh beta GET '/rest/v1/product_events?name=in.(screen_waited,app_opened)&select=name,attrs,at'`,
    or in BigQuery with the rest of the usage data. The same PR shows a list's pull-to-refresh spinner only for a
@@ -54,3 +55,20 @@ starts empty and reads everything again, on every visit.
    memory screens moved onto the cache. Left out on purpose: who is at work (it changes by the minute) and the waiting counts (a nicety).
 5. **Later, if step 3 shows it:** `follows_thread`'s mention check still reads every message of a chat a person
    never opened (99 ms above); a column kept by the writing functions would make it a lookup.
+6. **The slow launches (2026-12-23).** From 2026-12-18 to 23, 13 of beta's 116 `app_opened` took over 3 s. Ten of
+   them are two accounts of «Prueba Salida», a company made that day to try leaving a space, slow on every one of
+   their launches; what they ran on isn't recorded, so why isn't known. Of the other three, one was a first
+   launch, one came after a night away and one a minute after the last. Without that company, 17 of the 46 launches
+   about an hour or more after the person's last one took 1–3 s, against 6 of the 58 sooner than that. The code has a wait
+   that fits: supabase-js renews a token over an hour old before saying there is a session, and the way in waited
+   for it although all it needs is kept. With a renewal made to take 1.5 s, a relaunch on the web in development
+   went from 1602 ms to 121 ms (median of 5). Fixed, each a wait the code proves needless:
+   - the session kept on the device opens the app while the token is renewed. Offline too, where the app used to ask
+     to sign in; and no request goes out as nobody meanwhile (`lib/auth/asThePerson.ts`), or an empty answer would
+     replace what is kept;
+   - the session is read while the headings' font loads, not after;
+   - who isn't an owner doesn't wait for the connections, which only decide the owner's AI gate.
+
+   Over-the-air updates don't hold a launch (`fallbackToCacheTimeout: 0`). `app_opened` also counted a sign-in under
+   a minute as a slow launch; it no longer does. Still not seen: the time before the app's code runs, and whether a
+   launch was on the web or a phone.

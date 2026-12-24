@@ -15,7 +15,7 @@ import { useOnBack } from '@/lib/connection';
 import { hasAiAccount } from '@/lib/connections';
 import { useConnections } from '@/lib/hooks/useConnections';
 import { useSendQueue } from '@/lib/hooks/useSendQueue';
-import { useLaunchTiming } from '@/lib/waits';
+import { useLaunchAside, useLaunchStep, useLaunchTiming } from '@/lib/waits';
 import { useCountScreens } from '@/lib/hooks/useCountScreens';
 import { useIsDesktop } from '@/lib/layout';
 import { headerFor } from '@/lib/header';
@@ -64,10 +64,10 @@ export default function AppLayout() {
   const closing = useAccountClosing();
   const closingSpaces = useClosingSpaces();
   const connections = useConnections(org.active?.id ?? null);
-  // Wait for the connections only on the way in: switching or creating an
-  // organisation keeps the screens mounted and the gate follows once they're read.
+  // Wait for the connections only on the way in, and only for an owner, whom the AI gate is for: switching or
+  // creating an organisation keeps the screens mounted and the gate follows once they're read.
   const seenConnections = useRef(false);
-  if (connections.loaded) seenConnections.current = true;
+  if (connections.loaded || (org.active && org.active.role !== 'owner')) seenConnections.current = true;
 
   const waiting = org.loading || me.loading || (!org.active && !(closing.known && closingSpaces.known)) || (!!org.active && !seenConnections.current);
   const error = me.error ?? org.error ?? (org.active ? null : (closing.error ?? closingSpaces.error));
@@ -96,8 +96,13 @@ export default function AppLayout() {
   useCountScreens(!waiting && !error && inOrg && !needsAi ? (org.active?.id ?? null) : null);
   // Voice notes on their way go from any screen, what a closed app left included (sendQueue.ts).
   useSendQueue();
-  // How long the app took to open on the person's screens (app-speed.md, step 3).
-  useLaunchTiming(!waiting && !error && inOrg && !needsAi, org.active?.id ?? null);
+  // How long the app took to open on the person's screens, and on what (app-speed.md, step 3).
+  const open = !waiting && !error && inOrg && !needsAi;
+  useLaunchStep('profile', me.loading);
+  useLaunchStep('organizations', org.loading);
+  useLaunchStep('connections', !!org.active && !seenConnections.current);
+  useLaunchAside(!waiting && !open);
+  useLaunchTiming(open, org.active?.id ?? null);
 
   const retry = () => {
     me.reload();

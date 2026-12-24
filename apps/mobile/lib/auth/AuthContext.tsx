@@ -9,7 +9,8 @@ import { AppState, Platform } from 'react-native';
 import { clearCache, setCacheOwner } from '../cache';
 import { googleClientIds } from '../env';
 import { clearRegisteredToken, registeredToken } from '../push/registeredToken';
-import { supabase } from '../supabase';
+import { storedSession, supabase } from '../supabase';
+import { noteSignedIn } from './asThePerson';
 import { SignInCancelled, WrongAccount } from './errors';
 import { isTokenOf } from './idToken';
 import { makeNonce } from './nonce';
@@ -61,15 +62,31 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     let alive = true;
-    supabase.auth.getSession().then(({ data }) => {
-      if (!alive) return;
-      setCacheOwner(data.session?.user.id ?? null);
-      setSession(data.session);
-      setLoading(false);
-    });
-    const { data } = supabase.auth.onAuthStateChange((_event, s) => {
+    let answered = false;
+    const show = (s: Session | null) => {
       setCacheOwner(s?.user.id ?? null);
+      noteSignedIn(!!s);
       setSession(s);
+      setLoading(false);
+    };
+    // The session kept on the device lets the app in at once. supabase-js renews a token over an hour old before
+    // saying there is a session, a wait on every launch after a while away; each request still waits for the new
+    // token (accessToken), and if the server refuses to renew it, the person is out (SIGNED_OUT).
+    void storedSession().then((kept) => {
+      if (alive && !answered && kept) show(kept);
+    });
+    void supabase.auth.getSession().then(async ({ data, error }) => {
+      // Not renewed for lack of an answer (offline), the session is still kept, and the person still in.
+      const s = data.session ?? (error ? await storedSession() : null);
+      if (!alive || answered) return;
+      answered = true;
+      show(s);
+    });
+    const { data } = supabase.auth.onAuthStateChange((event, s) => {
+      // The first event repeats what getSession says above, but offline it says «nobody».
+      if (event === 'INITIAL_SESSION') return;
+      answered = true;
+      show(s);
     });
     // On a phone, refresh the session only while the app is in front.
     const front =

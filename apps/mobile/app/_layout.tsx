@@ -20,6 +20,7 @@ import { IncomingShareProvider } from '@/lib/share/incoming';
 import { ShareTargetsSync } from '@/lib/share/ShareTargetsSync';
 import { isConfigured } from '@/lib/supabase';
 import { colorVars, PALETTES, useScheme } from '@/lib/theme';
+import { useLaunchAside, useLaunchStep } from '@/lib/waits';
 
 // On the web, openAuthSessionAsync (Conexiones' «Conectar», the browser sign-in)
 // opens a popup that lands back on the app. This hands that address to the tab
@@ -35,8 +36,11 @@ export function ErrorBoundary(props: ErrorBoundaryProps) {
 
 export default function RootLayout() {
   // Headings are Rubik; until it loads (or if it fails) nothing is drawn, so
-  // no screen jumps from the phone's face to Rubik.
+  // no screen jumps from the phone's face to Rubik. The session and what the
+  // way in needs are read meanwhile.
   const [fontsLoaded, fontError] = useFonts({ Rubik_500Medium, Rubik_600SemiBold });
+  const fontsReady = fontsLoaded || !!fontError;
+  useLaunchStep('fonts', !fontsReady);
   // Light or dark follows the phone (app-design.md, decision 22): the colour
   // variables every Tailwind class reads, and the navigators' own backgrounds.
   const scheme = useScheme();
@@ -46,7 +50,6 @@ export default function RootLayout() {
     ...base,
     colors: { ...base.colors, primary: c.ink, background: c.surface, card: c.surface, text: c.ink, border: c.line, notification: c.waiting },
   };
-  if (!fontsLoaded && !fontError) return null;
   return (
     <SafeAreaProvider>
       <KeyboardRoot>
@@ -62,7 +65,7 @@ export default function RootLayout() {
                 <PushProvider>
                   <IncomingShareProvider>
                     <ConnectionLine>
-                      <Routes />
+                      <Routes fontsReady={fontsReady} />
                     </ConnectionLine>
                   </IncomingShareProvider>
                 </PushProvider>
@@ -70,7 +73,7 @@ export default function RootLayout() {
             </ActiveOrgProvider>
           </ProfileProvider>
         </AuthProvider>
-      ) : (
+      ) : !fontsReady ? null : (
         <Notice
           title="Falta la configuración"
           body="Esta versión no sabe a qué servidor conectarse. Copia apps/mobile/.env.example a .env y rellénalo."
@@ -83,11 +86,15 @@ export default function RootLayout() {
   );
 }
 
-function Routes() {
+function Routes({ fontsReady }: { fontsReady: boolean }) {
   const { session, loading } = useAuth();
+  useLaunchStep('session', loading);
+  useLaunchAside(!loading && !session);
   useNoteLinks();
-  // Signed in, the (app) layout follows the rest of the way in and opens it.
-  useHeldLink(loading ? null : session ? 'loading' : 'out', session?.user.id ?? null);
+  // Signed in, the (app) layout follows the rest of the way in and opens it. Not before the fonts: there are no
+  // screens to open it on yet.
+  useHeldLink(loading || !fontsReady ? null : session ? 'loading' : 'out', session?.user.id ?? null);
+  if (!fontsReady) return null;
   if (loading) return <Loading />;
   return (
     <Stack screenOptions={{ headerShown: false }}>

@@ -94,6 +94,18 @@ describe('the (app) layout releasing a tapped push', () => {
     expect(lastReady()).toBe(false);
   });
 
+  it('doesn’t wait for the connections of someone who isn’t an owner: the AI account isn’t theirs to connect', async () => {
+    mockState.org.active = { id: 'org-1', name: 'Órdago', role: 'member' };
+    mockState.connections = { loaded: false, error: null, items: [] };
+    const { rerender } = await render(<AppLayout />);
+    expect(lastReady()).toBe(true);
+    // Switching to a space they own keeps the screens mounted while its connections are read.
+    mockScreens.length = 0;
+    mockState.org.active = { id: 'org-2', name: 'Ventas', role: 'owner' };
+    await rerender(<AppLayout />);
+    expect(mockScreens).toContain('(tabs)');
+  });
+
   it('holds it while a step of the way in is still to do', async () => {
     mockState.me.profile = null;
     await render(<AppLayout />);
