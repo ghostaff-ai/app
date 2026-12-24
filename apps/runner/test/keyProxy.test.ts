@@ -229,6 +229,10 @@ print(json.load(urllib.request.urlopen(urllib.request.Request('https://api.eleve
     expect(got[0]!.headers.authorization).toBe(`Bearer ${META}`);
   });
 
+  it('adds nothing of its own to what a node program prints', async () => {
+    expect(await asAgent('sh', ['-c', `node -e "fetch('https://graph.facebook.com/v23.0/me').then((r) => console.log(r.status))" 2>&1`])).toBe('200\n');
+  });
+
   it('gives each request a frame and a connection of its own, so none carries into the next', async () => {
     const chunked = ['-X', 'GET', '-H', 'Transfer-Encoding: chunked'];
     await curl('https://api.elevenlabs.io/v1/voices', ...chunked, '--data-binary', 'POST /v1/service-accounts/x/api-keys HTTP/1.1\r\nX-Pad: ');
