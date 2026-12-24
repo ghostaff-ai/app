@@ -4,7 +4,7 @@
 -- and they go with their source. A mirrored task's phase (code_phase) is none without linked code, the branch's
 -- name while any linked commit hasn't arrived, and the environment's once all have.
 begin;
-select plan(44);
+select plan(50);
 
 insert into auth.users (id, email) values
   ('00000000-0000-0000-0000-00000000000a', 'ana@example.com'),
@@ -40,6 +40,16 @@ select is(
   (select roads from public.plan_sources where repo = 'panaderia/web' and org_id = '10000000-0000-0000-0000-000000000002'),
   '[]'::jsonb,
   '... kept apart from roads not set');
+select is(
+  (select row(evidence_failures, evidence_failed_at)::text from public.plan_sources where org_id = '10000000-0000-0000-0000-000000000001' and repo = 'panaderia/web'),
+  '(0,)',
+  'a source''s evidence has not failed at first');
+select throws_ok($$ update public.plan_sources set evidence_failures = 1 $$, '23514', null, 'a failure has its time');
+select throws_ok($$ update public.plan_sources set evidence_failed_at = now() $$, '23514', null, '... and no failure has none');
+select throws_ok($$ update public.plan_sources set evidence_failures = -1, evidence_failed_at = now() $$, '23514', null, '... nor fewer than none');
+select lives_ok(
+  $$ update public.plan_sources set evidence_failures = 3, evidence_failed_at = now() where repo = 'panaderia/app' $$,
+  'the engine counts the failures in a row and when the last was');
 select lives_ok(
   $$ update public.plan_sources set done_env = 'pre-prod-2', roads = '[{"name":"web","workflow":"web.yml","paths":["apps/web/"]}]' where repo = 'panaderia/app' $$,
   'a list of roads is taken, and an environment named with hyphens and digits');
@@ -131,6 +141,9 @@ select throws_ok(
   $$ insert into public.code_commits (org_id, repo, sha, seq, committed_at, author, message) values ('10000000-0000-0000-0000-000000000001', 'panaderia/web', 'm', 9, now(), 'Beto', 'x') $$,
   '42501', null, 'a member writes no commit: the engine does');
 select throws_ok($$ update public.code_commits set reached_at = now() $$, '42501', null, '... changes none');
+select throws_ok(
+  $$ update public.plan_sources set evidence_failures = 0, evidence_failed_at = null $$,
+  '42501', null, '... and forgets no source''s failures: the engine does');
 select throws_ok($$ delete from public.code_commits $$, '42501', null, '... and deletes none');
 select throws_ok(
   $$ insert into public.code_pulls (org_id, repo, number, title, head_sha, plans, open, updated_at) values ('10000000-0000-0000-0000-000000000001', 'panaderia/web', 9, 'x', 'x', '{x}', true, now()) $$,

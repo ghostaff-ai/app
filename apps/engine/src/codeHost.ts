@@ -8,6 +8,11 @@ import { log } from './log';
 type Fetch = typeof fetch;
 
 export interface CodeHost {
+  /**
+   * How many requests it made to GitHub so far, each page of a list one: an installation's calls are counted by the
+   * hour, and shared with its agents.
+   */
+  calls(): number;
   /** A branch and the commit at its head; the repo's default branch when `branch` is null. */
   head(branch: string | null): Promise<{ branch: string; sha: string }>;
   /**
@@ -45,10 +50,12 @@ interface GithubCommit {
 }
 
 export function githubCodeHost(repo: string, token: string, f: Fetch = fetch): CodeHost {
+  let calls = 0;
   /** One answer, with the URL of the page after it when its `Link` header names one. */
   const get = async <T>(url: string): Promise<{ body: T; next: string | null }> => {
     // The token goes with the request: never to where GitHub's API is not.
     if (!url.startsWith(`${GITHUB_API}/`)) throw new Error(`${repo}: a next page outside GitHub`);
+    calls++;
     const res = await f(url, { headers: githubHeaders(token) });
     if (!res.ok) {
       const said = ((await res.json().catch(() => null)) as { message?: unknown } | null)?.message;
@@ -79,6 +86,7 @@ export function githubCodeHost(repo: string, token: string, f: Fetch = fetch): C
   };
 
   return {
+    calls: () => calls,
     async head(branch) {
       const name = branch ?? (await get<{ default_branch: string }>(`${GITHUB_API}/repos/${repo}`)).body.default_branch;
       // A branch's name may hold slashes (`release/1.0`), which the ref's path keeps.

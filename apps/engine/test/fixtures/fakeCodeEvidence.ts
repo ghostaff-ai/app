@@ -12,6 +12,9 @@ export function fakeEvidenceStore(tasks: () => MirroredTask[] = () => []) {
     roads: new Map<string, StoredRoad>(),
     /** The source's `head_branch`, written with the commits. */
     headBranch: null as string | null,
+    /** The source's `evidence_failures` and `evidence_failed_at`. */
+    failures: 0,
+    failedAt: null as string | null,
     /** How many times each method was called. */
     calls: {} as Record<string, number>,
   };
@@ -63,6 +66,13 @@ export function fakeEvidenceStore(tasks: () => MirroredTask[] = () => []) {
     async reached(_org, _repo, shas, at) {
       count('reached');
       for (const c of state.commits) if (shas.includes(c.sha) && c.reachedAt === null) c.reachedAt = at;
+    },
+    async saveFailures(_org, _repo, failures, failedAt) {
+      count('saveFailures');
+      // `plan_sources_evidence_failures`: a failure has its time, and none has none.
+      if ((failures === 0) !== (failedAt === null)) throw new Error(`failures ${failures} at ${failedAt}`);
+      state.failures = failures;
+      state.failedAt = failedAt;
     },
     async evidence() {
       count('evidence');

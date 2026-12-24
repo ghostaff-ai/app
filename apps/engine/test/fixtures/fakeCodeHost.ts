@@ -1,6 +1,6 @@
 // A code repo's GitHub in memory (CodeHost), refusing what GitHub refuses as codeHost.ts would: a commit it does not
 // hold with a 422, an unknown branch, pull request, workflow or run with a 404 (as GitHub answers them). What it holds is
-// in `state`, which a test changes between two ticks.
+// in `state`, which a test changes between two ticks. It never pages: each call is one request, as `calls` counts.
 
 import type { CodeCommit } from '../../src/codeEvidence';
 import { type CodeHost, HISTORY_PAGE } from '../../src/codeHost';
@@ -43,12 +43,17 @@ export function fakeCodeHost(seed: Partial<FakeCode> = {}) {
     if (value === undefined) throw new GithubRefused(what, status);
     return value;
   };
+  /** The requests made to GitHub: one per call, as it never pages. */
+  let calls = 0;
   const host: CodeHost = {
+    calls: () => calls,
     head: async (branch) => {
+      calls++;
       const name = branch ?? state.defaultBranch;
       return { branch: name, sha: found(state.heads[name], `git/ref/heads/${name}`) };
     },
     history: async (sha) => {
+      calls++;
       // As git log gives it: the commit, then everything it reaches by any parent, newest first.
       const start = found(state.commits.find((c) => c.sha === sha), `commits?sha=${sha}`);
       const reached = new Map([[start.sha, start]]);
@@ -61,16 +66,30 @@ export function fakeCodeHost(seed: Partial<FakeCode> = {}) {
       const rest = [...reached.values()].slice(1).sort((a, b) => Date.parse(b.date) - Date.parse(a.date));
       return [start, ...rest].slice(0, HISTORY_PAGE).map(({ sha, parents, date }) => ({ sha, parents: [...parents], date }));
     },
-    commit: async (sha) => structuredClone(found(state.commits.find((c) => c.sha === sha), `commits/${sha}`, 422)),
-    openPulls: async () => state.pulls.map(({ files: _files, ...pull }) => ({ ...pull })).sort((a, b) => a.number - b.number),
-    pullFiles: async (number) => structuredClone(found(state.pulls.find((p) => p.number === number), `pulls/${number}/files`).files),
-    runs: async (workflow, branch) =>
-      found(state.workflows[workflow], `actions/workflows/${workflow}/runs`)
+    commit: async (sha) => {
+      calls++;
+      return structuredClone(found(state.commits.find((c) => c.sha === sha), `commits/${sha}`, 422));
+    },
+    openPulls: async () => {
+      calls++;
+      return state.pulls.map(({ files: _files, ...pull }) => ({ ...pull })).sort((a, b) => a.number - b.number);
+    },
+    pullFiles: async (number) => {
+      calls++;
+      return structuredClone(found(state.pulls.find((p) => p.number === number), `pulls/${number}/files`).files);
+    },
+    runs: async (workflow, branch) => {
+      calls++;
+      return found(state.workflows[workflow], `actions/workflows/${workflow}/runs`)
         .filter((r) => r.branch === branch)
         .sort((a, b) => b.id - a.id)
         .slice(0, 20)
-        .map(({ id, sha, at, event }) => ({ id, sha, at, event })),
-    jobs: async (runId) => structuredClone(found(Object.values(state.workflows).flat().find((r) => r.id === runId), `actions/runs/${runId}/jobs`).jobs ?? []),
+        .map(({ id, sha, at, event }) => ({ id, sha, at, event }));
+    },
+    jobs: async (runId) => {
+      calls++;
+      return structuredClone(found(Object.values(state.workflows).flat().find((r) => r.id === runId), `actions/runs/${runId}/jobs`).jobs ?? []);
+    },
   };
   return { host, state };
 }

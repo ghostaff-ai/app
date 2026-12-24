@@ -30,6 +30,8 @@ const source = (over: Partial<PlanSourceRow> = {}): PlanSourceRow => ({
   branch: null,
   roads: ROADS,
   doneEnv: 'beta',
+  evidenceFailures: 0,
+  evidenceFailedAt: null,
   ...over,
 });
 
@@ -62,7 +64,9 @@ function setup(commits: CodeCommit[] = []) {
     return commitOf(sha);
   };
   const ev = fakeEvidenceStore();
-  const sync = (head: string, over: Partial<PlanSourceRow> = {}, now = NOW) => syncEvidence(ev.store, code.host, source(over), { branch: HEAD_BRANCH, sha: head }, now);
+  // The source as the tick reads it, with the failures the store kept.
+  const sync = (head: string, over: Partial<PlanSourceRow> = {}, now = NOW) =>
+    syncEvidence(ev.store, code.host, source({ evidenceFailures: ev.state.failures, evidenceFailedAt: ev.state.failedAt, ...over }), { branch: HEAD_BRANCH, sha: head }, now);
   return { code, read, ev, sync };
 }
 
@@ -122,14 +126,32 @@ describe('syncEvidence: the walk', () => {
       // GitHub knows no author: stored as nobody.
       { sha: 'a2', seq: 2, committedAt: '2026-12-23T10:00:00Z', author: null, message: 'feat: a2', pr: null, plans: [], roads: ['web'], reachedAt: null },
     ]);
-    // The commit older than 30 days is not even read whole: its date is in the history.
-    expect(s.read).toEqual(['a2', 'a1']);
+    // Oldest first; the commit older than 30 days is not even read whole: its date is in the history.
+    expect(s.read).toEqual(['a1', 'a2']);
   });
 
-  it('walks 500 commits at most the first time, saying no gap', async () => {
+  it('reads 100 commits a tick at most, the oldest not stored first, and goes on from them on the next tick', async () => {
+    vi.spyOn(console, 'info').mockImplementation(() => {});
+    const s = setup(chain('c', 250, null));
+    const reads: number[] = [];
+    for (let tick = 0; tick < 4; tick++) {
+      s.read.length = 0;
+      await s.sync('c250');
+      reads.push(s.read.length);
+    }
+    expect(reads).toEqual([100, 100, 50, 0]);
+    expect(s.ev.state.calls.addCommits).toBe(3);
+    expect(s.ev.state.commits.map((c) => [c.sha, c.seq])).toEqual(Array.from({ length: 250 }, (_, i) => [`c${i + 1}`, i + 1]));
+  });
+
+  it('walks 500 commits at most the first time, saying no gap, and stores them over the ticks', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    vi.spyOn(console, 'info').mockImplementation(() => {});
     const s = setup(chain('c', 600, null));
     expect(await s.sync('c600')).toEqual({ changed: false });
+    // The oldest of the 500 first.
+    expect(s.ev.state.commits.map((c) => c.sha)).toEqual(Array.from({ length: 100 }, (_, i) => `c${i + 101}`));
+    for (let tick = 0; tick < 4; tick++) await s.sync('c600');
     expect(s.ev.state.commits).toHaveLength(500);
     expect(s.ev.state.commits[0]).toMatchObject({ sha: 'c101', seq: 1 });
     expect(s.ev.state.commits.at(-1)).toMatchObject({ sha: 'c600', seq: 500 });
@@ -144,7 +166,7 @@ describe('syncEvidence: the walk', () => {
     const asked = s.ev.state.calls.knownShas ?? 0;
 
     await s.sync('d2');
-    expect(s.read).toEqual(['d2', 'd1']);
+    expect(s.read).toEqual(['d1', 'd2']);
     // The head, then the one page that holds d2, d1 and the stored c3.
     expect(s.ev.state.calls.knownShas! - asked).toBe(2);
     expect(s.ev.state.commits.map((c) => [c.sha, c.seq])).toEqual([
@@ -162,8 +184,9 @@ describe('syncEvidence: the walk', () => {
     expect(s.ev.state.calls.addCommits).toBe(2);
   });
 
-  it('logs a gap when a later walk meets no stored commit in 500, and numbers on (a branch rewritten)', async () => {
+  it('logs a gap once when a later walk meets no stored commit in 500, and numbers on (a branch rewritten)', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    vi.spyOn(console, 'info').mockImplementation(() => {});
     const s = setup(chain('c', 3, null));
     await s.sync('c3');
     // Force-pushed: a history that shares nothing with the one stored.
@@ -173,8 +196,13 @@ describe('syncEvidence: the walk', () => {
     await s.sync('r501');
     // Once for the head, once per page of 100, once for the commit after the 500th.
     expect(s.ev.state.calls.knownShas! - asked).toBe(7);
-    expect(s.ev.state.commits).toHaveLength(503);
+    // The oldest 100 of the 500 walked, numbered on.
+    expect(s.ev.state.commits).toHaveLength(103);
     expect(s.ev.state.commits.at(3)).toMatchObject({ sha: 'r2', seq: 4 });
+    expect(s.ev.state.commits.at(-1)).toMatchObject({ sha: 'r101', seq: 103 });
+
+    for (let tick = 0; tick < 4; tick++) await s.sync('r501');
+    expect(s.ev.state.commits).toHaveLength(503);
     expect(s.ev.state.commits.at(-1)).toMatchObject({ sha: 'r501', seq: 503 });
     expect(lines(warn)).toEqual([expect.objectContaining({ message: 'engine.plan.evidence.gap', orgId: ORG, repo: REPO, head: 'r501', walked: 500 })]);
   });
@@ -190,7 +218,7 @@ describe('syncEvidence: the walk', () => {
     vi.spyOn(console, 'info').mockImplementation(() => {});
 
     await s.sync('m1');
-    expect(s.read).toEqual(['m1', 'b1']);
+    expect(s.read).toEqual(['b1', 'm1']);
     expect(s.ev.state.commits.find((c) => c.sha === 'm1')).toMatchObject({ pr: 371, message: 'Merge pull request #371 from ghostaff-ai/feat/a', plans: ['plan-a'] });
   });
 
@@ -203,11 +231,131 @@ describe('syncEvidence: the walk', () => {
     expect(stored).toBe(`feat: ${'a'.repeat(193)}`);
   });
 
-  it('stores nothing when a commit can’t be read halfway', async () => {
-    const s = setup(chain('c', 5, null).filter((c) => c.sha !== 'c2'));
-    await expect(s.sync('c5')).rejects.toThrow(/GitHub refused/);
-    expect(s.ev.state.commits).toEqual([]);
-    expect(s.ev.state.calls.addCommits).toBeUndefined();
+  it('stores nothing of a batch with a commit it can’t read, and reads only that batch again on the next tick', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.spyOn(console, 'info').mockImplementation(() => {});
+    const s = setup(chain('c', 150, null));
+    await s.sync('c150');
+    expect(s.ev.state.commits).toHaveLength(100);
+
+    // The 50th of the next batch can't be read: the 49 before it were.
+    const commitOf = s.code.host.commit;
+    s.code.host.commit = async (sha) => (sha === 'c150' ? Promise.reject(new Error('GitHub 502 on c150')) : commitOf(sha));
+    s.read.length = 0;
+    await s.sync('c150');
+    expect(s.read).toHaveLength(49);
+    expect(s.ev.state.commits).toHaveLength(100);
+    expect(lines(error)).toEqual([expect.objectContaining({ message: 'engine.plan.evidence.failed', step: 'walk', orgId: ORG, repo: REPO, failures: 1 })]);
+
+    // A minute later: only that batch is read again, and stored.
+    s.code.host.commit = commitOf;
+    s.read.length = 0;
+    await s.sync('c150', {}, new Date(NOW.getTime() + 60_000));
+    expect(s.read).toEqual(Array.from({ length: 50 }, (_, i) => `c${i + 101}`));
+    expect(s.ev.state.commits.map((c) => c.seq)).toEqual(Array.from({ length: 150 }, (_, i) => i + 1));
+  });
+});
+
+describe('syncEvidence: one step failing', () => {
+  it('reads the roads when the pull requests can’t be read, and the pull requests when a road can’t', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    vi.spyOn(console, 'info').mockImplementation(() => {});
+    const s = setup([commit('c1', null, ['apps/web/a.tsx'])]);
+    s.code.state.workflows['web.yml']!.push({ id: 1, sha: 'c1', at: '2026-12-24T08:00:00Z', event: 'push', branch: HEAD_BRANCH, jobs: [{ name: 'ghostaff.ai', conclusion: 'success' }] });
+    const openPulls = s.code.host.openPulls;
+    s.code.host.openPulls = async () => Promise.reject(new Error('GitHub 502 on pulls'));
+    await s.sync('c1');
+    expect(s.ev.state.commits[0]!.reachedAt).toBe('2026-12-24T08:00:00Z');
+
+    s.code.host.openPulls = openPulls;
+    s.code.state.pulls.push({ number: 7, title: 'PR 7', headSha: 'h7', updatedAt: '2026-12-24T09:00:00Z', files: [{ path: 'apps/web/x.tsx', previous: null }, { path: 'docs/plans/ready/plan-a.md', previous: null }] });
+    s.code.state.commits.push(commit('c2', 'c1', ['apps/web/b.tsx']));
+    delete s.code.state.workflows['web.yml'];
+    // Past the back-off of the first failure.
+    await s.sync('c2', {}, new Date(NOW.getTime() + 60_000));
+    expect(s.ev.state.pulls.get(7)).toMatchObject({ plans: ['plan-a'], open: true });
+    expect(s.ev.state.commits.map((c) => c.sha)).toEqual(['c1', 'c2']);
+  });
+
+  it('keeps the pull requests read before one whose files can’t be, and reads only that one again', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.spyOn(console, 'info').mockImplementation(() => {});
+    const s = setup([commit('c1', null, ['scripts/x.sh'])]);
+    const pull = (number: number) => ({ number, title: `PR ${number}`, headSha: `h${number}`, updatedAt: '2026-12-24T09:00:00Z', files: [{ path: 'apps/web/x.tsx', previous: null }] });
+    s.code.state.pulls.push(pull(1), pull(2), pull(3));
+    const files = s.code.host.pullFiles;
+    const asked: number[] = [];
+    s.code.host.pullFiles = async (n) => {
+      asked.push(n);
+      return n === 2 ? Promise.reject(new Error('GitHub 502 on files')) : files(n);
+    };
+    await s.sync('c1');
+    expect([...s.ev.state.pulls.keys()]).toEqual([1]);
+
+    s.code.host.pullFiles = async (n) => {
+      asked.push(n);
+      return files(n);
+    };
+    await s.sync('c1', {}, new Date(NOW.getTime() + 60_000));
+    expect(asked).toEqual([1, 2, 2, 3]);
+    expect([...s.ev.state.pulls.keys()].sort()).toEqual([1, 2, 3]);
+  });
+});
+
+describe('syncEvidence: the back-off', () => {
+  it('waits 1, 2, 4 … minutes, 60 at most, after a failed step, and forgets the failures once a sync succeeds', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.spyOn(console, 'info').mockImplementation(() => {});
+    const s = setup([commit('c1', null, ['scripts/x.sh'])]);
+    const openPulls = s.code.host.openPulls;
+    const asked = vi.fn(async () => Promise.reject(new Error('GitHub 502 on pulls')));
+    s.code.host.openPulls = asked;
+    const at = (minutes: number) => new Date(NOW.getTime() + minutes * 60_000);
+
+    await s.sync('c1', {}, at(0));
+    expect(s.ev.state).toMatchObject({ failures: 1, failedAt: at(0).toISOString() });
+    // A minute after the first failure.
+    await s.sync('c1', {}, at(0.5));
+    expect(asked).toHaveBeenCalledTimes(1);
+    await s.sync('c1', {}, at(1));
+    expect(s.ev.state).toMatchObject({ failures: 2, failedAt: at(1).toISOString() });
+    // Two after the second.
+    await s.sync('c1', {}, at(2));
+    expect(asked).toHaveBeenCalledTimes(2);
+    await s.sync('c1', {}, at(3));
+    expect(asked).toHaveBeenCalledTimes(3);
+    expect(s.ev.state.failures).toBe(3);
+
+    // An hour at most, however many failed.
+    await s.sync('c1', { evidenceFailures: 30, evidenceFailedAt: at(10).toISOString() }, at(69));
+    expect(asked).toHaveBeenCalledTimes(3);
+
+    s.code.host.openPulls = openPulls;
+    await s.sync('c1', { evidenceFailures: 30, evidenceFailedAt: at(10).toISOString() }, at(70));
+    expect(s.ev.state).toMatchObject({ failures: 0, failedAt: null });
+  });
+
+  it('writes no failures on a sync that had none to forget', async () => {
+    const s = setup([commit('c1', null, ['scripts/x.sh'])]);
+    await s.sync('c1');
+    await s.sync('c1');
+    expect(s.ev.state.calls.saveFailures).toBeUndefined();
+  });
+});
+
+describe('syncEvidence: what it says', () => {
+  it('says once per tick that did anything how many GitHub calls it made and how many commits it stored', async () => {
+    const info = vi.spyOn(console, 'info').mockImplementation(() => {});
+    const s = setup(chain('c', 3, null));
+    await s.sync('c3');
+    // The history's page, the three commits, the open pull requests (no road applies to scripts/).
+    expect(lines(info)).toEqual([expect.objectContaining({ message: 'engine.plan.evidence.synced', orgId: ORG, repo: REPO, calls: 5, commits: 3 })]);
+
+    // An idle tick: the head is stored, nothing changes.
+    info.mockClear();
+    await s.sync('c3');
+    expect(lines(info)).toEqual([]);
   });
 });
 

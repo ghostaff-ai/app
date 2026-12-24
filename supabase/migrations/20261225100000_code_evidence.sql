@@ -11,7 +11,12 @@ alter table public.plan_sources
   -- The environment a change arrives at once every road of its own is reached.
   add column done_env text not null default 'beta' check (done_env ~ '^[a-z0-9-]{1,40}$'),
   -- The branch last read, written with `head_sha`.
-  add column head_branch text;
+  add column head_branch text,
+  -- The evidence syncs that failed in a row, and when the last did: the engine waits 2^(failures-1) minutes, an hour
+  -- at most, before it reads the source's evidence again. Back to none on a sync without failure.
+  add column evidence_failures integer not null default 0 check (evidence_failures >= 0),
+  add column evidence_failed_at timestamptz,
+  add constraint plan_sources_evidence_failures check ((evidence_failures = 0) = (evidence_failed_at is null));
 
 -- Every commit of the branch's first-parent history the engine walked, linked to a plan or not.
 create table public.code_commits (

@@ -1,7 +1,8 @@
 // A source's code evidence read on the tick (plan «Plan sees the work», slice 2): the I/O around codeEvidence.ts. The
-// branch's first parents are walked from its head and stored, linked to a plan or not; the open pull requests are
-// linked by their files; and each road some stored commit waits on is followed through its workflow's runs until
-// that commit is in beta. What the evidence changes of the tasks is the mirror's to commit (codePlanMirror.ts).
+// branch's first parents are walked from its head and stored, linked to a plan or not, a hundred a tick at most; the
+// open pull requests are linked by their files; and each road some stored commit waits on is followed through its
+// workflow's runs until that commit is in beta. Each of the three fails alone, and a source whose sync failed waits
+// before the next (back-off). What the evidence changes of the tasks is the mirror's to commit (codePlanMirror.ts).
 
 import type { PlanSourceRoad } from '@ghostaff/shared';
 import { madridMinute } from '@ghostaff/shared/record';
@@ -67,11 +68,24 @@ export interface CodeEvidenceStore {
   reached(orgId: string, repo: string, shas: string[], at: string): Promise<void>;
   /** What the linked code says of each plan, by its name. */
   evidence(orgId: string, repo: string): Promise<Map<string, PlanEvidence>>;
+  /** The source's evidence syncs failed in a row, and when the last did: none and null once one succeeds. */
+  saveFailures(orgId: string, repo: string, failures: number, failedAt: string | null): Promise<void>;
 }
 
-/** How far back the first walk of a source goes, and how many commits any walk reads at most. */
+/** How far back the first walk of a source goes, and how many commits any walk lists at most. */
 export const FIRST_WALK_DAYS = 30;
 export const WALK_MAX = 500;
+/**
+ * How many commits a tick reads whole and stores at most: a long walk is stored over several ticks, so a commit that
+ * can't be read costs one batch again, never the whole walk, out of the installation's calls (5,000 an hour, shared
+ * with its agents).
+ */
+export const COMMITS_PER_TICK = 100;
+/** The longest a source whose evidence failed waits before the next sync, in minutes. */
+const BACK_OFF_MAX = 60;
+
+/** How long a source waits after `failures` evidence syncs failed in a row, in minutes: 1, 2, 4 … 60 at most. */
+export const backOffMinutes = (failures: number) => (failures === 0 ? 0 : Math.min(2 ** (failures - 1), BACK_OFF_MAX));
 /** What `code_commits.message` keeps of a first line. */
 const MESSAGE_MAX = 200;
 
@@ -102,65 +116,131 @@ function firstLine(message: string): string {
   return message.split('\n', 1)[0]!.trimEnd().slice(0, MESSAGE_MAX).replace(/[\uD800-\uDBFF]$/, '');
 }
 
+/** What one sync stored, as it stored it: a step that fails still says what it stored before. */
+interface Tally {
+  /** Commits stored, and those of them linked to a plan. */
+  commits: number;
+  linked: number;
+  /** Commits walked and not stored yet: the next ticks store them. */
+  left: number;
+  pullsSaved: number;
+  /** Linked pull requests that opened or closed. */
+  pullsOpened: number;
+  pullsClosed: number;
+  roadsSaved: number;
+  /** Commits that reached beta. */
+  reached: number;
+}
+
 /**
- * The commits to store, oldest first: the first parents from the head back to the first stored one, or on the first
- * walk back `FIRST_WALK_DAYS`; `WALK_MAX` at most. The history is read a page at a time and the store asked once per
- * page which of its commits it holds; only the others are read whole. A later walk that meets no stored commit leaves
- * a gap, logged.
+ * The first parents from the head that are not stored, newest first: back to the first stored one, or on the first
+ * walk back `FIRST_WALK_DAYS`; `WALK_MAX` at most. Only the history is read, a page at a time, and the store asked
+ * once per page which of its commits it holds. A later walk that meets no stored commit leaves a gap, logged.
  */
-async function walk(store: CodeEvidenceStore, host: CodeHost, source: PlanSourceRow, head: string, first: boolean, now: Date): Promise<CodeCommit[]> {
+async function unstored(store: CodeEvidenceStore, host: CodeHost, source: PlanSourceRow, head: string, first: boolean, now: Date): Promise<string[]> {
   const { orgId, repo } = source;
   const known = async (shas: string[]) => (first ? new Map<string, number>() : store.knownShas(orgId, repo, shas));
   // Most ticks: the head is stored already, and GitHub is not asked.
   if ((await known([head])).has(head)) return [];
   const since = now.getTime() - FIRST_WALK_DAYS * 86_400_000;
-  const walked: CodeCommit[] = [];
+  const chain: string[] = [];
   for (let sha: string | undefined = head; sha !== undefined; ) {
-    if (walked.length === WALK_MAX) {
-      if (!first && !(await known([sha])).has(sha)) log.warn('engine.plan.evidence.gap', { orgId, repo, head, walked: walked.length, next: sha });
+    if (chain.length === WALK_MAX) {
+      if (!first && !(await known([sha])).has(sha)) log.warn('engine.plan.evidence.gap', { orgId, repo, head, walked: chain.length, next: sha });
       break;
     }
     const page: Map<string, Pick<CodeCommit, 'sha' | 'parents' | 'date'>> = new Map((await host.history(sha)).map((c) => [c.sha, c]));
     // The page's first parents from `sha`: a merged branch's own commits are in the page too, and passed over.
-    const chain: string[] = [];
+    const part: string[] = [];
     let old = false;
-    for (let c = page.get(sha); c && walked.length + chain.length < WALK_MAX; c = page.get(c.parents[0] ?? '')) {
+    for (let c = page.get(sha); c && chain.length + part.length < WALK_MAX; c = page.get(c.parents[0] ?? '')) {
       if (first && Date.parse(c.date) < since) {
         old = true;
         break;
       }
-      chain.push(c.sha);
+      part.push(c.sha);
     }
-    if (!chain.length && !old) throw new Error(`${repo}: GitHub's history of ${sha} does not start at it`);
-    const stored = await known(chain);
-    const cut = chain.findIndex((s) => stored.has(s));
-    for (const s of cut === -1 ? chain : chain.slice(0, cut)) walked.push(await host.commit(s));
+    if (!part.length && !old) throw new Error(`${repo}: GitHub's history of ${sha} does not start at it`);
+    const stored = await known(part);
+    const cut = part.findIndex((s) => stored.has(s));
+    chain.push(...(cut === -1 ? part : part.slice(0, cut)));
     if (cut !== -1 || old) break;
-    sha = page.get(chain.at(-1)!)!.parents[0];
+    sha = page.get(part.at(-1)!)!.parents[0];
   }
-  return walked.reverse();
+  return chain;
 }
 
-/** The open pull requests, each linked by its files, read again only when its head moved. Returns how many linked ones opened or closed. */
-async function syncPulls(store: CodeEvidenceStore, host: CodeHost, source: PlanSourceRow): Promise<{ opened: number; closed: number }> {
+/**
+ * Stores the oldest `COMMITS_PER_TICK` commits of the walk not stored yet, each read whole, oldest first with their
+ * place on the branch, links and roads, in one call; for a commit no road applies to, in beta now. One that can't be
+ * read stores none of them, and the next tick reads only them again. The rest wait for the next ticks, whose walk
+ * stops at the newest stored.
+ */
+async function syncCommits(store: CodeEvidenceStore, host: CodeHost, source: PlanSourceRow, roads: PlanSourceRoad[], head: { branch: string; sha: string }, now: Date, tally: Tally): Promise<void> {
+  const { orgId, repo } = source;
+  const last = await store.lastSeq(orgId, repo);
+  const chain = await unstored(store, host, source, head.sha, last === null, now);
+  const batch = chain.slice(-COMMITS_PER_TICK).reverse();
+  const walked: CodeCommit[] = [];
+  for (const sha of batch) walked.push(await host.commit(sha));
+  const walkedAt = now.toISOString();
+  const rows = walked.map((c, i): StoredCommit => {
+    const seq = (last ?? 0) + i + 1;
+    const applies = roadsFor(c.files, roads);
+    return {
+      sha: c.sha,
+      seq,
+      committedAt: c.date,
+      author: c.author,
+      message: firstLine(c.message),
+      pr: commitPr(c.message),
+      plans: commitLinks(c.files, source.plansDir).plans,
+      roads: applies,
+      // Nothing is reached yet at a commit just walked: only one no road applies to is in beta.
+      reachedAt: inBeta({ seq, roads: applies }, new Map(), walkedAt),
+    };
+  });
+  tally.left = chain.length - batch.length;
+  if (!rows.length) return;
+  await store.addCommits(orgId, repo, head.branch, rows);
+  tally.commits = rows.length;
+  tally.linked = rows.filter((r) => r.plans.length).length;
+}
+
+/**
+ * The open pull requests, each linked by its files, read again only when its head moved; those no longer open are
+ * marked closed. When one's files can't be read, those read before it are kept (each stands alone, and the list of
+ * open ones was read whole) and the error thrown: the next tick reads that one and those after it.
+ */
+async function syncPulls(store: CodeEvidenceStore, host: CodeHost, source: PlanSourceRow, tally: Tally): Promise<void> {
   const { orgId, repo } = source;
   const open = await host.openPulls();
   const stored = new Map((await store.pulls(orgId, repo)).map((p) => [p.number, p]));
-  const save: StoredPull[] = [];
+  // GitHub no longer lists it as open: merged or closed.
+  const still = new Set(open.map((p) => p.number));
+  const gone = [...stored.values()].filter((p) => !still.has(p.number)).map((p) => ({ ...p, open: false }));
+  const read: StoredPull[] = [];
   let opened = 0;
+  let failure: { error: unknown } | null = null;
   for (const p of open) {
     const was = stored.get(p.number);
     if (was && was.headSha === p.headSha && was.title === p.title) continue;
-    const plans = was && was.headSha === p.headSha ? was.plans : commitLinks(await host.pullFiles(p.number), source.plansDir).plans;
-    save.push({ number: p.number, title: p.title, headSha: p.headSha, plans, open: true, updatedAt: p.updatedAt });
+    let plans: string[];
+    try {
+      plans = was && was.headSha === p.headSha ? was.plans : commitLinks(await host.pullFiles(p.number), source.plansDir).plans;
+    } catch (error) {
+      failure = { error };
+      break;
+    }
+    read.push({ number: p.number, title: p.title, headSha: p.headSha, plans, open: true, updatedAt: p.updatedAt });
     if (plans.length && !was?.plans.length) opened++;
   }
-  // GitHub no longer lists it as open: merged or closed.
-  const still = new Set(open.map((p) => p.number));
-  const gone = [...stored.values()].filter((p) => !still.has(p.number));
-  save.push(...gone.map((p) => ({ ...p, open: false })));
+  const save = [...read, ...gone];
   if (save.length) await store.savePulls(orgId, repo, save);
-  return { opened, closed: gone.filter((p) => p.plans.length).length };
+  tally.pullsSaved = save.length;
+  tally.pullsOpened = opened;
+  tally.pullsClosed = gone.filter((p) => p.plans.length).length;
+  if (failure) throw failure.error;
 }
 
 /**
@@ -205,12 +285,13 @@ async function judgeRoad(
  * The commits not in beta yet, and the roads in the source's settings they still wait on: a road waits when some
  * pending commit is past the commit it was last proved at. Each of those is judged (judgeRoad); then a pending commit
  * is in beta once each of its roads still in the settings reached it, at the latest of the times each did. A road
- * gone from the settings holds no commit back. A road whose runs can't be read is logged and waits.
+ * gone from the settings holds no commit back. A road whose runs can't be read is logged and waits; those are
+ * returned.
  */
-async function syncRoads(store: CodeEvidenceStore, host: CodeHost, source: PlanSourceRow, roads: PlanSourceRoad[], branch: string, now: Date): Promise<void> {
+async function syncRoads(store: CodeEvidenceStore, host: CodeHost, source: PlanSourceRow, roads: PlanSourceRoad[], branch: string, now: Date, tally: Tally): Promise<{ unread: string[] }> {
   const { orgId, repo } = source;
   const pending = await store.pending(orgId, repo);
-  if (!pending.length) return;
+  if (!pending.length) return { unread: [] };
   const configured = new Map(roads.map((r) => [r.name, r]));
   const kept = new Map((await store.roads(orgId, repo)).map((r) => [r.road, r]));
   const provedAt = (road: string) => kept.get(road)?.proved?.seq ?? -Infinity;
@@ -220,6 +301,7 @@ async function syncRoads(store: CodeEvidenceStore, host: CodeHost, source: PlanS
     for (const road of c.roads) if (configured.has(road) && c.seq > provedAt(road)) from.set(road, Math.min(from.get(road) ?? Infinity, c.seq));
   }
   const proofs = new Map<string, { seq: number; at: string }[]>();
+  const unread: string[] = [];
   for (const [name, seq] of from) {
     const road = configured.get(name)!;
     try {
@@ -228,7 +310,9 @@ async function syncRoads(store: CodeEvidenceStore, host: CodeHost, source: PlanS
       if (!judged.road) continue;
       await store.saveRoad(orgId, repo, judged.road);
       kept.set(name, judged.road);
+      tally.roadsSaved++;
     } catch (e) {
+      unread.push(name);
       log.warn('engine.plan.evidence.runs.failed', { orgId, repo, road: name, workflow: road.workflow, error: e });
     }
   }
@@ -244,15 +328,21 @@ async function syncRoads(store: CodeEvidenceStore, host: CodeHost, source: PlanS
     const at = inBeta({ seq: c.seq, roads }, reached, now.toISOString());
     if (at !== null) byAt.set(at, [...(byAt.get(at) ?? []), c.sha]);
   }
-  for (const [at, shas] of byAt) await store.reached(orgId, repo, shas, at);
+  for (const [at, shas] of byAt) {
+    await store.reached(orgId, repo, shas, at);
+    tally.reached += shas.length;
+  }
+  return { unread };
 }
 
 /**
- * Reads what changed in a source's code since the last tick and stores it: the commits of `head.branch` up to
- * `head.sha`, the open pull requests, and the roads' runs. `changed` is whether a linked commit was stored or a
- * linked pull request opened or closed; what that changes of the tasks is decided from them (codePlanMirror.ts).
- * A source whose roads are not set is not read: without them every commit would be in beta once walked.
- * Throws when the walk can't be read, storing none of it.
+ * Reads what changed in a source's code since the last tick and stores it, in three steps that each fail alone: the
+ * commits of `head.branch` up to `head.sha` (a batch a tick), the open pull requests, and the roads' runs. A source
+ * whose roads are not set is not read: without them every commit would be in beta once walked. After a sync where a
+ * step failed (logged) the source waits `backOffMinutes` before the next; one without failure forgets them. One line
+ * says what a sync that did anything stored and how many GitHub calls it made. `changed` is whether a linked commit
+ * was stored or a linked pull request opened or closed; what that changes of the tasks is decided from them
+ * (codePlanMirror.ts).
  */
 export async function syncEvidence(store: CodeEvidenceStore, host: CodeHost, source: PlanSourceRow, head: { branch: string; sha: string }, now: Date): Promise<{ changed: boolean }> {
   const { orgId, repo, roads } = source;
@@ -260,32 +350,32 @@ export async function syncEvidence(store: CodeEvidenceStore, host: CodeHost, sou
     log.info('engine.plan.evidence.unconfigured', { orgId, repo, reason: 'its roads are not set' });
     return { changed: false };
   }
-  const last = await store.lastSeq(orgId, repo);
-  const walked = await walk(store, host, source, head.sha, last === null, now);
-  const walkedAt = now.toISOString();
-  const rows = walked.map((c, i): StoredCommit => {
-    const seq = (last ?? 0) + i + 1;
-    const applies = roadsFor(c.files, roads);
-    return {
-      sha: c.sha,
-      seq,
-      committedAt: c.date,
-      author: c.author,
-      message: firstLine(c.message),
-      pr: commitPr(c.message),
-      plans: commitLinks(c.files, source.plansDir).plans,
-      roads: applies,
-      // Nothing is reached yet at a commit just walked: only one no road applies to is in beta.
-      reachedAt: inBeta({ seq, roads: applies }, new Map(), walkedAt),
-    };
+  const failedAt = source.evidenceFailedAt === null ? null : Date.parse(source.evidenceFailedAt);
+  if (failedAt !== null && now.getTime() < failedAt + backOffMinutes(source.evidenceFailures) * 60_000) return { changed: false };
+
+  const before = host.calls();
+  const tally: Tally = { commits: 0, linked: 0, left: 0, pullsSaved: 0, pullsOpened: 0, pullsClosed: 0, roadsSaved: 0, reached: 0 };
+  const failures = source.evidenceFailures + 1;
+  const failed: string[] = [];
+  const step = async (name: string, run: () => Promise<void>) => {
+    try {
+      await run();
+    } catch (e) {
+      failed.push(name);
+      log.error('engine.plan.evidence.failed', { orgId, repo, step: name, headSha: head.sha, failures, retryInMinutes: backOffMinutes(failures), error: e });
+    }
+  };
+  await step('walk', () => syncCommits(store, host, source, roads, head, now, tally));
+  await step('pulls', () => syncPulls(store, host, source, tally));
+  await step('roads', async () => {
+    // Each road whose runs can't be read is logged already; the others went on.
+    if ((await syncRoads(store, host, source, roads, head.branch, now, tally)).unread.length) failed.push('runs');
   });
-  if (rows.length) await store.addCommits(orgId, repo, head.branch, rows);
 
-  const pulls = await syncPulls(store, host, source);
-  await syncRoads(store, host, source, roads, head.branch, now);
+  if (failed.length) await store.saveFailures(orgId, repo, failures, now.toISOString());
+  else if (source.evidenceFailures > 0) await store.saveFailures(orgId, repo, 0, null);
 
-  const linked = rows.filter((r) => r.plans.length).length;
-  const changed = linked > 0 || pulls.opened > 0 || pulls.closed > 0;
-  if (changed) log.info('engine.plan.evidence.synced', { orgId, repo, headSha: head.sha, commits: rows.length, linked, pullsOpened: pulls.opened, pullsClosed: pulls.closed });
-  return { changed };
+  const stored = tally.commits + tally.pullsSaved + tally.roadsSaved + tally.reached;
+  if (stored > 0 || failed.length) log.info('engine.plan.evidence.synced', { orgId, repo, headSha: head.sha, calls: host.calls() - before, ...tally, failed });
+  return { changed: tally.linked > 0 || tally.pullsOpened > 0 || tally.pullsClosed > 0 };
 }

@@ -76,6 +76,25 @@ describe.skipIf(!url || !key)('the code evidence, on Postgres', () => {
     expect(logged).toEqual([expect.objectContaining({ message: 'engine.plan.evidence.road', repo: REPO, refused: [expect.stringContaining('«roto»')] })]);
   });
 
+  it('keeps a source’s evidence failures and when the last was, and forgets them, as the source is read', async () => {
+    const store = supabaseCodeEvidenceStore(admin);
+    const failures = async () => (await supabasePlanSourceStore(admin).sources()).filter((x) => x.orgId === orgId).map((x) => [x.repo, x.evidenceFailures, x.evidenceFailedAt && Date.parse(x.evidenceFailedAt)]);
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    expect(await failures()).toEqual([
+      [REPO, 0, null],
+      [OTHER, 0, null],
+    ]);
+    await store.saveFailures(orgId, REPO, 3, '2026-12-24T10:00:00+00:00');
+    expect(await failures()).toEqual([
+      [REPO, 3, Date.parse('2026-12-24T10:00:00Z')],
+      [OTHER, 0, null],
+    ]);
+    // A failure without its time is refused.
+    await expect(store.saveFailures(orgId, REPO, 1, null)).rejects.toMatchObject({ code: '23514' });
+    await store.saveFailures(orgId, REPO, 0, null);
+    expect((await failures())[0]).toEqual([REPO, 0, null]);
+  });
+
   it('stores the walk with the branch first, and knows each stored sha’s place, one source’s apart from another’s', async () => {
     const store = supabaseCodeEvidenceStore(admin);
     expect(await store.lastSeq(orgId, REPO)).toBeNull();

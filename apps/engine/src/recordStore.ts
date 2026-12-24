@@ -801,6 +801,8 @@ type PlanSourceDbRow = {
   branch: string | null;
   roads: unknown;
   done_env: string;
+  evidence_failures: number;
+  evidence_failed_at: string | null;
 };
 
 /** The code repos whose plans the organisations' plans mirror (codePlanMirror.ts); a closing organisation's are left out. */
@@ -810,7 +812,7 @@ export function supabasePlanSourceStore(db: SupabaseClient): PlanSourceStore {
       const rows = await allRows<PlanSourceDbRow>((from, to) =>
         db
           .from('plan_sources')
-          .select('org_id, repo, plans_dir, shown, head_sha, branch, roads, done_env, organizations!inner(closes_on)')
+          .select('org_id, repo, plans_dir, shown, head_sha, branch, roads, done_env, evidence_failures, evidence_failed_at, organizations!inner(closes_on)')
           .is('organizations.closes_on', null)
           .order('org_id')
           .order('repo')
@@ -820,7 +822,18 @@ export function supabasePlanSourceStore(db: SupabaseClient): PlanSourceStore {
         // Not set is not «no roads»: the source's evidence is not read at all (codeEvidenceSync.ts).
         const { roads, refused } = r.roads === null ? { roads: null, refused: [] } : planSourceRoads(r.roads);
         if (refused.length) log.warn('engine.plan.evidence.road', { orgId: r.org_id, repo: r.repo, refused });
-        return { orgId: r.org_id, repo: r.repo, plansDir: r.plans_dir, shown: r.shown, headSha: r.head_sha, branch: r.branch, roads, doneEnv: r.done_env };
+        return {
+          orgId: r.org_id,
+          repo: r.repo,
+          plansDir: r.plans_dir,
+          shown: r.shown,
+          headSha: r.head_sha,
+          branch: r.branch,
+          roads,
+          doneEnv: r.done_env,
+          evidenceFailures: r.evidence_failures,
+          evidenceFailedAt: r.evidence_failed_at,
+        };
       });
     },
     async mirrored(orgId, repo, head) {
@@ -975,6 +988,10 @@ export function supabaseCodeEvidenceStore(db: SupabaseClient): CodeEvidenceStore
           .is('reached_at', null);
         if (error) throw error;
       }
+    },
+    async saveFailures(orgId, repo, failures, failedAt) {
+      const { error } = await db.from('plan_sources').update({ evidence_failures: failures, evidence_failed_at: failedAt }).eq('org_id', orgId).eq('repo', repo);
+      if (error) throw error;
     },
     async evidence(orgId, repo) {
       // Only the linked: a commit or pull request with no plan says nothing of any.

@@ -31,6 +31,8 @@ const source = (over: Partial<PlanSourceRow> = {}): PlanSourceRow => ({
   branch: null,
   roads: [],
   doneEnv: 'beta',
+  evidenceFailures: 0,
+  evidenceFailedAt: null,
   ...over,
 });
 

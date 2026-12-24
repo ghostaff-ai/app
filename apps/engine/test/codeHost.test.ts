@@ -161,6 +161,8 @@ it("reads every page of a pull request's files", async () => {
   expect(read).toHaveLength(101);
   expect(read.at(-1)).toEqual({ path: 'b.ts', previous: 'a.ts' });
   expect(urls).toHaveLength(2);
+  // Each page is a request, and counted as one.
+  expect(host.calls()).toBe(2);
 });
 
 it('gives the 20 newest completed runs of a workflow on a branch, each at when it completed and with what started it', async () => {
