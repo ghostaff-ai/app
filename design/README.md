@@ -779,3 +779,31 @@ file is byte for byte as round 17 left it.
   wrapped round it. The wrap made its tubes lumpy («very irregular»). Its earpieces are still
   joined round the neck (`neck_strap`).
 - **Travel pillow**: smoothed 40 times instead of 10, for the dimples on its sides.
+
+## Round 20: two hats made again where Tripo joined them (2026-12-24)
+
+Álvaro: «the hat needs some fixing, it has some noise on the top of the band, right in the
+beginning of the top part of the hat. also the mortarboard, right in the interesction. … the
+headset is way better, could you still move lower the mic».
+
+The noise on both hats was in the shape, not only the colour: where Tripo fused two pieces
+(the top hat's crown and ribbon, the mortarboard's cap and board), the faces along the join
+stood up in a jagged saw-tooth, and cutting the part down for the phone made it worse. Round
+18's `calm` only painted over it.
+
+- **Top hat**: its crown made again (`remake` with `over`): a round shape turned from the
+  outline that rays find on Tripo's (`ray_profile`, `lathe`), its foot hidden inside the
+  ribbon, and a thin ring (`flange`) over the ribbon's cut top edge. Brim, ribbon and buckle
+  stay Tripo's. Tripo's colours are baked onto the new crown, which is unwrapped as one band
+  (`band_uv`): unwrapped as islands, it baked with a seam at every island's edge. Two tries
+  were dropped. Straightening the seam's points in place opened gaps once the hat
+  was cut down. Making the whole hat again lost the brim's rolled edge.
+- **Mortarboard**: its cap and board made again (`remake` with `board`), keeping Tripo's
+  button, cord and tassel. A solid remade cap rests on the head lower than Tripo's did, whose
+  inner walls met the head first, so a hidden ring (`seat`) sets it where it was, within 1 mm.
+  Straightening its seam in place tore it.
+- **Headset**: the same shape and size, its microphone 3 cm lower (`drop` 0.05; 0.035 gave
+  1.5 cm). Its lowest point is now 0.595, so zones.py's exception for it reaches down to 0.59
+  instead of 0.62. The microphone stays in front of the face and covers no eye.
+- Both hats are cut to 16,000 triangles for the phone instead of 8,000 (`light_agent.py`), so
+  the brim and ribbon kept from Tripo stay smooth.

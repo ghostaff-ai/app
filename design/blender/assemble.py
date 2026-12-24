@@ -17,6 +17,8 @@ import bpy, bmesh, sys, os, math
 import numpy as np
 from mathutils import Vector, Matrix, Euler
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))   # shell.py and normalise.py, beside it
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.environ.get('ASSEMBLE_OUT', os.path.join(HERE, '..', 'tripo', 'agents'))
 TEX = 2048
@@ -165,16 +167,27 @@ AGENTS = {
             # their brims rippled and the head showed through the hard hat
             ('cap', 'hard-hat', {'size': 0.56, 'at': (0.006, 0.01), 'bottom': 1.3, 'turn': (0, 0, 0), 'spin': 0, 'rest': 0.004}),
             # upright on the head's axis and bigger: tilted and off it, it looked unbalanced (2026-12-22)
-            # Above its ribbon the specks and streaks painted away, crown and ribbon each in its own
-            # smooth colour (`calm`; Álvaro, 2026-12-23: «some noise right on top of the lazo»)
+            # Its crown made again above the ribbon (`remake`): where Tripo fused crown and ribbon the
+            # faces were a jagged saw-tooth that cutting it down made worse, and painting it (round 18's
+            # `calm`) left the shape (Álvaro, 2026-12-24: «noise on the top of the band, right in the
+            # beginning of the top part of the hat»). Brim, ribbon and buckle are Tripo's; a thin
+            # flange covers the ribbon's cut top edge, and the colour along it is calmed
             ('cap', 'top-hat', {'size': 0.52, 'at': (0.008, 0.039), 'bottom': 1.3, 'turn': (0, 0, 0), 'spin': 0, 'rest': 0.004,
-                                'calm': [{'box': ((0, 1), (0, 1), (0.30, 0.62)), 'split': 24}]}),
+                                'remake': {'lathe': {'centre': (0, 0, 0.066), 'over': (-0.0396, -0.0792), 'flange': (-0.041, 0.36, 0.016),
+                                                     'smooth': 3, 'x': (0, 15, -15, 180, 165, 195), 'y': (90, 75, 105), 'phis': (-89.5, 89.5, 240)},
+                                           'keep': [((-1, 1), (-1, 1), (-1, -0.043)), ((-0.09, 0.09), (-0.6, -0.362), (-0.17, 0.0))]},
+                                'calm': [{'box': ((0, 1), (0, 1), (0.40, 0.52)), 'split': 12}]}),
             ('cap', 'propeller-cap', {'size': 0.50, 'at': (0.006, 0.02), 'bottom': 1.3, 'turn': (0, 0, 0), 'spin': 0, 'rest': 0.004}),
-            # centred by its board on the head's axis, not with its tassel (2026-12-22)
-            # under its board the specks painted away (`calm`; Álvaro, 2026-12-23: «some noise
-            # below the horizontal part»); smoothing its shape there too opened a dark crease
+            # centred by its board on the head's axis, not with its tassel (2026-12-22). Its skullcap and
+            # board made again (`remake`): where Tripo fused them a jagged ring showed under the board,
+            # and smoothing it opened a dark crease (Álvaro, 2026-12-24: «the mortarboard, right in the
+            # intersection»). The button, the cord and the tassel are Tripo's; a hidden ring (`seat`)
+            # rests it on the head where Tripo's sat
             ('cap', 'mortarboard', {'size': 0.56, 'at': (0.008, 0.039), 'bottom': 1.3, 'turn': (0, 0, 0), 'spin': 0, 'rest': 0.004, 'centre': (0.75, 1.0),
-                                    'calm': [{'box': ((0, 1), (0, 1), (0.5, 0.75)), 'split': 24}]}),
+                                    'remake': {'lathe': {'centre': (0.055, 0.0, -0.046), 'smooth': 4, 'x': (0, 20, -20), 'y': (90, 70, 110, 270, 250, 290),
+                                                         'phis': (-89.5, 89.5, 200), 'under': 0.094, 'reach': 0.45, 'top': 0.107},
+                                               'board': (-0.456, 0.5, -0.422, 0.422, 0.097, 0.235), 'bevel': 0.035, 'seat': (-0.075, 0.24, 0.25),
+                                               'keep': [((-1, 1), (-1, 1), (0.239, 1)), ((-1, -0.46), (-1, 1), (-1, 1)), ((-1, -0.33), (-1, 1), (-1, 0.094))]}}),
             # a small idea above the head, straight up (its own lean undone in FIX) and not touching it (2026-12-22)
             ('perch', 'lightbulb', {'size': 0.22, 'toward': (0.0, 0.0, 1.0), 'sink': -0.12, 'lean': 0.0}),
             # turned about 80 degrees and moved by Álvaro on the creator page (2026-12-23)
@@ -185,8 +198,10 @@ AGENTS = {
             # through the ghost's wide face (Álvaro, 2026-12-22: «the mic is going inside the ghost»).
             # The arm 2 cm lower, clear of the eye (Álvaro, 2026-12-22: «the headset mic is into the
             # eye»), at its full size (2026-12-23: «just make the microphone lower without changing the
-            # overall shape»): its front reaches into the neck, allowed in zones.py's FRONT_ALLOWED
-            ('ears', 'headset', {'size': 0.48, 'at': 0.74, 'cup_min': 0.3, 'ahead': 0.015, 'boom': 0.008, 'drop': 0.02}),
+            # overall shape»): its front reaches into the neck, allowed in zones.py's FRONT_ALLOWED.
+            # Its microphone 3 cm lower again, the same shape and size (2026-12-24: «could you still
+            # move lower the mic»)
+            ('ears', 'headset', {'size': 0.48, 'at': 0.74, 'cup_min': 0.3, 'ahead': 0.015, 'boom': 0.008, 'drop': 0.05}),
             # hair: a cap over the whole head down to the cheeks, its fringe above the eyes;
             # lower, a little flatter and hugging more of the head than first fitted, which
             # sat too high (Álvaro, 2026-12-22). Each hairstyle is turned (`spin`) so the face it
@@ -1514,6 +1529,247 @@ def uv_mask(p, polys, w, h, grow=2):
     return mask
 
 
+def ray_profile(bvh, centre, thetas, phis, under=None, reach=None):
+    """A round shape's outline in its upright half-plane, seen from `centre`: for each
+    angle up from the horizontal (`phis`, degrees), the farthest surface a ray meets,
+    averaged over the turns round the axis in `thetas` (degrees). The farthest, so a wall
+    inside another (where Tripo fused two shapes) is passed through. `under`: only hits
+    below that height count; `reach`: only hits nearer than that. (height, radius) pairs,
+    None where no ray met it."""
+    out = []
+    o = Vector(centre)
+    for ph in phis:
+        zs, rs = [], []
+        for th in thetas:
+            a, b = math.radians(th), math.radians(ph)
+            d = Vector((math.cos(b) * math.cos(a), math.cos(b) * math.sin(a), math.sin(b)))
+            start, last = o.copy(), None
+            for _ in range(64):
+                hit = bvh.ray_cast(start, d)
+                if hit[0] is None:
+                    break
+                if (under is not None and hit[0].z > under) or (reach is not None and (hit[0] - o).length > reach):
+                    break
+                last = hit[0]
+                start = hit[0] + d * 1e-4
+            if last is not None:
+                zs.append(last.z)
+                rs.append(math.hypot(last.x - o.x, last.y - o.y))
+        out.append((float(np.mean(zs)), float(np.mean(rs))) if zs else None)
+    return out
+
+
+def lathe(b, centre, rings, seg=128):
+    """A closed round surface in bmesh `b`: `rings` (height, x radius, y radius) from bottom
+    to top round the upright axis through `centre` (x, y), shut at both ends."""
+    cx, cy = centre
+    loops = []
+    for z, rx, ry in rings:
+        loops.append([b.verts.new((cx + rx * math.cos(2 * math.pi * k / seg), cy + ry * math.sin(2 * math.pi * k / seg), z))
+                      for k in range(seg)])
+    bot, top = b.verts.new((cx, cy, rings[0][0])), b.verts.new((cx, cy, rings[-1][0]))
+    for k in range(seg):
+        k2 = (k + 1) % seg
+        b.faces.new((bot, loops[0][k2], loops[0][k]))
+        b.faces.new((top, loops[-1][k], loops[-1][k2]))
+        for i in range(len(loops) - 1):
+            b.faces.new((loops[i][k], loops[i][k2], loops[i + 1][k2], loops[i + 1][k]))
+
+
+def band_uv(o, rings, seg, turned, share=0.62):
+    """Texture coordinates for a remade part: the turned body (its first `turned` faces,
+    as `lathe` made them, points ring by ring) is one band, round it across and along its
+    outline up, in the left `share` of the picture, so its colour has a single seam at the
+    back; the rest (the slab, the pieces kept from Tripo) is unwrapped in the right part.
+    Unwrapped as islands, the turned body baked with a seam at every island's edge."""
+    nr = len(rings)
+    pts = [(0.0, rings[0][0])] + [((rx + ry) / 2, z) for z, rx, ry in rings] + [(0.0, rings[-1][0])]
+    s_ = np.concatenate([[0], np.cumsum([math.dist(pts[i], pts[i + 1]) for i in range(len(pts) - 1)])])
+    s_ /= s_[-1]
+    vr = {i: s_[i + 1] for i in range(nr)}
+    for uv in list(o.data.uv_layers):
+        o.data.uv_layers.remove(uv)
+    uvl = o.data.uv_layers.new(name='UVMap').data
+    for f in o.data.polygons[:turned]:
+        vs = [o.data.loops[li].vertex_index for li in f.loop_indices]
+        ks = [v % seg for v in vs if v < nr * seg]
+        wrap = ks and max(ks) == seg - 1 and min(ks) == 0
+        us = []
+        for v in vs:
+            if v < nr * seg:
+                k = v % seg
+                us.append((seg if wrap and k == 0 else k) / seg)
+            else:
+                us.append(None)
+        known = [u for u in us if u is not None]
+        for li, v, u in zip(f.loop_indices, vs, us):
+            u = sum(known) / len(known) if u is None else u
+            vv = vr[v // seg] if v < nr * seg else (0.0 if v == nr * seg else 1.0)
+            uvl[li].uv = (u * share / (1 + 1 / seg), vv)
+    from normalise import only
+    only(o)
+    bpy.ops.object.mode_set(mode='EDIT')
+    bpy.ops.mesh.select_all(action='DESELECT')
+    bpy.ops.object.mode_set(mode='OBJECT')
+    for f in o.data.polygons[turned:]:
+        f.select = True
+    if len(o.data.polygons) > turned:
+        bpy.ops.object.mode_set(mode='EDIT')
+        bpy.ops.uv.smart_project(angle_limit=math.radians(60), island_margin=0.004)
+        bpy.ops.object.mode_set(mode='OBJECT')
+        uvl = o.data.uv_layers.active.data   # the edit mode made it again
+        for f in o.data.polygons[turned:]:
+            for li in f.loop_indices:
+                u, v = uvl[li].uv
+                uvl[li].uv = (share + 0.01 + (1 - share - 0.01) * u, v)
+
+
+def remake(p, spec):
+    """Make a hat again as clean shapes (Álvaro, 2026-12-24: the top hat's «noise on the
+    top of the band», the mortarboard's «right in the intersection»): where Tripo fused two
+    shapes the faces along the join are a jagged saw-tooth that cutting the part down makes
+    worse. Its round body is turned (`lathe`) from the outline rays find on Tripo's shape
+    (`ray_profile`), and a mortarboard's board is a rounded slab (`board`); the small pieces
+    Tripo made well are kept as they are (`keep`). Tripo's colours, shine and relief are
+    then baked onto the new shape, and the relief flattened on the turned and slab faces,
+    which are smooth. Distances are in the part's own frame (load_prop's, 1 across).
+    `lathe`: centre (x, y, z) the rays start from, `x`/`y` the turns round the axis (degrees)
+    giving the radius across and from front to back, `phis` (from, to, count), `under`,
+    `reach` (ray_profile's), `top`: a height to close the turned body at, and `low`: (height,
+    split) a second centre whose rays make the outline below `split`, `smooth`: the outline
+    averaged over that many rings either side, `over`: (height, foot) only the outline above
+    that height, its foot down at `foot`; `flange`: (height, radius[, depth]) a thin ring at its
+    foot over the kept part's cut edge, reaching that far down.
+    `board`: (x0, x1, y0, y1, z0, z1) and `round` (its corners' radius) and `bevel`.
+    `keep`: boxes ((x0, x1), (y0, y1), (z0, z1)) whose faces, by their middle, stay. `seat`:
+    (height, inner, outer radius) a hidden ring facing up that it rests on the head by."""
+    from mathutils.bvhtree import BVHTree
+    from shell import bake_onto
+    dg = bpy.context.evaluated_depsgraph_get()
+    bvh = BVHTree.FromObject(p, dg)
+    b = bmesh.new()
+    L = spec['lathe']
+    phis = np.linspace(*L['phis'])
+    cx, cy, cz = L['centre']
+
+    def rings_from(z):
+        px = ray_profile(bvh, (cx, cy, z), L['x'], phis, L.get('under'), L.get('reach'))
+        py = ray_profile(bvh, (cx, cy, z), L['y'], phis, L.get('under'), L.get('reach'))
+        return [((a[0] + c[0]) / 2, a[1], c[1]) for a, c in zip(px, py) if a and c]
+    rings = rings_from(cz)
+    if 'low' in L:
+        # a second centre lower down sees under what sticks out (a hat's ribbon over its brim)
+        z, split = L['low']
+        rings = [r for r in rings_from(z) if r[0] < split] + [r for r in rings if r[0] >= split]
+    if len(rings) < 10:
+        raise SystemExit(f'{p.name}: `remake` rays found {len(rings)} points of {len(phis)}')
+    if 'over' in L:
+        # only the upper part made again (a hat's crown over the ribbon and brim kept), its
+        # foot reaching down to `over`[1], hidden inside what is kept
+        z0, z1 = L['over']
+        rings = [r for r in rings if r[0] >= z0]
+        foot = [(z1, rings[0][1], rings[0][2])]
+        if 'flange' in L:
+            # a thin brim at its foot lying flat over the kept part's cut top edge
+            fz, fr, deep = (tuple(L['flange']) + (0.004,))[:3]
+            k = rings[0][2] / rings[0][1]
+            foot += [(fz - deep, fr * 0.99, fr * 0.99 * k), (fz - deep / 2, fr, fr * k), (fz, fr * 0.99, fr * 0.99 * k)]
+        rings = foot + rings
+    if L.get('smooth'):
+        # the outline averaged along itself, ends held: Tripo's ripples go
+        a = np.array(rings)
+        k = L['smooth']
+        pad = np.concatenate([np.repeat(a[:1], k, 0), a, np.repeat(a[-1:], k, 0)])
+        a = np.array([pad[i:i + 2 * k + 1].mean(0) for i in range(len(a))])
+        rings = [tuple(r) for r in a]
+    if 'top' in L:
+        rings = [r for r in rings if r[0] < L['top']] + [(L['top'], rings[-1][1], rings[-1][2])]
+    seg = L.get('seg', 128)
+    lathe(b, (cx, cy), rings, seg)
+    turned = len(b.faces)
+    if 'seat' in spec:
+        # a hidden ring facing up, where Tripo's crown went on down inside the brim: `rest`
+        # lowers a hat until a face that doesn't look down meets the head, so the remade
+        # one sits where Tripo's did
+        z, r0, r1 = spec['seat']
+        inn = [b.verts.new((cx + r0 * math.cos(2 * math.pi * k / seg), cy + r0 * math.sin(2 * math.pi * k / seg), z)) for k in range(seg)]
+        out = [b.verts.new((cx + r1 * math.cos(2 * math.pi * k / seg), cy + r1 * math.sin(2 * math.pi * k / seg), z)) for k in range(seg)]
+        for k in range(seg):
+            k2 = (k + 1) % seg
+            b.faces.new((inn[k], out[k], out[k2], inn[k2]))
+    if 'board' in spec:
+        x0, x1, y0, y1, z0, z1 = spec['board']
+        out = bmesh.ops.create_cube(b, size=1.0)['verts']
+        bmesh.ops.scale(b, vec=(x1 - x0, y1 - y0, z1 - z0), verts=out)
+        bmesh.ops.translate(b, vec=((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2), verts=out)
+        edges = list({e for v in out for e in v.link_edges})
+        bmesh.ops.bevel(b, geom=edges, offset=spec.get('bevel', 0.012), segments=4, affect='EDGES', profile=0.5)
+    new = bpy.data.meshes.new(p.name + '-new')
+    b.to_mesh(new)
+    b.free()
+    made = len(new.polygons)
+    kept = p.copy()
+    kept.data = p.data.copy()
+    bpy.context.scene.collection.objects.link(kept)
+    kb = bmesh.new()
+    kb.from_mesh(kept.data)
+    boxes = spec.get('keep', [])
+    gone = [f for f in kb.faces if not any(all(bx[i][0] <= f.calc_center_median()[i] <= bx[i][1] for i in range(3)) for bx in boxes)]
+    bmesh.ops.delete(kb, geom=gone, context='FACES')
+    kb.to_mesh(kept.data)
+    kb.free()
+    o = bpy.data.objects.new(p.name + '-new', new)
+    bpy.context.scene.collection.objects.link(o)
+    o.matrix_world = p.matrix_world
+    kept.matrix_world = p.matrix_world
+    if len(kept.data.polygons):
+        with bpy.context.temp_override(active_object=o, selected_editable_objects=[o, kept]):
+            bpy.ops.object.join()
+    else:
+        bpy.data.objects.remove(kept)
+    for f in o.data.polygons:
+        f.use_smooth = True
+    band_uv(o, rings, seg, turned)
+    reach = os.environ.get('RETOPO_CAGE'), os.environ.get('RETOPO_RAY')
+    os.environ['RETOPO_CAGE'], os.environ['RETOPO_RAY'] = '0.03', '0.08'   # a remade shape strays further
+    bake_onto(p, o, spec.get('tex', 1024))
+    for k, v in zip(('RETOPO_CAGE', 'RETOPO_RAY'), reach):
+        if v is None:
+            os.environ.pop(k)
+        else:
+            os.environ[k] = v
+    imgs = part_images(o)
+    nimg = imgs['normal']
+    w, h = nimg.size
+    mask = uv_mask(o, [f for f in o.data.polygons if f.index < made], w, h)
+    # where the bake's rays met nothing (a side Tripo hid under a cord) it is black:
+    # filled from the colour around it
+    cimg = imgs['color']
+    cp = pixels(cimg)
+    cm = uv_mask(o, [f for f in o.data.polygons if f.index < made], *cimg.size)
+    hole = cm & (cp[..., :3].max(-1) < 0.03)
+    if hole.any():
+        good = (cm & ~hole).astype(np.float32)
+        fill = cp[..., :3].copy()
+        for r in (4, 8, 16, 32, 64):
+            wsum = box_blur(good, r)
+            est = box_blur(fill * good[..., None], r) / np.maximum(wsum, 1e-6)[..., None]
+            take = hole & (wsum > 1e-3)
+            fill[take] = est[take]
+            good = np.where(take, 1.0, good).astype(np.float32)
+            hole = hole & ~take
+        cp[..., :3] = np.where(cm[..., None], fill, cp[..., :3])
+        put_pixels(cimg, cp)
+    px_ = pixels(nimg)
+    px_[mask] = (0.5, 0.5, 1.0, 1.0)
+    put_pixels(nimg, px_)
+    name = p.name
+    print(f'remake {name}: {made} new faces, {len(o.data.polygons) - made} kept from Tripo, profile {len(rings)} rings')
+    bpy.data.objects.remove(p)
+    o.name = name
+    return o
+
+
 def calm(p, spec):
     """Quiet a noisy patch of a part (Álvaro, 2026-12-23: the top hat's «noise right
     on top of the lazo», the mortarboard's under its board, the crown's jewels).
@@ -2443,6 +2699,8 @@ def build(src, name):
         if ONLY and pname not in ONLY:
             continue
         p = load_prop(src, pname)
+        if 'remake' in o:
+            p = remake(p, o['remake'])
         # `pieces`: parts of a cap placed on their own (a pigtail's bunches, hanging at
         # the sides), cut off as Tripo made it, before `trim` cuts or sizes the rest
         pieces = split_pieces(p, [pc['box'] for pc in o['pieces']]) if 'pieces' in o else []

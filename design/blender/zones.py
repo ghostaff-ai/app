@@ -35,8 +35,9 @@ COLOURS = {'head': (0.35, 0.55, 1.0), 'body': (0.15, 0.7, 0.3)}
 # to `down` without counting as outside its space. The headset's microphone arm comes round
 # the cheek to the mouth, below the eyes by design: kept at its full size and lowered clear
 # of the eye, it reaches 1.5 cm into the neck in front of the face (Álvaro, 2026-12-23: «make
-# the microphone lower without changing the overall shape»). Shrinking it to fit was round 15.
-FRONT_ALLOWED = {'headset': {'front': -0.15, 'down': 0.62}}
+# the microphone lower without changing the overall shape»), and 3 cm lower again, to 0.595
+# (2026-12-24: «could you still move lower the mic»). Shrinking it to fit was round 15.
+FRONT_ALLOWED = {'headset': {'front': -0.15, 'down': 0.59}}
 
 
 def load(path):
