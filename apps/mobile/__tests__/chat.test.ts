@@ -119,7 +119,7 @@ describe('the chat rules', () => {
   it('shows General once there are two people, with a voice note as its length, not its transcript', () => {
     const general: ChatThread = {
       id: 'g', kind: 'general', agentId: null, title: 'General', createdAt: '2026-11-26T10:00:00Z', lastMessageAt: '2026-11-26T10:42:00Z',
-      lastAuthor: 'Álvaro', lastText: 'Lo de la feria lo vemos mañana', lastVoiceMs: 84_400, unread: true, following: true,
+      lastAuthor: 'Álvaro', lastText: 'Lo de la feria lo vemos mañana', lastVoiceMs: 84_400, unread: true,
     };
     const threads = [general];
     expect(generalChat(threads, 1)).toBeNull();

@@ -176,7 +176,7 @@ select is(
   (select unread from public.my_threads('10000000-0000-0000-0000-000000000001') where id = (select id from ids where name = 'chat')),
   true, 'a reply finished after the read mark is unread');
 select is(
-  (select following from public.my_threads('10000000-0000-0000-0000-000000000001') where id = (select id from ids where name = 'shared')),
+  public.follows_thread((select id from ids where name = 'shared'), '00000000-0000-0000-0000-00000000000b'),
   true, 'a chat she read is one she follows');
 
 -- Nobody reaches the outbox or the engine's functions from the app.

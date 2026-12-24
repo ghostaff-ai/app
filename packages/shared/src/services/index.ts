@@ -359,7 +359,7 @@ export async function readAgentMemory(client: SupabaseClient, agentId: string, p
 
 // «Cerebro» (agent-memory.md decisions 9–13): the whole record's copy, read-only, and what the memory
 // learned last. Row-level security on `record_files` decides who reads what, an agent's folders
-// following the agent (`can_read_record_file`).
+// following the agent.
 
 /** How much the record's copy holds: every file, and those that changed in it the last 7 days. */
 export interface RecordSummary {
@@ -2172,7 +2172,6 @@ interface ThreadListRow {
   last_text: string | null;
   last_voice_ms: number | null;
   unread: boolean;
-  following: boolean;
 }
 
 /** The chats the person may see, newest first, General among them; with `agentId`, only that agent's. */
@@ -2190,7 +2189,6 @@ export async function listThreads(client: SupabaseClient, orgId: string, agentId
     lastText: r.last_text,
     lastVoiceMs: r.last_voice_ms ?? null,
     unread: r.unread,
-    following: r.following,
   }));
 }
 
