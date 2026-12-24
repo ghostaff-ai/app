@@ -1,5 +1,6 @@
 import { describeError } from '@ghostaff/shared';
-import { useState } from 'react';
+import { type ReactNode, useState } from 'react';
+import { Text } from 'react-native';
 import { LegalLinks } from '@/components/LegalLinks';
 import { ChatCircleDots, Microphone, Sparkle } from '@/components/icons';
 import { DeleteAccountLink } from '@/components/onboarding/DeleteAccountLink';
@@ -54,17 +55,22 @@ export default function AiData() {
         <ListRow
           leading={<RowIcon icon={ChatCircleDots} />}
           title="Qué se manda"
-          subtitle="Tu nombre, lo que escribes, y las fotos, los documentos y las cuentas conectadas que hagan falta"
+          below={<Said>Tu nombre, lo que escribes y las fotos, los documentos y los datos de cuentas conectadas que hagan falta</Said>}
         />
         <ListRow
           testID="ai-consent-who"
           leading={<RowIcon icon={Sparkle} />}
           title="A quién"
-          subtitle={!loaded ? null : now.length ? now.map((w) => `${w.name}, ${w.where}`).join('. ') : `A la IA que conecte tu espacio: ${others}`}
+          below={loaded ? <Said>{now.length ? now.map((w) => `${w.name}, ${w.where}`).join('. ') : `A la IA que conecte tu espacio: ${others}`}</Said> : null}
         />
-        <ListRow leading={<RowIcon icon={Microphone} />} title="Tus notas de voz" subtitle="Las pasa a texto Google, en la Unión Europea" />
+        <ListRow leading={<RowIcon icon={Microphone} />} title="Tus notas de voz" below={<Said>Las pasa a texto Google, en la Unión Europea</Said>} />
       </ListSection>
       <LegalLinks />
     </OnboardingStep>
   );
+}
+
+/** What a row says, whole however long it is or big the letters are: a row's subtitle is cut at two lines. */
+function Said({ children }: { children: ReactNode }) {
+  return <Text className="mt-0.5 text-footnote text-muted">{children}</Text>;
 }

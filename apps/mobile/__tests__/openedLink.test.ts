@@ -166,7 +166,7 @@ describe('on the web, when the page leaves for a sign-in', () => {
 describe('the screens it knows', () => {
   const app = join(__dirname, '../app/(app)');
   // Steps of the way in, and the sheet for what another app shared: nobody is sent to one by a link.
-  const NOT_FOLLOWED = ['bienvenida', 'compartir', 'conectar-ia', 'crear-empresa', 'cuenta-cerrada', 'empezar', 'espacio-cerrado'];
+  const NOT_FOLLOWED = ['bienvenida', 'compartir', 'conectar-ia', 'crear-empresa', 'cuenta-cerrada', 'datos-ia', 'empezar', 'espacio-cerrado'];
   const names = (dir: string) => readdirSync(dir).filter((n) => !/^[_(]|^index\./.test(n)).map((n) => n.replace(/\.tsx$/, ''));
 
   it('are every screen of the app, or named here as not followed', () => {
