@@ -56,6 +56,9 @@ export function ErrorBoundary(props: ErrorBoundaryProps) {
 /** The screens of the way in: each leaves by itself once its step is done. */
 const WAY_IN = new Set(['/entrar', '/bienvenida', '/empezar', '/crear-empresa', '/unirme', '/conectar-ia', '/datos-ia', '/cuenta-cerrada', '/espacio-cerrado']);
 
+/** Those shown only while they are to do: once done, the router takes the person off them and onto `/`, over whatever opened meanwhile. */
+const ONLY_WHILE_TO_DO = new Set(['/bienvenida', '/empezar', '/conectar-ia', '/datos-ia']);
+
 export default function AppLayout() {
   const org = useActiveOrg();
   const me = useProfile();
@@ -82,24 +85,26 @@ export default function AppLayout() {
   // If the connections can't be read, let them in: the engine still says what's missing.
   const needsAi =
     inOrg && org.active?.role === 'owner' && connections.loaded && !connections.error && !hasAiAccount(connections.items);
-  // If their yes can't be read, let them in to what they have: nothing they write is sent (useSendQueue) until it is known.
+  // If their yes can't be read, let them in to what they have: what they write in a chat waits on the phone (useSendQueue)
+  // until it is known, which useAiConsent goes on asking.
   const needsConsent = inOrg && !needsAi && consent.known && !consent.agreed;
   /** Past every step of the way in. */
   const inside = inOrg && !needsAi && !needsConsent;
-  // A tapped push opens only past every step, with this Stack mounted: any
-  // earlier, a guard below would redirect it away.
-  useOpenPushTap(!waiting && !error && inside);
+  const screen = `/${usePathname().split('/')[1]}`;
+  // A tapped push opens only past every step, with this Stack mounted and the last step gone from the screen: any
+  // earlier, a guard below would redirect it away. Creating or joining another space, open from inside, holds nothing.
+  const canOpen = !waiting && !error && inside && !ONLY_WHILE_TO_DO.has(screen);
+  useOpenPushTap(canOpen);
   // Where each step sends someone who isn't there yet (or is past it).
   const step = closed ? '/cuenta-cerrada' : !hasProfile ? '/bienvenida' : !org.active ? (closingSpaces.mine.length ? '/espacio-cerrado' : '/empezar') : needsAi ? '/conectar-ia' : needsConsent ? '/datos-ia' : '/';
   // On a screen of the way in that isn't their step any more: it is about to go to the next, over whatever opens now.
-  const screen = `/${usePathname().split('/')[1]}`;
   const moving = WAY_IN.has(screen) && screen !== step;
   // The link they opened before being let in, on top of the step or the tabs (openedLink.ts). After a tapped push,
   // which was the last thing they asked for and forgets it; before what was shared, which opens over it.
   const stage = waiting || error || moving ? 'loading' : closed ? 'closing' : !hasProfile ? 'unnamed' : inside ? 'in' : 'named';
   useHeldLink(stage, userId);
   // What another app shared into Ghostaff (Android) opens «Enviar a» at the same point.
-  useOpenShare(!waiting && !error && inside);
+  useOpenShare(canOpen);
   // Usage data (usage-data.md): a visit to a screen of the organisation, once past the way in.
   useCountScreens(!waiting && !error && inside ? (org.active?.id ?? null) : null);
   // Voice notes on their way go from any screen, what a closed app left included (sendQueue.ts), once they may reach an AI.

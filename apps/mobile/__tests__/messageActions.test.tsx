@@ -10,6 +10,12 @@ jest.mock('@/components/chat/DecisionInChat', () => ({ DecisionInChat: () => nul
 jest.mock('@/lib/hooks/useChat', () => ({ voiceNoteLink: async () => 'x' }));
 jest.mock('expo-audio', () => ({ useAudioPlayer: () => ({}), useAudioPlayerStatus: () => ({ playing: false, currentTime: 0, duration: 0 }), setAudioModeAsync: jest.fn() }));
 
+const mockFile = jest.fn();
+jest.mock('@/components/chat/FileBubble', () => {
+  const actual = jest.requireActual('@/components/chat/FileBubble');
+  return { ...actual, FileBubble: (props: { onHold?: () => void }) => { mockFile(props); return actual.FileBubble(props); } };
+});
+
 const msg = (p: Partial<ChatMessage> = {}): ChatMessage => ({
   id: 'm1',
   threadId: 't1',
@@ -63,6 +69,21 @@ it('shows the held message small: a photo as a reply names it, words as they are
   await render(menu(msg()));
   expect(screen.getByText('Mañana abro yo', { includeHiddenElements: true })).toBeTruthy();
   expect(screen.queryByText('Foto', { includeHiddenElements: true })).toBeNull();
+});
+
+it('opens its menu when its photo or document is held, a person’s or an agent’s', async () => {
+  const onMenu = jest.fn();
+  const parts: ChatMessage['parts'] = [{ type: 'document', path: 'o/t/m/lista.pdf', name: 'lista.pdf', mediaType: 'application/pdf', size: 2400 }];
+  const agent = { authorKind: 'agent' as const, authorUserId: null, authorAgentId: 'a1', authorName: 'Pedidos' };
+  const hold = async (m: ChatMessage) => {
+    await render(<MessageView message={m} mine={false} showAuthor names={[]} onMenu={onMenu} />);
+    // What the file itself was given: on a phone it takes the touch, which never reaches the bubble around it.
+    mockFile.mock.calls.at(-1)[0].onHold?.();
+  };
+  await hold(msg({ parts }));
+  expect(onMenu).toHaveBeenCalledTimes(1);
+  await hold(msg({ parts, ...agent }));
+  expect(onMenu).toHaveBeenCalledTimes(2);
 });
 
 describe('reporting an agent’s message', () => {

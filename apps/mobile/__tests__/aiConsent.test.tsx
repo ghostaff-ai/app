@@ -1,7 +1,8 @@
 import type { Connection } from '@ghostaff/shared';
 import { act, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react-native';
 import AiData from '@/app/(app)/datos-ia';
-import { useAiConsent, whoGetsIt } from '@/lib/aiConsent';
+import { AppState } from 'react-native';
+import { CONSENT_WAIT_MS, FIRST_RETRY_MS, useAiConsent, whoGetsIt } from '@/lib/aiConsent';
 import { cacheWritten, clearCache, setCacheOwner } from '@/lib/cache';
 
 // The permission before a person's data goes to an AI (docs/plans/ongoing/public-release.md, item 1).
@@ -87,6 +88,51 @@ describe('whether they agreed', () => {
     const { result } = await renderHook(() => useAiConsent('ana'));
     await waitFor(() => expect(result.current.error).toBeTruthy());
     expect(result.current).toMatchObject({ agreed: false, known: false });
+  });
+
+  describe('goes on being asked after a read that failed', () => {
+    beforeEach(() => jest.useFakeTimers());
+    afterEach(() => {
+      jest.useRealTimers();
+      jest.restoreAllMocks();
+    });
+    const pass = (ms: number) => act(async () => jest.advanceTimersByTimeAsync(ms));
+
+    it('by itself, less often each time, until it is known', async () => {
+      mockHas.mockRejectedValue(new Error('Network request failed'));
+      const { result } = await renderHook(() => useAiConsent('ana'));
+      await pass(0);
+      expect(mockHas).toHaveBeenCalledTimes(1);
+      await pass(FIRST_RETRY_MS);
+      expect(mockHas).toHaveBeenCalledTimes(2);
+      await pass(FIRST_RETRY_MS);
+      expect(mockHas).toHaveBeenCalledTimes(2);
+      mockHas.mockResolvedValue(true);
+      await pass(FIRST_RETRY_MS);
+      await pass(0);
+      expect(result.current).toMatchObject({ agreed: true, known: true, error: null });
+      await pass(600_000);
+      expect(mockHas).toHaveBeenCalledTimes(3);
+    });
+
+    it('at once on coming back to the app', async () => {
+      const listen = jest.spyOn(AppState, 'addEventListener');
+      mockHas.mockRejectedValueOnce(new Error('Network request failed'));
+      const { result } = await renderHook(() => useAiConsent('ana'));
+      await pass(0);
+      expect(result.current.known).toBe(false);
+      await act(async () => listen.mock.calls.at(-1)![1]('active'));
+      expect(result.current).toMatchObject({ agreed: false, known: true });
+    });
+
+    it('and one that never answers counts as failed, so nobody is kept at the door', async () => {
+      mockHas.mockReturnValue(new Promise(() => {}));
+      const { result } = await renderHook(() => useAiConsent('ana'));
+      await pass(CONSENT_WAIT_MS - 1);
+      expect(result.current.error).toBeNull();
+      await pass(1);
+      expect(result.current.error).toBeTruthy();
+    });
   });
 });
 

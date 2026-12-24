@@ -198,6 +198,21 @@ it('opens what another app shared at the same point as a tapped push', async () 
   expect(mockOpenShare.mock.calls.at(-1)?.[0]).toBe(true);
 });
 
+it('holds a push and what was shared until the last step has left the screen, or it would replace them', async () => {
+  const both = () => [lastReady(), mockOpenShare.mock.calls.at(-1)?.[0]];
+  for (const done of ['/datos-ia', '/conectar-ia/anthropic']) {
+    mockPath = done;
+    await render(<AppLayout />);
+    expect(both()).toEqual([false, false]);
+  }
+  // Open from inside too, where nothing takes the person off them.
+  for (const open of ['/', '/crear-empresa', '/unirme', '/espacio-cerrado']) {
+    mockPath = open;
+    await render(<AppLayout />);
+    expect(both()).toEqual([true, true]);
+  }
+});
+
 describe('a link opened before being let in', () => {
   const stage = async () => {
     await render(<AppLayout />);
@@ -225,7 +240,7 @@ describe('a link opened before being let in', () => {
   });
 
   it('waits for a finished step to leave, or the step would replace it', async () => {
-    for (const done of ['/entrar', '/bienvenida', '/empezar', '/crear-empresa', '/unirme', '/conectar-ia/anthropic']) {
+    for (const done of ['/entrar', '/bienvenida', '/empezar', '/crear-empresa', '/unirme', '/conectar-ia/anthropic', '/datos-ia']) {
       mockPath = done;
       expect(await stage()).toEqual(['loading', 'ana']);
     }

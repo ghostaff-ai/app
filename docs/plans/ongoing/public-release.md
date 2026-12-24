@@ -27,7 +27,7 @@ Later, before each is offered to anyone: a consent screen for health data, which
 - **Kept as the person's**, not the space's: `ai_consents`, with the version of the words agreed to. `AI_CONSENT_VERSION` goes up only when who gets the data, or what, changes; then everyone is asked again.
 - **Only the app asks.** The engine reads nothing of it: scheduled work, long jobs, WhatsApp and app versions from before go on as they were. On a database from before the table, the app asks nobody.
 - What another app shares into Ghostaff on an iPhone goes without opening the app, so the spaces to share to are handed over only once the person has agreed, and taken back when we know they haven't.
-- **When their yes can't be read** (no network the first time after the update), they get in to what the phone kept and what they write waits: nothing is sent until it is known, and then the screen asks.
+- **When their yes can't be read** (no network the first time after the update), the app waits five seconds, then lets them in to what the phone kept. What they write, say or attach in a chat waits on the phone, and the app goes on asking by itself (after 3 s, then twice as long each time, up to a minute, and on coming back to it) until it is known; then the screen asks. Only the chats' queue waits: for that while a few other things still go, as they did before this step existed (a new agent's first message, forwarding to an agent, an answer to a card, dictation, retrying a voice note's text, tagging an agent in a comment, Dirección's hello).
 - **Not built:** taking the permission back. Apple's 5.1.1(ii) asks for an easy way to withdraw consent; today it is leaving the space or deleting the account. A founder's to decide.
 
 ## How a report works (item 2)

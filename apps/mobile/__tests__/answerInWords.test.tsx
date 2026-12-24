@@ -1,5 +1,7 @@
 import type { ChatMessage, Decision } from '@ghostaff/shared';
 import { act, renderHook, waitFor } from '@testing-library/react-native';
+import type { ComponentProps, ReactElement } from 'react';
+import type { MessageMenu } from '@/components/chat/MessageMenu';
 import { useMessageActions } from '@/lib/hooks/useMessageActions';
 import { startOf } from '@/lib/zoom';
 
@@ -139,4 +141,22 @@ it('turns a spoken answer into words in the box, to see before sending', async (
 
 it('grows from where the card stands', () => {
   expect(startOf({ x: 50, y: 100, width: 200, height: 100 }, { width: 400, height: 800 })).toEqual({ scale: 0.5, dx: -50, dy: -250 });
+});
+
+it('says in the chat that a report didn’t go only once its menu is closed: open, the menu says it', async () => {
+  const onError = jest.fn();
+  const report = jest.fn(async () => {
+    throw { code: '54000', message: 'too many reports today' };
+  });
+  const { result } = await renderHook(() =>
+    useMessageActions({ messages: [], reactions: [], actions: { ...actions, report }, me: 'ana', canWrite: true, pinned: null, agents: [], send, jumpTo: () => {}, onError }),
+  );
+  await act(async () => result.current.itemProps(message([])).onMenu!());
+  const [menu] = (result.current.overlays as ReactElement<{ children: ReactElement<ComponentProps<typeof MessageMenu>>[] }>).props.children;
+  const { onReport, onClose } = menu!.props;
+  await act(async () => expect(onReport('m1', 'other')).rejects.toBeTruthy());
+  expect(onError).not.toHaveBeenCalled();
+  await act(async () => onClose());
+  await act(async () => expect(onReport('m1', 'other')).rejects.toBeTruthy());
+  expect(onError).toHaveBeenCalledWith('Hoy ya has denunciado muchos mensajes. Prueba mañana.');
 });
