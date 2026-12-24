@@ -1,4 +1,4 @@
-import type { Agent, OrgMember, Plan } from '@ghostaff/shared';
+import type { Agent, OrgMember, Plan, PlanTask } from '@ghostaff/shared';
 import { EngineError } from '@ghostaff/shared/services';
 import {
   dayLabel,
@@ -85,6 +85,20 @@ describe('what a task’s row says on its right', () => {
     expect(taskSignal(task('t', { owner: mine, due: '2026-12-21' }), now(['mk']), TODAY)).toEqual({ kind: 'day', text: 'lun 21' });
     expect(taskSignal(task('t', { owner: mine, agentToldAt: '2026-12-18T09:00:00Z' }), now(['mk']), TODAY)).toEqual({ kind: 'working' });
     expect(taskSignal(task('t', { owner: mine, state: 'done', done: '2026-12-09' }), now(['mk'], { mk: 2 }), TODAY)).toEqual({ kind: 'day', text: '9 dic' });
+  });
+
+  it('says the phase before the day, after «Te espera», «Trabajando» and a passed day', () => {
+    const at = (over: Partial<PlanTask>) => task('t', { owner: mine, state: 'doing', phase: 'develop', due: '2026-12-21', ...over });
+    expect(taskSignal(at({}), now(['mk'], { mk: 1 }), TODAY)).toEqual({ kind: 'waiting' });
+    expect(taskSignal(at({}), now(['mk']), TODAY)).toEqual({ kind: 'working' });
+    expect(taskSignal(at({ due: '2026-12-09' }), now(), TODAY)).toEqual({ kind: 'late', text: '9 dic' });
+    expect(taskSignal(at({}), now(), TODAY)).toEqual({ kind: 'phase', text: 'En develop' });
+    expect(taskSignal(at({ due: null }), now(), TODAY)).toEqual({ kind: 'phase', text: 'En develop' });
+  });
+
+  it('says a done task’s done day, not its phase', () => {
+    expect(taskSignal(task('t', { state: 'done', done: '2026-12-09', phase: 'beta' }), now(), TODAY)).toEqual({ kind: 'day', text: '9 dic' });
+    expect(taskSignal(task('t', { state: 'done', phase: 'beta' }), now(), TODAY)).toBeNull();
   });
 
   it('says a person’s task’s day, or nothing without one', () => {

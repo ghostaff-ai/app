@@ -12,7 +12,7 @@ import { StateIcon } from './StateIcon';
 // A task reads the same everywhere (roadmap.md, design 4; plan-tab-v2.md, «A soberer card»): its title; its
 // milestone when the board isn't filtered by one; who does it, face and name; on the right only what matters:
 // «Trabajando» (violet, an agent at work on it), «Te espera» (orange, its agent has a decision open for you), its
-// day, or its day in red with a clock once it has passed. A tap opens it (plan/tarea/[id]).
+// day in red with a clock once it has passed, where its code is («En develop»), or its day. A tap opens it (plan/tarea/[id]).
 //
 // And it moves (plan-tab-v2.md, «A — the board»). On a desktop it is dragged, and its «…» opens «Mover» for the
 // keyboard; on a phone its state icon is the button, and a long press does the same. A card whose agent the
@@ -37,7 +37,7 @@ function CodeMark({ task }: { task: PlanTask }) {
 
 /** What a card's right says to a screen reader. */
 const signalWords = (signal: TaskSignal) =>
-  !signal ? null : signal.kind === 'day' ? signal.text : signal.kind === 'late' ? `Vencida: ${signal.text}` : SIGNAL_WORDS[signal.kind];
+  !signal ? null : signal.kind === 'day' || signal.kind === 'phase' ? signal.text : signal.kind === 'late' ? `Vencida: ${signal.text}` : SIGNAL_WORDS[signal.kind];
 
 interface CardProps {
   task: PlanTask;
@@ -194,11 +194,11 @@ export function TaskRow({ task, owner, onMove, first }: { task: PlanTask; owner:
   );
 }
 
-/** The right of a task's row: a dot and a word for an agent; the day otherwise, in red with a clock once past. */
+/** The right of a task's row: a dot and a word for an agent; else the phase or the day, muted, a passed day in red with a clock. */
 export function Signal({ signal, large }: { signal: NonNullable<TaskSignal>; large?: boolean }) {
   const c = usePalette();
   const size = large ? 'text-footnote' : 'text-caption';
-  if (signal.kind === 'day') return <Text className={`${size} font-semibold text-muted`}>{signal.text}</Text>;
+  if (signal.kind === 'day' || signal.kind === 'phase') return <Text className={`${size} font-semibold text-muted`}>{signal.text}</Text>;
   if (signal.kind === 'late')
     return (
       <View testID="plan-signal-late" className="flex-row items-center gap-1">

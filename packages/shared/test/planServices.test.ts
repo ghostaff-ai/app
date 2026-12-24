@@ -168,7 +168,7 @@ describe('listTaskEvidence', () => {
     ['eq', 'repo', 'o/app'],
   ];
 
-  it('reads the plan’s commits newest first, 50 at most, its pull requests open first, and its source', async () => {
+  it('reads the plan’s commits newest first, 50 at most, its pull requests open first, 50 at most, and its source', async () => {
     const { c, asked } = evidence({
       code_commits: [
         { sha: 'b2', message: 'feat: dos (#7)', pr: 7, committed_at: '2026-12-23T10:00:00Z', reached_at: null },
@@ -188,7 +188,7 @@ describe('listTaskEvidence', () => {
     });
     expect(asked).toEqual({
       code_commits: [['select', 'sha, message, pr, committed_at, reached_at'], ...where, ['contains', 'plans', ['tablero']], ['order', 'seq', { ascending: false }], ['limit', 50]],
-      code_pulls: [['select', 'number, title, open'], ...where, ['contains', 'plans', ['tablero']], ['order', 'open', { ascending: false }], ['order', 'number', { ascending: false }]],
+      code_pulls: [['select', 'number, title, open'], ...where, ['contains', 'plans', ['tablero']], ['order', 'open', { ascending: false }], ['order', 'number', { ascending: false }], ['limit', 50]],
       plan_sources: [['select', 'head_branch, done_env'], ...where],
     });
   });

@@ -1,6 +1,7 @@
 import {
   type Agent,
   type AgentLevel,
+  type CodeEvidence,
   milestoneProgress,
   type OrgMember,
   type Plan,
@@ -18,7 +19,7 @@ import {
   describeError,
 } from '@ghostaff/shared';
 import { EngineError } from '@ghostaff/shared/services';
-import { MONTHS_LONG, shortDate } from '@/lib/format';
+import { MONTHS_LONG, shortDate, todayIso } from '@/lib/format';
 import { type GhostId, isGhostId } from '@/lib/team';
 
 // What the Plan tab shows (docs/decisions/roadmap.md, «Pull request 2»), worked out from the plan
@@ -201,8 +202,11 @@ export interface AgentsNow {
   waiting: Readonly<Record<string, number>>;
 }
 
-/** «Te espera» (orange), «Trabajando» (violet), or the task's day, in red when it has passed: the most pressing first. */
-export type TaskSignal = { kind: 'waiting' } | { kind: 'working' } | { kind: 'day'; text: string } | { kind: 'late'; text: string } | null;
+/**
+ * «Te espera» (orange), «Trabajando» (violet), a passed day (red), where a mirrored task's code is («En develop»),
+ * or the task's day: the most pressing first.
+ */
+export type TaskSignal = { kind: 'waiting' } | { kind: 'working' } | { kind: 'late'; text: string } | { kind: 'phase'; text: string } | { kind: 'day'; text: string } | null;
 
 /** A task past its day (plan-tab-v2.md, «Vencida»): a due day before today, on a task that isn't done. Worked out here, not kept. */
 export const isOverdue = (task: Pick<PlanTask, 'state' | 'due'>, today: string) => task.state !== 'done' && task.due !== null && task.due < today;
@@ -210,8 +214,9 @@ export const isOverdue = (task: Pick<PlanTask, 'state' | 'due'>, today: string) 
 /**
  * What the right of a task's row says. An agent's open task waits on you while the agent has a decision open,
  * and is being worked on while the agent is at work; only a task the agent has taken up says so (in progress,
- * or one it was told about), so an agent at work on one thing doesn't light up all its tasks. Otherwise its
- * day: the day it was done, or the one it is for, said as late once it has passed.
+ * or one it was told about), so an agent at work on one thing doesn't light up all its tasks. Otherwise the day
+ * it is for once that has passed, said as late; where its code is, for a mirrored task that isn't done; or its
+ * day: the one it was done, or the one it is for.
  */
 export function taskSignal(task: PlanTask, now: AgentsNow, today: string): TaskSignal {
   const agentId = takenUpBy(task);
@@ -220,8 +225,10 @@ export function taskSignal(task: PlanTask, now: AgentsNow, today: string): TaskS
     if (now.working.has(agentId)) return { kind: 'working' };
   }
   const day = task.state === 'done' ? task.done : task.due;
+  const late = isOverdue(task, today);
+  if (!late && task.state !== 'done' && task.phase) return { kind: 'phase', text: `En ${task.phase}` };
   if (!day) return null;
-  return { kind: isOverdue(task, today) ? 'late' : 'day', text: dayLabel(day, today) };
+  return { kind: late ? 'late' : 'day', text: dayLabel(day, today) };
 }
 
 /** The agent that has taken this task up (in progress, or told about it), whose state the task then shows. */
@@ -301,6 +308,39 @@ export function proposalGroups(plan: Plan, today: string): ProposalGroup[] {
 
 /** The plan a task mirrors, as its repo and the plan's name: where its file is depends on the source's plans folder. */
 export const planSourceLine = ({ repo, plan }: PlanTaskSource): string => `${repo} · ${plan}`;
+
+/** A line of a mirrored task's «Historia», and where on GitHub a tap takes it, for a commit or a pull request. */
+export interface HistoryLine {
+  key: string;
+  text: string;
+  url: string | null;
+}
+
+/**
+ * What happened to a mirrored task, in order: written down, its agent told, each commit of its plan (oldest first,
+ * with the day it arrived at the source's environment once it has), the pull requests still open (a closed one
+ * was merged, so its commit says it, or dropped) and done. `agent` is the name of the agent that has it, if one does.
+ */
+export function taskHistory(task: PlanTask, agent: string | null, evidence: CodeEvidence, today: string): HistoryLine[] {
+  if (!task.source) return [];
+  const repo = `https://github.com/${task.source.repo}`;
+  const dayOf = (instant: string) => dayLabel(todayIso(new Date(instant)), today);
+  const said = (key: string, text: string): HistoryLine => ({ key, text, url: null });
+  return [
+    ...(task.created ? [said('created', `Creada, ${dayLabel(task.created, today)}`)] : []),
+    ...(agent && task.agentToldAt ? [said('told', `${agent} empieza, ${dayOf(task.agentToldAt)}`)] : []),
+    ...[...evidence.commits].reverse().map(({ sha, pr, committedAt, reachedAt }) => {
+      const on = [evidence.branch, dayOf(committedAt)].filter(Boolean).join(', ');
+      const arrived = reachedAt ? ` → ${evidence.doneEnv}, ${dayOf(reachedAt)}` : '';
+      return { key: sha, text: `${pr === null ? sha.slice(0, 7) : `PR #${pr}`} · ${on}${arrived}`, url: pr === null ? `${repo}/commit/${sha}` : `${repo}/pull/${pr}` };
+    }),
+    ...evidence.pulls
+      .filter((p) => p.open)
+      .sort((a, b) => a.number - b.number)
+      .map((p) => ({ key: `pull-${p.number}`, text: `PR #${p.number} abierto`, url: `${repo}/pull/${p.number}` })),
+    ...(task.state === 'done' && task.done ? [said('done', `Hecha, ${dayLabel(task.done, today)}`)] : []),
+  ];
+}
 
 /** A key for a proposal in «Revisar»'s ticks: tasks and milestones may share an id. */
 export const proposalKey = (kind: 'task' | 'milestone', id: string) => `${kind}:${id}`;

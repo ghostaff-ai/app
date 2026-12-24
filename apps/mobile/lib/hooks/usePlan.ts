@@ -1,5 +1,5 @@
-import type { Plan, PlanMilestone, PlanTask } from '@ghostaff/shared';
-import { type EngineAccess, listPlan, listWorkingAgents, updatePlanTask } from '@ghostaff/shared/services';
+import type { CodeEvidence, Plan, PlanMilestone, PlanTask, PlanTaskSource } from '@ghostaff/shared';
+import { type EngineAccess, listPlan, listTaskEvidence, listWorkingAgents, updatePlanTask } from '@ghostaff/shared/services';
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useAuth } from '../auth/AuthContext';
@@ -27,6 +27,15 @@ export function usePlan(orgId: string | null) {
   const fetch = useCallback(() => listPlan(supabase, orgId!), [orgId]);
   const { data, ...rest } = useCached<Plan>(orgId ? keyOf(orgId) : null, orgId ? fetch : null, EMPTY);
   return { plan: data, ...rest };
+}
+
+const NO_EVIDENCE: CodeEvidence = { commits: [], pulls: [], branch: null, doneEnv: 'beta' };
+
+/** The code linked to the plan a task mirrors, shown at once from what was read last and read again on every mount. */
+export function useTaskEvidence(orgId: string | null, { repo, plan }: PlanTaskSource) {
+  const fetch = useCallback(() => listTaskEvidence(supabase, orgId!, repo, plan), [orgId, repo, plan]);
+  const { data, error } = useCached<CodeEvidence>(orgId ? `evidence:${orgId}:${repo}:${plan}` : null, orgId ? fetch : null, NO_EVIDENCE);
+  return { evidence: data, error };
 }
 
 /**

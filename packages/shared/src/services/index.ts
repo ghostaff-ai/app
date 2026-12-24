@@ -3511,8 +3511,9 @@ export async function listPlan(client: SupabaseClient, orgId: string): Promise<P
   return { milestones: milestones.map(planMilestoneFromRow), tasks: tasks.flatMap((t) => planTaskFromRow(t) ?? []) };
 }
 
-/** The most commits a task shows. */
+/** The most commits and pull requests a task shows. */
 const TASK_COMMITS = 50;
+const TASK_PULLS = 50;
 
 /**
  * The code linked to one plan of a repo, as the engine stored it (20261225100000_code_evidence.sql): its commits,
@@ -3537,6 +3538,7 @@ export async function listTaskEvidence(sb: SupabaseClient, orgId: string, repo: 
       .contains('plans', [plan])
       .order('open', { ascending: false })
       .order('number', { ascending: false })
+      .limit(TASK_PULLS)
       .returns<CodePullEvidence[]>(),
     sb.from('plan_sources').select('head_branch, done_env').eq('org_id', orgId).eq('repo', repo).maybeSingle<{ head_branch: string | null; done_env: string }>(),
   ]);

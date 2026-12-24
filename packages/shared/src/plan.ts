@@ -109,7 +109,7 @@ export interface CodePullEvidence {
 export interface CodeEvidence {
   /** Newest first, 50 at most. */
   commits: CodeCommitEvidence[];
-  /** Open ones first. */
+  /** Open ones first, 50 at most. */
   pulls: CodePullEvidence[];
   /** The branch read; null before the source's first read. */
   branch: string | null;
