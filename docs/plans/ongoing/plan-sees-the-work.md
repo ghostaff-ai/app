@@ -2,8 +2,8 @@
 
 **Priority:** medium — Jaime (2026-12-23): the Plan only uses part of what it could; «necesitamos eso, darle una muy buena vuelta»
 **Gate:** none
-**Next:** land Slice 2 (pnpm pr:land); settle «Left from Slice 1» and «Left from Slice 2» before Slice 3 connects a source
-**Landed:** Slice 1 — #461 (2026-12-24): hidden mirror of a code repo's plans
+**Next:** settle «Left from Slice 1» and «Left from Slice 2» (their «Settle before Slice 3» lists), then plan Slice 3 against that day's code
+**Landed:** Slice 1 — #461 (2026-12-24): hidden mirror of a code repo's plans; Slice 2 — #500 (2026-12-24): evidence and phase, hidden
 
 **Goal:** The Plan tab is the one picture of an organisation's work: what will be done, what is being done and what is finished. It is kept true by what actually happens (agents working, code reaching beta, what people say), not by people moving cards.
 
