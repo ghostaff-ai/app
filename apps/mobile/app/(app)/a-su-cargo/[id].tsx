@@ -1,10 +1,12 @@
 import { describeError } from '@ghostaff/shared';
 import type { Agent } from '@ghostaff/shared';
-import { getAgent, listAgents, setAgentReportsToAgent } from '@ghostaff/shared/services';
+import { setAgentReportsToAgent } from '@ghostaff/shared/services';
 import { Stack, useLocalSearchParams } from 'expo-router';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { ScrollView } from 'react-native';
 import { ErrorText, ListRow, ListSection, Loading, Notice } from '@/components/ui';
+import { useAgent } from '@/lib/hooks/useAgents';
+import { useActiveOrg } from '@/lib/org/ActiveOrgContext';
 import { supabase } from '@/lib/supabase';
 import { possibleBosses } from '@/lib/team/filters';
 
@@ -14,47 +16,25 @@ import { possibleBosses } from '@/lib/team/filters';
 
 export default function ASuCargo() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const [agent, setAgent] = useState<Agent | null | undefined>(undefined);
-  // Null until read, or when it couldn't be: never «nobody can be put here» when it is only unknown.
-  const [team, setTeam] = useState<Agent[] | null>(null);
+  const { active } = useActiveOrg();
+  // The team is null until read, or when it couldn't be: never «nobody can be put here» when it is only unknown.
+  const { agent, team, error: unread, change } = useAgent(id, active?.id ?? null);
   const [error, setError] = useState<string | null>(null);
   // The helpers whose save is under way: a second tap on one waits for the first, and each failure rolls back its own.
   const saving = useRef(new Set<string>());
 
-  const load = useCallback(async () => {
-    if (!id) return;
-    try {
-      const a = await getAgent(supabase, id);
-      setAgent(a);
-      if (a) setTeam(await listAgents(supabase, a.orgId));
-      setError(null);
-    } catch (e) {
-      setError(describeError(e).text);
-      setAgent((a) => a ?? null);
-    }
-  }, [id]);
-
-  useEffect(() => {
-    void load();
-  }, [load]);
-
-  if (agent === undefined || (agent && team === null && !error)) return <Loading />;
-  if (!agent || !team) return <Notice title="No hemos podido abrir esto" body={error ?? undefined} />;
+  if (agent === undefined || (agent && !team && !unread)) return <Loading />;
+  if (!agent || !team) return <Notice title="No hemos podido abrir esto" body={unread ?? undefined} />;
 
   const candidates = team.filter((c) => c.id !== agent.id && possibleBosses(c, team).some((b) => b.id === agent.id));
 
   const put = async (helper: Agent) => {
     if (helper.reportsToAgent === agent.id || saving.current.has(helper.id)) return;
     saving.current.add(helper.id);
-    const was = { reportsTo: helper.reportsTo, reportsToAgent: helper.reportsToAgent };
-    const set = (change: Pick<Agent, 'reportsTo' | 'reportsToAgent'>) =>
-      setTeam((t) => t && t.map((a) => (a.id === helper.id ? { ...a, ...change } : a)));
-    set({ reportsTo: null, reportsToAgent: agent.id });
     setError(null);
     try {
-      await setAgentReportsToAgent(supabase, helper.id, agent.id);
+      await change(helper.id, { reportsTo: null, reportsToAgent: agent.id }, () => setAgentReportsToAgent(supabase, helper.id, agent.id));
     } catch (e) {
-      set(was);
       setError(`No se ha guardado ${helper.name}. ${describeError(e).text}`);
     } finally {
       saving.current.delete(helper.id);
@@ -82,7 +62,7 @@ export default function ASuCargo() {
           />
         ))}
       </ListSection>
-      <ErrorText>{error}</ErrorText>
+      <ErrorText>{error ?? unread}</ErrorText>
     </ScrollView>
   );
 }

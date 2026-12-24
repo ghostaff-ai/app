@@ -1,10 +1,13 @@
 import { describeError } from '@ghostaff/shared';
-import type { Agent, AgentAccess } from '@ghostaff/shared';
-import { getAgent, listAgentAccess, listAgents, setAgentReportsTo, setAgentReportsToAgent } from '@ghostaff/shared/services';
+import type { AgentAccess } from '@ghostaff/shared';
+import { listAgentAccess, setAgentReportsTo, setAgentReportsToAgent } from '@ghostaff/shared/services';
 import { Stack, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ScrollView, View } from 'react-native';
+import { RowShapes } from '@/components/Skeleton';
 import { ErrorText, ListRow, ListSection, Loading, Notice } from '@/components/ui';
+import { useAgent } from '@/lib/hooks/useAgents';
+import { useActiveOrg } from '@/lib/org/ActiveOrgContext';
 import { supabase } from '@/lib/supabase';
 import { possibleBosses } from '@/lib/team/filters';
 
@@ -15,24 +18,20 @@ import { possibleBosses } from '@/lib/team/filters';
 
 export default function Responsable() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const [agent, setAgent] = useState<Agent | null | undefined>(undefined);
-  const [people, setPeople] = useState<AgentAccess[]>([]);
-  const [team, setTeam] = useState<Agent[]>([]);
+  const { active } = useActiveOrg();
+  const { agent, team, error: unread, change } = useAgent(id, active?.id ?? null);
+  const [people, setPeople] = useState<AgentAccess[] | null>(null);
   const [error, setError] = useState<string | null>(null);
-  // The latest pick: a failed save goes back only if nobody picked again meanwhile.
+  // The latest pick: a failed save is told only if nobody picked again meanwhile.
   const latest = useRef(0);
 
   const load = useCallback(async () => {
     if (!id) return;
     try {
-      const [a, access] = await Promise.all([getAgent(supabase, id), listAgentAccess(supabase, id)]);
-      setAgent(a);
-      setPeople(access);
-      if (a) setTeam(await listAgents(supabase, a.orgId));
+      setPeople(await listAgentAccess(supabase, id));
       setError(null);
     } catch (e) {
       setError(describeError(e).text);
-      setAgent((a) => a ?? null);
     }
   }, [id]);
 
@@ -40,27 +39,25 @@ export default function Responsable() {
     void load();
   }, [load]);
 
-  if (agent === undefined) return <Loading />;
-  if (!agent) return <Notice title="No hemos podido abrir esto" body={error ?? undefined} />;
+  // Its people are the owners' to read: anyone else waits for the refusal, rather than see the page go.
+  if (agent === undefined || (active?.role !== 'owner' && !people && !error)) return <Loading />;
+  if (!agent || (!people && error)) return <Notice title="No hemos podido abrir esto" body={error ?? unread ?? undefined} />;
 
   const pick = async (to: { person: string } | { boss: string }) => {
-    const before = agent;
     const mine = ++latest.current;
-    setAgent('person' in to ? { ...agent, reportsTo: to.person, reportsToAgent: null } : { ...agent, reportsTo: null, reportsToAgent: to.boss });
     setError(null);
     try {
-      if ('person' in to) await setAgentReportsTo(supabase, agent.id, to.person);
-      else await setAgentReportsToAgent(supabase, agent.id, to.boss);
+      if ('person' in to) await change(agent.id, { reportsTo: to.person, reportsToAgent: null }, () => setAgentReportsTo(supabase, agent.id, to.person));
+      else await change(agent.id, { reportsTo: null, reportsToAgent: to.boss }, () => setAgentReportsToAgent(supabase, agent.id, to.boss));
     } catch (e) {
       if (mine !== latest.current) return;
-      setAgent(before);
       setError(`No se ha guardado. ${describeError(e).text}`);
     }
   };
 
-  const seeing = people.filter((p) => p.level !== 'none');
-  const hidden = people.filter((p) => p.level === 'none');
-  const bosses = possibleBosses(agent, team);
+  const seeing = (people ?? []).filter((p) => p.level !== 'none');
+  const hidden = (people ?? []).filter((p) => p.level === 'none');
+  const bosses = possibleBosses(agent, team ?? []);
 
   return (
     <ScrollView className="flex-1 bg-surface" contentContainerClassName="px-5 pb-16">
@@ -81,6 +78,7 @@ export default function Responsable() {
               onPress={() => void pick({ person: p.userId })}
             />
           ))}
+          {people ? null : <RowShapes />}
         </ListSection>
         {bosses.length ? (
           <ListSection
@@ -93,7 +91,7 @@ export default function Responsable() {
           </ListSection>
         ) : null}
       </View>
-      <ErrorText>{error}</ErrorText>
+      <ErrorText>{error ?? unread}</ErrorText>
     </ScrollView>
   );
 }

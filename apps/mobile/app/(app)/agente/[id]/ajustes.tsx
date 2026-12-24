@@ -1,16 +1,19 @@
 import { autonomyLine, describeError, followsAgent } from '@ghostaff/shared';
-import type { Agent, AgentAccess, AgentAutonomy, OrgMember, Routine } from '@ghostaff/shared';
-import { agentJob, deleteAgent, getAgent, listAgentAccess, listAgentAutonomy, listAgentRules, listAgents, listMembers, listRoutines, setAgentFillsSpare } from '@ghostaff/shared/services';
+import type { AgentAccess, AgentAutonomy } from '@ghostaff/shared';
+import { agentJob, deleteAgent, listAgentAccess, listAgentAutonomy, listAgentRules, setAgentFillsSpare } from '@ghostaff/shared/services';
 import { router, Stack, useFocusEffect, useLocalSearchParams } from 'expo-router';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { Image, Pressable, ScrollView, Switch, Text, View } from 'react-native';
 import { Avatar } from '@/components/chat/Avatar';
 import { Bell, Brain, Clock, Eye, FolderSimple, Lightning, LinkSimple, Plus, Prohibit, SealCheck, Target, User } from '@/components/icons';
 import { Button, ErrorText, ListRow, ListSection, Loading, Notice, RowIcon } from '@/components/ui';
-import { useChatMembers, useMyLevels } from '@/lib/hooks/useChat';
 import { RUNS, seenLine, toolsLine, whenLine } from '@/lib/agentSheet';
 import { useAuth } from '@/lib/auth/AuthContext';
+import { peekCache } from '@/lib/cache';
+import { useAgent } from '@/lib/hooks/useAgents';
+import { useChatMembers, useMembers, useMyLevels } from '@/lib/hooks/useChat';
 import { usePushSettings } from '@/lib/hooks/usePushSettings';
+import { useRoutines } from '@/lib/hooks/useRoutines';
 import { useIsDesktop } from '@/lib/layout';
 import { useActiveOrg } from '@/lib/org/ActiveOrgContext';
 import { supabase } from '@/lib/supabase';
@@ -34,79 +37,77 @@ export default function AjustesDelAgente() {
   const { id, thread } = useLocalSearchParams<{ id: string; thread?: string }>();
   const desktop = useIsDesktop();
   const { active } = useActiveOrg();
-  const orgId = active?.id ?? null;
-  const [agent, setAgent] = useState<Agent | null | undefined>(undefined);
+  const { agent, team, error: teamError, change, reload: reloadTeam } = useAgent(id, active?.id ?? null);
+  // Its organisation: the one on screen until the agent says otherwise, so everything is read at the same time.
+  const orgId = agent?.orgId ?? active?.id ?? null;
+  const people = useMembers(orgId);
+  const reloadPeople = people.reload;
   // Null until read: a line whose facts are unknown says so, never a value that may be false.
-  const [members, setMembers] = useState<OrgMember[] | null>(null);
+  const members = people.ready && people.members.length ? people.members : null;
+  const tasks = useRoutines(orgId, id ?? null);
+  const routines = tasks.items.length || peekCache(`routines:${orgId}:${id}`) !== undefined ? tasks.items : null;
   const [access, setAccess] = useState<AgentAccess[] | 'failed' | null>(null);
-  const [routines, setRoutines] = useState<Routine[] | null>(null);
-  // The whole team, for who it answers to when that is an agent and who answers to it (agents-under-agents.md).
-  const [team, setTeam] = useState<Agent[] | 'failed' | null>(null);
-  const [autonomy, setAutonomy] = useState<{ kinds: AgentAutonomy[]; rules: number } | 'failed' | null>(null);
+  const [autonomy, setAutonomy] = useState<{ orgId: string; kinds: AgentAutonomy[]; rules: number } | 'failed' | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
-  const { levels, reload: reloadLevels } = useMyLevels(orgId);
+  const { levels, reload: reloadLevels } = useMyLevels(active?.id ?? null);
   const { session } = useAuth();
   const me = session?.user.id ?? null;
   const chat = useChatMembers(id ?? null);
   const reloadChat = chat.reload;
   const push = usePushSettings();
   const owner = active?.role === 'owner' && !!agent && active.id === agent.orgId;
-  // A late answer about another agent is dropped.
-  const current = useRef(id);
-  current.current = id;
 
-  const load = useCallback(async () => {
-    if (!id) return;
-    try {
-      const a = await getAgent(supabase, id);
-      if (current.current !== id) return;
-      setAgent(a);
-      if (!a) return;
-      // How much it decides alone, and the rules an owner signed for it: anyone who sees it reads them. Its own line, if it fails.
-      Promise.all([listAgentAutonomy(supabase, a.orgId), listAgentRules(supabase, a.orgId)])
-        .then(([all, rules]) => current.current === id && setAutonomy({ kinds: all.filter((k) => k.agentId === a.id), rules: rules.filter((r) => r.agentId === a.id).length }))
-        .catch(() => current.current === id && setAutonomy('failed'));
-      // The team, for its boss and helpers: its own lines, if it fails.
-      listAgents(supabase, a.orgId)
-        .then((agents) => current.current === id && setTeam(agents))
-        .catch(() => current.current === id && setTeam('failed'));
-      const [people, tasks] = await Promise.all([listMembers(supabase, a.orgId), listRoutines(supabase, a.orgId, a.id)]);
-      if (current.current !== id) return;
-      setMembers(people);
-      setRoutines(tasks);
-      setError(null);
-    } catch (e) {
-      if (current.current !== id) return;
-      setError(describeError(e).text);
-      setAgent((x) => x ?? null);
-    }
-  }, [id]);
-
+  // Each of these reads by itself as the screen opens; coming back to it reads them again (useRoutines does its own).
+  const opened = useRef(false);
   useFocusEffect(
     useCallback(() => {
-      void reloadLevels();
-      void reloadChat();
-      void load();
-    }, [reloadLevels, reloadChat, load]),
+      if (opened.current) {
+        setError(null);
+        void reloadLevels();
+        void reloadChat();
+        void reloadTeam();
+        void reloadPeople();
+      }
+      opened.current = true;
+    }, [reloadLevels, reloadChat, reloadTeam, reloadPeople]),
+  );
+  // How much it decides alone, and the rules an owner signed for it: anyone who sees it reads them. Its own line, if it fails.
+  useFocusEffect(
+    useCallback(() => {
+      if (!id || !orgId) return;
+      // A late answer about another agent is dropped.
+      let current = true;
+      Promise.all([listAgentAutonomy(supabase, orgId), listAgentRules(supabase, orgId)])
+        .then(([all, rules]) => current && setAutonomy({ orgId, kinds: all.filter((k) => k.agentId === id), rules: rules.filter((r) => r.agentId === id).length }))
+        .catch(() => current && setAutonomy('failed'));
+      return () => {
+        current = false;
+      };
+    }, [id, orgId]),
   );
   // Who may see it is the owners' to read (list_agent_access refuses anyone else).
-  useEffect(() => {
-    if (!owner || !agent) return;
-    const agentId = agent.id;
-    listAgentAccess(supabase, agentId)
-      .then((list) => current.current === agentId && setAccess(list))
-      .catch(() => current.current === agentId && setAccess('failed'));
-  }, [owner, agent]);
+  useFocusEffect(
+    useCallback(() => {
+      if (!owner || !id) return;
+      let current = true;
+      listAgentAccess(supabase, id)
+        .then((list) => current && setAccess(list))
+        .catch(() => current && setAccess('failed'));
+      return () => {
+        current = false;
+      };
+    }, [owner, id]),
+  );
 
   if (agent === undefined) return <Loading />;
-  if (!agent) return <Notice title="No encontramos este agente" body={error ?? undefined} />;
+  if (!agent) return <Notice title="No encontramos este agente" body={teamError ?? undefined} />;
   const level = levels[agent.id];
-  const agents = Array.isArray(team) ? team : null;
-  const boss = agent.reportsToAgent ? (agents?.find((a) => a.id === agent.reportsToAgent) ?? null) : null;
+  const teamFailed = !team && !!teamError;
+  const boss = agent.reportsToAgent ? (team?.find((a) => a.id === agent.reportsToAgent) ?? null) : null;
   const reportsTo = boss ? boss.name : agent.reportsTo && members ? (members.find((m) => m.userId === agent.reportsTo)?.displayName ?? null) : null;
-  const helpers = agents ? helpersOf(agent.id, agents) : [];
+  const helpers = team ? helpersOf(agent.id, team) : [];
   // A job agent has no turn of its own in a chat, so nobody can be put under it (set_agent_reports_to_agent).
   const canLead = owner && agent.runner !== 'ordago_job';
   const unknown = 'No se ha podido leer';
@@ -116,11 +117,9 @@ export default function AjustesDelAgente() {
 
   const toggleFills = async (on: boolean) => {
     setError(null);
-    setAgent({ ...agent, fillsSpare: on });
     try {
-      await setAgentFillsSpare(supabase, agent.id, on);
+      await change(agent.id, { fillsSpare: on }, () => setAgentFillsSpare(supabase, agent.id, on));
     } catch (e) {
-      setAgent({ ...agent, fillsSpare: !on });
       setError(describeError(e).text);
     }
   };
@@ -174,7 +173,7 @@ export default function AjustesDelAgente() {
           testID="agent-reports-to"
           leading={<RowIcon icon={User} />}
           title="Responde ante"
-          subtitle={members === null || (agent.reportsToAgent && !agents) ? (error || team === 'failed' ? unknown : null) : (reportsTo ?? 'Nadie todavía')}
+          subtitle={members === null || (agent.reportsToAgent && !team) ? (people.error || teamFailed ? unknown : null) : (reportsTo ?? 'Nadie todavía')}
           chevron={owner}
           href={owner ? `/responsable/${agent.id}` : undefined}
         />
@@ -182,7 +181,7 @@ export default function AjustesDelAgente() {
           testID="agent-routines"
           leading={<RowIcon icon={Clock} />}
           title="Cuándo trabaja"
-          subtitle={routines === null ? (error ? unknown : null) : whenLine(agent, routines)}
+          subtitle={routines === null ? (tasks.error ? unknown : null) : whenLine(agent, routines)}
           chevron={canTalk}
           // An owner of an agent with its own timetable changes it first; its scheduled tasks are a row there.
           href={canTalk ? (owner && onRunner ? `/horario/${agent.id}` : `/tareas-programadas/${agent.id}`) : undefined}
@@ -209,7 +208,7 @@ export default function AjustesDelAgente() {
           testID="agent-autonomy"
           leading={<RowIcon icon={SealCheck} />}
           title="Qué decide solo"
-          subtitle={autonomy === 'failed' ? unknown : autonomy ? autonomyLine(autonomy.kinds, autonomy.rules) : null}
+          subtitle={autonomy === 'failed' ? unknown : autonomy?.orgId === agent.orgId ? autonomyLine(autonomy.kinds, autonomy.rules) : null}
           chevron
           href={`/autonomia/${agent.id}`}
         />
@@ -220,7 +219,7 @@ export default function AjustesDelAgente() {
         <ListSection
           header="A su cargo"
           footer={
-            team === 'failed'
+            teamFailed
               ? `No se ha podido leer quién está a cargo de ${agent.name}.`
               : helpers.length
                 ? `Lo que necesiten le llega primero a ${agent.name}. No salen en Equipo, solo aquí.`
@@ -365,7 +364,7 @@ export default function AjustesDelAgente() {
         </View>
       ) : null}
       {!owner ? <Text className="mt-6 px-1 text-center text-footnote text-muted">Lo cambia quien es propietario de la empresa, o Dirección con su permiso.</Text> : null}
-      <ErrorText>{error ?? (push.settings ? push.error : null)}</ErrorText>
+      <ErrorText>{error ?? teamError ?? people.error ?? tasks.error ?? (push.settings ? push.error : null)}</ErrorText>
     </ScrollView>
   );
 }
