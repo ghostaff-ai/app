@@ -26,7 +26,7 @@ import { atLimit, type Limits } from '@ghostaff/shared';
 import type { ChatAgent, ChatDeps } from './chat';
 import { Refusal } from './connections';
 import { type JobDeps, refusedBeforeWork, type RunRecord, type RunReport } from './jobs';
-import { DEADLINE_MARGIN_SECONDS, failRun, GONE, hashNonce, jobFor, pickAccount, type RunnerDeps } from './runner';
+import { DEADLINE_MARGIN_SECONDS, failRun, GONE, hashNonce, jobFor, isTrialRun, pickAccount, type RunnerDeps } from './runner';
 import { bucket, workingRun } from './transcripts';
 import { log } from './log';
 import { step } from './tools';
@@ -109,7 +109,7 @@ export async function pauseAtLimit(
   report: RunReport,
 ): Promise<boolean> {
   const runner = deps.runner;
-  if (!runner || report.ok || !run.nonceHash) return false;
+  if (!runner || report.ok || !run.nonceHash || isTrialRun(run)) return false;
   const at = now(runner);
   if ((run.resumes ?? 0) >= MAX_RESUMES) return false;
   if (!atLimit(report.usage?.limits, at)) {

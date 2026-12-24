@@ -28,6 +28,7 @@ import {
   busyText,
   composePrompt,
   HANDOFF_LINE,
+  isTrialRun,
   delegateRun,
   withTeamRepos,
   firedBetween,
@@ -48,6 +49,8 @@ import {
   startApproved, startScheduled,
   startOnEvents,
   startWaited,
+  TRIAL_RUN_MARK,
+  trialRunKey,
 } from '../src/runner';
 import { runFiles } from '../src/runFiles';
 import type { AnsweredInRecord, RunWakeStore } from '../src/decisionWakes';
@@ -2671,6 +2674,90 @@ describe('an agent in our harness’s trial runs on a key (own-harness.md, step 
   it('never gives a model the key of another maker', async () => {
     const { spec: s } = await start(trial('gpt-6.2-sol'));
     expect(s).not.toHaveProperty('ai');
+  });
+
+  describe('a single job tried on it, named by its note (trialRuns)', () => {
+    const NOTE = `${TRIAL_RUN_MARK} Comprueba el guion contra la web.`;
+    const woken = async (note: string, credit = true) => {
+      const t = setup({ waits: true, keyLast: true, ...(credit ? { keyCredit: { usd: 200, renewsAt: '2026-11-01T00:00:00Z', usedUsd: 0 } } : {}) });
+      Object.assign(t.jobDeps.runner!, { trialRuns: new Set([trialRunKey(LEGAL, NOTE)]) });
+      Object.assign(t.chatDeps, { costOf });
+      t.agents.set(LEGAL, spec(legal, { tools: ['Bash', 'Read', 'Edit', 'Write', 'WebSearch', 'WebFetch'], secrets: { ELEVENLABS_API_KEY: 'elevenlabs' }, browser: true, emulator: true }));
+      Object.assign(t.jobDeps.runner!, { emulators: {}, cloudToken: async () => ({ account: 'a@b.c', token: 'ya29', expiresAt: '2026-11-21T10:00:00Z' }) });
+      void t.vault.put(aiSecretName(ORG, 'key-1'), 'sk-ant-api-org1', {});
+      void t.vault.put(agentSecretName(ORG, 'elevenlabs'), 'sk_eleven', {});
+      t.waitRows.set(LEGAL, { at: '2026-11-21T09:00:00.000Z', note });
+      expect(await startWaited(t.chatDeps, t.jobDeps)).toBe(1);
+      const env = t.launched.at(-1)!.env;
+      return { t, env, res: await t.fetchSpec(env.GHOSTAFF_RUN!, env.GHOSTAFF_NONCE!) };
+    };
+
+    it('works on the key with the credit, wherever it is listed, and can only read and search', async () => {
+      const { t, env, res } = await woken(NOTE);
+      const s = (await res.json()) as Record<string, unknown>;
+      expect(s).toMatchObject({ ai: { provider: 'anthropic', key: 'sk-ant-api-org1' }, web: { searches: 30, pages: 60 }, tools: ['Read', 'WebSearch', 'WebFetch'], secrets: [], accountTools: false, browser: false, emulator: false, google: null });
+      expect(s.prompt).toContain('solo puedes leer y buscar');
+      expect(s).not.toHaveProperty('claudeToken');
+      expect(t.runs.get(env.GHOSTAFF_RUN!)!.connectionId).toBe('key-1');
+    });
+
+    it('tells no one, and keeps its words and its cost', async () => {
+      const { t, env } = await woken(NOTE);
+      const posted = t.messages.length;
+      await t.report(done(env, { text: 'Tres frases sin respaldo.', model: 'claude-opus-5-5', usage: { input_tokens: 1_000_000, output_tokens: 0 }, web: { model: 'claude-haiku-5-5', searches: 2, usage: { input_tokens: 10, output_tokens: 0 } } }));
+      expect(t.messages).toHaveLength(posted);
+      expect(t.notices).toEqual([]);
+      expect(t.runs.get(env.GHOSTAFF_RUN!)).toMatchObject({ state: 'done', summary: 'Tres frases sin respaldo.' });
+      expect(t.used.map((u) => u.connectionId)).toEqual(['key-1', 'key-1']);
+    });
+
+    it('never works on another account: without a key with credit it does not start', async () => {
+      const { t, env, res } = await woken(NOTE, false);
+      expect(res.status).toBe(409);
+      expect(t.runs.get(env.GHOSTAFF_RUN!)!.state).toBe('failed');
+      expect(t.notices).toEqual([]);
+    });
+
+    it('does not start when the list no longer names it, instead of as a usual job', async () => {
+      const { t, env, res } = await woken(`${NOTE} Y más.`);
+      expect(res.status).toBe(409);
+      expect(t.runs.get(env.GHOSTAFF_RUN!)!.state).toBe('failed');
+      expect(t.notices).toEqual([]);
+    });
+
+    it('ends, and says nothing, when its key is refused halfway or it fails', async () => {
+      for (const over of [spent, { ok: false, text: 'Se ha parado.' }]) {
+        const { t, env } = await woken(NOTE);
+        await t.report(done(env, over));
+        expect(t.runs.get(env.GHOSTAFF_RUN!)!.state).toBe('failed');
+        expect(t.launched).toHaveLength(1);
+        expect(t.notices).toEqual([]);
+      }
+    });
+
+    it('leaves the agent’s other waits as they were', async () => {
+      const { t, env, res } = await woken('Mira si ha acabado el render.');
+      const s = (await res.json()) as Record<string, unknown>;
+      expect(s).toMatchObject({ claudeToken: 'sk-ant-oat-org1', tools: ['Bash', 'Read', 'Edit', 'Write', 'WebSearch', 'WebFetch'], browser: true });
+      expect(s).not.toHaveProperty('ai');
+      expect(s).not.toHaveProperty('web');
+      const posted = t.notices.length;
+      await t.report(done(env, {}));
+      expect(t.notices.length).toBeGreaterThan(posted);
+    });
+
+    it('says nothing either when its job would not start', async () => {
+      const t = setup({ waits: true, launchFails: true });
+      t.waitRows.set(LEGAL, { at: '2026-11-21T09:00:00.000Z', note: NOTE });
+      expect(await startWaited(t.chatDeps, t.jobDeps)).toBe(0);
+      expect([...t.runs.values()].map((r) => r.state)).toEqual(['failed']);
+      expect(t.notices).toEqual([]);
+    });
+
+    it('is only ever one a wait started', () => {
+      expect(isTrialRun({ origin: 'wake', brief: NOTE })).toBe(true);
+      for (const origin of ['person', 'answer', 'event', 'schedule']) expect(isTrialRun({ origin, brief: NOTE })).toBe(false);
+    });
   });
 
   const spent = { ok: false, text: 'Your credit balance is too low', refused: true, model: 'claude-opus-5-5', usage: { input_tokens: 50_000, output_tokens: 900 } };

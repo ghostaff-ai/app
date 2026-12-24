@@ -33,6 +33,11 @@ expect beta HARNESS_TRIAL_AGENTS "7cefe08a-87fb-4484-9dde-fa6e2a45b2d8 8b953cdb-
 expect prod HARNESS_TRIAL_AGENTS ""
 expect beta HARNESS_WEB_AGENTS ""
 expect prod HARNESS_WEB_AGENTS ""
+expect prod HARNESS_TRIAL_RUNS ""
+# One that doesn't read names no job, silently.
+for run in $(value beta HARNESS_TRIAL_RUNS); do
+  [[ "$run" =~ ^[0-9a-f-]{36}:[0-9a-f]{64}$ ]] || fail "beta HARNESS_TRIAL_RUNS: '$run' is not <agent id>:<sha256>"
+done
 expect beta WIF_PROVIDER projects/1002624835789/locations/global/workloadIdentityPools/github/providers/ghostaff-app
 expect beta DEPLOYER_SA deployer@ghostaff-beta.iam.gserviceaccount.com
 expect beta R europe-west1
