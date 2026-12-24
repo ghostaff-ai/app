@@ -167,7 +167,7 @@ export interface AppDeps extends Deps {
   leads?: LeadsDeps;
   /** Guides an agent starts to get an access (guides.ts); off when not configured. */
   guides?: GuideDeps;
-  /** The drain of pushes the engine's own writes queued (notify.ts); off when push is. */
+  /** The drain of pushes that a request's writes queued (notify.ts); off when push is. */
   pushes?: PushDrain;
   /** The organisation's keys' rows (orgSecrets.ts); off when not configured. */
   orgSecrets?: OrgSecretStore;
@@ -254,10 +254,11 @@ export function createApp(deps: AppDeps) {
   // otherwise buffer up to 100 MiB from anyone, signed in or not.
   (wss.options as { maxPayload?: number }).maxPayload = MAX_MESSAGE;
 
-  // Bearer tokens, no cookies: any origin may call, the token is the guard.
-  app.use('*', cors({ origin: '*', allowMethods: ['GET', 'POST', 'PATCH', 'DELETE'], allowHeaders: ['Authorization', 'Content-Type', 'X-File-Name', 'X-Caption'] }));
+  // Bearer tokens, no cookies: any origin may call, the token is the guard. Browsers keep the permission two hours
+  // (the most Chrome allows), or they would ask again before each repeated call.
+  app.use('*', cors({ origin: '*', allowMethods: ['GET', 'POST', 'PATCH', 'DELETE'], allowHeaders: ['Authorization', 'Content-Type', 'X-File-Name', 'X-Caption'], maxAge: 7200 }));
 
-  // A request that wrote an agent's message answers once its pushes are out: after the answer, Cloud Run
+  // A request that wrote an agent's message, or a person's in General, answers once its pushes are out: after the answer, Cloud Run
   // gives the instance no CPU, and they would wait for the tick. Requests that wrote none do not wait.
   const pushes = deps.pushes;
   if (pushes) app.use('*', (_c, next) => pushes.request(next));

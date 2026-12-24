@@ -202,7 +202,7 @@ async function closeRow(
   return 'retried';
 }
 
-/** The drain after the engine's own writes of agent messages (see `drainSoon`). */
+/** The drain after the engine's own writes of agent messages, and after a person's in General (see `drainSoon`). */
 export interface PushDrain {
   /** After a write that queued pushes: a drain 500 ms on, and the request it happened in waits for it (3 s at most). */
   poke(): void;

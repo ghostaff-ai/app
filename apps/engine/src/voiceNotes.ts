@@ -123,7 +123,10 @@ export async function sendVoiceNoteToThread(deps: VoiceNoteDeps, userId: string,
   const level = thread ? await deps.chat.chat.threadLevelFor(thread.id, userId) : 'none';
   if (!thread || level === 'none') throw new Refusal(404, 'not_found', 'thread not found');
   if (level !== 'talk') throw new Refusal(403, 'not_allowed', 'you may not write in this conversation');
-  return storeNote(deps, userId, thread.orgId, async () => thread.id, note);
+  const message = await storeNote(deps, userId, thread.orgId, async () => thread.id, note);
+  // Nothing asks for a reply until it is transcribed, and only if someone spoke: the others in General are told now.
+  if (!thread.agentId) deps.chat.afterPersonWrite?.();
+  return message;
 }
 
 /** «@Finanzas @Redes»: the organisation's agents among `ids`, by name; unknown ids are left out. */

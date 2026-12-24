@@ -65,3 +65,15 @@ describe('/ready', () => {
     expect(get).not.toHaveBeenCalled();
   });
 });
+
+describe('a browser’s permission to call the engine', () => {
+  it('is kept two hours, so repeated calls don’t ask again', async () => {
+    const res = await appWith(fine, new MemoryVault()).request('/threads/x/reply', {
+      method: 'OPTIONS',
+      headers: { Origin: 'https://app.example', 'Access-Control-Request-Method': 'POST', 'Access-Control-Request-Headers': 'authorization' },
+    });
+    expect(res.status).toBe(204);
+    expect(res.headers.get('Access-Control-Max-Age')).toBe('7200');
+    expect(res.headers.get('Access-Control-Allow-Headers')).toContain('Authorization');
+  });
+});
