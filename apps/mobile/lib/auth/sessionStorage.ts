@@ -1,7 +1,8 @@
 // Where the app keeps its Supabase session (docs/plans/ongoing/share-sheet.md).
 // On the iPhone, in the keychain shared with the share extension through the
 // App Group, so the extension sends as the person; it refreshes the session
-// there too, and supabase-js reads it from storage every time. Elsewhere, and
+// there too, and supabase-js reads it from storage before every request
+// (sharingReads makes one read of those that overlap). Elsewhere, and
 // whenever the keychain fails (a build without the App Group, Expo Go), in
 // AsyncStorage, as before. The first read after the update moves the session
 // over, so nobody is signed out by it.
@@ -54,5 +55,36 @@ export function sharedSessionStorage(keychain: KeyValueStore, legacy: KeyValueSt
     async removeItem(key) {
       await Promise.all([keychain.removeItem(key).catch(() => {}), legacy.removeItem(key)]);
     },
+  };
+}
+
+/**
+ * One read for everyone who asks while it is on its way: supabase-js reads the session before every request, and a
+ * launch makes dozens at once on a store that takes them one by one. Nothing is kept once it ends, as the share
+ * extension renews the session in the keychain. A write lets go of the read on its way when it starts and again when
+ * it ends: it may take several steps, and a read begun meanwhile can still hold the old value.
+ */
+export function sharingReads(store: KeyValueStore): KeyValueStore {
+  const reading = new Map<string, Promise<string | null>>();
+  const changing = async (key: string, change: () => Promise<void>) => {
+    reading.delete(key);
+    try {
+      await change();
+    } finally {
+      reading.delete(key);
+    }
+  };
+  return {
+    getItem(key) {
+      const onItsWay = reading.get(key);
+      if (onItsWay) return onItsWay;
+      const read = store.getItem(key).finally(() => {
+        if (reading.get(key) === read) reading.delete(key);
+      });
+      reading.set(key, read);
+      return read;
+    },
+    setItem: (key, value) => changing(key, () => store.setItem(key, value)),
+    removeItem: (key) => changing(key, () => store.removeItem(key)),
   };
 }
