@@ -5,6 +5,7 @@ import { ScrollView, Switch, Text, View } from 'react-native';
 import { Button, ErrorText, ListRow, ListSection, Loading, Notice, ScreenTitle } from '@/components/ui';
 import { useAuth } from '@/lib/auth/AuthContext';
 import { type CheckInRow, checkInRows } from '@/lib/checkIns';
+import { stillUnknown } from '@/lib/cache';
 import { selection } from '@/lib/haptics';
 import { useAgents } from '@/lib/hooks/useAgents';
 import { useRoutines } from '@/lib/hooks/useRoutines';
@@ -28,7 +29,7 @@ export default function Preguntas() {
   const desktop = useIsDesktop();
   const { items: agents, loading: agentsLoading } = useAgents(orgId);
   const main = agents.find(isMainAgent) ?? null;
-  const { items, loading, error: readError, reload } = useRoutines(orgId, main?.id ?? null);
+  const { items, reload, changed, ...read } = useRoutines(orgId, main?.id ?? null);
   /** Switches turned and not yet stored: shown as turned at once (AGENTS.md, «It feels instant»), until read again. */
   const [turned, setTurned] = useState<Record<string, boolean>>({});
   const [error, setError] = useState<string | null>(null);
@@ -36,9 +37,10 @@ export default function Preguntas() {
   if (active?.kind !== 'personal') return <Notice title="Solo en tu espacio personal" body={`En una empresa, el chat de ${MAIN_AGENT_NAME} es de todo el equipo.`} />;
   if (agentsLoading && !main) return <Loading />;
   if (!main) return <Notice title={`No encontramos a ${MAIN_AGENT_NAME}`} />;
-  // Never the switches before the routines are read: a question already on would show off, and turning it on again fail.
-  if (loading) return <Loading />;
-  if (readError) return <Notice title="No hemos podido leer tus preguntas" body={readError} action={<Button label="Reintentar" variant="secondary" onPress={() => void reload()} />} />;
+  // Never the switches before the routines are known, read now or kept from before: a question already on would show off,
+  // and turning it on again fail. Once shown they stay: reading them again changes only what differs.
+  if (stillUnknown(read)) return <Loading />;
+  if (read.error) return <Notice title="No hemos podido leer tus preguntas" body={read.error} action={<Button label="Reintentar" variant="secondary" onPress={() => void reload()} />} />;
 
   const rows = checkInRows(items, session?.user.id);
 
@@ -50,7 +52,7 @@ export default function Preguntas() {
     try {
       if (row.routine) await setRoutinePaused(supabase, row.routine.id, !on);
       else if (on) await createCheckIn(supabase, main.id, key);
-      await reload();
+      await changed();
     } catch (e) {
       // Refused, the switch goes back as it was, with why below.
       setError(routineRefusal(e));

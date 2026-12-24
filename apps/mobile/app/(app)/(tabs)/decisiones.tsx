@@ -71,9 +71,13 @@ export default function Decisiones() {
   );
 
   const lists = trays.trays.length > 0;
-  // «Nada que decidir» is said only once the decisions and the trays have answered; the programmes neither hold it nor
-  // stand in for it: they show below when they arrive.
-  const waiting = (deck.loading || trays.loading) && !focus && !lists && !deck.last;
+  // «Nada que decidir» is said only once the server has answered for the decisions and for the trays since the app
+  // opened: an empty list kept from an earlier launch doesn't count, a question may have come meanwhile. From then on
+  // it stays while they are read again, and what is new takes its place. «Reintentar» waits again, to show it is at
+  // work. The programmes neither hold it nor stand in for it: they show below when they arrive.
+  const unanswered = (list: { answeredThisLaunch: boolean; loading: boolean }, error: string | null) => !list.answeredThisLaunch && (list.loading || !error);
+  const retrying = deck.loading && !!deck.loadError;
+  const waiting = (unanswered(deck, deck.loadError) || unanswered(trays, trays.error) || retrying) && !focus && !lists && !deck.last;
   if (deck.loadError && !waiting)
     return (
       <Notice

@@ -39,8 +39,8 @@ export function useTrayCount(orgId: string | null) {
  */
 export function useTrays(orgId: string | null) {
   const read = useCallback(() => withTimeout(LIST_GRACE_MS, listTrays(supabase, orgId!)), [orgId]);
-  const { data: trays, loading, error, reload } = useCached<Tray[]>(orgId ? `trays:${orgId}` : null, orgId ? read : null, []);
-  return { trays, loading, error, reload };
+  const { data: trays, ...rest } = useCached<Tray[]>(orgId ? `trays:${orgId}` : null, orgId ? read : null, []);
+  return { trays, ...rest };
 }
 
 /** The database's words for an item that can no longer be answered here, whatever is tried again. */

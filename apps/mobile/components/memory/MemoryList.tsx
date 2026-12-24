@@ -5,6 +5,7 @@ import { type ReactNode, useCallback } from 'react';
 import { FlatList, RefreshControl, View } from 'react-native';
 import { Brain, WarningCircle } from '@/components/icons';
 import { Button, EmptyState, ListRow, Loading, Notice, ScreenTitle } from '@/components/ui';
+import { stillUnknown } from '@/lib/cache';
 import { memoryDay, type MemorySource, useMemories } from '@/lib/hooks/useMemory';
 import { DESKTOP_CONTENT_MAX_WIDTH, useIsDesktop } from '@/lib/layout';
 import { usePullRefresh } from '@/lib/hooks/usePullRefresh';
@@ -23,14 +24,14 @@ export function MemoryList(props: {
   onOpen: (path: string) => void;
 }): ReactNode {
   const desktop = useIsDesktop();
-  const { notes, loading, error, reload } = useMemories(props.source);
+  const { notes, reload, ...read } = useMemories(props.source);
   const pull = usePullRefresh(reload);
 
   useFocusEffect(useCallback(() => void reload(), [reload]));
 
-  if (loading && notes.length === 0) return <Loading />;
-  if (error)
-    return <Notice icon={WarningCircle} title="No hemos podido cargar la memoria" body={error} action={<Button label="Reintentar" variant="secondary" onPress={() => void reload()} />} />;
+  if (notes.length === 0 && stillUnknown(read)) return <Loading />;
+  if (read.error)
+    return <Notice icon={WarningCircle} title="No hemos podido cargar la memoria" body={read.error} action={<Button label="Reintentar" variant="secondary" onPress={() => void reload()} />} />;
 
   return (
     <FlatList<MemoryEntry>

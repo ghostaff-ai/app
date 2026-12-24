@@ -40,8 +40,8 @@ export type { MemorySource };
 function useLoaded<T>(key: string | null, load: () => Promise<T>, empty: T) {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const fetch = useCallback(load, [key]);
-  const { data, loading, error, reload } = useCached<T>(key ? `memory:${key}` : null, key ? fetch : null, empty);
-  return { value: data, loading, error, reload };
+  const { data, ...rest } = useCached<T>(key ? `memory:${key}` : null, key ? fetch : null, empty);
+  return { value: data, ...rest };
 }
 
 const keyOf = (source: MemorySource | null) => (!source ? null : 'orgId' in source ? `org:${source.orgId}` : `agent:${source.agentId}`);

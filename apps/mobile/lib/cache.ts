@@ -23,6 +23,8 @@ const texts = new Map<string, string>();
 /** The text the phone has for each entry, as far as this session knows; whoever is signed in, so a write still to come isn't lost. */
 const onPhone = new Map<string, string>();
 const inFlight = new Map<string, Promise<unknown>>();
+/** What the network has answered since this person signed in or opened the app, unlike what a launch before left on the phone. */
+const answeredKeys = new Set<string>();
 const listeners = new Map<string, Set<(value: unknown) => void>>();
 let owner: string | null = null;
 /** The writes to the phone, one after another. */
@@ -37,6 +39,7 @@ function forgetMemory(): void {
   memory.clear();
   texts.clear();
   inFlight.clear();
+  answeredKeys.clear();
   forgets.forEach((forget) => forget());
 }
 
@@ -132,7 +135,11 @@ export function fetchShared<T>(key: string, fetch: () => Promise<T>): Promise<T>
   const running = inFlight.get(k) as Promise<T> | undefined;
   if (running) return running;
   const p = fetch()
-    .then((value) => writeCache(key, value))
+    .then((value) => {
+      // Somebody else signed in meanwhile: they haven't been answered.
+      if ((scoped(key) ?? key) === k) answeredKeys.add(k);
+      return writeCache(key, value);
+    })
     .finally(() => {
       if (inFlight.get(k) === p) inFlight.delete(k);
     });
@@ -167,8 +174,10 @@ export function watchCache<T>(key: string, onValue: (value: T) => void): () => v
  * mount and `reload`. `loading` means what it always did, a read in progress: a screen that shows what it has
  * while loading (`loading && !data.length`) opens at once; one that waits for the answer (a «not found») still waits.
  * With no key, `empty`. `ready` says something is known for this key: kept from before, or the network has answered
- * (or failed); a gate that must not guess (the way in) waits for it rather than for the network. `answered` says the
- * network itself has, since this key was opened: an empty answer is then the truth, not something still unread.
+ * (or failed); a gate that must not guess (the way in) waits for it rather than for the network. A list that may be
+ * empty waits with `stillUnknown`, not on `loading`. `answered` says the network itself has, since this key was opened:
+ * an empty answer is then the truth, not something still unread. `answeredThisLaunch` says it has since the app opened,
+ * on whichever screen: for what must not be said from an earlier launch.
  */
 export function useCached<T>(key: string | null, fetch: (() => Promise<T>) | null, empty: T) {
   const [data, setData] = useState<T>(() => (key ? (peekCache<T>(key) ?? empty) : empty));
@@ -231,5 +240,16 @@ export function useCached<T>(key: string | null, fetch: (() => Promise<T>) | nul
     return connection.onBack(() => void load());
   }, [load]);
 
-  return { data, loading, error, ready: !!key && readyFor === key, answered: !!key && answeredFor === key, reload: load };
+  return {
+    data,
+    loading,
+    error,
+    ready: !!key && readyFor === key,
+    answered: !!key && answeredFor === key,
+    answeredThisLaunch: !!key && answeredKeys.has(scoped(key) ?? key),
+    reload: load,
+  };
 }
+
+/** Whether a list with nothing in it can't be drawn yet: nothing is known, or a read that failed is being tried again. */
+export const stillUnknown = (list: { ready: boolean; loading: boolean; error: string | null }) => !list.ready || (list.loading && !!list.error);
