@@ -221,6 +221,12 @@ export function writingReply(list: ChatMessage[]): ChatMessage | null {
  */
 const CATCH_UP_MS = [2_000, 5_000, 10_000, 20_000, 40_000, 80_000];
 
+/**
+ * How many of the latest messages the chat reads again when little can have changed: on a live connection, and in
+ * each catch-up. A whole CHAT_PAGE each time was most of what a long chat downloaded.
+ */
+const LATEST_MESSAGES = 40;
+
 /** How long an import (chat-import.md) is quiet before the chat reads again what it brought: it writes hundreds a second. */
 const IMPORT_SETTLES_MS = 2_000;
 
@@ -304,10 +310,19 @@ export function useThread(threadId: string | null, reachBack?: string, hidden = 
     // Read once, before the chat is marked read (the first load's markRead.found()).
     let mark: Promise<string | null> | null = myReadMark(supabase, threadId).catch(() => null);
     let failed: string | null = null;
-    const load = () =>
-      Promise.all([getThread(supabase, threadId), listMessages(supabase, threadId), mark])
+    // Each time messages may have been missed, a whole page is owed until one that was asked for since has come.
+    let owed = 1;
+    let paid = 0;
+    let dropped = false;
+    const load = (whole = paid < owed): Promise<void> => {
+      const paying = owed;
+      const limit = whole ? CHAT_PAGE : LATEST_MESSAGES;
+      return Promise.all([getThread(supabase, threadId), listMessages(supabase, threadId, limit), mark])
         .then(([h, ms, m]) => {
           if (!alive) return;
+          // Only when the oldest of the latest is on screen is nothing missing before it: a newer one may have come live.
+          if (!whole && ms.length >= limit && !messagesNow.current.some((x) => x.id === ms[0]!.id)) return load(true);
+          if (whole) paid = Math.max(paid, paying);
           if (mark) {
             setOpenedAt(m ?? null);
             mark = null;
@@ -334,6 +349,7 @@ export function useThread(threadId: string | null, reachBack?: string, hidden = 
           setError(failed);
           setHead((h) => h ?? null);
         });
+    };
     // An import in progress: not one message at a time, but what it brought to the stretch on screen, once it settles.
     const readImported = async () => {
       const oldest = messagesNow.current[0];
@@ -363,13 +379,21 @@ export function useThread(threadId: string | null, reachBack?: string, hidden = 
         setMessages((list) => addMessage(list, m));
         markRead.now();
       },
-      () => void load(),
+      () => {
+        if (dropped) owed++;
+        dropped = false;
+        void load();
+      },
       (h) => alive && setHead((prev) => (prev ? { ...prev, pinnedMessage: h.pinnedMessage } : prev)),
+      () => {
+        dropped = true;
+      },
     );
     void load();
     const stopBack = connection.onBack(() => {
       // Whatever couldn't be read, older messages included: that nothing answered is over.
       setError((e) => (e && saysNoConnection(e) ? null : e));
+      owed++;
       void load();
     });
     catchUp.current = () => {
