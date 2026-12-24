@@ -1,5 +1,5 @@
 import type { AgentPhoto, Block } from '@ghostaff/shared';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { EngineError } from '@ghostaff/shared/services';
 import { Widgets } from '@/components/photo/Widgets';
 
@@ -106,6 +106,8 @@ describe('an agent’s widgets', () => {
   });
 
   it('in edit mode, one is restyled by hand and the engine writes it', async () => {
+    let read = () => {};
+    onChanged.mockReturnValueOnce(new Promise<void>((done) => (read = done)));
     await draw();
     await fireEvent.press(screen.getByTestId('widgets-edit'));
     expect(screen.getByText('Listo')).toBeOnTheScreen();
@@ -119,9 +121,24 @@ describe('an agent’s widgets', () => {
     await waitFor(() => expect(onChanged).toHaveBeenCalled());
     expect(mockChange).toHaveBeenCalledWith({ url: 'e' }, 'a', { op: 'look', ref: { title: 'Saldo', kind: 'figure' }, patch: { name: 'Lo que hay', color: 'pink', style: 'fill' } });
     expect(onEdited).toHaveBeenCalledWith('look');
-    expect(screen.queryByTestId('widget-edit-sheet')).toBeNull();
     // Shown at once, before the photo is read again.
-    expect(screen.getByText('Lo que hay')).toBeOnTheScreen();
+    expect(screen.getByTestId('widget').props.accessibilityLabel).toBe('Lo que hay');
+    await act(async () => read());
+    expect(screen.queryByTestId('widget-edit-sheet')).toBeNull();
+  });
+
+  it('a change that the photo read again doesn’t have stops showing', async () => {
+    let read = () => {};
+    onChanged.mockReturnValueOnce(new Promise<void>((done) => (read = done)));
+    await draw();
+    await fireEvent.press(screen.getByTestId('widget'));
+    await fireEvent.press(screen.getByTestId('widget-detail-edit'));
+    await fireEvent.changeText(screen.getByTestId('widget-edit-name'), 'Otro');
+    await fireEvent.press(screen.getByTestId('widget-edit-done'));
+    await waitFor(() => expect(screen.getByTestId('widget').props.accessibilityLabel).toBe('Otro'));
+    // Someone put it back meanwhile: the photo is the same one that was shown.
+    await act(async () => read());
+    expect(screen.getByTestId('widget').props.accessibilityLabel).toBe('Saldo');
   });
 
   it('a change the engine refuses says why, and the widget stays as it was', async () => {

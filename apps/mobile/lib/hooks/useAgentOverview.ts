@@ -1,6 +1,6 @@
 import type { AgentPhoto, AgentRun } from '@ghostaff/shared';
 import { getAgentPhoto, listAgentRuns, listWorkingAgents } from '@ghostaff/shared/services';
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import { useInbox } from '@/lib/hooks/useDecisions';
 import { supabase } from '@/lib/supabase';
 
@@ -21,6 +21,9 @@ export function useAgentOverview(orgId: string | null, agentId: string | undefin
   const [working, setWorking] = useState(false);
   const [photo, setPhoto] = useState<AgentPhoto | null>(null);
   const { reload: reloadInbox } = inbox;
+  // The agent being shown: an answer for one you already left is dropped.
+  const current = useRef(agentId);
+  current.current = agentId;
 
   const reload = useCallback(async () => {
     if (!orgId || !agentId) return;
@@ -32,6 +35,7 @@ export function useAgentOverview(orgId: string | null, agentId: string | undefin
       listWorkingAgents(supabase, orgId).catch(() => new Set<string>()),
       getAgentPhoto(supabase, agentId).catch(() => null),
     ]);
+    if (current.current !== agentId) return;
     setRuns(unlessSame(recent));
     setWorking(busy.has(agentId));
     setPhoto(unlessSame(kept));
