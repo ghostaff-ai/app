@@ -39,6 +39,7 @@ jest.mock('@ghostaff/shared/services', () =>
   require('@/test/fakeServices').fakeServices(
     {
       listPlan: () => mockListPlan(),
+      listTaskEvidence: async () => ({ commits: [], pulls: [], branch: null, doneEnv: 'beta' }),
       listAgents: async () => agents,
       listMembers: async () => members,
       // Finanzas only for reading: not offered as an owner.

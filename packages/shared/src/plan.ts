@@ -52,6 +52,75 @@ export interface PlanTaskSource {
   stage: PlanSourceStage;
 }
 
+/** A way a change reaches a source's environment: a workflow of its repo that deploys what is under `paths`. */
+export interface PlanSourceRoad {
+  name: string;
+  /** The workflow's file name (`ci.yml`). */
+  workflow: string;
+  /**
+   * The jobs that prove the road, by the start of their name: a run proves it only when such jobs ran and all
+   * succeeded. Never the run as a whole, which may say it succeeded when its one job was skipped.
+   */
+  job: string;
+  /** Path prefixes (`apps/engine/`), not globs. */
+  paths: string[];
+}
+
+/** A source's roads as stored: the valid ones, and why each other was refused, in Spanish. */
+export function planSourceRoads(raw: unknown): { roads: PlanSourceRoad[]; refused: string[] } {
+  const roads: PlanSourceRoad[] = [];
+  const refused: string[] = [];
+  if (!Array.isArray(raw)) return { roads, refused: ['Los caminos deben ser una lista.'] };
+  const text = (v: unknown): v is string => typeof v === 'string' && v.trim() !== '';
+  raw.forEach((entry: unknown, i) => {
+    const { name, workflow, job, paths } = (entry ?? {}) as Record<string, unknown>;
+    if (!text(name)) return refused.push(`El camino ${i + 1} no tiene nombre.`);
+    const road = `El camino «${name}»`;
+    // The engine keeps each road's last run by its name.
+    if (roads.some((r) => r.name === name)) return refused.push(`${road} está repetido.`);
+    if (typeof workflow !== 'string' || !/^[^/\\]+\.ya?ml$/.test(workflow)) return refused.push(`${road}: \`workflow\` debe ser el nombre de un archivo .yml o .yaml.`);
+    // Only a job that ran proves a road: a run whose one job was skipped may still say it succeeded.
+    if (job === undefined || job === null) return refused.push(`${road} no tiene \`job\`: el job que despliega.`);
+    if (!text(job)) return refused.push(`${road}: \`job\` debe ser el nombre de un job.`);
+    if (!Array.isArray(paths) || paths.length === 0 || !paths.every(text)) return refused.push(`${road} no tiene rutas en \`paths\`.`);
+    const outside = paths.find((p) => p.startsWith('/') || p.includes('..'));
+    if (outside !== undefined) return refused.push(`${road}: la ruta «${outside}» no puede empezar por «/» ni llevar «..».`);
+    roads.push({ name, workflow, job, paths });
+  });
+  return { roads, refused };
+}
+
+/** A commit of the branch linked to a task's plan. */
+export interface CodeCommitEvidence {
+  sha: string;
+  /** Its first line. */
+  message: string;
+  /** The pull request it merged; null for a direct push. */
+  pr: number | null;
+  committedAt: string;
+  /** When it reached the environment; null until then. */
+  reachedAt: string | null;
+}
+
+/** A pull request linked to a task's plan. */
+export interface CodePullEvidence {
+  number: number;
+  title: string;
+  open: boolean;
+}
+
+/** The code behind a mirrored task. */
+export interface CodeEvidence {
+  /** Newest first, 50 at most. */
+  commits: CodeCommitEvidence[];
+  /** Open ones first, 50 at most. */
+  pulls: CodePullEvidence[];
+  /** The branch read; null before the source's first read. */
+  branch: string | null;
+  /** The environment a change arrives at (`beta`). */
+  doneEnv: string;
+}
+
 /** What proposals share: tasks and milestones an agent or an import proposes, until a person accepts them. */
 export interface PlanProposalFields {
   /** Proposed, not accepted yet: it shows only in «Revisar». */
@@ -98,6 +167,11 @@ export interface PlanTask extends PlanProposalFields {
   agentToldAt: string | null;
   /** The plan it mirrors; null for a task of the plan's own. */
   source: PlanTaskSource | null;
+  /**
+   * Where a mirrored task's linked code is (`code_phase`): the branch read while some of it has not reached the
+   * environment, the environment's name once all of it has; null without linked code.
+   */
+  phase: string | null;
   updatedAt: string;
 }
 

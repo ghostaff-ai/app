@@ -32,7 +32,7 @@ Read from the code, the migrations' catalog (local database at `20261223200000`)
 
 | Where | What | Goes today when the organisation's row is deleted? | Kept by itself |
 |---|---|---|---|
-| Postgres, `public` and `health` | Everything the app shows: chats, decisions, agents, runs, memory's copy, connections, contacts, leads, health data | Yes, every table, by cascade (tested, a boss and its helper included) | Leads 180 days; product events 90 days |
+| Postgres, `public` and `health` | Everything the app shows: chats, decisions, agents, runs, memory's copy, connections, contacts, leads, health data; and the authors' names of a code repo's commits, tied to no account | Yes, every table, by cascade (tested, a boss and its helper included) | Leads 180 days; product events 90 days |
 | Postgres, a person's | `auth.users` (mail, sign-in methods, sessions, tools they authorised), `profiles`, `device_tokens`, `push_preferences`, `channel_links` | No: with the account | — |
 | Supabase Auth's own | `auth.audit_log_entries` (the address of who signed in) and `auth.flow_state`, with no foreign key to the person | No, **nor with the account** (seen locally; whether the hosted ones are written: not checked) | For ever |
 | Bucket `documents` | `<org>/<thread>/…`: files of the chats, agents' images, covers | **No** | For ever |

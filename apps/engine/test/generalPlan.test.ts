@@ -67,6 +67,7 @@ const openTask = (id: string, title: string): Plan['tasks'][number] => ({
   done: null,
   agentToldAt: null,
   source: null,
+  phase: null,
   updatedAt: '',
 });
 

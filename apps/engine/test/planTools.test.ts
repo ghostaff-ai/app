@@ -44,6 +44,7 @@ const task = (p: Partial<PlanTask> & { id: string; title: string }): PlanTask =>
   done: null,
   agentToldAt: null,
   source: null,
+  phase: null,
   updatedAt: '2026-12-18T10:00:00Z',
   ...p,
 });

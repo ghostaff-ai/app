@@ -39,6 +39,8 @@ export function fakePlanStore(agents: SyncAgent[], members: PlanMember[]) {
       id: recordId,
       owner: owner?.kind === 'agent' ? { kind: 'agent', agentId, slug: owner.slug } : owner ? { kind: 'person', userId: personId, name: owner.name } : null,
       agentToldAt: null,
+      // No code evidence here: the database computes it (code_phase).
+      phase: null,
       updatedAt: '2026-12-18T10:00:00Z',
     })),
   });

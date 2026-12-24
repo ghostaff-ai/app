@@ -1,15 +1,19 @@
 import { readPlanTask, writePlanTask } from '@ghostaff/shared/record';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { codeReach, mirrorAll, mirrorSource, type PlanSourceRow, type PlanSourceStore } from '../src/codePlanMirror';
+import type { CodeCommit } from '../src/codeEvidence';
+import { codeReach, mirrorAll, mirrorSource, type PlanSourceRow, type PlanSourceStore, type SourceRepos } from '../src/codePlanMirror';
+import type { MirroredTask } from '../src/codePlans';
 import { gitBlobSha as sha } from '../src/memory';
 import type { PlanDeps } from '../src/plan';
 import type { RecordOrg, RecordRepo, RecordSyncDeps } from '../src/recordSync';
 import { fakeRepo } from './fakeMemory';
+import { fakeEvidenceStore } from './fixtures/fakeCodeEvidence';
+import { fakeCodeHost } from './fixtures/fakeCodeHost';
 import { fakePlanStore } from './fixtures/fakePlan';
 
-// A code repo's plans mirrored as tasks of the organisation's plan (plan «Plan sees the work», slice 1): the code
-// repo read at its head, the changes committed to the record in one commit signed by Ghostaff, and every source
-// taken on the tick, one failing never stopping the rest.
+// A code repo's plans mirrored as tasks of the organisation's plan (plan «Plan sees the work», slices 1 and 2): the
+// code repo read at its head, its code's evidence read on every tick, the changes committed to the record in one
+// commit signed by Ghostaff, and every source taken on the tick, one failing never stopping the rest.
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -18,9 +22,24 @@ const REPO = 'ghostaff-ai/app';
 const NOW = new Date('2026-12-23T10:00:00Z');
 const TASKS = 'plan/tareas';
 
-const source = (over: Partial<PlanSourceRow> = {}): PlanSourceRow => ({ orgId: ORG, repo: REPO, plansDir: 'docs/plans', shown: false, headSha: null, ...over });
+const source = (over: Partial<PlanSourceRow> = {}): PlanSourceRow => ({
+  orgId: ORG,
+  repo: REPO,
+  plansDir: 'docs/plans',
+  shown: false,
+  headSha: null,
+  branch: null,
+  roads: [],
+  doneEnv: 'beta',
+  evidenceFailures: 0,
+  evidenceFailedAt: null,
+  ...over,
+});
 
-/** A record and a code repo, both in memory; the code repo counts the blobs read. */
+/**
+ * A record and a code repo, both in memory, the code repo counting the blobs read; its GitHub (commits, pull
+ * requests, runs) follows the code repo's head, and the evidence store reads the projected tasks.
+ */
 function setup(code: Record<string, string>, record: Record<string, string> = {}) {
   const rec = fakeRepo(record);
   const cod = fakeRepo(code);
@@ -34,7 +53,34 @@ function setup(code: Record<string, string>, record: Record<string, string> = {}
   };
   const db = fakePlanStore([], []);
   const deps: PlanDeps = { store: db.store, now: () => NOW };
-  return { rec, cod, code: codeRepo, record: rec.repo, blobs, db, deps };
+  const gh = fakeCodeHost();
+  gh.host.head = async () => cod.repo.head();
+  const rows = (): MirroredTask[] =>
+    [...db.tasks.values()].flatMap((t) => (t.source?.repo === REPO ? [{ id: t.recordId, source: t.source, state: t.state, title: t.title, done: t.done }] : []));
+  const ev = fakeEvidenceStore(rows);
+  const repos: SourceRepos = { record: rec.repo, code: codeRepo, host: gh.host };
+  /** The code repo's files at the last commit GitHub holds. */
+  let pushed = { ...cod.state.files };
+  /** The code repo's files as they are now, committed on top of its head: GitHub holds that commit with the paths it changed. */
+  const push = async (over: Partial<CodeCommit> = {}) => {
+    const parent = (await cod.repo.head()).sha;
+    cod.state.head++;
+    const paths = [...new Set([...Object.keys(pushed), ...Object.keys(cod.state.files)])].filter((p) => pushed[p] !== cod.state.files[p]);
+    gh.state.commits.push({
+      sha: (await cod.repo.head()).sha,
+      parents: [parent],
+      message: 'feat: x',
+      author: 'jaimerd43',
+      date: NOW.toISOString(),
+      files: paths.sort().map((path) => ({ path, previous: null })),
+      ...over,
+    });
+    pushed = { ...cod.state.files };
+  };
+  // The code repo's first commit, as fakeRepo names it.
+  gh.state.commits.push({ sha: '1'.padStart(40, 'c'), parents: [], message: 'init', author: 'jaimerd43', date: NOW.toISOString(), files: [] });
+  const mirror = (over: Partial<PlanSourceRow> = {}) => mirrorSource(deps, ev.store, repos, source(over));
+  return { rec, cod, code: codeRepo, record: rec.repo, blobs, db, deps, gh, ev, repos, push, mirror };
 }
 
 const task = (s: ReturnType<typeof setup>, id: string) => {
@@ -61,7 +107,7 @@ describe('mirrorSource', () => {
     const s = setup({ ...PLANS, 'docs/plans/ready/Mal Nombre.md': '# Mal\n' }, { [`${TASKS}/otra.yaml`]: 'titulo: Otra\nestado: por-hacer\n' });
     const head = (await s.code.head()).sha;
 
-    expect(await mirrorSource(s.deps, s.record, s.code, source())).toEqual({ changed: 3, headSha: head });
+    expect(await s.mirror()).toEqual({ changed: 3, head: { branch: 'main', sha: head } });
 
     expect(s.rec.state.commits.map((c) => c.message)).toEqual(['plan: Ghostaff refleja 3 planes de ghostaff-ai/app']);
     expect(task(s, 'plan-tab-v2')).toMatchObject({ title: 'Plan tab v2', state: 'todo', source: { repo: REPO, plan: 'plan-tab-v2', stage: 'ready' }, created: '2026-12-23' });
@@ -80,30 +126,30 @@ describe('mirrorSource', () => {
   it('returns at once when the head was mirrored, and commits nothing when no plan changed', async () => {
     vi.spyOn(console, 'info').mockImplementation(() => {});
     const s = setup(PLANS);
-    const first = await mirrorSource(s.deps, s.record, s.code, source());
+    const first = await s.mirror();
     const read = s.blobs.length;
 
-    expect(await mirrorSource(s.deps, s.record, s.code, source({ headSha: first.headSha }))).toEqual({ changed: 0, headSha: first.headSha });
+    expect(await s.mirror({ headSha: first.head.sha })).toEqual({ changed: 0, head: first.head });
     expect(s.blobs).toHaveLength(read);
 
     // The head moved, but no plan did.
     s.cod.state.files['src/index.ts'] = 'export const x = 1;\n';
-    s.cod.state.head++;
-    const moved = await mirrorSource(s.deps, s.record, s.code, source({ headSha: first.headSha }));
+    await s.push();
+    const moved = await s.mirror({ headSha: first.head.sha });
     expect(moved.changed).toBe(0);
-    expect(moved.headSha).not.toBe(first.headSha);
+    expect(moved.head.sha).not.toBe(first.head.sha);
     expect(s.rec.state.commits).toHaveLength(1);
   });
 
   it('moves a task with its plan, and keeps its id', async () => {
     vi.spyOn(console, 'info').mockImplementation(() => {});
     const s = setup(PLANS);
-    await mirrorSource(s.deps, s.record, s.code, source());
+    await s.mirror();
     delete s.cod.state.files['docs/plans/ready/plan-tab-v2.md'];
     s.cod.state.files['docs/plans/ongoing/plan-tab-v2.md'] = '# Plan tab v2, en marcha\n';
-    s.cod.state.head++;
+    await s.push();
 
-    expect((await mirrorSource(s.deps, s.record, s.code, source())).changed).toBe(1);
+    expect((await s.mirror()).changed).toBe(1);
     expect(s.rec.state.commits.at(-1)!.message).toBe('plan: Ghostaff refleja 1 plan de ghostaff-ai/app');
     expect(task(s, 'plan-tab-v2')).toMatchObject({ title: 'Plan tab v2, en marcha', state: 'doing', source: { stage: 'ongoing' } });
     expect(Object.keys(s.rec.state.files).filter((p) => p.includes('plan-tab-v2'))).toEqual([`${TASKS}/plan-tab-v2.yaml`]);
@@ -112,11 +158,11 @@ describe('mirrorSource', () => {
   it('retires the task of a plan whose file is gone, keeping its state', async () => {
     vi.spyOn(console, 'info').mockImplementation(() => {});
     const s = setup(PLANS);
-    await mirrorSource(s.deps, s.record, s.code, source());
+    await s.mirror();
     delete s.cod.state.files['docs/plans/ongoing/build-first-version.md'];
-    s.cod.state.head++;
+    await s.push();
 
-    expect((await mirrorSource(s.deps, s.record, s.code, source())).changed).toBe(1);
+    expect((await s.mirror()).changed).toBe(1);
     expect(task(s, 'build-first-version')).toMatchObject({ state: 'doing', source: { stage: 'retirado' } });
     expect(s.db.tasks.get('build-first-version')!.source).toMatchObject({ stage: 'retirado' });
   });
@@ -125,7 +171,7 @@ describe('mirrorSource', () => {
     vi.spyOn(console, 'info').mockImplementation(() => {});
     const s = setup(PLANS);
     s.rec.state.moveOnce = true;
-    expect((await mirrorSource(s.deps, s.record, s.code, source())).changed).toBe(3);
+    expect((await s.mirror()).changed).toBe(3);
     expect(s.rec.state.commits).toHaveLength(1);
     expect(task(s, 'plan-tab-v2')).toMatchObject({ state: 'todo' });
   });
@@ -133,15 +179,15 @@ describe('mirrorSource', () => {
   it('finds the mirrored tasks in the record, not in a stale projection: what a person did stays, nothing twice', async () => {
     vi.spyOn(console, 'info').mockImplementation(() => {});
     const s = setup(PLANS);
-    await mirrorSource(s.deps, s.record, s.code, source());
+    await s.mirror();
     // A person put it done, and the projection never saw it; another's row is gone from the database.
     const path = `${TASKS}/plan-tab-v2.yaml`;
     s.rec.state.files[path] = writePlanTask(s.rec.state.files[path]!, { state: 'done', done: '2026-12-22' });
     s.db.tasks.delete('build-first-version');
     s.cod.state.files['docs/plans/ongoing/soak/record-store.md'] = '# Record store\n';
-    s.cod.state.head++;
+    await s.push();
 
-    expect((await mirrorSource(s.deps, s.record, s.code, source())).changed).toBe(1);
+    expect((await s.mirror()).changed).toBe(1);
     expect(task(s, 'plan-tab-v2')).toMatchObject({ state: 'done' });
     expect(task(s, 'record-store')).toMatchObject({ title: 'Record store' });
     expect(Object.keys(s.rec.state.files).filter((p) => p.startsWith(TASKS)).sort()).toEqual(
@@ -153,14 +199,14 @@ describe('mirrorSource', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     vi.spyOn(console, 'info').mockImplementation(() => {});
     const s = setup(PLANS);
-    await mirrorSource(s.deps, s.record, s.code, source());
+    await s.mirror();
     s.rec.state.files[`${TASKS}/plan-tab-v2.yaml`] = 'titulo: [\n';
     delete s.cod.state.files['docs/plans/ready/plan-tab-v2.md'];
     s.cod.state.files['docs/plans/ongoing/plan-tab-v2.md'] = '# Plan tab v2\n';
     s.cod.state.files['docs/plans/ready/nuevo.md'] = '# Nuevo\n';
-    s.cod.state.head++;
+    await s.push();
 
-    expect((await mirrorSource(s.deps, s.record, s.code, source())).changed).toBe(1);
+    expect((await s.mirror()).changed).toBe(1);
     expect(s.rec.state.files[`${TASKS}/plan-tab-v2.yaml`]).toBe('titulo: [\n');
     expect(task(s, 'plan-tab-v2-2')).toBeUndefined();
     expect(task(s, 'nuevo')).toMatchObject({ title: 'Nuevo', source: { plan: 'nuevo', stage: 'ready' } });
@@ -171,29 +217,157 @@ describe('mirrorSource', () => {
     vi.spyOn(console, 'info').mockImplementation(() => {});
     const theirs = 'titulo: Web\nestado: por-hacer\nfuente: { repo: ghostaff-ai/web, plan: plan-tab-v2, etapa: ready }\n';
     const s = setup(PLANS, { [`${TASKS}/plan-tab-v2.yaml`]: theirs });
-    await mirrorSource(s.deps, s.record, s.code, source());
+    await s.mirror();
     expect(s.rec.state.files[`${TASKS}/plan-tab-v2.yaml`]).toBe(theirs);
     expect(task(s, 'plan-tab-v2-2')).toMatchObject({ source: { repo: REPO, plan: 'plan-tab-v2' } });
   });
 
   it('commits nothing when the plans folder is missing or a plan can’t be read', async () => {
     const s = setup({ 'src/index.ts': 'x' });
-    await expect(mirrorSource(s.deps, s.record, s.code, source())).rejects.toThrow(/docs\/plans/);
+    await expect(s.mirror()).rejects.toThrow(/docs\/plans/);
     const t = setup(PLANS);
     const broken: RecordRepo = { ...t.code, blob: async () => Promise.reject(new Error('GitHub 502')) };
-    await expect(mirrorSource(t.deps, t.record, broken, source())).rejects.toThrow('GitHub 502');
+    await expect(mirrorSource(t.deps, t.ev.store, { ...t.repos, code: broken }, source())).rejects.toThrow('GitHub 502');
     expect(s.rec.state.commits).toEqual([]);
     expect(t.rec.state.commits).toEqual([]);
   });
 });
 
+describe('mirrorSource: what the code says', () => {
+  const ENGINE = { name: 'engine', workflow: 'ci.yml', job: 'Deploy', paths: ['apps/engine/'] };
+
+  it('starts a todo task in ready/ on an open pull request, the head where it was, and reads the record only then', async () => {
+    vi.spyOn(console, 'info').mockImplementation(() => {});
+    const s = setup(PLANS);
+    const { head } = await s.mirror();
+    const read = s.blobs.length;
+    expect(task(s, 'plan-tab-v2')).toMatchObject({ state: 'todo' });
+
+    // Nothing new: no commit, and the record is not read.
+    const at = vi.spyOn(s.record, 'head');
+    expect(await s.mirror({ headSha: head.sha })).toEqual({ changed: 0, head });
+    expect(at).not.toHaveBeenCalled();
+
+    s.gh.state.pulls.push({
+      number: 371,
+      title: 'feat: plan tab v2',
+      headSha: 'p1',
+      updatedAt: '2026-12-23T09:00:00Z',
+      files: [
+        { path: 'apps/mobile/app/plan.tsx', previous: null },
+        { path: 'docs/plans/ready/plan-tab-v2.md', previous: null },
+      ],
+    });
+    expect(await s.mirror({ headSha: head.sha })).toEqual({ changed: 1, head });
+    expect(task(s, 'plan-tab-v2')).toMatchObject({ state: 'doing', source: { stage: 'ready' } });
+    expect(s.rec.state.commits.at(-1)!.message).toBe('plan: Ghostaff refleja 1 plan de ghostaff-ai/app');
+    // No plan was read again: the head never moved.
+    expect(s.blobs).toHaveLength(read);
+    expect(s.db.tasks.get('plan-tab-v2')).toMatchObject({ state: 'doing' });
+
+    // Once projected, nothing more to do.
+    at.mockClear();
+    expect(await s.mirror({ headSha: head.sha })).toEqual({ changed: 0, head });
+    expect(at).not.toHaveBeenCalled();
+  });
+
+  it('closes a retired plan with code on the day its code reached beta', async () => {
+    vi.spyOn(console, 'info').mockImplementation(() => {});
+    const s = setup(PLANS);
+    await s.mirror();
+    s.cod.state.files['apps/engine/x.ts'] = 'export const x = 1;\n';
+    s.cod.state.files['docs/plans/ongoing/build-first-version.md'] = '# Build the first version\n\nDone.\n';
+    await s.push({ date: '2026-12-21T10:00:00Z' });
+    const coded = (await s.code.head()).sha;
+    s.gh.state.workflows['ci.yml'] = [{ id: 1, sha: coded, at: '2026-12-22T09:00:00Z', event: 'push', branch: 'main', jobs: [{ name: 'Deploy', conclusion: 'success' }] }];
+    delete s.cod.state.files['docs/plans/ongoing/build-first-version.md'];
+    await s.push();
+
+    expect((await s.mirror({ roads: [ENGINE] })).changed).toBe(1);
+    expect(task(s, 'build-first-version')).toMatchObject({ state: 'done', done: '2026-12-22', source: { stage: 'retirado' } });
+  });
+
+  it('closes a retired plan whose code has not reached beta today', async () => {
+    vi.spyOn(console, 'info').mockImplementation(() => {});
+    const s = setup(PLANS);
+    await s.mirror();
+    s.cod.state.files['apps/engine/x.ts'] = 'export const x = 1;\n';
+    s.cod.state.files['docs/plans/ongoing/build-first-version.md'] = '# Build the first version\n\nDone.\n';
+    await s.push({ date: '2026-12-21T10:00:00Z' });
+    delete s.cod.state.files['docs/plans/ongoing/build-first-version.md'];
+    await s.push();
+    s.gh.state.workflows['ci.yml'] = [];
+
+    await s.mirror({ roads: [ENGINE] });
+    expect(task(s, 'build-first-version')).toMatchObject({ state: 'done', done: '2026-12-23' });
+  });
+
+  it('reopens a done task when new code for its plan lands on a later day', async () => {
+    vi.spyOn(console, 'info').mockImplementation(() => {});
+    const s = setup(PLANS);
+    await s.mirror();
+    const path = `${TASKS}/plan-tab-v2.yaml`;
+    s.rec.state.files[path] = writePlanTask(s.rec.state.files[path]!, { state: 'done', done: '2026-12-20' });
+    s.cod.state.files['apps/mobile/app/plan.tsx'] = 'export {};\n';
+    s.cod.state.files['docs/plans/ready/plan-tab-v2.md'] = '# Plan tab v2\n\nPriority: high\n\nA follow-up.\n';
+    await s.push();
+
+    expect((await s.mirror()).changed).toBe(1);
+    expect(task(s, 'plan-tab-v2')).toMatchObject({ state: 'doing', done: null });
+  });
+
+  it('starts at once the task of a plan whose code was written while it was an idea, when it reaches ready/', async () => {
+    vi.spyOn(console, 'info').mockImplementation(() => {});
+    const s = setup(PLANS);
+    await s.mirror();
+    s.cod.state.files['apps/engine/idea.ts'] = 'export {};\n';
+    s.cod.state.files['docs/plans/ideas/una-idea.md'] = '# Una idea\n\nA spike.\n';
+    await s.push();
+    await s.mirror();
+    expect(task(s, 'una-idea')).toBeUndefined();
+
+    delete s.cod.state.files['docs/plans/ideas/una-idea.md'];
+    s.cod.state.files['docs/plans/ready/una-idea.md'] = '# Una idea\n';
+    await s.push();
+    expect((await s.mirror()).changed).toBe(1);
+    expect(task(s, 'una-idea')).toMatchObject({ title: 'Una idea', state: 'doing', created: '2026-12-23', source: { plan: 'una-idea', stage: 'ready' } });
+  });
+
+  it('mirrors the plans on the evidence already stored when the evidence can’t be read, saying so', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.spyOn(console, 'info').mockImplementation(() => {});
+    const s = setup(PLANS);
+    s.gh.host.openPulls = async () => Promise.reject(new Error('GitHub 502 on pulls'));
+
+    expect((await s.mirror()).changed).toBe(3);
+    expect(task(s, 'plan-tab-v2')).toMatchObject({ state: 'todo' });
+    expect(lines(error)).toEqual([expect.objectContaining({ message: 'engine.plan.evidence.failed', orgId: ORG, repo: REPO })]);
+  });
+
+  it('tries the evidence’s change again on the next tick when the record’s commit failed', async () => {
+    vi.spyOn(console, 'info').mockImplementation(() => {});
+    const s = setup(PLANS);
+    const { head } = await s.mirror();
+    s.gh.state.pulls.push({ number: 5, title: 'wip', headSha: 'p5', updatedAt: '2026-12-23T09:00:00Z', files: [{ path: 'src/a.ts', previous: null }, { path: 'docs/plans/ready/plan-tab-v2.md', previous: null }] });
+    const commit = s.record.commit;
+    s.record.commit = async () => Promise.reject(new Error('Forgejo 502'));
+    await expect(s.mirror({ headSha: head.sha })).rejects.toThrow('Forgejo 502');
+    // The pull request is stored: the evidence itself no longer changes.
+    expect(s.ev.state.pulls.get(5)).toMatchObject({ open: true, plans: ['plan-tab-v2'] });
+
+    s.record.commit = commit;
+    expect(await s.mirror({ headSha: head.sha })).toEqual({ changed: 1, head });
+    expect(task(s, 'plan-tab-v2')).toMatchObject({ state: 'doing' });
+  });
+});
+
 /** Sources in memory, with the heads written. */
 function sourceStore(rows: PlanSourceRow[]) {
-  const written: Array<{ orgId: string; repo: string; headSha: string }> = [];
+  const written: Array<{ orgId: string; repo: string; head: { branch: string; sha: string } }> = [];
   const store: PlanSourceStore = {
     sources: async () => rows,
-    mirrored: async (orgId, repo, headSha) => {
-      written.push({ orgId, repo, headSha });
+    mirrored: async (orgId, repo, head) => {
+      written.push({ orgId, repo, head });
     },
   };
   return { store, written };
@@ -208,11 +382,11 @@ describe('mirrorAll', () => {
     const { store, written } = sourceStore([source({ repo: WEB }), source()]);
     const reach = async (_org: string, repo: string) => {
       if (repo === WEB) throw new Error('GitHub refused an installation token for ghostaff-ai/web: 404');
-      return { record: s.record, code: s.code };
+      return s.repos;
     };
 
-    expect(await mirrorAll(s.deps, store, reach)).toBe(3);
-    expect(written).toEqual([{ orgId: ORG, repo: REPO, headSha: (await s.code.head()).sha }]);
+    expect(await mirrorAll(s.deps, store, s.ev.store, reach)).toBe(3);
+    expect(written).toEqual([{ orgId: ORG, repo: REPO, head: await s.code.head() }]);
     expect(lines(error)).toEqual([expect.objectContaining({ message: 'engine.plan.mirror.failed', orgId: ORG, repo: WEB })]);
   });
 
@@ -221,19 +395,19 @@ describe('mirrorAll', () => {
     const s = setup({ 'docs/plans/ideas/una.md': '# Una\n' });
     const head = (await s.code.head()).sha;
     const fresh = sourceStore([source()]);
-    expect(await mirrorAll(s.deps, fresh.store, async () => ({ record: s.record, code: s.code }))).toBe(0);
-    expect(fresh.written).toEqual([{ orgId: ORG, repo: REPO, headSha: head }]);
+    expect(await mirrorAll(s.deps, fresh.store, s.ev.store, async () => s.repos)).toBe(0);
+    expect(fresh.written).toEqual([{ orgId: ORG, repo: REPO, head: { branch: 'main', sha: head } }]);
     const done = sourceStore([source({ headSha: head })]);
-    await mirrorAll(s.deps, done.store, async () => ({ record: s.record, code: s.code }));
+    await mirrorAll(s.deps, done.store, s.ev.store, async () => s.repos);
     expect(done.written).toEqual([]);
   });
 
   it('does not write the head when the code repo can’t be read', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     const s = setup(PLANS);
-    const down: RecordRepo = { ...s.code, head: async () => Promise.reject(new Error('GitHub 503 on GET')) };
+    const down = { ...s.gh.host, head: async () => Promise.reject(new Error('GitHub 503 on GET')) };
     const { store, written } = sourceStore([source()]);
-    expect(await mirrorAll(s.deps, store, async () => ({ record: s.record, code: down }))).toBe(0);
+    expect(await mirrorAll(s.deps, store, s.ev.store, async () => ({ ...s.repos, host: down }))).toBe(0);
     expect(written).toEqual([]);
     expect(s.rec.state.commits).toEqual([]);
   });
@@ -242,7 +416,7 @@ describe('mirrorAll', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const s = setup(PLANS);
     const { store, written } = sourceStore([source(), source({ repo: 'ghostaff-ai/web' })]);
-    expect(await mirrorAll(s.deps, store, async () => null)).toBe(0);
+    expect(await mirrorAll(s.deps, store, s.ev.store, async () => null)).toBe(0);
     expect(lines(warn)).toEqual([expect.objectContaining({ message: 'engine.plan.mirror.unreachable', orgId: ORG })]);
     expect(written).toEqual([]);
   });
@@ -253,7 +427,7 @@ describe('codeReach', () => {
   const sync = (org: RecordOrg | null): RecordSyncDeps =>
     ({ store: { orgWithRecord: async () => org }, tokens: null, forgejo: { url: 'http://forgejo', adminToken: 't', adminUser: 'ghostaff' } }) as unknown as RecordSyncDeps;
 
-  it('mints a read token for the code repo with the organisation’s installation', async () => {
+  it('mints one token that reads the code repo, its pull requests and Actions, with the organisation’s installation', async () => {
     const minted: unknown[] = [];
     const reach = codeReach(sync(GITHUB_ORG), async (installation, repo, access) => {
       minted.push({ installation, repo, access });
@@ -261,7 +435,7 @@ describe('codeReach', () => {
     });
     const got = await reach(ORG, REPO);
     expect(got).not.toBeNull();
-    expect(minted).toEqual([{ installation: 42, repo: REPO, access: 'read' }]);
+    expect(minted).toEqual([{ installation: 42, repo: REPO, access: 'evidence' }]);
   });
 
   it('is null without an installation, a record or the GitHub App', async () => {

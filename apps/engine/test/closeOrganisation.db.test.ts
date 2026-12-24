@@ -105,6 +105,10 @@ describe.skipIf(!url || !key)('an organisation that is closing, on Postgres', ()
     await must(admin.from('agent_mandates').insert({ decision_id: decided, agent_id: runner, org_id: org, brief: `haz ${org}`, source_path: 'x.md', source_quote: 'x' }));
     await must(admin.from('answers').insert({ org_id: org, agent_id: runner, source: 'decision', decision_id: decided, action: 'ok', answer: 'ok', answered_at: new Date().toISOString(), answered_by: owner, answered_by_name: 'Ana', note: 'mejor en rojo' }));
     await must(admin.from('plan_sources').insert({ org_id: org, repo: 'ghostaff-ai/app' }));
+    const evidence = { org_id: org, repo: 'ghostaff-ai/app' };
+    await must(admin.from('code_commits').insert({ ...evidence, sha: 'c1', seq: 1, committed_at: LONG_AGO, author: 'Ana', message: 'x' }));
+    await must(admin.from('code_pulls').insert({ ...evidence, number: 1, title: 'x', head_sha: 'h', plans: ['t-1'], open: true, updated_at: LONG_AGO }));
+    await must(admin.from('code_roads').insert({ ...evidence, road: 'web', sha: 'c1', seq: 1, run_id: 1, run_at: LONG_AGO }));
     await must(admin.from('plan_tasks').insert({ org_id: org, record_id: 't-1', title: 't', state: 'todo', sha: 's', owner_kind: 'agent', owner_name: 'Trabaja', agent_id: runner, updated_at: LONG_AGO }));
     await must(admin.from('outside_events').insert({ org_id: org, agent_id: runner, event: 'e-1', words: 'x', sender: 'x', created_at: minutesAgo(60) }));
     await must(admin.from('answer_keys').insert({ org_id: org, name: 'k', scope: ['decisions'], key_hash: keyHash(`gak_${org}`) }));

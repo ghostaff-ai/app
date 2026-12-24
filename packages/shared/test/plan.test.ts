@@ -8,6 +8,7 @@ import {
   planCounts,
   planMonths,
   planProposals,
+  planSourceRoads,
   type PlanTask,
   stripMilestones,
   tasksOfMilestone,
@@ -27,6 +28,7 @@ const task = (id: string, more: Partial<PlanTask> = {}): PlanTask => ({
   done: null,
   agentToldAt: null,
   source: null,
+  phase: null,
   proposal: false,
   proposedBy: null,
   doubt: null,
@@ -116,5 +118,41 @@ describe('days and months', () => {
     expect(['2026-02-30', '2027-02-29', '2026-12-2', '20261220', null, 20].some(isPlanDay)).toBe(false);
     expect(isPlanMonth('2026-12')).toBe(true);
     expect(['2026-00', '2026-13', '2026-1', '2026-12-01'].some(isPlanMonth)).toBe(false);
+  });
+});
+
+describe('planSourceRoads', () => {
+  const road = { name: 'engine', workflow: 'ci.yml', job: 'Deploy', paths: ['apps/engine/', 'supabase/'] };
+
+  it('keeps the valid roads', () => {
+    const web = { name: 'web', workflow: 'web.yaml', job: 'ghostaff.ai', paths: ['apps/web/'] };
+    expect(planSourceRoads([road, web])).toEqual({ roads: [road, web], refused: [] });
+    expect(planSourceRoads([])).toEqual({ roads: [], refused: [] });
+  });
+
+  it.each([
+    ['no name', { ...road, name: undefined }, 'El camino 2 no tiene nombre.'],
+    ['a blank name', { ...road, name: '  ' }, 'El camino 2 no tiene nombre.'],
+    ['no object', 'engine', 'El camino 2 no tiene nombre.'],
+    ['a repeated name', road, 'El camino «engine» está repetido.'],
+    ['no workflow', { ...road, name: 'x', workflow: undefined }, 'El camino «x»: `workflow` debe ser el nombre de un archivo .yml o .yaml.'],
+    ['a workflow that is no YAML file', { ...road, name: 'x', workflow: 'ci.sh' }, 'El camino «x»: `workflow` debe ser el nombre de un archivo .yml o .yaml.'],
+    ['a workflow given as a path', { ...road, name: 'x', workflow: '.github/workflows/ci.yml' }, 'El camino «x»: `workflow` debe ser el nombre de un archivo .yml o .yaml.'],
+    // Only a job that ran proves a road: a run whose one job was skipped may still say it succeeded.
+    ['no job', { ...road, name: 'x', job: undefined }, 'El camino «x» no tiene `job`: el job que despliega.'],
+    ['a null job', { ...road, name: 'x', job: null }, 'El camino «x» no tiene `job`: el job que despliega.'],
+    ['a job that is no name', { ...road, name: 'x', job: 3 }, 'El camino «x»: `job` debe ser el nombre de un job.'],
+    ['a blank job', { ...road, name: 'x', job: '' }, 'El camino «x»: `job` debe ser el nombre de un job.'],
+    ['no paths', { ...road, name: 'x', paths: undefined }, 'El camino «x» no tiene rutas en `paths`.'],
+    ['empty paths', { ...road, name: 'x', paths: [] }, 'El camino «x» no tiene rutas en `paths`.'],
+    ['a blank path', { ...road, name: 'x', paths: [''] }, 'El camino «x» no tiene rutas en `paths`.'],
+    ['a path from the root', { ...road, name: 'x', paths: ['apps/', '/apps/engine/'] }, 'El camino «x»: la ruta «/apps/engine/» no puede empezar por «/» ni llevar «..».'],
+    ['a path that goes up', { ...road, name: 'x', paths: ['apps/../secrets/'] }, 'El camino «x»: la ruta «apps/../secrets/» no puede empezar por «/» ni llevar «..».'],
+  ])('refuses %s, says why and keeps the rest', (_, bad, why) => {
+    expect(planSourceRoads([road, bad])).toEqual({ roads: [road], refused: [why] });
+  });
+
+  it('refuses what is no list', () => {
+    for (const raw of [null, undefined, {}, 'engine']) expect(planSourceRoads(raw)).toEqual({ roads: [], refused: ['Los caminos deben ser una lista.'] });
   });
 });

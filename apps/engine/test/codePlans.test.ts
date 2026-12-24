@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { PLAN_LIMITS } from '@ghostaff/shared';
 import { readPlanTask, writePlanTask } from '@ghostaff/shared/record';
+import type { PlanEvidence } from '../src/codeEvidence';
 import { codePlanOf, codePlanTitle, mirrorChanges, type CodePlan, type MirroredTask } from '../src/codePlans';
 
 // A code repo's plans as tasks of the organisation's plan (plan «Plan sees the work», slice 1): which files are
@@ -12,9 +13,13 @@ const TODAY = '2026-12-23';
 const plan = (name: string, stage: CodePlan['stage'], title = `Plan ${name}`): CodePlan => ({ plan: name, stage, title, path: `${stage}/${name}.md`, sha: 'abc' });
 const task = (name: string, over: Partial<MirroredTask> & { stage?: MirroredTask['source']['stage'] } = {}): MirroredTask => {
   const { stage = 'ready', ...rest } = over;
-  return { id: name, title: `Plan ${name}`, state: 'todo', source: { repo: REPO, plan: name, stage }, ...rest };
+  return { id: name, title: `Plan ${name}`, state: 'todo', done: null, source: { repo: REPO, plan: name, stage }, ...rest };
 };
-const mirror = (plans: CodePlan[], mirrored: MirroredTask[] = [], taken: string[] = mirrored.map((t) => t.id)) => mirrorChanges(plans, mirrored, new Set(taken), TODAY, REPO);
+const mirror = (plans: CodePlan[], mirrored: MirroredTask[] = [], taken: string[] = mirrored.map((t) => t.id), evidence: Record<string, PlanEvidence> = {}) =>
+  mirrorChanges(plans, mirrored, new Set(taken), TODAY, REPO, new Map(Object.entries(evidence)));
+/** The mirror of a repo whose plan `x` has this evidence. */
+const mirrorWith = (plans: CodePlan[], mirrored: MirroredTask[], x: Partial<PlanEvidence>) =>
+  mirror(plans, mirrored, mirrored.map((t) => t.id), { x: { lastCommitDay: null, reachedDay: null, openPull: false, ...x } });
 
 describe('codePlanOf', () => {
   it('reads a plan of ideas/, ready/ and ongoing/, with soak as ongoing', () => {
@@ -109,6 +114,48 @@ describe('mirrorChanges', () => {
 
   it('retires a task whose plan is gone, leaving its state', () => {
     expect(mirror([], [task('x', { stage: 'ongoing', state: 'doing' })])).toEqual([{ kind: 'update', id: 'x', file: { source: { repo: REPO, plan: 'x', stage: 'retirado' } } }]);
+  });
+
+  it('closes a task whose plan is gone with linked code, the day it reached beta', () => {
+    expect(mirrorWith([], [task('x', { stage: 'ongoing', state: 'doing' })], { lastCommitDay: '2026-12-20', reachedDay: '2026-12-21' })).toEqual([
+      { kind: 'update', id: 'x', file: { source: { repo: REPO, plan: 'x', stage: 'retirado' }, state: 'done', done: '2026-12-21' } },
+    ]);
+  });
+
+  it('closes it today while its code has not reached beta', () => {
+    expect(mirrorWith([], [task('x')], { lastCommitDay: '2026-12-20' })).toMatchObject([{ file: { state: 'done', done: TODAY, source: { stage: 'retirado' } } }]);
+  });
+
+  it('closes a task already retired once its linked code is known', () => {
+    expect(mirrorWith([], [task('x', { stage: 'retirado' })], { lastCommitDay: '2026-12-20' })).toEqual([{ kind: 'update', id: 'x', file: { state: 'done', done: TODAY } }]);
+  });
+
+  it('keeps the day of a done task whose plan is gone with no commit of a later day', () => {
+    const done = { state: 'done' as const, done: '2026-12-20' };
+    for (const lastCommitDay of ['2026-12-20', '2026-12-19']) {
+      expect(mirrorWith([], [task('x', { stage: 'ongoing', ...done })], { lastCommitDay })).toEqual([{ kind: 'update', id: 'x', file: { source: { repo: REPO, plan: 'x', stage: 'retirado' } } }]);
+      expect(mirrorWith([], [task('x', { stage: 'retirado', ...done })], { lastCommitDay })).toEqual([]);
+    }
+    expect(mirrorWith([], [task('x', { stage: 'retirado', state: 'done' })], { lastCommitDay: '2026-12-21' })).toEqual([]);
+  });
+
+  it('moves the day of a done task whose plan is gone with a commit of a later day', () => {
+    const done = { state: 'done' as const, done: '2026-12-01' };
+    const evidence = { lastCommitDay: '2026-12-20', reachedDay: '2026-12-21' };
+    expect(mirrorWith([], [task('x', { stage: 'ongoing', ...done })], evidence)).toEqual([
+      { kind: 'update', id: 'x', file: { source: { repo: REPO, plan: 'x', stage: 'retirado' }, state: 'done', done: '2026-12-21' } },
+    ]);
+    expect(mirrorWith([], [task('x', { stage: 'retirado', ...done })], { lastCommitDay: '2026-12-20' })).toEqual([{ kind: 'update', id: 'x', file: { state: 'done', done: TODAY } }]);
+    // Once moved, the same evidence moves it no more.
+    expect(mirrorWith([], [task('x', { stage: 'retirado', state: 'done', done: '2026-12-21' })], evidence)).toEqual([]);
+  });
+
+  it('closes no task whose plan is gone with only an open pull request', () => {
+    expect(mirrorWith([], [task('x')], { openPull: true })).toEqual([{ kind: 'update', id: 'x', file: { source: { repo: REPO, plan: 'x', stage: 'retirado' } } }]);
+  });
+
+  it('closes no task whose plan is still there', () => {
+    expect(mirrorWith([plan('x', 'ready')], [task('x', { state: 'doing' })], { lastCommitDay: '2026-12-20', reachedDay: '2026-12-20' })).toEqual([]);
   });
 
   it('does not retire twice, and brings a plan back when its file returns', () => {

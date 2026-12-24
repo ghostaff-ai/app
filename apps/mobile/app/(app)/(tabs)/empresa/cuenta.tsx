@@ -3,7 +3,6 @@ import { useState } from 'react';
 import { ScrollView } from 'react-native';
 import { Avatar } from '@/components/chat/Avatar';
 import { Bell, Camera, FileText, ImageSquare, InstagramLogo, LockSimple, SignOut, Trash, WhatsappLogo } from '@/components/icons';
-import { openLegal } from '@/components/LegalLinks';
 import { ListRow, ListSection, RowIcon, ScreenTitle } from '@/components/ui';
 import { useAuth } from '@/lib/auth/AuthContext';
 import { useAvatars } from '@/lib/avatars';
@@ -12,6 +11,7 @@ import { useChannel } from '@/lib/hooks/useChannel';
 import { useEngine } from '@/lib/hooks/useConnections';
 import { DESKTOP_CONTENT_MAX_WIDTH, useIsDesktop } from '@/lib/layout';
 import { changeMyPhoto, removeMyPhoto } from '@/lib/myPhoto';
+import { openLink } from '@/lib/openLink';
 import { useActiveOrg } from '@/lib/org/ActiveOrgContext';
 import { useProfile } from '@/lib/profile/ProfileContext';
 import { useTabStackScreenTop } from '@/lib/tabs';
@@ -113,8 +113,8 @@ export default function Cuenta() {
 
       {LEGAL ? (
         <ListSection>
-          <ListRow testID="open-privacy" leading={<RowIcon icon={LockSimple} />} title="Privacidad" chevron onPress={() => openLegal(LEGAL!.privacy)} />
-          <ListRow testID="open-terms" leading={<RowIcon icon={FileText} />} title="Términos" chevron onPress={() => openLegal(LEGAL!.terms)} />
+          <ListRow testID="open-privacy" leading={<RowIcon icon={LockSimple} />} title="Privacidad" chevron onPress={() => openLink(LEGAL!.privacy)} />
+          <ListRow testID="open-terms" leading={<RowIcon icon={FileText} />} title="Términos" chevron onPress={() => openLink(LEGAL!.terms)} />
         </ListSection>
       ) : null}
 

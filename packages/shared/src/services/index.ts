@@ -59,6 +59,8 @@ import type { Collection, CollectionItem, CollectionItemContent, CollectionStage
 import {
   isPlanSourceStage,
   isPlanState,
+  type CodeEvidence,
+  type CodePullEvidence,
   type NewPlanMilestone,
   type NewPlanTask,
   type Plan,
@@ -3414,10 +3416,11 @@ type PlanTaskRow = {
   source_repo: string | null;
   source_plan: string | null;
   source_stage: string | null;
+  code_phase: string | null;
 };
 const PLAN_MILESTONE_COLUMNS = 'record_id, title, month, due, explanation, closed, note, proposal, proposed_by, doubt, origin, updated_at';
 const PLAN_TASK_COLUMNS =
-  'record_id, title, state, owner_kind, owner_name, agent_id, person_id, milestone, due, notes, proposal, proposed_by, doubt, origin, created, done, agent_told_at, updated_at, source_repo, source_plan, source_stage';
+  'record_id, title, state, owner_kind, owner_name, agent_id, person_id, milestone, due, notes, proposal, proposed_by, doubt, origin, created, done, agent_told_at, updated_at, source_repo, source_plan, source_stage, code_phase';
 /** PostgREST answers at most this many rows at once (supabase/config.toml, `max_rows`). */
 const PLAN_PAGE = 1000;
 
@@ -3478,6 +3481,7 @@ export function planTaskFromRow(r: PlanTaskRow): PlanTask | null {
     done: r.done,
     agentToldAt: r.agent_told_at,
     source,
+    phase: r.code_phase,
     updatedAt: r.updated_at,
   };
 }
@@ -3505,6 +3509,48 @@ export async function listPlan(client: SupabaseClient, orgId: string): Promise<P
   };
   const [milestones, tasks] = await Promise.all([all<PlanMilestoneRow>('plan_milestones', PLAN_MILESTONE_COLUMNS), all<PlanTaskRow>('plan_tasks', PLAN_TASK_COLUMNS)]);
   return { milestones: milestones.map(planMilestoneFromRow), tasks: tasks.flatMap((t) => planTaskFromRow(t) ?? []) };
+}
+
+/** The most commits and pull requests a task shows. */
+const TASK_COMMITS = 50;
+const TASK_PULLS = 50;
+
+/**
+ * The code linked to one plan of a repo, as the engine stored it (20261225200000_code_evidence.sql): its commits,
+ * newest on the branch first, its pull requests, open ones first, and what the source reads and arrives at.
+ */
+export async function listTaskEvidence(sb: SupabaseClient, orgId: string, repo: string, plan: string): Promise<CodeEvidence> {
+  const [commits, pulls, source] = await Promise.all([
+    sb
+      .from('code_commits')
+      .select('sha, message, pr, committed_at, reached_at')
+      .eq('org_id', orgId)
+      .eq('repo', repo)
+      .contains('plans', [plan])
+      .order('seq', { ascending: false })
+      .limit(TASK_COMMITS)
+      .returns<Array<{ sha: string; message: string; pr: number | null; committed_at: string; reached_at: string | null }>>(),
+    sb
+      .from('code_pulls')
+      .select('number, title, open')
+      .eq('org_id', orgId)
+      .eq('repo', repo)
+      .contains('plans', [plan])
+      .order('open', { ascending: false })
+      .order('number', { ascending: false })
+      .limit(TASK_PULLS)
+      .returns<CodePullEvidence[]>(),
+    sb.from('plan_sources').select('head_branch, done_env').eq('org_id', orgId).eq('repo', repo).maybeSingle<{ head_branch: string | null; done_env: string }>(),
+  ]);
+  const error = commits.error ?? pulls.error ?? source.error;
+  if (error) throw error;
+  return {
+    commits: (commits.data ?? []).map((c) => ({ sha: c.sha, message: c.message, pr: c.pr, committedAt: c.committed_at, reachedAt: c.reached_at })),
+    pulls: pulls.data ?? [],
+    branch: source.data?.head_branch ?? null,
+    // The column's own default, for a repo that is no source (any more) or that the caller cannot read.
+    doneEnv: source.data?.done_env ?? 'beta',
+  };
 }
 
 const planRoute = (orgId: string, rest: string) => `/orgs/${encodeURIComponent(orgId)}/plan/${rest}`;

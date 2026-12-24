@@ -7,6 +7,7 @@ import { ChatCircleDots, WarningCircle } from '@/components/icons';
 import { OwnerFace } from '@/components/plan/OwnerFace';
 import { DueCalendar, dueValue, FoldRow, MilestoneChoices, OwnerPicker } from '@/components/plan/fields';
 import { Signal } from '@/components/plan/TaskCard';
+import { TaskHistory } from '@/components/plan/TaskHistory';
 import { Button, ErrorText, Field, Loading, Notice, Segmented } from '@/components/ui';
 import { decisionHref } from '@/lib/deck';
 import { shortDate, todayIso } from '@/lib/format';
@@ -23,8 +24,8 @@ import { KeyboardScroll } from '@/components/KeyboardScroll';
 // place, and its chat, where it works. Every change goes through the engine and the plan is read again after
 // it; a task that went meanwhile says so. Its state, owner, milestone and day show the moment they are tapped
 // (useTaskChanges), and go back, saying why, when the engine refuses; its text is saved with a button. A task
-// that mirrors a plan of the code names its repo and plan; its title is the plan's, and it neither changes state
-// nor is deleted by hand.
+// that mirrors a plan of the code names its repo and plan; its title is the plan's, it neither changes state nor
+// is deleted by hand, and «Historia» says what its code did.
 
 /** What is said of an agent whose task the plan doesn't have yet: nothing. */
 const NOT_YET: AgentsNow = { working: new Set(), waiting: {} };
@@ -208,7 +209,12 @@ export default function TaskScreen() {
       <ErrorText>{write.error}</ErrorText>
 
       {from ? <Text className="mt-5 text-footnote text-muted">{`Viene de: ${from}`}</Text> : null}
-      {task.source ? <Text className="mt-5 text-footnote text-muted">{planSourceLine(task.source)}</Text> : null}
+      {task.source ? (
+        <>
+          <Text className="mt-5 text-footnote text-muted">{planSourceLine(task.source)}</Text>
+          <TaskHistory orgId={orgId} task={task} source={task.source} agent={agentId && owner ? owner.name : null} today={today} />
+        </>
+      ) : null}
 
       {agentId && owner ? (
         <View className="mt-6">
