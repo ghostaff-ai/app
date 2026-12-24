@@ -167,13 +167,15 @@ export function watchCache<T>(key: string, onValue: (value: T) => void): () => v
  * mount and `reload`. `loading` means what it always did, a read in progress: a screen that shows what it has
  * while loading (`loading && !data.length`) opens at once; one that waits for the answer (a «not found») still waits.
  * With no key, `empty`. `ready` says something is known for this key: kept from before, or the network has answered
- * (or failed); a gate that must not guess (the way in) waits for it rather than for the network.
+ * (or failed); a gate that must not guess (the way in) waits for it rather than for the network. `answered` says the
+ * network itself has, since this key was opened: an empty answer is then the truth, not something still unread.
  */
 export function useCached<T>(key: string | null, fetch: (() => Promise<T>) | null, empty: T) {
   const [data, setData] = useState<T>(() => (key ? (peekCache<T>(key) ?? empty) : empty));
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [readyFor, setReadyFor] = useState<string | null>(() => (key && peekCache<T>(key) !== undefined ? key : null));
+  const [answeredFor, setAnsweredFor] = useState<string | null>(null);
   const emptyRef = useRef(empty);
   const current = useRef(key);
   current.current = key;
@@ -192,6 +194,7 @@ export function useCached<T>(key: string | null, fetch: (() => Promise<T>) | nul
       if (current.current !== key) return;
       fresh.current = key;
       setData(value);
+      setAnsweredFor(key);
       setError(null);
     } catch (e) {
       if (current.current === key) setError(describeError(e).text);
@@ -207,6 +210,7 @@ export function useCached<T>(key: string | null, fetch: (() => Promise<T>) | nul
 
   useEffect(() => {
     fresh.current = null;
+    setAnsweredFor(null);
     if (!key) return;
     const known = peekCache<T>(key);
     setData(known !== undefined ? known : emptyRef.current);
@@ -227,5 +231,5 @@ export function useCached<T>(key: string | null, fetch: (() => Promise<T>) | nul
     return connection.onBack(() => void load());
   }, [load]);
 
-  return { data, loading, error, ready: !!key && readyFor === key, reload: load };
+  return { data, loading, error, ready: !!key && readyFor === key, answered: !!key && answeredFor === key, reload: load };
 }

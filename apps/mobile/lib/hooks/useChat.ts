@@ -41,7 +41,7 @@ import { SENDING } from '../chat';
 import { connection } from '../connection';
 import { onReplyFailed, REPLY_FAILED } from '../replyFailures';
 import { type Destination, enqueueFiles, enqueueNote, enqueueWords, knowAgentChat, localUriOf, onStored, type QueuedItem, queuedItems, subscribeToQueue } from '../sendQueue';
-import { peekCache, readCache, useCached, writeCache } from '../cache';
+import { onForget, peekCache, readCache, useCached, writeCache } from '../cache';
 import { supabase } from '../supabase';
 import { useEngine } from './useConnections';
 import type { RecordedNote } from './useVoiceNote';
@@ -54,7 +54,7 @@ import type { RecordedNote } from './useVoiceNote';
 /** The agents' chats the person may see in the organisation, newest first; with `agentId`, that agent's. */
 export function useThreads(orgId: string | null, agentId?: string) {
   const fetch = useCallback(() => listThreads(supabase, orgId!, agentId), [orgId, agentId]);
-  const { data, ...rest } = useCached<ChatThread[]>(orgId ? `threads:${orgId}:${agentId ?? ''}` : null, orgId ? fetch : null, []);
+  const { data, ...rest } = useCached<ChatThread[]>(orgId ? chatRows(orgId, agentId) : null, orgId ? fetch : null, []);
   return { threads: data, ...rest };
 }
 
@@ -237,6 +237,29 @@ const KEEP_AFTER_MS = 1_000;
 const keptMessages = (threadId: string) => `messages:${threadId}`;
 const keptHead = (threadId: string) => `head:${threadId}`;
 
+/** By chat, what changed in it and isn't on the phone yet: written when the chat is left too. Forgotten with the rest on sign-out. */
+const unwritten = new Map<string, ChatMessage[]>();
+onForget(() => unwritten.clear());
+function keepUnwritten(threadId: string): void {
+  const ms = unwritten.get(threadId);
+  unwritten.delete(threadId);
+  if (ms) writeCache(keptMessages(threadId), ms);
+}
+
+const chatRows = (orgId: string, agentId = '') => `threads:${orgId}:${agentId}`;
+
+/**
+ * Brings to memory what the phone keeps of these chats, so opening one shows it in its first frame (useTeam.ts).
+ * One read after another, until `wanted` says no; the network isn't asked.
+ */
+export async function warmChats(orgId: string, threads: ChatThread[], wanted: () => boolean): Promise<void> {
+  const row = (t: ChatThread) => (t.agentId ? chatRows(orgId, t.agentId) : `general:${orgId}`);
+  for (const key of [`levels:${orgId}`, ...threads.flatMap((t) => [row(t), keptHead(t.id), keptMessages(t.id)])]) {
+    if (!wanted()) return;
+    if (peekCache(key) === undefined) await readCache(key);
+  }
+}
+
 /** Loaded before a message the chat goes back to, itself included: more than a screen, so the list isn't at its start, asking for more, as it lands. */
 const ABOVE_TARGET = 30;
 
@@ -263,8 +286,11 @@ export function merge(more: ChatMessage[], live: ChatMessage[]): ChatMessage[] {
  * loaded; undefined while there is none. `hidden`: its screen is up but shows something else, so nothing is read.
  */
 export function useThread(threadId: string | null, reachBack?: string, hidden = false) {
-  const [head, setHead] = useState<ThreadHead | null | undefined>(undefined);
-  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  // What this session already has of the chat, in the first frame; what only the phone has comes in the effect below.
+  const keptNow = () => (threadId ? peekCache<ChatMessage[]>(keptMessages(threadId)) : undefined) ?? [];
+  const headNow = () => (threadId ? peekCache<ThreadHead>(keptHead(threadId)) : undefined);
+  const [head, setHead] = useState<ThreadHead | null | undefined>(headNow);
+  const [messages, setMessages] = useState<ChatMessage[]>(keptNow);
   const [error, setError] = useState<string | null>(null);
   /** The person's read mark when the chat opened: where «sin leer» begins. Undefined until known. */
   const [openedAt, setOpenedAt] = useState<string | null | undefined>(undefined);
@@ -279,13 +305,28 @@ export function useThread(threadId: string | null, reachBack?: string, hidden = 
   /** The chat the database has answered for: only then is what is on screen kept on the phone. */
   const [fresh, setFresh] = useState<string | null>(null);
 
+  // Another chat: nothing of the one before, not even for a frame. The message that opened this one stays.
+  const [shownFor, setShownFor] = useState(threadId);
+  if (shownFor !== threadId) {
+    setShownFor(threadId);
+    const own = messages.filter((m) => m.threadId === threadId);
+    setMessages(own.length ? own : keptNow());
+    setHead(headNow());
+    setHasOlder(false);
+    setOpenedAt(undefined);
+    setError(null);
+  }
+
   useEffect(() => {
     if (!threadId || fresh !== threadId) return;
     const ms = messages.filter((m) => m.threadId === threadId);
     if (!ms.length) return;
-    const t = setTimeout(() => writeCache(keptMessages(threadId), ms.slice(-KEPT_MESSAGES)), KEEP_AFTER_MS);
+    unwritten.set(threadId, ms.slice(-KEPT_MESSAGES));
+    const t = setTimeout(() => keepUnwritten(threadId), KEEP_AFTER_MS);
     return () => clearTimeout(t);
   }, [threadId, fresh, messages]);
+  // A chat left before that is kept as it was left.
+  useEffect(() => (threadId ? () => keepUnwritten(threadId) : undefined), [threadId]);
 
   useEffect(() => {
     if (!threadId) return;
@@ -293,8 +334,6 @@ export function useThread(threadId: string | null, reachBack?: string, hidden = 
     let timers: ReturnType<typeof setTimeout>[] = [];
     let importing: ReturnType<typeof setTimeout> | undefined;
     let first = true;
-    setHasOlder(false);
-    setOpenedAt(undefined);
     // What the phone kept of this chat, shown until the database answers; then whatever of it that answer lacks goes.
     let kept = new Set<string>();
     const show = (ms: ChatMessage[] | undefined, h: ThreadHead | undefined) => {
@@ -729,24 +768,47 @@ export function letAgentAnswer(engine: EngineAccess, threadId: string, onError?:
 }
 
 /**
+ * The id of an agent's chat as the organisation's kept list of chats has it (Equipo's), before the agent's own row is
+ * read. Null when that list lacks it, which doesn't mean there is none; undefined until the phone has been looked at.
+ */
+function useKeptChatId(orgId: string | null, agentId: string | null): string | null | undefined {
+  const key = orgId && agentId ? chatRows(orgId) : null;
+  const [lookedFor, setLookedFor] = useState<string | null>(null);
+  const list = key ? peekCache<ChatThread[]>(key) : undefined;
+  const known = !key || list !== undefined;
+  useEffect(() => {
+    if (known) return;
+    let alive = true;
+    void readCache(key).then(() => alive && setLookedFor(key));
+    return () => {
+      alive = false;
+    };
+  }, [key, known]);
+  if (!known && lookedFor !== key) return undefined;
+  return list?.find((t) => t.kind === 'agent' && t.agentId === agentId)?.id ?? null;
+}
+
+/**
  * An agent's one chat, live, shared by everyone who may see the agent
  * (group-chat-per-agent.md), with what the agent did on its own in it too. The
  * first message, of whatever kind, opens the chat; the agent is asked to answer each.
  */
 export function useAgentChat(orgId: string | null, agentId: string | null, reachBack?: string, hidden = false) {
   const fetch = useCallback(() => listThreads(supabase, orgId!, agentId!), [orgId, agentId]);
-  const { data: threads, loading, reload } = useCached<ChatThread[]>(orgId && agentId ? `threads:${orgId}:${agentId}` : null, orgId && agentId ? fetch : null, []);
-  const [opened, setOpened] = useState<string | null>(null);
-  const chatId = threads[0]?.id ?? opened;
+  const { data: threads, ready, answered, reload } = useCached<ChatThread[]>(orgId && agentId ? chatRows(orgId, agentId) : null, orgId && agentId ? fetch : null, []);
+  const [opened, setOpened] = useState<{ agentId: string | null; chatId: string } | null>(null);
+  const kept = useKeptChatId(orgId, agentId);
+  // The list's id lets the messages be asked for without waiting for the agent's row, which rules once it is read, even when it is none.
+  const chatId = threads.find((t) => t.agentId === agentId)?.id ?? (opened?.agentId === agentId ? opened.chatId : null) ?? (answered ? null : (kept ?? null));
   const chat = useThread(chatId, reachBack, hidden);
   const engine = useEngine();
   // The first message opens the chat.
   const arrived = useCallback(
     (m: ChatMessage) => {
       chat.add(m);
-      setOpened((o) => o ?? m.threadId);
+      setOpened((o) => (o?.agentId === agentId ? o : { agentId, chatId: m.threadId }));
     },
-    [chat.add],
+    [chat.add, agentId],
   );
   useEffect(() => {
     if (chatId && agentId) knowAgentChat(chatId, agentId);
@@ -765,7 +827,7 @@ export function useAgentChat(orgId: string | null, agentId: string | null, reach
   return {
     chatId,
     // Until its messages are in (or the phone's copy of them, or the first one being sent), not the empty chat's welcome.
-    loading: messages === chat.messages && ((loading && threads.length === 0) || (chatId !== null && chat.head === undefined && chat.messages.length === 0)),
+    loading: messages === chat.messages && ((chatId === null && (!ready || kept === undefined)) || (chatId !== null && chat.head === undefined && chat.messages.length === 0)),
     messages,
     ...sending,
     openedAt: chat.openedAt,
