@@ -9,12 +9,17 @@
 //   engine's own ID token. Cloud Run gives an instance CPU only while it serves a request, and a sync takes longer
 //   than GitHub (10 s) or Forgejo (5 s) waits. A task is named by the organisation and the pushed commit, so a
 //   delivery the host repeats syncs once.
+// - A person's answer to a decision goes on the same queue (`POST /decisions/:id/answered`, answerGiven), for when it
+//   can no longer be taken back. Whichever queued sync writes an answer into the record, the request goes on to wake
+//   the agent that asked (decisionWakes.ts, runner.ts startAnswered); each answer is claimed once, so the tick doing
+//   the same never wakes it twice.
 // - Each environment's engine sets the hook on every record it syncs, on the tick (`ensurePushHooks`): on Forgejo
 //   as the record store's admin, on GitHub through our App's installation (the «Webhooks» permission). Its URL
 //   carries a fingerprint of the secret, so a new secret rewrites the hooks on the next tick; a host never shows a
 //   hook's secret back.
 
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
+import { HAND_OVER_SECONDS } from '@ghostaff/shared/record';
 import type { ForgejoAdmin } from './forgejo';
 import type { CallerFromToken } from './googleCaller';
 import { type FreshRepoToken, GITHUB_API, githubHeaders } from './githubApp';
@@ -55,7 +60,14 @@ export function signedBy(host: PushHost, secret: string, body: string, headers: 
 export interface SyncQueue {
   /** Queues one sync of the organisation for this pushed commit; a second call with the same commit adds nothing. */
   enqueue(orgId: string, commit: string): Promise<void>;
+  /** Queues one sync of the organisation soon after `due`; answers given within a few seconds share it. */
+  enqueueAt(orgId: string, due: Date): Promise<void>;
 }
+
+/** Answers due within the same stretch become one sync, at its end. */
+const ANSWERS_TOGETHER_MS = 10_000;
+/** The most Cloud Tasks waits for a request, as long as Cloud Run lets it run: a wake is a whole turn of the agent. */
+const DISPATCH_DEADLINE = '900s';
 
 /**
  * The Cloud Tasks queue (`projects/<p>/locations/<r>/queues/<q>`, scripts/deploy-engine.sh) that calls `POST /records/sync` as the engine's own service
@@ -68,36 +80,54 @@ export function cloudTasksQueue(
   const queue = cfg.queue;
   if (!/^projects\/[^/]+\/locations\/[^/]+\/queues\/[^/]+$/.test(queue)) throw new Error(`not a Cloud Tasks queue: ${queue}`);
   const base = cfg.publicUrl.replace(/\/+$/, '');
-  return {
-    async enqueue(orgId, commit) {
-      // Named by organisation and commit: the host repeating a delivery finds the task there (409) and adds none.
-      const name = `${queue}/tasks/sync-${createHash('sha256').update(`${orgId}:${commit}`).digest('hex').slice(0, 40)}`;
-      const res = await request(`https://cloudtasks.googleapis.com/v2/${queue}/tasks`, {
-        task: {
-          name,
-          httpRequest: {
-            httpMethod: 'POST',
-            url: `${base}/records/sync`,
-            headers: { 'Content-Type': 'application/json' },
-            body: Buffer.from(JSON.stringify({ orgId }), 'utf8').toString('base64'),
-            oidcToken: { serviceAccountEmail: cfg.serviceAccount, audience: base },
-          },
+  /** One task per organisation and `key`: a second one finds it there (409) and adds none. */
+  const add = async (orgId: string, key: string, at?: Date) => {
+    const name = `${queue}/tasks/sync-${createHash('sha256').update(`${orgId}:${key}`).digest('hex').slice(0, 40)}`;
+    const res = await request(`https://cloudtasks.googleapis.com/v2/${queue}/tasks`, {
+      task: {
+        name,
+        ...(at ? { scheduleTime: at.toISOString() } : {}),
+        dispatchDeadline: DISPATCH_DEADLINE,
+        httpRequest: {
+          httpMethod: 'POST',
+          url: `${base}/records/sync`,
+          headers: { 'Content-Type': 'application/json' },
+          body: Buffer.from(JSON.stringify({ orgId }), 'utf8').toString('base64'),
+          oidcToken: { serviceAccountEmail: cfg.serviceAccount, audience: base },
         },
-      });
-      if (res.status === 409 || (res.status >= 200 && res.status < 300)) return;
-      throw new Error(`Cloud Tasks refused the sync of ${orgId}: ${res.status}`);
+      },
+    });
+    if (res.status === 409 || (res.status >= 200 && res.status < 300)) return;
+    throw new Error(`Cloud Tasks refused the sync of ${orgId}: ${res.status}`);
+  };
+  return {
+    // The host repeating a delivery names the same commit.
+    enqueue: (orgId, commit) => add(orgId, commit),
+    // At the end of the stretch `due` falls in, so every answer that shares the task is due by then.
+    enqueueAt(orgId, due) {
+      const at = new Date(Math.ceil(due.getTime() / ANSWERS_TOGETHER_MS) * ANSWERS_TOGETHER_MS);
+      return add(orgId, `answers:${at.toISOString()}`, at);
     },
   };
 }
 
 /** Without a queue (a local engine, whose CPU is never taken away): the sync, in the host's request. */
-export const inlineQueue = (sync: (orgId: string) => Promise<void>): SyncQueue => ({ enqueue: (orgId) => sync(orgId) });
+export const inlineQueue = (sync: (orgId: string) => Promise<void>): SyncQueue => ({
+  enqueue: (orgId) => sync(orgId),
+  async enqueueAt(orgId, due) {
+    setTimeout(() => {
+      sync(orgId).catch((e: unknown) => log.error('engine.record.sync.inline.failed', { orgId, error: e }));
+    }, Math.max(0, due.getTime() - Date.now()));
+  },
+});
 
 /** The organisations a push may sync. */
 export interface RecordPushStore {
   /** The organisations whose record is this repo on this host, the repo's name in any case. */
   orgsOfRecord(host: RecordOrg['host'], repo: string): Promise<RecordOrg[]>;
   orgWithRecord(orgId: string): Promise<RecordOrg | null>;
+  /** The answer this person gave in the app to this decision, still to be written into the record; null when there is none. */
+  givenAnswer(userId: string, decisionId: string): Promise<{ orgId: string; answeredAt: string } | null>;
 }
 
 export interface RecordPushDeps {
@@ -109,6 +139,8 @@ export interface RecordPushDeps {
   queue: SyncQueue;
   /** One organisation's sync, as the tick runs it; false when it failed, so the queue tries again. */
   sync(org: RecordOrg): Promise<boolean>;
+  /** Wakes the agents of this organisation whose decisions' answers are in the record now. */
+  wake(orgId: string): Promise<void>;
   /** Who may call `/records/sync`: the engine's own service account, as Cloud Tasks presents its ID token. */
   callers: { fromToken: CallerFromToken; audience: string; allowed: string[] };
 }
@@ -153,14 +185,32 @@ export async function receivePush(deps: RecordPushDeps, host: PushHost, headers:
   return { status: 202, body: { queued: orgs.length } };
 }
 
-/** The queue's call: that one organisation synced. 500 when the sync failed, so Cloud Tasks tries again. */
+/**
+ * A person has just answered a decision: a sync of its organisation for when the answer can no longer be taken back.
+ * Taken back meanwhile, that sync finds nothing to write. `queued` is false when there is nothing of theirs to hand over.
+ */
+export async function answerGiven(deps: RecordPushDeps, userId: string, decisionId: string, now = new Date()): Promise<{ queued: boolean }> {
+  const given = await deps.store.givenAnswer(userId, decisionId);
+  if (!given) return { queued: false };
+  const org = await deps.store.orgWithRecord(given.orgId);
+  if (!org || !deps.reaches(org)) return { queued: false };
+  const due = Math.max(now.getTime(), Date.parse(given.answeredAt) + HAND_OVER_SECONDS * 1000);
+  await deps.queue.enqueueAt(org.id, new Date(due));
+  log.info('engine.decision.answer.queued', { orgId: org.id, decisionId });
+  return { queued: true };
+}
+
+/** The queue's call: that organisation synced, and the agents whose answers are in woken. 500 when the sync failed, so Cloud Tasks tries again. */
 export async function syncPushed(deps: RecordPushDeps, body: unknown): Promise<{ status: 200 | 400 | 500; body: Record<string, unknown> }> {
   const orgId = (body as { orgId?: unknown } | null)?.orgId;
   if (typeof orgId !== 'string' || !orgId) return { status: 400, body: { error: 'orgId' } };
   const org = await deps.store.orgWithRecord(orgId);
   // Its record gone or out of reach since the push: nothing to sync, and nothing to try again.
   if (!org || !deps.reaches(org)) return { status: 200, body: { ignored: 'no record this engine reaches' } };
-  return (await deps.sync(org)) ? { status: 200, body: { ok: true } } : { status: 500, body: { ok: false } };
+  if (!(await deps.sync(org))) return { status: 500, body: { ok: false } };
+  // The sync is done: a wake that fails waits for the tick, never for the queue to sync again.
+  await deps.wake(org.id).catch((e: unknown) => log.error('engine.record.sync.wake.failed', { orgId: org.id, error: e }));
+  return { status: 200, body: { ok: true } };
 }
 
 /** A repo's webhooks as the engine needs them on either host. */

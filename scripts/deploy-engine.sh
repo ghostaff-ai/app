@@ -109,10 +109,10 @@ else
   echo "== Record store off: no address record-store or no FORGEJO_ADMIN_TOKEN in $P"
 fi
 
-echo "== The queue of pushed records' syncs: a few at once, retried for a few minutes; the tick catches the rest"
+echo "== The queue of records' syncs, which also wake the agents whose decisions were answered (a turn each): a few at once, retried for a few minutes; the tick catches the rest"
 if gcloud tasks queues describe "$SYNC_QUEUE" --location "$R" --project "$P" >/dev/null 2>&1; then VERB=update; else VERB=create; fi
 gcloud tasks queues "$VERB" "$SYNC_QUEUE" --location "$R" --project "$P" \
-  --max-concurrent-dispatches 5 --max-attempts 5 --min-backoff 10s --max-backoff 300s >/dev/null
+  --max-concurrent-dispatches 10 --max-attempts 5 --min-backoff 10s --max-backoff 300s >/dev/null
 
 echo "== Build and push $IMAGE"
 # Cloud Run runs amd64: built for it even on an Apple Silicon Mac (emulated, slower).

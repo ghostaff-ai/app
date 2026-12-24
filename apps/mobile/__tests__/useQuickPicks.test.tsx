@@ -7,6 +7,7 @@ import type { RecordedNote } from '@/lib/hooks/useVoiceNote';
 
 // What is marked under Dirección's question goes with what the person writes or records.
 
+jest.mock('@/lib/hooks/useConnections', () => ({ useEngine: () => null }));
 jest.mock('@/lib/hooks/useChat', () => ({ voiceNoteLink: async () => 'x' }));
 
 const question = (id: string, multiple = true): ChatMessage => ({

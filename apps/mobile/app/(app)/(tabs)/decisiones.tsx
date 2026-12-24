@@ -26,7 +26,7 @@ import { GHOSTS, isGhostId } from '@/lib/team';
 // with the agents' trays (sede-and-trays.md, decision 3: a decision is answered alone, a tray's items in
 // a row), one row each, or the empty state when there are none either. What you put aside comes back
 // tomorrow morning, or now if you ask; what was decided is in Empresa, Registro, where an answer can
-// still be changed until the agent has it. Below the trays, Escuchar (escuchar.md, decision 1): the
+// still be changed for 30 seconds. Below the trays, Escuchar (escuchar.md, decision 1): the
 // programmes the agents publish, one row each, drawn as the trays are.
 
 export default function Decisiones() {

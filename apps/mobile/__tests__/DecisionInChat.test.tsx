@@ -85,15 +85,19 @@ describe('a decision in the agent\'s message', () => {
     expect(screen.getByText('Sale con el mercado.')).toBeTruthy();
   });
 
-  it('takes the answer back while the agent does not have it, and only yours', async () => {
-    mockDecision = answered();
+  it('takes the answer back for 30 seconds, while the agent does not have it, and only yours', async () => {
+    const at = new Date().toISOString();
+    mockDecision = answered({ at });
     const view = await render(<DecisionInChat part={part} writing={false} />);
     await fireEvent.press(screen.getByTestId('chat-decision-undo'));
     await waitFor(() => expect(mockTakeBack).toHaveBeenCalled());
-    mockDecision = answered({ writtenBackAt: '2026-11-25T10:05:00Z' });
+    mockDecision = answered({ at, writtenBackAt: at });
     await view.rerender(<DecisionInChat part={part} writing={false} />);
     expect(screen.queryByTestId('chat-decision-undo')).toBeNull();
-    mockDecision = answered({ byName: 'Bea' });
+    mockDecision = answered({ at: new Date(Date.now() - 31_000).toISOString() });
+    await view.rerender(<DecisionInChat part={part} writing={false} />);
+    expect(screen.queryByTestId('chat-decision-undo')).toBeNull();
+    mockDecision = answered({ at, byName: 'Bea' });
     await view.rerender(<DecisionInChat part={part} writing={false} />);
     expect(screen.queryByTestId('chat-decision-undo')).toBeNull();
     expect(screen.getByTestId('chat-decision-answered')).toHaveTextContent(/Bea eligió: El viernes/);

@@ -2970,6 +2970,24 @@ describe('waking an agent when a decision it asked is answered (decision-model.m
     expect(lastTurn(asked[0])).toContain('¿Pago la factura de Makro?');
   });
 
+  it('agents answered together do not wait for one another', async () => {
+    const { store } = fakeWakes([answered(), answered({ id: 'd2', agentId: REDES, helperChat: true })]);
+    const { chatDeps } = setup();
+    const agentOf = chatDeps.chat.agent;
+    chatDeps.chat.agent = async (id) => (id === REDES ? redes : agentOf(id));
+    const started: string[] = [];
+    let bothStarted = () => {};
+    const both = new Promise<void>((resolve) => (bothStarted = resolve));
+    chatDeps.chat.startReply = async (_thread, agent) => {
+      started.push(agent.id);
+      if (started.length === 2) bothStarted();
+      await both;
+      return null;
+    };
+    await wakeAnswered(chatDeps, store);
+    expect(new Set(started)).toEqual(new Set([AGENT, REDES]));
+  });
+
   it('a busy chat claims nothing: the next tick tries again', async () => {
     const { store, woken } = fakeWakes([answered()]);
     const { chatDeps } = setup();

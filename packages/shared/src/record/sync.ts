@@ -11,7 +11,7 @@ import { readDecisionBlocks } from './decisionBlocks';
 import { decisionProblems } from './decisionGuide';
 import { readDecisionMedia } from './media';
 import type { Block } from '../blocks';
-import type { Answer } from '../models';
+import { type Answer, UNDO_SECONDS } from '../models';
 import type { CardMedia } from '../media';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { DecisionRow } from '../services';
@@ -20,6 +20,9 @@ import type { DecisionRow } from '../services';
 // without touching the database or the files, so it can be tested. The record
 // is the source of truth: a file's content always wins over the row, except
 // that an answer given in the app is kept until it has been written back.
+
+/** How old an answer is before a sync writes it back: past the undo by what the engine's and the database's clocks may differ. */
+export const HAND_OVER_SECONDS = UNDO_SECONDS + 2;
 
 export interface RecordFile {
   id: string;
@@ -155,7 +158,7 @@ export interface SyncPlan {
   upserts: DecisionUpsert[];
   /** Row ids whose file is gone: the agent acted and deleted it. */
   close: string[];
-  /** Answers given in the app that the record does not have yet. */
+  /** Answers given in the app that the record does not have yet, once they can no longer be taken back. */
   writeBacks: WriteBack[];
   /** Files that could not be read; skipped, the rest still syncs. */
   invalid: { id: string; error: string }[];
@@ -256,7 +259,7 @@ export function planSync(args: {
         answer_source: 'record',
         written_back_at: syncedAt,
       } satisfies Partial<DecisionUpsert>);
-    } else if (row?.answer && row.answer_source === 'app' && row.answered_at) {
+    } else if (row?.answer && row.answer_source === 'app' && row.answered_at && now.getTime() - Date.parse(row.answered_at) >= HAND_OVER_SECONDS * 1000) {
       plan.writeBacks.push({
         recordId: d.id,
         rowId: row.id,
