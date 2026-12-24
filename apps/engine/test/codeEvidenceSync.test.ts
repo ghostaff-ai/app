@@ -69,6 +69,29 @@ function setup(commits: CodeCommit[] = []) {
 /** What `log` wrote at that level, as its JSON lines. */
 const lines = (spy: { mock: { calls: unknown[][] } }) => spy.mock.calls.map((c) => JSON.parse(String(c[0])) as Record<string, unknown>);
 
+describe('syncEvidence: a source whose roads are not set', () => {
+  it('reads nothing of its code and stores nothing, saying so once', async () => {
+    const info = vi.spyOn(console, 'info').mockImplementation(() => {});
+    const s = setup([commit('c1', null, ['apps/engine/a.ts', 'docs/plans/ongoing/plan-a.md'])]);
+    s.code.state.pulls.push({ number: 7, title: 'PR 7', headSha: 'h7', updatedAt: '2026-12-24T09:00:00Z', files: [{ path: 'apps/web/x.tsx', previous: null }] });
+    const asked = [vi.spyOn(s.code.host, 'history'), vi.spyOn(s.code.host, 'openPulls'), vi.spyOn(s.code.host, 'runs')];
+
+    expect(await s.sync('c1', { roads: null })).toEqual({ changed: false });
+    for (const a of asked) expect(a).not.toHaveBeenCalled();
+    expect(s.read).toEqual([]);
+    expect(s.ev.state.commits).toEqual([]);
+    expect(s.ev.state.pulls.size).toBe(0);
+    expect(lines(info)).toEqual([expect.objectContaining({ message: 'engine.plan.evidence.unconfigured', orgId: ORG, repo: REPO })]);
+  });
+
+  it('takes no roads, set so, as nothing deploys: a commit is in beta when walked', async () => {
+    vi.spyOn(console, 'info').mockImplementation(() => {});
+    const s = setup([commit('c1', null, ['apps/engine/a.ts', 'docs/plans/ongoing/plan-a.md'])]);
+    expect(await s.sync('c1', { roads: [] })).toEqual({ changed: true });
+    expect(s.ev.state.commits[0]).toMatchObject({ roads: [], reachedAt: NOW.toISOString(), plans: ['plan-a'] });
+  });
+});
+
 describe('syncEvidence: the walk', () => {
   it('walks back 30 days the first time, and stores the commits in one call, oldest first, with their links and roads', async () => {
     vi.spyOn(console, 'info').mockImplementation(() => {});

@@ -27,8 +27,11 @@ export interface PlanSourceRow {
   headSha: string | null;
   /** The branch to read; null for the repo's default. */
   branch: string | null;
-  /** The ways a change reaches `doneEnv`; a road the engine refused is left out. */
-  roads: PlanSourceRoad[];
+  /**
+   * The ways a change reaches `doneEnv`; a road the engine refused is left out. Null while not set: no evidence is
+   * read. Empty when set so: nothing deploys, and a commit is in `doneEnv` once walked.
+   */
+  roads: PlanSourceRoad[] | null;
   doneEnv: string;
 }
 

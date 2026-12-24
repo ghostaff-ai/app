@@ -4,7 +4,7 @@
 -- and they go with their source. A mirrored task's phase (code_phase) is none without linked code, the branch's
 -- name while any linked commit hasn't arrived, and the environment's once all have.
 begin;
-select plan(42);
+select plan(44);
 
 insert into auth.users (id, email) values
   ('00000000-0000-0000-0000-00000000000a', 'ana@example.com'),
@@ -26,13 +26,20 @@ insert into public.plan_sources (org_id, repo) values
 -- What a source holds of its settings and of what the engine saw.
 select is(
   (select row(branch, roads, done_env, head_branch)::text from public.plan_sources where org_id = '10000000-0000-0000-0000-000000000001' and repo = 'panaderia/web'),
-  '(,[],beta,)',
-  'a source reads the default branch, with no roads, arriving at beta, and nothing seen yet');
+  '(,,beta,)',
+  'a source reads the default branch, its roads not set, arriving at beta, and nothing seen yet');
 select throws_ok(
   $$ update public.plan_sources set done_env = 'Beta' $$, '23514', null, 'an environment is named in lower case');
 select throws_ok($$ update public.plan_sources set done_env = '' $$, '23514', null, '... not empty');
 select throws_ok($$ update public.plan_sources set done_env = repeat('a', 41) $$, '23514', null, '... nor longer than 40');
 select throws_ok($$ update public.plan_sources set roads = '{}' $$, '23514', null, 'roads are a list');
+select lives_ok(
+  $$ update public.plan_sources set roads = '[]' where repo = 'panaderia/web' and org_id = '10000000-0000-0000-0000-000000000002' $$,
+  '... an empty one too: nothing deploys');
+select is(
+  (select roads from public.plan_sources where repo = 'panaderia/web' and org_id = '10000000-0000-0000-0000-000000000002'),
+  '[]'::jsonb,
+  '... kept apart from roads not set');
 select lives_ok(
   $$ update public.plan_sources set done_env = 'pre-prod-2', roads = '[{"name":"web","workflow":"web.yml","paths":["apps/web/"]}]' where repo = 'panaderia/app' $$,
   'a list of roads is taken, and an environment named with hyphens and digits');

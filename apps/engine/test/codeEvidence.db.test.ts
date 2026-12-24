@@ -69,7 +69,8 @@ describe.skipIf(!url || !key)('the code evidence, on Postgres', () => {
     const ours = (await supabasePlanSourceStore(admin).sources()).filter((s) => s.orgId === orgId);
     expect(ours.map(({ repo, branch, roads, doneEnv }) => ({ repo, branch, roads, doneEnv }))).toEqual([
       { repo: REPO, branch: 'develop', roads: [{ name: 'engine', workflow: 'ci.yml', job: 'Deploy', paths: ['apps/engine/'] }], doneEnv: 'staging' },
-      { repo: OTHER, branch: null, roads: [], doneEnv: 'beta' },
+      // Its roads never set: not configured, which is not «nothing deploys».
+      { repo: OTHER, branch: null, roads: null, doneEnv: 'beta' },
     ]);
     const logged = warn.mock.calls.map((c) => JSON.parse(String(c[0])) as Record<string, unknown>).filter((l) => l.orgId === orgId);
     expect(logged).toEqual([expect.objectContaining({ message: 'engine.plan.evidence.road', repo: REPO, refused: [expect.stringContaining('«roto»')] })]);

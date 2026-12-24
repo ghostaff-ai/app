@@ -5,8 +5,9 @@
 alter table public.plan_sources
   -- The branch to read; null for the repo's default.
   add column branch text,
-  -- The ways a change reaches the environment: `{ name, workflow, job?, paths }`. The engine checks each one.
-  add column roads jsonb not null default '[]' check (jsonb_typeof(roads) = 'array'),
+  -- The ways a change reaches the environment: `{ name, workflow, job, paths }`. The engine checks each one. Null
+  -- until set: a source whose roads are not set has no evidence read; `[]` says nothing deploys.
+  add column roads jsonb check (jsonb_typeof(roads) = 'array'),
   -- The environment a change arrives at once every road of its own is reached.
   add column done_env text not null default 'beta' check (done_env ~ '^[a-z0-9-]{1,40}$'),
   -- The branch last read, written with `head_sha`.

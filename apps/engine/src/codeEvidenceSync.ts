@@ -207,11 +207,11 @@ async function judgeRoad(
  * is in beta once each of its roads still in the settings reached it, at the latest of the times each did. A road
  * gone from the settings holds no commit back. A road whose runs can't be read is logged and waits.
  */
-async function syncRoads(store: CodeEvidenceStore, host: CodeHost, source: PlanSourceRow, branch: string, now: Date): Promise<void> {
+async function syncRoads(store: CodeEvidenceStore, host: CodeHost, source: PlanSourceRow, roads: PlanSourceRoad[], branch: string, now: Date): Promise<void> {
   const { orgId, repo } = source;
   const pending = await store.pending(orgId, repo);
   if (!pending.length) return;
-  const configured = new Map(source.roads.map((r) => [r.name, r]));
+  const configured = new Map(roads.map((r) => [r.name, r]));
   const kept = new Map((await store.roads(orgId, repo)).map((r) => [r.road, r]));
   const provedAt = (road: string) => kept.get(road)?.proved?.seq ?? -Infinity;
   // Each road waited on, with the first commit that waits on it.
@@ -251,16 +251,21 @@ async function syncRoads(store: CodeEvidenceStore, host: CodeHost, source: PlanS
  * Reads what changed in a source's code since the last tick and stores it: the commits of `head.branch` up to
  * `head.sha`, the open pull requests, and the roads' runs. `changed` is whether a linked commit was stored or a
  * linked pull request opened or closed; what that changes of the tasks is decided from them (codePlanMirror.ts).
+ * A source whose roads are not set is not read: without them every commit would be in beta once walked.
  * Throws when the walk can't be read, storing none of it.
  */
 export async function syncEvidence(store: CodeEvidenceStore, host: CodeHost, source: PlanSourceRow, head: { branch: string; sha: string }, now: Date): Promise<{ changed: boolean }> {
-  const { orgId, repo } = source;
+  const { orgId, repo, roads } = source;
+  if (roads === null) {
+    log.info('engine.plan.evidence.unconfigured', { orgId, repo, reason: 'its roads are not set' });
+    return { changed: false };
+  }
   const last = await store.lastSeq(orgId, repo);
   const walked = await walk(store, host, source, head.sha, last === null, now);
   const walkedAt = now.toISOString();
   const rows = walked.map((c, i): StoredCommit => {
     const seq = (last ?? 0) + i + 1;
-    const roads = roadsFor(c.files, source.roads);
+    const applies = roadsFor(c.files, roads);
     return {
       sha: c.sha,
       seq,
@@ -269,15 +274,15 @@ export async function syncEvidence(store: CodeEvidenceStore, host: CodeHost, sou
       message: firstLine(c.message),
       pr: commitPr(c.message),
       plans: commitLinks(c.files, source.plansDir).plans,
-      roads,
+      roads: applies,
       // Nothing is reached yet at a commit just walked: only one no road applies to is in beta.
-      reachedAt: inBeta({ seq, roads }, new Map(), walkedAt),
+      reachedAt: inBeta({ seq, roads: applies }, new Map(), walkedAt),
     };
   });
   if (rows.length) await store.addCommits(orgId, repo, head.branch, rows);
 
   const pulls = await syncPulls(store, host, source);
-  await syncRoads(store, host, source, head.branch, now);
+  await syncRoads(store, host, source, roads, head.branch, now);
 
   const linked = rows.filter((r) => r.plans.length).length;
   const changed = linked > 0 || pulls.opened > 0 || pulls.closed > 0;

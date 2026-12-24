@@ -817,7 +817,8 @@ export function supabasePlanSourceStore(db: SupabaseClient): PlanSourceStore {
           .range(from, to),
       );
       return rows.map((r): PlanSourceRow => {
-        const { roads, refused } = planSourceRoads(r.roads);
+        // Not set is not «no roads»: the source's evidence is not read at all (codeEvidenceSync.ts).
+        const { roads, refused } = r.roads === null ? { roads: null, refused: [] } : planSourceRoads(r.roads);
         if (refused.length) log.warn('engine.plan.evidence.road', { orgId: r.org_id, repo: r.repo, refused });
         return { orgId: r.org_id, repo: r.repo, plansDir: r.plans_dir, shown: r.shown, headSha: r.head_sha, branch: r.branch, roads, doneEnv: r.done_env };
       });
