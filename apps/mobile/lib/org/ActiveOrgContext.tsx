@@ -44,10 +44,12 @@ export function ActiveOrgProvider({ children }: { children: ReactNode }) {
   const [settledFor, setSettledFor] = useState<string | null>(null);
   const loading = userId !== null && settledFor !== userId;
 
+  // One person's choice never carries over to the next.
+  useEffect(() => () => setActiveId(null), [userId]);
+
   useEffect(() => {
     if (!userId) {
       setOrganizations([]);
-      setActiveId(null);
       setSettledFor(null);
       return;
     }
@@ -55,7 +57,10 @@ export function ActiveOrgProvider({ children }: { children: ReactNode }) {
     const stored = AsyncStorage.getItem(STORAGE_KEY).catch(() => null);
     const open = (orgs: MyOrganization[], id: string | null) => {
       setOrganizations(orgs);
-      setActiveId(orgs.some((o) => o.id === id) ? id : (orgs[0]?.id ?? null));
+      // The one on screen stays while they still belong to it: it may have been chosen (a tapped push) after `id`
+      // was read from the phone.
+      const has = (orgId: string | null) => orgs.some((o) => o.id === orgId);
+      setActiveId((now) => (has(now) ? now : has(id) ? id : (orgs[0]?.id ?? null)));
     };
     // The organisations kept on the phone from last time let the app in at once (cache.ts); the read below
     // replaces them. Only a list with one in it is kept: someone with none waits for the database.
