@@ -563,6 +563,8 @@ On branch `feat/plan-from-code-slice2`, not landed yet; [architecture.md](../../
 
 Settle before Slice 3 connects a source:
 
+- **A «poison» commit freezes a source's walk for good**, at one batch an hour: the walk stores the oldest unstored commits first, so one it can never store blocks every later one. Known cases: `commitPr` reads `#0` or a number past int4 (the database checks `pr > 0` and an integer), a NUL in a first line, a commit GitHub never serves. `commitPr` should take only `[1-9]\d*` within int4, and a commit that keeps failing should be stored without what fails, or skipped and logged.
+- **No test runs the plan mirror while a source's evidence is backing off** (correct by construction: the back-off returns inside `syncEvidence`), and a tick that only polls runs is not in `engine.plan.evidence.synced`.
 - **Check one real `runs` response for each of Ghostaff's roads before setting them**: the `head_sha` and `head_branch` of a run started by `workflow_run` (is it the branch's commit, or the triggering run's?), and how a run whose every job was skipped is listed (completed? with what conclusion?), so `status=completed` and the job prefix read what the roads assume.
 - **The app's road can say «En beta» for a change that did not ship.** `beta.yml`'s «Beta (» job succeeds when it decides to build nothing, without `EXPO_TOKEN`, and on an iPhone build sent with `--no-wait` that fails later on EAS. Settle it when setting Ghostaff's roads.
 - **A refused road counts as removed**: a mistake in the settings marks its waiting commits in beta, and that is never recomputed. It is also logged on every tick (`engine.plan.evidence.road`), outside the back-off.
