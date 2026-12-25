@@ -2,7 +2,7 @@
 # The character creator's worn parts, which the app downloads instead of bundling (ghost-creator.md,
 # design/README.md). Three steps:
 #
-#   bash scripts/ghost-parts.sh squeeze <part.glb>...   # into supabase/storage/ghost-parts/, prints each row
+#   bash scripts/ghost-parts.sh squeeze <part.glb>...   # into supabase/storage/ghost-parts/, with its picture; prints each row
 #   bash scripts/ghost-parts.sh upload beta|prod        # that folder into the environment's public bucket
 #   bash scripts/ghost-parts.sh check beta|prod         # every file of the folder is served there, or exit 1
 #
@@ -10,7 +10,9 @@
 # its geometry quantized (KHR_mesh_quantization, which three.js reads as it is) and reordered, its pictures at most
 # 512 pixels and JPEG. Draco, meshopt and KTX2 all need WebAssembly, which the phone's JavaScript doesn't have. The
 # file is named after its content, <part>-<sha256's first 12>.glb: a name never serves two contents, so no cache
-# ever holds a stale part. It prints the part's row for public.ghost_parts, to put in a migration of its own.
+# ever holds a stale part. Then each squeezed part's picture, the layer the app stacks on the base's where a ghost is
+# small (scripts/ghost-stills.mjs, which needs Chromium), goes beside it. It prints the part's row for
+# public.ghost_parts and its picture's, to put in a migration of its own.
 #
 # upload: with the environment's service-role key from its Secret Manager (as db-admin.sh), never printed; makes
 # the bucket `ghost-parts` if it isn't there yet. Files already there are left alone. Run it before merging the
@@ -18,7 +20,7 @@
 # serves: on a founder's word for production.
 #
 # check: no credentials, the public URLs only. The deploy runs it before the migrations, so a row never names a file
-# that isn't served: a missing one stops the deploy.
+# (a model or a picture) that isn't served: a missing one stops the deploy.
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 folder="$here/../supabase/storage/ghost-parts"
@@ -34,6 +36,7 @@ case "$1" in
     gt() { npx -y @gltf-transform/cli@4.5.1 "$@" >/dev/null; }
     work=$(mktemp -d)
     trap 'rm -rf "$work"' EXIT
+    squeezed=()
     for src in "$@"; do
       part=$(basename "$src" .glb)
       [[ $part =~ ^[a-z0-9]+(-[a-z0-9]+)*$ ]] || { echo "$part: a part's name is lowercase words joined by -" >&2; exit 1; }
@@ -49,7 +52,10 @@ case "$1" in
       bytes=$(size "$folder/$name")
       echo "$part: $(size "$src") -> $bytes bytes, $name" >&2
       echo "  ('$part', '<slot>', '<name in Spanish>', <position>, '$name', $bytes),"
+      squeezed+=("$folder/$name")
     done
+    echo "  -- and each part's picture and picture_box:"
+    node "$here/ghost-stills.mjs" "${squeezed[@]}"
     ;;
   upload | check)
     mode=$1
@@ -67,12 +73,14 @@ case "$1" in
       fi
     fi
     missing=0
-    for f in "$folder"/*.glb; do
+    for f in "$folder"/*.glb "$folder"/*.png; do
       name=$(basename "$f")
       served=$(curl -sS -o /dev/null -I -w '%{http_code} %header{content-length}' "$public/$name" || true)
       [ "$served" = "200 $(size "$f")" ] && continue
       if [ "$mode" = upload ]; then
-        curl -fsS -o /dev/null "${auth[@]}" -H 'Content-Type: model/gltf-binary' -H 'Cache-Control: max-age=31536000' \
+        type=model/gltf-binary
+        [[ $name == *.png ]] && type=image/png
+        curl -fsS -o /dev/null "${auth[@]}" -H "Content-Type: $type" -H 'Cache-Control: max-age=31536000' \
           --data-binary "@$f" "$SUPABASE_URL/storage/v1/object/$bucket/$name"
         echo "uploaded $name"
       else

@@ -21,7 +21,7 @@ import { answeredLabel, barOf, canSwipe, type Choice, SWIPE_DISTANCE, swipeRight
 import { newTouch, onMedia } from '@/lib/mediaTouch';
 import { selection, tap } from '@/lib/haptics';
 import type { AnswerWords, DeckMove } from '@/lib/hooks/useDecisions';
-import { askerOf, type GhostId } from '@/lib/team';
+import { askerOf, type GhostLook } from '@/lib/team';
 import { DARK } from '@/lib/theme';
 import { useReducedMotion } from '@/lib/motion';
 
@@ -116,7 +116,7 @@ export function DecisionDeck({
   const fold = useRef(new Animated.Value(0)).current;
   const ghostShown = useRef(new Animated.Value(0)).current;
   const happy = useRef(new Animated.Value(0)).current;
-  const [folding, setFolding] = useState<{ ghost: GhostId; x: number; y: number; done: () => void } | null>(null);
+  const [folding, setFolding] = useState<{ look: GhostLook; x: number; y: number; done: () => void } | null>(null);
   const cardRef = useRef<ViewNode>(null);
   const ghostRef = useRef<ViewNode>(null);
   const size = useRef({ w: 0, h: 0 });
@@ -173,7 +173,7 @@ export function DecisionDeck({
         const { w } = size.current;
         const x = g && c ? g.x - c.x + g.w / 2 : w / 2;
         const y = g && c ? g.y - c.y + g.h / 2 : top + 44 + CARD_GHOST_BOX / 2;
-        setFolding({ ghost: askerOf(d).ghost, x, y: Math.max(y, top + CARD_GHOST_BOX / 2), done: moved });
+        setFolding({ look: askerOf(d), x, y: Math.max(y, top + CARD_GHOST_BOX / 2), done: moved });
       });
       return;
     }
@@ -318,7 +318,7 @@ export function DecisionDeck({
           importantForAccessibility="no-hide-descendants"
           style={{ position: 'absolute', left: folding.x - CARD_GHOST_BOX / 2, top: folding.y - CARD_GHOST_BOX / 2, opacity: ghostShown }}
         >
-          <GlowingGhost ghost={folding.ghost} size={CARD_GHOST_BOX} happy={happy} />
+          <GlowingGhost ghost={folding.look.ghost} appearance={folding.look.appearance} size={CARD_GHOST_BOX} happy={happy} />
         </Animated.View>
       ) : null}
     </FocusTheme>

@@ -1,4 +1,4 @@
-import { act, render, screen } from '@testing-library/react-native';
+import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import * as React from 'react';
 import * as ReactNative from 'react-native';
 import * as JsxRuntime from 'react/jsx-runtime';
@@ -71,10 +71,19 @@ it('shows the picture until the live ghost is drawn, and again if it is drawn no
   expect(screen.getByTestId('ghost-live').props.className).toContain('opacity-0');
 });
 
-it('a dressed ghost stands as the bare one it is dressed on', async () => {
+it("a dressed ghost stands as its picture: the bare base at the live one's size, what it wears on it", async () => {
+  const hat = { part: 'top-hat', slot: 'head', name: 'Chistera', model: 'top-hat-c91329e780ca.glb', bytes: 1, picture: { file: 'top-hat-c51c540b4696.png', box: [55, -63, 130, 93] } };
+  jest.doMock('@/lib/hooks/useGhostParts', () => ({ useGhostPartsKnown: () => [hat] }));
   const GhostStage = stage();
-  await render(<GhostStage {...props({ appearance: { parts: {} } })} />);
-  expect(screen.getByTestId('ghost-still').props.source).toEqual(GHOSTS.base.picture);
+  await render(<GhostStage {...props({ appearance: { parts: { head: 'top-hat' } } })} />);
+  await act(async () => fireEvent(screen.getByTestId('ghost-stage'), 'layout', { nativeEvent: { layout: { width: 300, height: 400 } } }));
+  const still = screen.getByTestId('ghost-still');
+  // The base fills the live ghost's share of the stage; the hat reaches above it.
+  const size = 400 * (jest.requireActual('../components/ghost/camera') as typeof import('@/components/ghost/camera')).GHOST_SHARE;
+  expect(still.props.style).toEqual(expect.arrayContaining([expect.objectContaining({ width: size, height: size, overflow: 'visible' })]));
+  const top = screen.getByTestId('face-part-top-hat-c51c540b4696.png');
+  expect(top.props.source.uri).toMatch(/\/ghost-parts\/top-hat-c51c540b4696\.png$/);
+  expect(top.props.style.top).toBeLessThan(0);
   await settle();
 });
 

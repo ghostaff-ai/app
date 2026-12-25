@@ -1,4 +1,4 @@
-import { AGENT_JOBS, type AgentGhost, type Department, DEPARTMENT_NAMES } from '@ghostaff/shared';
+import { AGENT_JOBS, type AgentAppearance, type AgentGhost, type Department, DEPARTMENT_NAMES } from '@ghostaff/shared';
 import type { ImageSourcePropType } from 'react-native';
 
 // The ghosts an organisation's agents are drawn as: the ones Álvaro designed
@@ -19,6 +19,15 @@ export const GHOSTS: Record<GhostId, { label: string; job: string; department: D
 };
 
 export const isGhostId = (id: string): id is GhostId => id in GHOSTS;
+
+/** How an agent is drawn: its ghost, dressed when `appearance` says so (components/ghost/AgentFace.tsx). */
+export type GhostLook = { ghost: GhostId; appearance: AgentAppearance | null };
+
+/** An agent's look from its row: an unknown ghost is the plain one, no appearance its own ghost. */
+export const lookOf = (agent: { ghost: string; appearance?: AgentAppearance | null }): GhostLook => ({
+  ghost: isGhostId(agent.ghost) ? agent.ghost : 'base',
+  appearance: agent.appearance ?? null,
+});
 
 /** The ghosts in the order the new-agent screen offers them: the team's five, then the plain one. */
 export const GHOST_ORDER: GhostId[] = ['secretaria', 'incorporacion', 'finanzas', 'redes', 'productor', 'base'];
@@ -73,8 +82,8 @@ export function agentLabel(agent: string): string {
   return a.charAt(0).toUpperCase() + a.slice(1);
 }
 
-/** Who asks a decision, as the app shows them: the agent row it points at, else what `propone` says. */
-export function askerOf(d: { proposedBy: string; agent: { name: string; ghost: string } | null }): { name: string; ghost: GhostId } {
-  if (d.agent) return { name: d.agent.name, ghost: isGhostId(d.agent.ghost) ? d.agent.ghost : 'base' };
-  return { name: agentLabel(d.proposedBy), ghost: ghostFor(d.proposedBy) };
+/** Who asks a decision, as the app shows them: the agent row it points at (dressed as it is), else what `propone` says. */
+export function askerOf(d: { proposedBy: string; agent: { name: string; ghost: string; appearance?: AgentAppearance | null } | null }): { name: string } & GhostLook {
+  if (d.agent) return { name: d.agent.name, ...lookOf(d.agent) };
+  return { name: agentLabel(d.proposedBy), ghost: ghostFor(d.proposedBy), appearance: null };
 }

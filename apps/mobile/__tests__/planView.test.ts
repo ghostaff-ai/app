@@ -120,8 +120,8 @@ describe('who does a task', () => {
   });
 
   it('draws an agent by its row, or by its folder when no agent has it any more', () => {
-    expect(ownerLook({ kind: 'agent', agentId: 'fin', slug: 'finanzas' }, agents, members)).toEqual({ kind: 'agent', name: 'Finanzas', ghost: 'finanzas', agentId: 'fin' });
-    expect(ownerLook({ kind: 'agent', agentId: null, slug: 'ventas-sur' }, agents, members)).toEqual({ kind: 'agent', name: 'Ventas sur', ghost: 'base', agentId: null });
+    expect(ownerLook({ kind: 'agent', agentId: 'fin', slug: 'finanzas' }, agents, members)).toEqual({ kind: 'agent', name: 'Finanzas', ghost: 'finanzas', appearance: null, agentId: 'fin' });
+    expect(ownerLook({ kind: 'agent', agentId: null, slug: 'ventas-sur' }, agents, members)).toEqual({ kind: 'agent', name: 'Ventas sur', ghost: 'base', appearance: null, agentId: null });
     expect(ownerLook({ kind: 'person', userId: 'u2', name: 'Álvaro P.' }, agents, members)).toEqual({ kind: 'person', name: 'Álvaro', userId: 'u2' });
     expect(ownerLook({ kind: 'person', userId: null, name: 'Gestoría' }, agents, members)).toEqual({ kind: 'person', name: 'Gestoría', userId: null });
   });

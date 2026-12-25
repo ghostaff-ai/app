@@ -3,7 +3,7 @@
 -- agent has finished writing; puts one aside for themselves only; and the daily
 -- push leaves an aside card out. Nothing crosses organisations.
 begin;
-select plan(15);
+select plan(16);
 
 insert into auth.users (id, email) values
   ('00000000-0000-0000-0000-00000000000a', 'ana@example.com'),
@@ -16,9 +16,9 @@ insert into public.memberships (org_id, user_id, role, display_name) values
   ('10000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-00000000000a', 'owner', 'Ana'),
   ('10000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-00000000000b', 'member', 'Bea'),
   ('10000000-0000-0000-0000-000000000002', '00000000-0000-0000-0000-00000000000c', 'owner', 'Carla');
-insert into public.agents (id, org_id, name, ghost, department, member_default) values
-  ('20000000-0000-0000-0000-000000000001', '10000000-0000-0000-0000-000000000001', 'Redes', 'redes', 'marketing', 'read'),
-  ('20000000-0000-0000-0000-000000000002', '10000000-0000-0000-0000-000000000001', 'Cuentas', 'finanzas', 'finanzas', 'none');
+insert into public.agents (id, org_id, name, ghost, appearance, department, member_default) values
+  ('20000000-0000-0000-0000-000000000001', '10000000-0000-0000-0000-000000000001', 'Redes', 'redes', '{"parts": {"head": "beret"}}', 'marketing', 'read'),
+  ('20000000-0000-0000-0000-000000000002', '10000000-0000-0000-0000-000000000001', 'Cuentas', 'finanzas', null, 'finanzas', 'none');
 -- Redes' chat, which both see, and Cuentas', which Bea doesn't.
 insert into public.threads (id, org_id, agent_id, title) values
   ('30000000-0000-0000-0000-000000000001', '10000000-0000-0000-0000-000000000001', '20000000-0000-0000-0000-000000000001', 'Redes'),
@@ -64,6 +64,10 @@ select results_eq(
   $$ values ('50000000-0000-0000-0000-000000000005'::uuid, 'Cuentas', 'Pagar la factura', ''),
             ('50000000-0000-0000-0000-000000000001'::uuid, 'Redes', 'Publicar en Instagram', 'texto: Hola') $$,
   'an owner lists the pending cards of finished messages, with their preview; not one being written, decided, or a member''s own');
+select results_eq(
+  $$ select agent_ghost, agent_appearance from public.my_pending_actions('10000000-0000-0000-0000-000000000001') order by label $$,
+  $$ values ('finanzas', null::jsonb), ('redes', '{"parts": {"head": "beret"}}'::jsonb) $$,
+  'each card carries its agent''s ghost and how it is dressed (20261225500000)');
 select lives_ok(
   $$ select public.snooze_action('50000000-0000-0000-0000-000000000001', now() + interval '1 day') $$,
   'she puts it aside until tomorrow');

@@ -29,6 +29,7 @@ import { useIsDesktop } from '@/lib/layout';
 import { useActiveOrg } from '@/lib/org/ActiveOrgContext';
 import { usePush } from '@/lib/push/PushProvider';
 import { supabase } from '@/lib/supabase';
+import { lookOf } from '@/lib/team';
 
 // «Nuevo agente» (agent-builder.md, slice 2): an owner creates an agent by telling the main agent
 // what they want, in their own words. First «¿Qué quieres que haga?»: the box with its mic, and the
@@ -158,7 +159,7 @@ function Drafting({ draftId }: { draftId: string }) {
   }, [threadId, expectReply]);
 
   const main = agents.find(isMainAgent);
-  const ghostOf = useMemo(() => Object.fromEntries(agents.map((a) => [a.id, a.ghost])), [agents]);
+  const ghostOf = useMemo(() => Object.fromEntries(agents.map((a) => [a.id, lookOf(a)])), [agents]);
   const names = useMemo(() => agents.map((a) => a.name), [agents]);
   const owners = useMemo(() => members.filter((m) => m.role === 'owner').map((m) => m.displayName), [members]);
   // Connecting an account the agent will need, right here (connector-in-chat.md).
@@ -195,7 +196,7 @@ function Drafting({ draftId }: { draftId: string }) {
       <MessageView
         message={row.message}
         mine={row.message.authorKind === 'person' && row.message.authorUserId === me}
-        ghost={row.message.authorAgentId ? ghostOf[row.message.authorAgentId] : undefined}
+        look={row.message.authorAgentId ? ghostOf[row.message.authorAgentId] : undefined}
         showAuthor={row.first}
         ticks={ticks}
         unplayed={row.unread}

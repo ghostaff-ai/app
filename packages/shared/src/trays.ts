@@ -4,6 +4,7 @@
 // hold what the app shows; a person's answer is stored at once and written back into the file by the
 // sync, as a decision's is. Pure, no I/O.
 
+import type { AgentAppearance } from './appearance';
 import type { CardMedia } from './media';
 
 /** One of a tray's buttons, in the order the agent wrote them: the first is the yes. */
@@ -49,7 +50,8 @@ export interface Tray {
   id: string;
   orgId: string;
   agentId: string;
-  agent: { name: string; ghost: string } | null;
+  /** Its agent; `appearance` as agents.appearance, read by appearanceFrom. */
+  agent: { name: string; ghost: string; appearance?: AgentAppearance | null } | null;
   /** The file's name without `.yaml`: `radar` for `agentes/comercial/bandejas/radar.yaml`. */
   name: string;
   title: string;

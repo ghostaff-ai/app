@@ -3,7 +3,7 @@ import type { AgentAccess, AgentAutonomy } from '@ghostaff/shared';
 import { agentJob, deleteAgent, listAgentAccess, listAgentAutonomy, listAgentRules, setAgentFillsSpare } from '@ghostaff/shared/services';
 import { router, Stack, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useRef, useState } from 'react';
-import { Image, Pressable, ScrollView, Switch, Text, View } from 'react-native';
+import { Pressable, ScrollView, Switch, Text, View } from 'react-native';
 import { Avatar } from '@/components/chat/Avatar';
 import { Bell, Brain, Clock, Eye, FolderSimple, Lightning, LinkSimple, Plus, Prohibit, SealCheck, Target, User } from '@/components/icons';
 import { Button, ErrorText, ListRow, ListSection, Loading, Notice, RowIcon } from '@/components/ui';
@@ -17,8 +17,8 @@ import { useRoutines } from '@/lib/hooks/useRoutines';
 import { useIsDesktop } from '@/lib/layout';
 import { useActiveOrg } from '@/lib/org/ActiveOrgContext';
 import { supabase } from '@/lib/supabase';
-import { GHOSTS } from '@/lib/team';
 import { helpersOf } from '@/lib/team/filters';
+import { AgentFace } from '@/components/ghost/AgentFace';
 
 // An agent's sheet, the one screen about it, opened by tapping its chat's header (agent-sheet.md,
 // Álvaro 2026-12-12): its ghost and job, then everything about how it is set, each line with
@@ -141,7 +141,7 @@ export default function AjustesDelAgente() {
     <ScrollView className="flex-1 bg-surface" contentContainerClassName="px-5 pb-12">
       <Stack.Screen options={{ title: '' }} />
       <View testID="agent-sheet" className="items-center">
-        <Image source={GHOSTS[agent.ghost].picture} style={{ width: 96, height: 96 }} resizeMode="contain" accessibilityIgnoresInvertColors />
+        <AgentFace ghost={agent.ghost} appearance={agent.appearance} size={96} />
         <Text accessibilityRole="header" className="mt-3 font-display text-title2 text-ink">
           {agent.name}
         </Text>
@@ -230,7 +230,7 @@ export default function AjustesDelAgente() {
             <ListRow
               key={h.id}
               testID={`agent-helper-${h.id}`}
-              leading={<Image source={GHOSTS[h.ghost].picture} style={{ width: 28, height: 28 }} resizeMode="contain" accessibilityIgnoresInvertColors />}
+              leading={<AgentFace ghost={h.ghost} appearance={h.appearance} size={28} />}
               title={h.name}
               subtitle={agentJob(h)}
               chevron

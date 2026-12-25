@@ -1,14 +1,15 @@
 import type { PlanState, PlanTask } from '@ghostaff/shared';
 import type { ReactNode } from 'react';
-import { Image, Pressable, Text, View } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
 import { CaretDown, CaretRight, Icon, Plus } from '@/components/icons';
 import { STATE_TABS } from '@/lib/plan';
 import type { MoveTarget, PlanLane } from '@/lib/planBoard';
-import { GHOSTS, type GhostId } from '@/lib/team';
+import type { GhostLook } from '@/lib/team';
 import { usePalette } from '@/lib/theme';
 import { useDropZone } from './BoardDrag';
 import { ProgressRing } from './ProgressRing';
 import { StateIcon } from './StateIcon';
+import { AgentFace } from '@/components/ghost/AgentFace';
 
 // The board's two views (plan-tab-v2.md, «A — the board»). «Por estado» on a desktop: the three states as
 // columns a card is dragged between. «Por hito»: a block per open milestone, then «Sin hito», each with its
@@ -69,10 +70,10 @@ export function StateColumns({
 }
 
 /** Dirección's line on a milestone, beside her ghost. */
-function Note({ note, ghost, mainName }: { note: string; ghost: GhostId; mainName: string }) {
+function Note({ note, look, mainName }: { note: string; look: GhostLook; mainName: string }) {
   return (
     <View className="max-w-full flex-row items-center gap-1.5 rounded-full bg-mine py-0.5 pl-1 pr-2.5">
-      <Image source={GHOSTS[ghost].picture} style={{ width: 18, height: 18 }} resizeMode="contain" accessibilityLabel={mainName} />
+      <AgentFace ghost={look.ghost} appearance={look.appearance} size={18} accessibilityLabel={mainName} />
       <Text className="shrink text-caption text-ink">{note}</Text>
     </View>
   );
@@ -84,14 +85,14 @@ export function MilestoneLanes({
   folded,
   onFold,
   card,
-  ghost,
+  look,
   mainName,
 }: {
   lanes: readonly PlanLane[];
   folded: readonly string[];
   onFold: (key: string) => void;
   card: (t: PlanTask) => ReactNode;
-  ghost: GhostId;
+  look: GhostLook;
   mainName: string;
 }) {
   return (
@@ -104,13 +105,13 @@ export function MilestoneLanes({
         ))}
       </View>
       {lanes.map((lane) => (
-        <Lane key={lane.key} lane={lane} open={!folded.includes(lane.key)} onFold={() => onFold(lane.key)} card={card} ghost={ghost} mainName={mainName} />
+        <Lane key={lane.key} lane={lane} open={!folded.includes(lane.key)} onFold={() => onFold(lane.key)} card={card} look={look} mainName={mainName} />
       ))}
     </View>
   );
 }
 
-function Lane({ lane, open, onFold, card, ghost, mainName }: { lane: PlanLane; open: boolean; onFold: () => void; card: (t: PlanTask) => ReactNode; ghost: GhostId; mainName: string }) {
+function Lane({ lane, open, onFold, card, look, mainName }: { lane: PlanLane; open: boolean; onFold: () => void; card: (t: PlanTask) => ReactNode; look: GhostLook; mainName: string }) {
   const c = usePalette();
   // The whole block takes a card to its milestone; its columns, to their state too.
   const zone = useDropZone(`lane:${lane.key}`, { milestone: lane.id });
@@ -136,7 +137,7 @@ function Lane({ lane, open, onFold, card, ghost, mainName }: { lane: PlanLane; o
           {lane.title}
         </Text>
         {lane.when ? <Text className="text-footnote text-muted">{lane.when}</Text> : null}
-        {lane.note ? <Note note={lane.note} ghost={ghost} mainName={mainName} /> : null}
+        {lane.note ? <Note note={lane.note} look={look} mainName={mainName} /> : null}
         <Text className="ml-auto text-footnote font-semibold text-ink">{lane.count}</Text>
       </View>
       {open ? (

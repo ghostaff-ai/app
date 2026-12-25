@@ -72,7 +72,7 @@ export function CardBody({
       >
         <View className="flex-row items-center gap-4">
           <View className="items-center" style={{ width: CARD_GHOST_BOX }}>
-            <GlowingGhost ghost={asker.ghost} size={CARD_GHOST_BOX} boxRef={ghostRef} />
+            <GlowingGhost ghost={asker.ghost} appearance={asker.appearance} size={CARD_GHOST_BOX} boxRef={ghostRef} />
             <Text testID="asker-line" numberOfLines={2} className="mt-0.5 text-center text-footnote font-semibold text-ink">
               {asker.name}
             </Text>

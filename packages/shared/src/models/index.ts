@@ -110,6 +110,8 @@ export interface DecisionAgent {
   id: string;
   name: string;
   ghost: string;
+  /** How it is dressed (agents.appearance); null or left out, it is drawn as its ghost. */
+  appearance?: AgentAppearance | null;
 }
 
 export interface Decision {

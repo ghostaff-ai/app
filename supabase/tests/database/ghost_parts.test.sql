@@ -1,7 +1,7 @@
 -- The parts a ghost can wear (ghost-creator.md): one list for everyone, read by anyone signed in and written only by
 -- migrations; each part's model in the public bucket `ghost-parts`, which only the service role writes.
 begin;
-select plan(12);
+select plan(15);
 
 insert into auth.users (id, email) values ('00000000-0000-0000-0000-00000000000a', 'ana@example.com');
 
@@ -30,6 +30,10 @@ select is(
   (select count(*)::int from public.ghost_parts where slot = 'head' and part in ('crown', 'hard-hat', 'top-hat', 'propeller-cap',
     'mortarboard', 'visor', 'lightbulb', 'sprout', 'headset', 'hair-bob', 'hair-curls', 'hair-quiff', 'hair-spiky', 'hair-pigtails')),
   14, 'the head''s second batch, fourteen parts on the head (20261221200000)');
+select results_eq(
+  $$ select part, picture is not null, cardinality(picture_box) from public.ghost_parts where part in ('backpack', 'top-hat') order by part $$,
+  $$ values ('backpack', false, null::int), ('top-hat', true, 4) $$,
+  'each part''s picture and its box, but the backpack''s, which shows nothing from the front (20261225500000)');
 select throws_ok(
   $$ insert into public.ghost_parts (part, slot, name, position, model, model_bytes) values ('tiara', 'head', 'Tiara', 999, 'tiara-0123456789ab.glb', 1) $$,
   '42501', null, 'nor adds a part');
@@ -43,6 +47,12 @@ reset role;
 select throws_ok(
   $$ insert into public.ghost_parts (part, slot, name, position, model, model_bytes) values ('tiara', 'head', 'Tiara', 999, 'beret-0123456789ab.glb', 1) $$,
   '23514', null, 'a part''s model is named after the part');
+select throws_ok(
+  $$ update public.ghost_parts set picture = 'beret-0123456789ab.png' where part = 'bun' $$,
+  '23514', null, 'a part''s picture is named after the part');
+select throws_ok(
+  $$ update public.ghost_parts set picture_box = null where part = 'bun' $$,
+  '23514', null, 'a picture has its box');
 
 select * from finish();
 rollback;
