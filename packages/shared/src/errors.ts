@@ -168,8 +168,21 @@ function describeEngine(code: string, status: number, message: string): Describe
   return said('engine', TEXTS.engine, true);
 }
 
+let shown: ((e: unknown, said: DescribedError) => void) | null = null;
+
+/** Hears every error put into words for a person, as it was thrown: the app's error log (apps/mobile/lib/errorLog.ts). */
+export function onErrorShown(hear: ((e: unknown, said: DescribedError) => void) | null): void {
+  shown = hear;
+}
+
 /** Any thrown error as `{ kind, text, retry }`: what to show, and whether a «Reintentar» makes sense. */
 export function describeError(e: unknown): DescribedError {
+  const described = inWords(e);
+  shown?.(e, described);
+  return described;
+}
+
+function inWords(e: unknown): DescribedError {
   const { name, code, status } = shape(e);
   const message = messageOf(e);
 

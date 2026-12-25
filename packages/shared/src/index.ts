@@ -27,6 +27,7 @@ export * from './collections';
 export * from './plan';
 export * from './orgSecrets';
 export * from './errors';
+export * from './appErrors';
 export * from './agentDrafts';
 export * from './usage';
 export * from './pushSettings';

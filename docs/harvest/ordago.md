@@ -26,7 +26,7 @@ lands, the row's `Where` is the code.
 | AGENTS.md «Pre-push review checklist» | building | AGENTS.md «Before you push» | 2026-11-29 | this commit |
 | docs/decisions/breaking-change-and-hard-wall.md (the rule) | building | AGENTS.md «Breaking changes between the app and the backend» | 2026-11-29 | this commit; the wall itself is filed below |
 | AGENTS.md repo health, testing and incidents rules; docs/incidents/ | building | AGENTS.md «Repo health», rule 7, «Plans»; docs/incidents/ | 2026-11-29 | this commit |
-| docs/decisions/crashlytics-only-crash-reporting.md | filed | docs/plans/ideas/harvest-crash-reporting.md | 2026-11-29 | |
+| docs/decisions/crashlytics-only-crash-reporting.md | done | docs/decisions/app-error-log.md | 2026-11-29 | |
 | docs/ops/product-events.md | filed | docs/plans/ideas/harvest-product-analytics.md | 2026-11-29 | |
 | docs/decisions/hard-wall-replaces-app-tree.md, scripts/set-app-update-config.js, scripts/check-callable-removal.js | filed | docs/plans/ideas/harvest-min-version-wall.md | 2026-11-29 | |
 | docs/decisions/firestore-typed-converters.md, scripts/check-converter-strictness.js | filed | docs/plans/ready/harvest-generated-db-types.md | 2026-11-29 | |

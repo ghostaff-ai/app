@@ -21,6 +21,7 @@ import { type ActionDeps, approveAction, rejectAction, undoAction } from './acti
 import { type AnswersDeps, readAnswers } from './answers';
 import { OUTSIDE_EVENTS_PER_HOUR, type OutsideEventsDeps, queueOutsideEvent } from './outsideEvents';
 import { fireOutsideAviso, MAX_AVISO_BODY, OUTSIDE_AVISOS_PER_HOUR, type OutsideAvisosDeps } from './outsideAvisos';
+import { APP_ERROR_SENDS_PER_HOUR, logAppErrors, MAX_APP_ERRORS_BODY } from './appErrors';
 import { handleLead, LEADS_OVERALL, LEADS_PER_SENDER, type LeadsDeps, MAX_LEAD_BODY } from './leads';
 import { CONNECTORS, isBlockKind, type Limits, PLAN_LIMITS } from '@ghostaff/shared';
 import { readWidgetChange, type WidgetChange } from '@ghostaff/shared/record';
@@ -766,6 +767,13 @@ export function createApp(deps: AppDeps) {
       instagram: channels?.instagram ? { username: channels.instagram.username } : null,
     }),
   );
+
+  // The app's own errors, to the engine's log (appErrors.ts).
+  const errorSends = new NoteLimiter({ max: APP_ERROR_SENDS_PER_HOUR });
+  app.post('/app-errors', bodyLimit({ maxSize: MAX_APP_ERRORS_BODY, onError: (c) => c.json({ error: 'too_big' }, 413) }), async (c) => {
+    if (!errorSends.take(c.get('userId'))) return c.json({ error: 'too_many' }, 429);
+    return c.json({ logged: logAppErrors(c.get('userId'), await c.req.json().catch(() => null)) });
+  });
 
   app.post('/cloud-account', async (c) => {
     const body = await c.req.json().catch(() => ({}));

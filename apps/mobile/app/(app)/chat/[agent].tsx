@@ -24,6 +24,7 @@ import { useCountWidgets } from '@/lib/hooks/useCountWidgets';
 import { useAccountAsks } from '@/lib/hooks/useAccountAsks';
 import { ChatAgentContext } from '@/lib/chatAgent';
 import { useAgents } from '@/lib/hooks/useAgents';
+import { useDeadEnd } from '@/lib/hooks/useErrorLog';
 import { useActionError } from '@/lib/hooks/useActionError';
 import { useGoToMessage } from '@/lib/hooks/useGoToMessage';
 import { useGuideCards } from '@/lib/hooks/useGuideCards';
@@ -341,6 +342,8 @@ export default function Chat() {
     ),
     [me, ghostOf, names, isOwner, decide, undo, asks, guides, waysIn, retryTranscript, routineTitles, questions, canTalk, lastId, quickControls, writingId, stop, itemProps],
   );
+
+  useDeadEnd(!agent && !agentsLoading && !levelsLoading && 'agent not found');
 
   if (!agent && (agentsLoading || levelsLoading)) {
     const shapes = (
