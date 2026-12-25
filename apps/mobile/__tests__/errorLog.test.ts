@@ -22,6 +22,8 @@ const load = (): { log: Log; describeError: (e: unknown) => unknown } => {
 };
 const sent = () => mockReport.mock.calls.flatMap((c) => c[2] as { kind: string; name: string; message: string; path: string; times: number }[]);
 
+// The first load compiles the modules, which on a busy machine takes longer than a test may.
+beforeAll(() => void load(), 60_000);
 beforeEach(async () => {
   jest.useFakeTimers();
   mockReport.mockReset();
