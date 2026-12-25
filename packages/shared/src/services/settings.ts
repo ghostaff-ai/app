@@ -2257,6 +2257,8 @@ export const DATABASE_FUNCTIONS: Record<string, FunctionReach> = {
   move_collection_item: { reach: 'never', why: "an item of an agent's collection is the person's to move, as a tray's item is to answer" },
   search_record_memory: { reach: 'not_a_setting' },
   track_event: { reach: 'not_a_setting' },
+  release_app_build: { reach: 'not_a_setting' },
+  newer_app_build: { reach: 'not_a_setting' },
   usage_actor: { reach: 'not_a_setting' },
   usage_day: { reach: 'not_a_setting' },
   usage_first_day: { reach: 'not_a_setting' },

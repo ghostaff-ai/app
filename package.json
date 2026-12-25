@@ -16,7 +16,7 @@
     "harness:typecheck": "pnpm --filter @ghostaff/harness typecheck",
     "sync:test": "pnpm --filter @ghostaff/sync test",
     "sync:typecheck": "pnpm --filter @ghostaff/sync typecheck",
-    "scripts:test": "bash scripts/metro-port.test.sh && bash scripts/env.test.sh && bash scripts/check-migration-order.test.sh && bash scripts/deploy-engine.test.sh && bash scripts/deploy-runner.test.sh && bash scripts/setup-alerts.test.sh && bash scripts/check-release.test.sh && bash scripts/lib/stack-lock.test.sh && node --test scripts/land-config.test.mjs scripts/check-workflow-injection.test.mjs scripts/beta-build-decision.test.mjs scripts/check-maestro-scroll-then-tap.test.mjs scripts/e2e/smooth-company.test.mjs",
+    "scripts:test": "bash scripts/metro-port.test.sh && bash scripts/env.test.sh && bash scripts/check-migration-order.test.sh && bash scripts/deploy-engine.test.sh && bash scripts/deploy-runner.test.sh && bash scripts/setup-alerts.test.sh && bash scripts/check-release.test.sh && bash scripts/lib/stack-lock.test.sh && node --test scripts/land-config.test.mjs scripts/check-workflow-injection.test.mjs scripts/beta-build-decision.test.mjs scripts/release-app-build.test.mjs scripts/check-maestro-scroll-then-tap.test.mjs scripts/e2e/smooth-company.test.mjs",
     "sync:por-decidir": "pnpm --filter @ghostaff/sync por-decidir",
     "db:start": "supabase start",
     "db:stop": "bash scripts/lib/stack-lock.sh \"db stop\" supabase stop",

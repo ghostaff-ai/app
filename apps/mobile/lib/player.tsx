@@ -125,6 +125,8 @@ function need(): Engine {
 
 /** The app's player: what a bubble, the bar and the full player call. */
 export const player = {
+  /** Whether something plays now. */
+  playing: () => state.playing,
   /** Plays `track`, from where it was left; the same track again goes on. */
   play: (track: Track) => need().play(track),
   /** Has `track` in the player without a sound, where it was left: a push about it was tapped. The one playing goes on. */
