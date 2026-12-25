@@ -77,6 +77,7 @@ import {
   redact,
   reposDir,
   type Report,
+  reportAfter,
   resultOf,
   type RunSpec,
   transcriptSink,
@@ -337,7 +338,7 @@ async function workLeft(
 const yamlNames = (dir: string) => (existsSync(dir) ? readdirSync(dir).filter((f) => f.endsWith('.yaml')) : []);
 
 /**
- * Runs Claude Code, or our own harness when the run has an AI key, as the agent; its exit code (null when killed), its last stream-json line, and what it used.
+ * Runs Claude Code, or our own harness when the run has an AI key, as the agent; its exit code (null when killed), its last stream-json line, what it told people (reportAfter), and what it used.
  * Each line goes, redacted, to the logs and to the run's transcript (`transcriptFile`, root's alone);
  * with `append`, after what an earlier call of the same run wrote there, within the same cap.
  */
@@ -359,7 +360,7 @@ function runClaude(
   input: string,
   append = false,
   onLine: (line: string) => void = () => {},
-): Promise<{ code: number | null; last: string; used: Used | null; rateLimit?: unknown; sessionId: string | null }> {
+): Promise<{ code: number | null; last: string; told: string | null; used: Used | null; rateLimit?: unknown; sessionId: string | null }> {
   return new Promise((resolve, reject) => {
     const written = append && existsSync(transcriptFile) ? statSync(transcriptFile).size : 0;
     const fd = openSync(transcriptFile, append ? 'a' : 'w', 0o600);
@@ -373,6 +374,7 @@ function runClaude(
       stdio: ['pipe', 'pipe', 'inherit'],
     });
     let last = '';
+    let told: string | null = null;
     let sessionId: string | null = null;
     let used: Used | null = null;
     const limits: { rateLimit?: unknown } = {};
@@ -383,6 +385,7 @@ function runClaude(
     createInterface({ input: child.stdout }).on('line', (line) => {
       if (!line.trim()) return;
       last = line;
+      told = reportAfter(told, line);
       onLine(line);
       sessionId = sessionId ?? sessionIdOf(line);
       used = usedTogether(used, usedBy(line));
@@ -394,7 +397,7 @@ function runClaude(
     child.on('close', (code) => {
       sink.end(redact(last, secrets));
       closeSync(fd);
-      resolve({ code, last, used, ...limits, sessionId });
+      resolve({ code, last, told, used, ...limits, sessionId });
     });
     child.stdin.end(input);
   });
@@ -687,7 +690,7 @@ async function main(): Promise<number> {
       usedBefore = null;
       ran = await claude(claudeArgs(spec, mcpConfigPath, mcpServers), spec.prompt + resumeNote + missedFiles);
     }
-    const { code, last, rateLimit } = ran;
+    const { code, last, told, rateLimit } = ran;
     let used = ran.used;
     const result = resultOf(last);
     const ok = code === 0 && result.ok;
@@ -720,7 +723,7 @@ async function main(): Promise<number> {
       spec.slug,
       secrets,
     );
-    const said = ok ? result.text : failureText(code, result.text);
+    const said = ok ? told : failureText(code, result.text);
     const missed = await sendOutbox(ids.home, ids.uid).catch((e) => `No he podido leer ~/outbox/ (${crashText(e, secrets)}).`);
     // Stopped by its account, at a limit or a key out of credit: what it had goes to the engine, which pauses the run
     // or moves it to another account (resume.ts).
@@ -785,7 +788,7 @@ async function main(): Promise<number> {
       pushedCode: left.code,
       // Said only when an audio didn't go out or the record wasn't pushed; a «SIN NOVEDAD» with it stops being one.
       text: withNotes(said, notes),
-      noteworthy: !ok || noteworthy(result.text) || opened.length > 0 || notes.length > 0,
+      noteworthy: !ok || noteworthy(told) || opened.length > 0 || notes.length > 0,
       decisions: opened,
       ...(usedNow ? { usage: asUsage(usedNow) } : {}),
       ...(webUsed ? { web: { model: webUsed.model, searches: webUsed.searches, usage: asUsage(webUsed.tokens) } } : {}),
