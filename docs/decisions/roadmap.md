@@ -1,6 +1,6 @@
 # Plan: milestones that group tasks, filled from what people say, done by people and agents
 
-**Summary:** Milestones and tasks are files in the record's plan/; Dirección proposes new ones from what people say, people accept, work already under way is registered without a yes, and an agent given a task takes it up.
+**Summary:** Milestones and tasks are files in the record's plan/. Dirección proposes, people accept; work already under way needs no yes; an agent given a task takes it up.
 **Binds:** packages/shared/src/plan.ts, apps/engine/src/plan.ts, apps/engine/src/planWakes.ts, apps/engine/src/generalPlan.ts, apps/engine/src/codePlans.ts, apps/engine/src/codePlanMirror.ts, apps/mobile/app/(app)/plan/**
 
 ## Decisions (Jaime, 2026-12-18)
