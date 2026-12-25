@@ -93,9 +93,9 @@ export interface CodeEvidenceStore {
 export const FIRST_WALK_DAYS = 30;
 export const WALK_MAX = 500;
 /**
- * How many commits a tick reads whole and stores at most: a long walk is stored over several ticks, so a commit that
- * can't be read costs one batch again, never the whole walk, out of the installation's calls (5,000 an hour, shared
- * with its agents).
+ * How many commits a tick reads whole and stores at most: a long walk is stored over several ticks, which spreads its
+ * calls out of the installation's (5,000 an hour, shared with its agents). Those read before a commit that can't be
+ * are stored, so none of them is read again.
  */
 export const COMMITS_PER_TICK = 100;
 /**
