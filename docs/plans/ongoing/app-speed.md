@@ -2,7 +2,7 @@
 
 **Priority:** high — Álvaro (2026-12-18): «the app feels slow in many points … the chat messages take too much time to load»
 **Gate:** none — technical; agents decide
-**Next:** a few days after the programmes are kept too (2026-12-23), read `screen_waited` for Decisiones again and retire this plan. Read on 2026-12-22: 15 of Decisiones' 67 waits since 2026-12-18 took over a second, 13 of a chat's 132 and 7 of General's 127. Decisiones waited because its trays and programmes were read from scratch on every visit; both are kept now, and it waits for the decisions and the trays only when it has nothing to show
+**Next:** land the web's half of step 8 (ghostaff-ai/web, `perf/web-build-finish-call`, reviewed), then from 2026-12-28 make the beta readings listed there and retire this plan
 
 ## What was measured (2026-12-18)
 
@@ -53,8 +53,8 @@ starts empty and reads everything again, on every visit.
    without a profile or organisation yet) it still waits, and a failed refresh leaves what was kept on screen. The
    decisions (the deck, with what was put aside, and Registro), the trays, Escuchar's programmes, routines and the
    memory screens moved onto the cache. Left out on purpose: who is at work (it changes by the minute) and the waiting counts (a nicety).
-5. **Later, if step 3 shows it:** `follows_thread`'s mention check still reads every message of a chat a person
-   never opened (99 ms above); a column kept by the writing functions would make it a lookup.
+5. **The follow check (2026-12-24, #494).** `follows_thread` read every message of a chat a person never opened, for a
+   `following` column in the chat list that no screen used. The column is gone; notifications still ask the function.
 6. **The slow launches (2026-12-23).** From 2026-12-18 to 23, 13 of beta's 116 `app_opened` took over 3 s. Ten of
    them are two accounts of «Prueba Salida», a company made that day to try leaving a space, slow on every one of
    their launches; what they ran on isn't recorded, so why isn't known. Of the other three, one was a first
@@ -77,3 +77,77 @@ starts empty and reads everything again, on every visit.
    then. They time the wait as `Loading` does, so `screen_waited` means what it did. Decisiones draws the shape of
    «Nada que decidir», what a wait there most often ends in: kept cards and trays show without waiting. Other
    screens keep the spinner.
+8. **Twenty-six pieces at once (2026-12-24, approved by Álvaro).** No «after» here is from a phone or from
+   beta: they come from local stacks, simulations and tests, before landing, on a busy machine and mostly on the web.
+
+   | What | Before | After |
+   |---|---|---|
+   | **Chats** | | |
+   | A covered 700-message chat on the web: messages still drawn; memory after six chats (#505, `@legendapp/list` 3.10.0) | 700; 308–387 MB | 11; 73–78 MB |
+   | A long chat opening on the Android emulator, JavaScript time (#509: reads 300 messages, lists the latest 40) | 630 ms | 435 ms |
+   | First opening of a chat, first message drawn (#504) | 424 ms | 257 ms |
+   | Messages asked for: opening a chat; after one send (#493) | 900; 1,800 | 380; 240 |
+   | React time per word of a growing 4,020-character reply (ce9fbf3a) | 8.5 ms | 2.0–4.6 ms |
+   | The agent's page behind its chat: reads on opening; decision cards drawn (#499) | 57; 588 | 38; 84 |
+   | **Screens** | | |
+   | A plan task's change shows, with the engine held 5.8 s (#496) | 5.9 s | 3–7 ms |
+   | A decision's question, on later visits (#506; Registro, memory, Archivos and Preguntas no longer wait then) | 133–201 ms | 18–51 ms |
+   | An agent's sheet, first visit: last moment of the spinner (#495) | 423 ms | none |
+   | A face, after the first text on reopening (#498) | 416–441 ms | 26–58 ms |
+   | An equal answer read again: messages redrawn, of 20 (#502) | 20 | 0 |
+   | First visit on the web: Empresa; a chat (ab16a5f4) | 344; 375 ms | 74; 105 ms |
+   | Opening a chat from Equipo, requests (564216ba) | 57 | 50 |
+   | A 12 MP photo attached on the web; ten of them (#490) | 1.3–1.8 s; 13.7 s | 0.2–0.3 s; about 2 s |
+   | Launch: reads of the saved session; last request after the first draw, simulated (#489) | 37; 297 ms | 5; 174 ms |
+   | The web's fonts on a reload, emulated 4G (ghostaff-ai/web#19, live) | 420 ms | 167 ms |
+   | **Behind them** | | |
+   | Chat list; one folder of Cerebro, database time (#494) | 72; 115 ms | 6; 2 ms |
+   | From a message to asking the model, 40 ms added per call (#503) | 1,048 ms | 404 ms |
+   | A plan change, calls in a row: GitHub; Forgejo (#501) | 20.6; 18.1 | 13.5; 11.1 |
+   | Record sync of seven organisations, fake host (#487) | 28 s | 4.5 s |
+   | From answering a decision to its agent being woken (#507; beta before, local after) | 161 s median | 33–41 s |
+   | A new cover, 1400×1400 (#492: JPEG for photos and illustrations, PNG for text, logos and transparency) | 2.7–3.0 MB | 0.26–0.48 MB |
+
+   Also landed: a person's message in General is pushed at once, not at the 5-minute round (#488; 134 s median on beta
+   before); a deploy that leaves the runner unchanged doesn't replace its image, 16 of the last 40 replayed (#491);
+   and opening the app from another space's notification no longer jumps back to the old space (#486).
+   Undoing an answered decision now ends 30 seconds after answering.
+
+   **Not landed:**
+   - *The web's packages in a file of their own* (#497 is in, but does nothing until ghostaff-ai/web calls it). A first
+     visit after a deploy would download 244 KB of JavaScript instead of 744. The call waited for a green `develop`
+     that has #497, which exists since 2026-12-25 (2a26491e).
+   - *Holding the opening picture until the first screen is ready.* On Android it changed nothing: `expo-splash-screen` has
+     no options in `app.config.ts`, so the native side isn't connected and JavaScript can't hold the picture. It needs
+     a new build and a choice of picture, background and dark mode, which is a founder's. The JavaScript half is a
+     local commit (32ac7081, `perf/splash-until-ready`).
+   - *Reading only 40 messages* (193 KB to 26 KB a read): on a slow network, scrolling up stopped at message 40.
+
+   **Declined with the approval:**
+   - *Picked photos shown while they are prepared*: not yet. #490 may leave no wait worth it, and it adds care around
+     sending, removing or changing chat meanwhile. Only if ten photos on a phone still wait over half a second.
+   - *«Nada que decidir» at launch from what was last read*: it could say there is nothing and then bring a card. It
+     waits for the server once per launch and person, and no longer on every return (#506).
+
+   **To read on beta, from 2026-12-28:**
+   - `screen_waited` over `screen_viewed` for Decisiones, General and a chat, and `app_opened`. On 2026-12-22, over a second:
+     15 of 67 waits in Decisiones, 7 of 127 in General and 13 of 132 in a chat. The people of «Quién lo ve»
+     and «Responde ante» still count as waits.
+   - `push_outbox`, created to sent, for people's messages in General (134 s median, 264 s p90 before).
+   - An answered decision to its agent woken (161 s and 298 s before; about 45 s expected).
+   - A person's message stored to the reply's row (1,185 ms median before).
+   - Median time of the plan's `PATCH` (5.8 s before), `/records/sync` (14–15 s) and `/cron` (about 60 s). The tick may
+     now make 24 reads at once of our record store, which wasn't load-tested.
+   - After a deploy that says «Already on this image: left alone», the next run's created to started (73 s and 93 s
+     after a new image, 16–28 s otherwise).
+   - After the first JPEG an agent generates, the log line `engine.images.jpeg.refused`.
+
+   **Found on the way, still to fix:**
+   - `fetchShared` (`apps/mobile/lib/cache.ts`) keeps an answer under whoever is signed in when it arrives, so a read
+     running across a sign-out and a sign-in can be kept under the second person's name.
+   - `scripts/lib/stack-lock.sh` takes another lock file when `XDG_RUNTIME_DIR` is unset, so two sessions don't exclude
+     each other. An emulator was killed mid-run by it.
+   - Before `private` (#494) reaches production, check its API doesn't expose that schema
+     ([environments.md](environments.md)).
+   - `lib/guidePhoto.ts` still draws a photo twice, as `lib/attach.ts` did. Deleting messages still scans `agent_runs`
+     and `decisions.origin_message`. The desktop sidebar reads the decisions on every move.
