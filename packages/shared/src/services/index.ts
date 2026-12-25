@@ -2532,9 +2532,19 @@ export function subscribeToReactions(
   return channel.stop;
 }
 
-export async function markThreadRead(client: SupabaseClient, threadId: string): Promise<void> {
-  const { error } = await client.rpc('mark_thread_read', { target_thread: threadId });
+/**
+ * Marks the chat read up to now. True when a push of it may be on another phone of the person's: `sendPushes` then
+ * takes it away at once. `device` is this phone's own token, null on the web.
+ */
+export async function markThreadRead(client: SupabaseClient, threadId: string, device: string | null): Promise<boolean> {
+  const { data, error } = await client.rpc('mark_thread_read', { target_thread: threadId, on_device: device });
   if (error) throw error;
+  return data === true;
+}
+
+/** Has the engine send the pushes that wait, instead of on its next round. */
+export async function sendPushes(engine: EngineAccess): Promise<void> {
+  await callEngine(engine, 'POST', '/pushes', {});
 }
 
 /** When the signed-in person last read the chat; null if never. Read before marking it, it is where «sin leer» begins. */
@@ -3826,6 +3836,8 @@ export interface DeviceRegistration {
   bundleId: string;
   /** IANA name (`Europe/Madrid`): the daily push goes out at the person's hour in it (09:00 unless they chose another). */
   timeZone: string;
+  /** This app takes a read chat's push away when told; one that can't is never sent a `clear`. */
+  clears: boolean;
 }
 
 /** This phone receives the signed-in person's pushes (a token another person held moves to them). */
@@ -3836,6 +3848,7 @@ export async function registerDevice(client: SupabaseClient, d: DeviceRegistrati
     apns_environment: d.apnsEnvironment,
     bundle_id: d.bundleId,
     time_zone: d.timeZone,
+    clears: d.clears,
   });
   if (error) throw error;
 }

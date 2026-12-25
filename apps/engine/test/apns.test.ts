@@ -12,7 +12,7 @@ const creds = {
   privateKey: privateKey.export({ type: 'pkcs8', format: 'pem' }).toString(),
 };
 
-const device: Device = { token: 'tok-1', platform: 'ios', apnsEnvironment: 'production', bundleId: 'app.ghostaff' };
+const device: Device = { token: 'tok-1', platform: 'ios', apnsEnvironment: 'production', bundleId: 'app.ghostaff', clears: true };
 const push: Push = { title: 'Ana', body: 'Tienes una decisión', data: { thread: 't1' }, collapseId: null };
 
 type Call = { host: string; path: string; headers: Record<string, string>; body: string };
@@ -61,6 +61,14 @@ describe('APNs provider token', () => {
 });
 
 describe('APNs request', () => {
+  it('a silent one goes as Apple asks: background, priority 5, and nothing to show', async () => {
+    const { request, calls } = fakeRequest();
+    await apnsTransport(creds, { request }).send(device, { title: '', body: '', data: { kind: 'clear', thread: 't1' }, collapseId: 't1', silent: true });
+    expect(calls[0]!.headers).toMatchObject({ 'apns-push-type': 'background', 'apns-priority': '5' });
+    expect(calls[0]!.headers).not.toHaveProperty('apns-collapse-id');
+    expect(JSON.parse(calls[0]!.body)).toEqual({ aps: { 'content-available': 1 }, kind: 'clear', thread: 't1' });
+  });
+
   it('goes to the production host with the push headers and no collapse id by default', async () => {
     const { request, calls } = fakeRequest();
     await apnsTransport(creds, { request }).send(device, push);

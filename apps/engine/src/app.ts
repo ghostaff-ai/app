@@ -775,6 +775,13 @@ export function createApp(deps: AppDeps) {
     return c.json({ logged: logAppErrors(c.get('userId'), await c.req.json().catch(() => null)) });
   });
 
+  // Sends what waits in the outbox now, the caller's or not: the app asks after reading a chat whose push may be on another
+  // phone of the person's (mark_thread_read). The answer waits for them (`pushes.request`, above).
+  app.post('/pushes', (c) => {
+    pushes?.poke();
+    return c.json({ ok: true });
+  });
+
   app.post('/cloud-account', async (c) => {
     const body = await c.req.json().catch(() => ({}));
     const { orgId, agentId } = body as { orgId?: unknown; agentId?: unknown };

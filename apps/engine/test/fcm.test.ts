@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { fcmTransport } from '../src/push/fcm';
 import type { Device, Push } from '../src/push/transport';
 
-const device: Device = { token: 'tok-a', platform: 'android', apnsEnvironment: null, bundleId: 'app.ghostaff' };
+const device: Device = { token: 'tok-a', platform: 'android', apnsEnvironment: null, bundleId: 'app.ghostaff', clears: true };
 const push: Push = { title: 'Ana', body: 'Tienes una decisión', data: { kind: 'reply', orgId: 'org-1', route: '/chat/a1' }, collapseId: 'c1' };
 
 function transportAnswering(status: number, json: unknown = {}) {
@@ -39,6 +39,13 @@ describe('FCM transport', () => {
     const android = (calls[0]!.body as { message: { android: { notification: object } } }).message.android;
     expect(android).not.toHaveProperty('collapse_key');
     expect(android.notification).toEqual({ channel_id: 'default', tag: '|/decisiones|' });
+  });
+
+  it('a silent one carries only data, so Android draws nothing, and folds with the pushes of its chat', async () => {
+    const { transport, calls } = transportAnswering(200);
+    const data = { kind: 'clear', thread: 'c1', sentAt: '1' };
+    await transport.send(device, { title: '', body: '', data, collapseId: 'c1', silent: true });
+    expect((calls[0]!.body as { message: object }).message).toEqual({ token: 'tok-a', data, android: { priority: 'normal', collapse_key: 'c1' } });
   });
 
   it('maps failures to a verdict', async () => {

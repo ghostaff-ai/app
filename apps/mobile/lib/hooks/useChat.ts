@@ -22,7 +22,6 @@ import {
   listMessages,
   listMessagesBackTo,
   listThreads,
-  markThreadRead,
   myAgentLevels,
   myReadMark,
   readByAllUntil,
@@ -42,6 +41,7 @@ import { connection } from '../connection';
 import { onReplyFailed, REPLY_FAILED } from '../replyFailures';
 import { type Destination, enqueueFiles, enqueueNote, enqueueWords, knowAgentChat, localUriOf, onStored, type QueuedItem, queuedItems, subscribeToQueue } from '../sendQueue';
 import { onForget, peekCache, readCache, useCached, writeCache } from '../cache';
+import { markChatRead } from '../push/markRead';
 import { supabase } from '../supabase';
 import { useEngine } from './useConnections';
 import type { RecordedNote } from './useVoiceNote';
@@ -808,6 +808,7 @@ function useReadByAll(threadId: string | null, count: number, focused: boolean) 
  * and may be read (it loaded); `now()` marks it if it is seen.
  */
 function useMarkReadWhileSeen(threadId: string | null, hidden: boolean) {
+  const engine = useEngine();
   const focused = useRef(false);
   const found = useRef(false);
   /** The same, as state: what else runs only while the chat is on screen (read ticks). */
@@ -816,7 +817,7 @@ function useMarkReadWhileSeen(threadId: string | null, hidden: boolean) {
   const api = useMemo(() => {
     const now = () => {
       if (!threadId || !found.current || !focused.current || AppState.currentState !== 'active') return;
-      void markThreadRead(supabase, threadId).catch(() => {});
+      void markChatRead(engine, threadId);
     };
     return {
       now,
@@ -829,7 +830,7 @@ function useMarkReadWhileSeen(threadId: string | null, hidden: boolean) {
         now();
       },
     };
-  }, [threadId]);
+  }, [threadId, engine]);
 
   // A new thread hasn't loaded yet.
   useEffect(() => {

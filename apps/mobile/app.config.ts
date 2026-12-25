@@ -214,6 +214,8 @@ const config: ExpoConfig = {
       'expo-notifications',
       {
         defaultChannel: 'default',
+        // Lets a silent push wake the iPhone app to take a read chat's push away (pushClient.ts, clearReadPushes).
+        enableBackgroundRemoteNotifications: true,
         // Android draws the status-bar icon from its alpha alone, so the full-colour app icon showed as a
         // white blob. This is the ghost as a white silhouette (assets/icon/render.py says how it is made);
         // `color` fills the circle behind it in the pulled-down notification.
