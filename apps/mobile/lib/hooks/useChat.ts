@@ -323,6 +323,20 @@ export function useThread(threadId: string | null, reachBack?: string, hidden = 
   const held = useRef<{ ms: ChatMessage[]; start: number; more: boolean } | null>(null);
   /** Messages may be missing in the middle of the ones on screen, until they are read again: not kept like that. */
   const mayLack = useRef(false);
+  /** The oldest message loaded by going back to one before the database had answered: all since it is on screen. */
+  const wentBack = useRef<string | null>(null);
+  /** Reads of older messages on their way, and what changed meanwhile in ones not in the list: the read may bring them as they were. */
+  const reading = useRef({ reads: 0, changed: new Map<string, ChatMessage>() });
+  const whileReading = useCallback(async <T,>(read: (asNow: (ms: ChatMessage[]) => ChatMessage[]) => Promise<T>): Promise<T> => {
+    const r = reading.current;
+    r.reads++;
+    try {
+      return await read((ms) => merge(ms.flatMap((m) => r.changed.get(m.id) ?? []), ms));
+    } finally {
+      if (--r.reads === 0) r.changed.clear();
+    }
+  }, []);
+  const [pinnedOlder, setPinnedOlder] = useState<ChatMessage | null>(null);
 
   // Another chat: nothing of the one before, not even for a frame. The message that opened this one stays.
   const [shownFor, setShownFor] = useState(threadId);
@@ -355,6 +369,7 @@ export function useThread(threadId: string | null, reachBack?: string, hidden = 
     let first = true;
     mayLack.current = false;
     held.current = null;
+    wentBack.current = null;
     // What the phone kept of this chat, shown until the database answers; then whatever of it is gone by that answer goes.
     let kept = new Set<string>();
     const show = (ms: ChatMessage[] | undefined, h: ThreadHead | undefined) => {
@@ -380,7 +395,7 @@ export function useThread(threadId: string | null, reachBack?: string, hidden = 
     };
     /**
      * Where, in the first page, the list begins: at its latest, or further back for the ones the phone kept to stay, for
-     * «N mensajes sin leer» to count them all, or for the message the chat goes to.
+     * «N mensajes sin leer» to count them all, for a reply still being written, or for the message the chat goes or went to.
      */
     const listFrom = (ms: ChatMessage[], readUntil: string | null): number => {
       const latestFrom = Math.max(0, ms.length - KEPT_MESSAGES);
@@ -389,7 +404,14 @@ export function useThread(threadId: string | null, reachBack?: string, hidden = 
       const shown = ms.findIndex((m) => onScreen.has(m.id));
       const near = shown >= 0 && shown >= latestFrom - KEPT_MESSAGES ? shown : latestFrom;
       const unread = readUntil ? ms.findIndex((m) => writtenAt(m) > Date.parse(readUntil)) : -1;
-      return Math.min(latestFrom, near, unread < 0 ? latestFrom : unread);
+      const working = ms.findIndex((m) => m.authorKind === 'agent' && m.state === 'working');
+      return Math.min(latestFrom, near, ...[unread, working, wentTo(ms)].filter((i) => i >= 0));
+    };
+    /** Where, in the first page, what was gone back to begins: at its start when it is further back, with no gap. -1 when it isn't so. */
+    const wentTo = (ms: ChatMessage[]): number => {
+      if (!wentBack.current) return -1;
+      const at = ms.findIndex((m) => m.id === wentBack.current);
+      return at < 0 && ms[0] && messagesNow.current.some((m) => m.id === ms[0]!.id) ? 0 : at;
     };
     /** All since the oldest it has, however many were missed; of a chat read far back, since the last page of it. */
     const back = async (): Promise<Read> => {
@@ -420,11 +442,17 @@ export function useThread(threadId: string | null, reachBack?: string, hidden = 
           if (first) {
             const from = listFrom(ms, m ?? null);
             show = ms.slice(from);
-            held.current = from > 0 ? { ms: ms.slice(0, from), start: writtenAt(ms[from]!), more: !!more } : null;
+            const waiting = ms.slice(0, from);
+            const waits = new Set(waiting.map((x) => x.id));
+            // One of these may have changed live before this answer.
+            held.current = from > 0 ? { ms: merge(messagesNow.current.filter((x) => waits.has(x.id)), waiting), start: writtenAt(ms[from]!), more: !!more } : null;
             setHasOlder(from > 0 || !!more);
-            // What the phone kept and isn't among these is gone, or waits with the older ones.
+            // What the phone kept and isn't among these is gone, or waits with the older ones. So does one from before
+            // them that changed live, alone; not all those since a message gone back to.
             const read = new Set(show.map((x) => x.id));
-            const stays = (x: ChatMessage) => !kept.has(x.id) || read.has(x.id);
+            const start = show[0] ? writtenAt(show[0]) : -Infinity;
+            const further = wentTo(ms) === 0;
+            const stays = (x: ChatMessage) => read.has(x.id) || (writtenAt(x) < start ? further : !kept.has(x.id));
             setMessages((live) => merge(show, live.every(stays) ? live : live.filter(stays)));
           } else if (joins) {
             const waiting = held.current;
@@ -434,6 +462,7 @@ export function useThread(threadId: string | null, reachBack?: string, hidden = 
               show = ms.filter((x) => !waits(x));
               held.current = { ...waiting, ms: merge(ms.filter(waits), waiting.ms) };
             }
+            setPinnedOlder((p) => (p ? (merge(ms.filter((x) => x.id === p.id), [p])[0] ?? p) : p));
             setMessages((live) => merge(show, live));
           } else {
             // The oldest it had is gone, so some may be missing before these: from these on.
@@ -483,10 +512,16 @@ export function useThread(threadId: string | null, reachBack?: string, hidden = 
         if (!alive) return;
         const shown = messagesNow.current.some((x) => x.id === m.id);
         const oldest = messagesNow.current[0];
+        setPinnedOlder((p) => (p?.id === m.id ? addMessage([p], m)[0]! : p));
         if (!shown && hasOlderNow.current && oldest && writtenAt(m) < writtenAt(oldest)) {
           // A change to one not in the list yet: alone, it would leave a gap after it. It waits there, or comes with its page.
           const waits = held.current;
-          held.current = waits?.ms.some((x) => x.id === m.id) ? { ...waits, ms: addMessage(waits.ms, m) } : null;
+          if (waits?.ms.some((x) => x.id === m.id)) held.current = { ...waits, ms: addMessage(waits.ms, m) };
+          else if (waits?.ms[0] && writtenAt(m) < writtenAt(waits.ms[0])) held.current = { ...waits, more: true };
+          else held.current = null;
+          if (reading.current.reads > 0) reading.current.changed.set(m.id, m);
+          // Its page may be going in the list right now.
+          setMessages((list) => (list.some((x) => x.id === m.id) ? addMessage(list, m) : list));
           return;
         }
         if (m.importKey && !shown) return imported(m);
@@ -551,20 +586,24 @@ export function useThread(threadId: string | null, reachBack?: string, hidden = 
       if (have.some((m) => m.id === messageId)) return true;
       if (!threadId) return false;
       if (held.current?.ms.some((m) => m.id === messageId)) return showHeld();
-      const older = await listMessagesBackTo(supabase, threadId, messageId, have[0]?.createdAt ?? null);
-      // Another chat opened meanwhile: these aren't its messages.
-      const target = older?.find((m) => m.id === messageId);
-      if (threadNow.current !== threadId || !older || !target) return false;
-      const above = await listMessages(supabase, threadId, ABOVE_TARGET, target.createdAt);
-      if (threadNow.current !== threadId) return false;
-      // What was the oldest is gone, dropped as the database first answered: read up to the one that is now.
-      if (have[0] && !messagesNow.current.some((m) => m.id === have[0]!.id)) return reach(messageId);
-      held.current = null;
-      setMessages((live) => merge([...above, ...older], live));
-      if (above.length < ABOVE_TARGET) setHasOlder(false);
-      return true;
+      return whileReading(async (asNow) => {
+        const older = await listMessagesBackTo(supabase, threadId, messageId, have[0]?.createdAt ?? null);
+        // Another chat opened meanwhile: these aren't its messages.
+        const target = older?.find((m) => m.id === messageId);
+        if (threadNow.current !== threadId || !older || !target) return false;
+        const above = await listMessages(supabase, threadId, ABOVE_TARGET, target.createdAt);
+        if (threadNow.current !== threadId) return false;
+        // What was the oldest is gone, dropped as the database first answered: read up to the one that is now.
+        if (have[0] && !messagesNow.current.some((m) => m.id === have[0]!.id)) return reach(messageId);
+        held.current = null;
+        const back = asNow(merge(above, older));
+        wentBack.current = back[0]!.id;
+        setMessages((live) => merge(back, live));
+        if (above.length < ABOVE_TARGET) setHasOlder(false);
+        return true;
+      });
     },
-    [threadId, showHeld],
+    [threadId, showHeld, whileReading],
   );
 
   // Back to `reachBack` once the latest messages are in: what the phone kept may go as they come.
@@ -579,7 +618,6 @@ export function useThread(threadId: string | null, reachBack?: string, hidden = 
   }, [reach, reachBack, loaded]);
 
   // The pinned message, when it is older than the ones loaded: its bar shows it without loading the chat back to it.
-  const [pinnedOlder, setPinnedOlder] = useState<ChatMessage | null>(null);
   const pinned = head?.pinnedMessage ?? null;
   const pinnedAway = fresh === threadId && !!pinned && !messages.some((m) => m.id === pinned) ? pinned : null;
   useEffect(() => {
@@ -606,18 +644,19 @@ export function useThread(threadId: string | null, reachBack?: string, hidden = 
     if (!threadId || !oldest || loadingOlder.current) return;
     if (showHeld()) return;
     loadingOlder.current = true;
-    listMessages(supabase, threadId, CHAT_PAGE, oldest.createdAt)
-      .then((older) => {
-        // Another chat opened meanwhile: these aren't its messages.
-        if (messagesNow.current[0]?.threadId !== threadId) return;
-        setMessages((live) => merge(older, live));
-        setHasOlder(older.length >= CHAT_PAGE);
-      })
+    whileReading(async (asNow) => {
+      const older = await listMessages(supabase, threadId, CHAT_PAGE, oldest.createdAt);
+      // Another chat opened meanwhile, or this one begins elsewhere now: these don't go before what it shows.
+      if (!messagesNow.current.some((m) => m.id === oldest.id)) return;
+      const page = asNow(older);
+      setMessages((live) => merge(page, live));
+      setHasOlder(older.length >= CHAT_PAGE);
+    })
       .catch((e: unknown) => setError(describeError(e).text))
       .finally(() => {
         loadingOlder.current = false;
       });
-  }, [threadId, showHeld]);
+  }, [threadId, showHeld, whileReading]);
 
   // A reply asked for from a card's screen that never started (writeAboutCard.ts) shows here, where it was awaited.
   useEffect(() => (threadId ? onReplyFailed(threadId, setError) : undefined), [threadId]);

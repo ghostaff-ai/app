@@ -32,6 +32,7 @@ const mockList = jest.fn(async (what: number | string = 300): Promise<ChatMessag
   const from = mockStored.findIndex((m) => `since ${m.id}` === what);
   return from < 0 ? null : structuredClone(mockStored.slice(from));
 });
+const mockBefore = jest.fn(async (page: ChatMessage[]) => page);
 let mockArrives: (m: ChatMessage) => void = () => {};
 let mockLive: () => void = () => {};
 let mockTrouble: () => void = () => {};
@@ -43,7 +44,7 @@ jest.mock('expo-router', () => ({ useFocusEffect: () => {} }));
 jest.mock('@ghostaff/shared/services', () => require('@/test/fakeServices').fakeServices({
   getThread: async () => ({ id: 't1', agentId: 'a1' }),
   // The page before the oldest on screen isn't read again: apart.
-  listMessages: async (_c: unknown, _t: string, limit = 300, before: string | null = null) => (before ? mockStored.filter((m) => m.createdAt <= before).slice(-limit) : mockList(limit)),
+  listMessages: async (_c: unknown, _t: string, limit = 300, before: string | null = null) => (before ? mockBefore(mockStored.filter((m) => m.createdAt <= before).slice(-limit)) : mockList(limit)),
   listMessagesBackTo: (_c: unknown, _t: string, id: string) => mockList(`since ${id}`),
   markThreadRead: async () => {},
   myReadMark: async () => null,
@@ -334,6 +335,20 @@ describe('how much a chat reads again', () => {
     expect(asked()).toEqual(['since n0', 300]);
     expect(ids(result.current.messages)).toEqual(ids(range(200, 500)));
     expect(result.current.loadOlder).toBeDefined();
+  });
+
+  it('and drops the page asked for before that one, which would leave a gap', async () => {
+    mockStored = range(0, 700);
+    const { result } = await open();
+    await act(async () => result.current.loadOlder!());
+    let answer!: () => void;
+    mockBefore.mockImplementationOnce((page) => new Promise((r) => (answer = () => r(page))));
+    await act(async () => result.current.loadOlder!());
+    await act(async () => mockTrouble());
+    mockStored = range(0, 1200).filter((m) => m.id !== 'n400');
+    await act(async () => mockLive());
+    await act(async () => answer());
+    expect(ids(result.current.messages)).toEqual(ids(range(900, 1200)));
   });
 
   it('of a chat read far back, no more than its last page', async () => {

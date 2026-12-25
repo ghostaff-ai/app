@@ -785,6 +785,17 @@ describe('an app password pasted in the box (mail-from-direccion.md)', () => {
     expect(screen.getByTestId('password-note').props.children).toMatch(/pídeselo a Dirección/);
   });
 
+  it('says nothing of it in another chat, opened while its card was being looked for', async () => {
+    let answer!: (taken: boolean) => void;
+    const box = (draftKey: string) => <Composer placeholder="Escribe aquí" names={names} onSend={onSend} draftKey={draftKey} onPassword={() => new Promise<boolean>((r) => (answer = r))} />;
+    const view = await render(box('u:o:agent:p1'));
+    await fireEvent.changeText(screen.getByLabelText('Escribe aquí'), PASSWORD);
+    await press('Enviar');
+    await view.rerender(box('u:o:agent:p2'));
+    await act(async () => answer(true));
+    expect(screen.queryByTestId('password-note')).toBeNull();
+  });
+
   it('sends ordinary words as always', async () => {
     await render(<Composer placeholder="Escribe aquí" names={names} onSend={onSend} onPassword={async () => true} />);
     await fireEvent.changeText(screen.getByLabelText('Escribe aquí'), 'para esta casa hace falta luz');
