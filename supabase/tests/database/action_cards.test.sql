@@ -67,7 +67,7 @@ select results_eq(
 select results_eq(
   $$ select agent_ghost, agent_appearance from public.my_pending_actions('10000000-0000-0000-0000-000000000001') order by label $$,
   $$ values ('finanzas', null::jsonb), ('redes', '{"parts": {"head": "beret"}}'::jsonb) $$,
-  'each card carries its agent''s ghost and how it is dressed (20261225500000)');
+  'each card carries its agent''s ghost and how it is dressed (20261225600001)');
 select lives_ok(
   $$ select public.snooze_action('50000000-0000-0000-0000-000000000001', now() + interval '1 day') $$,
   'she puts it aside until tomorrow');

@@ -33,7 +33,7 @@ select is(
 select results_eq(
   $$ select part, picture is not null, cardinality(picture_box) from public.ghost_parts where part in ('backpack', 'top-hat') order by part $$,
   $$ values ('backpack', false, null::int), ('top-hat', true, 4) $$,
-  'each part''s picture and its box, but the backpack''s, which shows nothing from the front (20261225500000)');
+  'each part''s picture and its box, but the backpack''s, which shows nothing from the front (20261225600001)');
 select throws_ok(
   $$ insert into public.ghost_parts (part, slot, name, position, model, model_bytes) values ('tiara', 'head', 'Tiara', 999, 'tiara-0123456789ab.glb', 1) $$,
   '42501', null, 'nor adds a part');
