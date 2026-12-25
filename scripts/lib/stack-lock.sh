@@ -13,7 +13,8 @@
 # Gradle daemon left behind doesn't keep it.
 #
 #   STACK_LOCK_TIMEOUT  seconds to wait before giving up (default 3600)
-#   STACK_LOCK_FILE     the lock (default ${XDG_RUNTIME_DIR:-$TMPDIR}/ghostaff-local-stack.lock)
+#   STACK_LOCK_FILE     the lock (default /run/user/<uid>/ghostaff-local-stack.lock, or in /tmp where there is no such
+#                       folder: never from the environment, or two sessions with different ones hold a lock each)
 #
 # Without util-linux flock (a Mac without `brew install flock`) it warns and
 # runs unlocked. Órdago gives each agent its own slot instead
@@ -31,7 +32,9 @@ if ! command -v flock >/dev/null; then
   exec "$@"
 fi
 
-file=${STACK_LOCK_FILE:-${XDG_RUNTIME_DIR:-${TMPDIR:-/tmp}}/ghostaff-local-stack.lock}
+dir=/run/user/$(id -u)
+[[ -d $dir && -w $dir ]] || dir=/tmp
+file=${STACK_LOCK_FILE:-$dir/ghostaff-local-stack.lock}
 _stack_lock_holder="$file.holder"
 timeout=${STACK_LOCK_TIMEOUT:-3600}
 busy=75 # flock's exit code when the lock is taken (EX_TEMPFAIL)
