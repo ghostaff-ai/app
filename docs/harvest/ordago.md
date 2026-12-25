@@ -28,7 +28,7 @@ lands, the row's `Where` is the code.
 | AGENTS.md repo health, testing and incidents rules; docs/incidents/ | building | AGENTS.md «Repo health», rule 7, «Plans»; docs/incidents/ | 2026-11-29 | this commit |
 | docs/decisions/crashlytics-only-crash-reporting.md | done | docs/decisions/app-error-log.md | 2026-11-29 | |
 | docs/ops/product-events.md | filed | docs/plans/ideas/harvest-product-analytics.md | 2026-11-29 | |
-| docs/decisions/hard-wall-replaces-app-tree.md, scripts/set-app-update-config.js, scripts/check-callable-removal.js | filed | docs/plans/ideas/harvest-min-version-wall.md | 2026-11-29 | |
+| docs/decisions/hard-wall-replaces-app-tree.md, scripts/set-app-update-config.js, scripts/check-callable-removal.js | done | docs/decisions/forced-updates.md | 2026-11-29 | |
 | docs/decisions/firestore-typed-converters.md, scripts/check-converter-strictness.js | filed | docs/plans/ready/harvest-generated-db-types.md | 2026-11-29 | |
 | scripts/check-tree-already-green.js | filed | docs/plans/ideas/harvest-tree-already-green.md | 2026-11-29 | |
 | scripts/setup-artifact-cleanup.sh, scripts/setup-billing-guardrails.sh | filed | docs/plans/ideas/harvest-cloud-cost-guardrails.md | 2026-11-29 | |

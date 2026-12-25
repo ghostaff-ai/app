@@ -9,6 +9,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { ConnectionLine } from '@/components/ConnectionLine';
 import { CrashScreen } from '@/components/CrashScreen';
 import { Loading, Notice } from '@/components/ui';
+import { UpdateGate } from '@/components/UpdateGate';
 import { AuthProvider, useAuth } from '@/lib/auth/AuthContext';
 import { startErrorLog } from '@/lib/errorLog';
 import { useErrorLog } from '@/lib/hooks/useErrorLog';
@@ -70,7 +71,9 @@ export default function RootLayout() {
                 <PushProvider>
                   <IncomingShareProvider>
                     <ConnectionLine>
-                      <Routes fontsReady={fontsReady} />
+                      <UpdateGate>
+                        <Routes fontsReady={fontsReady} />
+                      </UpdateGate>
                     </ConnectionLine>
                   </IncomingShareProvider>
                 </PushProvider>

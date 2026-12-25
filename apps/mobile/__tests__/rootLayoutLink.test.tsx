@@ -15,6 +15,7 @@ jest.mock('@/lib/auth/AuthContext', () => ({ AuthProvider: (p: { children: React
 jest.mock('@/lib/profile/ProfileContext', () => ({ ProfileProvider: (p: { children: ReactNode }) => mockPass(p) }));
 jest.mock('@/lib/org/ActiveOrgContext', () => ({ ActiveOrgProvider: (p: { children: ReactNode }) => mockPass(p) }));
 jest.mock('@/lib/hooks/useErrorLog', () => ({ useErrorLog: () => {} }));
+jest.mock('@/components/UpdateGate', () => ({ UpdateGate: (p: { children: ReactNode }) => mockPass(p) }));
 jest.mock('@/lib/player', () => ({ PlayerProvider: (p: { children: ReactNode }) => mockPass(p) }));
 jest.mock('@/lib/push/PushProvider', () => ({ PushProvider: (p: { children: ReactNode }) => mockPass(p) }));
 jest.mock('@/lib/share/incoming', () => ({ IncomingShareProvider: (p: { children: ReactNode }) => mockPass(p) }));

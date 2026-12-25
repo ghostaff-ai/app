@@ -3,6 +3,7 @@ import { registerDevice } from '@ghostaff/shared/services';
 import { router, type Href } from 'expo-router';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { AppState } from 'react-native';
+import { cameForSomething } from '../appUpdates';
 import { useAuth } from '../auth/AuthContext';
 import { useActiveOrg } from '../org/ActiveOrgContext';
 import { forgetLink } from '../openedLink';
@@ -71,7 +72,10 @@ export function PushProvider({ children }: { children: ReactNode }) {
     readPermission()
       .then((p) => alive && setPermission(p))
       .catch(() => {});
-    const stop = onTap(setTap);
+    const stop = onTap((d) => {
+      cameForSomething();
+      setTap(d);
+    });
     return () => {
       alive = false;
       stop();

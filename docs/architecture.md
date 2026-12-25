@@ -221,6 +221,8 @@ An agent's reply, and once a day the decisions that wait, reach a person who has
 
 **Only names travel.** A payload carries the agent's and the organisation's name and ids, never a message's or a card's text: Apple and Google see nothing of the record. One push per conversation replaces the last (`collapseId`).
 
+**Android's tag.** A push that comes with the app closed is drawn by Android, which keeps none of its data on it; its tag (`pushTag`: organisation, screen, thread) is what the app clears it by.
+
 **Configuration.** The engine's Google Cloud project is also its Firebase project (`FIREBASE_PROJECT` in `scripts/env.sh`): the engine sends FCM v1 as its own service account, which `scripts/setup-env.sh` gives `roles/firebasecloudmessaging.admin` (with `fcm.googleapis.com` enabled). It reads the APNs key from the Secret Manager secret `apns-auth-key` (`scripts/apns-key.mjs` writes it). `scripts/deploy-engine.sh` wires both together once that secret exists; before, the engine's pushes are off and the outbox only fills, and nothing else changes.
 
 ## Keeping organisations apart
