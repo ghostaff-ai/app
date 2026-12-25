@@ -20,6 +20,7 @@ import { useAccountAsks } from '@/lib/hooks/useAccountAsks';
 import { useAgents } from '@/lib/hooks/useAgents';
 import { useEngine } from '@/lib/hooks/useConnections';
 import { useGeneralChat, useMembers, useMyLevels, useTyping, writingReply } from '@/lib/hooks/useChat';
+import { useDeadEnd } from '@/lib/hooks/useErrorLog';
 import { useActionError } from '@/lib/hooks/useActionError';
 import { useGoToMessage } from '@/lib/hooks/useGoToMessage';
 import { useGuideCards } from '@/lib/hooks/useGuideCards';
@@ -150,6 +151,8 @@ export default function General() {
       ),
     [ghostOf, levels, me, shown, isOwner, decide, undo, asks, guides, retryTranscript, writingId, stop, itemProps],
   );
+
+  useDeadEnd(!loading && missing && 'general not found');
 
   if (loading)
     return (

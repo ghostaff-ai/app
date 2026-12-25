@@ -2,6 +2,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { listHeldQuestions } from './questionsADay';
 import { normalizeLink } from './links';
 import { type AgentAppearance, appearanceFrom, GHOST_PARTS_BUCKET, type GhostPart, ghostPartsFrom } from '../appearance';
+import type { AppError, AppErrorSource } from '../appErrors';
 import { keepSubscribed, type RealtimeTrouble } from './realtime';
 import { type AiPick, aiPickFrom, type AiUsageDay, limitsFromRow } from '../aiUsage';
 import type { AccountProvider } from '../connectors';
@@ -1746,6 +1747,11 @@ export async function cardMediaLinks(engine: EngineAccess, card: MediaCard): Pro
 
 export async function linkPreview(engine: EngineAccess, url: string): Promise<LinkPreview> {
   return callEngine<LinkPreview>(engine, 'GET', `/link-preview?url=${encodeURIComponent(url)}`);
+}
+
+/** Sends the app's own errors to the engine's log (errorLog.ts in the app). */
+export async function reportAppErrors(engine: EngineAccess, source: AppErrorSource, errors: AppError[]): Promise<void> {
+  await callEngine(engine, 'POST', '/app-errors', { source, errors });
 }
 
 /** Who is typing or recording in a chat right now, as the header says it. */

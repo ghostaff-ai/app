@@ -22,7 +22,7 @@ The detector killed the app it was meant to watch; nothing in our code was at fa
 ## Scope
 
 Any Android 14+ phone could hit it on a sampled launch: the app closes as it opens and the next launch works. No crash
-reporting exists yet ([harvest-crash-reporting.md](../plans/ideas/harvest-crash-reporting.md)), so how often it reached
+reporting existed then (it does since 2026-12-25: [app-error-log.md](../decisions/app-error-log.md)), so how often it reached
 people is unknown. It cost CI re-runs on most PRs of 2026-11-29.
 
 ## Fix

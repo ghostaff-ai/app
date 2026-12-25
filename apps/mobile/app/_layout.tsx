@@ -10,6 +10,8 @@ import { ConnectionLine } from '@/components/ConnectionLine';
 import { CrashScreen } from '@/components/CrashScreen';
 import { Loading, Notice } from '@/components/ui';
 import { AuthProvider, useAuth } from '@/lib/auth/AuthContext';
+import { startErrorLog } from '@/lib/errorLog';
+import { useErrorLog } from '@/lib/hooks/useErrorLog';
 import { useHeldLink, useNoteLinks } from '@/lib/hooks/useOpenedLink';
 import { KeyboardRoot } from '@/lib/keyboard';
 import { ActiveOrgProvider } from '@/lib/org/ActiveOrgContext';
@@ -27,6 +29,9 @@ import { useLaunchAside, useLaunchStep } from '@/lib/waits';
 // that opened it and closes the popup; it must run when the module loads, before
 // the router redirects and drops the query. On a phone it does nothing.
 WebBrowser.maybeCompleteAuthSession();
+
+// Before anything is drawn, so nothing fails unheard. Not while developing: Metro shows them, and they aren't people's.
+if (!__DEV__) startErrorLog();
 
 // A render crash anywhere in the app, before or after sign-in, lands here
 // rather than on a blank screen (components/CrashScreen.tsx).
@@ -91,6 +96,7 @@ function Routes({ fontsReady }: { fontsReady: boolean }) {
   useLaunchStep('session', loading);
   useLaunchAside(!loading && !session);
   useNoteLinks();
+  useErrorLog();
   // Signed in, the (app) layout follows the rest of the way in and opens it. Not before the fonts: there are no
   // screens to open it on yet.
   useHeldLink(loading || !fontsReady ? null : session ? 'loading' : 'out', session?.user.id ?? null);
