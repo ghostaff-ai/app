@@ -4,7 +4,7 @@
 -- nobody but the engine writes them, and they go with their source. A mirrored task's phase (code_phase) is none
 -- without linked code, the branch's name while any linked commit hasn't arrived, and the environment's once all have.
 begin;
-select plan(84);
+select plan(85);
 
 insert into auth.users (id, email) values
   ('00000000-0000-0000-0000-00000000000a', 'ana@example.com'),
@@ -91,9 +91,12 @@ insert into public.code_roads (org_id, repo, road, sha, seq, run_id, run_at) val
   ('10000000-0000-0000-0000-000000000002', 'panaderia/web', 'web', 'c1', 1, 100, now());
 
 select is(
-  (select row(pr, plans, roads, reached_at)::text from public.code_commits where org_id = '10000000-0000-0000-0000-000000000001' and sha = 'c1'),
-  '(,{},{},)',
-  'a commit is linked to no plan, takes no road and has not arrived until the engine says');
+  (select row(pr, plans, reached_at)::text from public.code_commits where org_id = '10000000-0000-0000-0000-000000000001' and sha = 'c1'),
+  '(,{},)',
+  'a commit is linked to no plan and has not arrived until the engine says');
+select hasnt_column(
+  'public', 'code_commits', 'roads',
+  '... and keeps no roads: those that apply to it are worked out from its paths when it is judged');
 select is(
   (select paths from public.code_commits where org_id = '10000000-0000-0000-0000-000000000001' and sha = 'c1'),
   null::text[],

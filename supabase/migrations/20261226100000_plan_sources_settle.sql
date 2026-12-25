@@ -2,6 +2,10 @@
 -- is connected. A broken source or road waits before it is tried again, instead of failing every minute; a commit
 -- that can't be read doesn't stop the walk for ever; and a commit keeps the paths it changed, so the roads that
 -- apply to it are those of the settings when it is judged.
+--
+-- plan_sources.roads (20261225200000_code_evidence.sql) may now name, for each road, the step that ships a change:
+-- `{ name, workflow, job, step?, paths }`. With `step`, a job proves its road only when that step succeeded: a job
+-- may succeed with it skipped, having shipped nothing. The engine checks each road (planSourceRoads).
 
 alter table public.plan_sources
   -- The plan mirrors that failed in a row, and when the last did: the engine waits 2^(failures-1) minutes, an hour at
@@ -17,7 +21,10 @@ alter table public.plan_sources
 
 alter table public.code_commits
   -- The paths it changed, Markdown left out; null when its files could not be read, which is not «no code».
-  add column paths text[];
+  add column paths text[],
+  -- Its roads were the settings' of the day it was walked: they are worked out from `paths` when it is judged now,
+  -- so a road added or changed later applies to the commits still waiting.
+  drop column roads;
 
 alter table public.code_roads
   -- The reads of the road's runs that failed in a row, and when the last did: each road waits on its own,

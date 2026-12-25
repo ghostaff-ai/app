@@ -168,8 +168,8 @@ describe.skipIf(!url || !key)('the plan, on Postgres', () => {
     // The tick's sources, and the head it mirrored.
     const sources = supabasePlanSourceStore(admin);
     const ours = async () => (await sources.sources()).filter((s) => s.orgId === orgId);
-    // Roads not set yet, and no evidence failed.
-    const settings = { branch: null, roads: null, doneEnv: 'beta', evidenceFailures: 0, evidenceFailedAt: null };
+    // Roads not set yet, no evidence failed, and no commit walked.
+    const settings = { branch: null, roads: null, doneEnv: 'beta', evidenceFailures: 0, evidenceFailedAt: null, headBranch: null, walkStuckSha: null, walkStuckFailures: 0 };
     expect(await ours()).toEqual([
       { orgId, repo: 'ghostaff-ai/app', plansDir: 'docs/plans', shown: false, headSha: null, ...settings },
       { orgId, repo: 'ghostaff-ai/web', plansDir: 'docs/plans', shown: true, headSha: null, ...settings },

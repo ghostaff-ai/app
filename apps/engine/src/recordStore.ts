@@ -816,6 +816,9 @@ type PlanSourceDbRow = {
   done_env: string;
   evidence_failures: number;
   evidence_failed_at: string | null;
+  head_branch: string | null;
+  walk_stuck_sha: string | null;
+  walk_stuck_failures: number;
 };
 
 /** The code repos whose plans the organisations' plans mirror (codePlanMirror.ts); a closing organisation's are left out. */
@@ -825,7 +828,9 @@ export function supabasePlanSourceStore(db: SupabaseClient): PlanSourceStore {
       const rows = await allRows<PlanSourceDbRow>((from, to) =>
         db
           .from('plan_sources')
-          .select('org_id, repo, plans_dir, shown, head_sha, branch, roads, done_env, evidence_failures, evidence_failed_at, organizations!inner(closes_on)')
+          .select(
+            'org_id, repo, plans_dir, shown, head_sha, branch, roads, done_env, evidence_failures, evidence_failed_at, head_branch, walk_stuck_sha, walk_stuck_failures, organizations!inner(closes_on)',
+          )
           .is('organizations.closes_on', null)
           .order('org_id')
           .order('repo')
@@ -846,6 +851,9 @@ export function supabasePlanSourceStore(db: SupabaseClient): PlanSourceStore {
           doneEnv: r.done_env,
           evidenceFailures: r.evidence_failures,
           evidenceFailedAt: r.evidence_failed_at,
+          headBranch: r.head_branch,
+          walkStuckSha: r.walk_stuck_sha,
+          walkStuckFailures: r.walk_stuck_failures,
         };
       });
     },
@@ -861,7 +869,16 @@ export function supabasePlanSourceStore(db: SupabaseClient): PlanSourceStore {
 }
 
 type CodePullDbRow = { number: number; title: string; head_sha: string; plans: string[]; open: boolean; updated_at: string };
-type CodeRoadDbRow = { road: string; sha: string | null; seq: number | null; run_id: number | null; run_at: string | null; judged_at: string | null };
+type CodeRoadDbRow = {
+  road: string;
+  sha: string | null;
+  seq: number | null;
+  run_id: number | null;
+  run_at: string | null;
+  judged_at: string | null;
+  failures: number;
+  failed_at: string | null;
+};
 
 /** A source's code evidence (codeEvidenceSync.ts): its commits, pull requests and roads, which only the engine writes. */
 export function supabaseCodeEvidenceStore(db: SupabaseClient): CodeEvidenceStore {
@@ -922,7 +939,7 @@ export function supabaseCodeEvidenceStore(db: SupabaseClient): CodeEvidenceStore
           message: c.message,
           pr: c.pr,
           plans: c.plans,
-          roads: c.roads,
+          paths: c.paths,
           reached_at: c.reachedAt,
         })),
       );
@@ -949,15 +966,15 @@ export function supabaseCodeEvidenceStore(db: SupabaseClient): CodeEvidenceStore
       if (error) throw error;
     },
     async pending(orgId, repo) {
-      const rows = await allRows<{ sha: string; seq: number; roads: string[] }>((from, to) =>
-        db.from('code_commits').select('sha, seq, roads').eq('org_id', orgId).eq('repo', repo).is('reached_at', null).order('seq').range(from, to),
+      const rows = await allRows<{ sha: string; seq: number; paths: string[] | null }>((from, to) =>
+        db.from('code_commits').select('sha, seq, paths').eq('org_id', orgId).eq('repo', repo).is('reached_at', null).order('seq').range(from, to),
       );
-      return rows.map((r) => ({ sha: r.sha, seq: Number(r.seq), roads: r.roads }));
+      return rows.map((r) => ({ sha: r.sha, seq: Number(r.seq), paths: r.paths }));
     },
     async roads(orgId, repo) {
       const { data, error } = await db
         .from('code_roads')
-        .select('road, sha, seq, run_id, run_at, judged_at')
+        .select('road, sha, seq, run_id, run_at, judged_at, failures, failed_at')
         .eq('org_id', orgId)
         .eq('repo', repo)
         .order('road')
@@ -969,6 +986,8 @@ export function supabaseCodeEvidenceStore(db: SupabaseClient): CodeEvidenceStore
           // The database holds all four or none (`code_roads_proved`).
           proved: r.sha !== null && r.seq !== null && r.run_id !== null && r.run_at !== null ? { sha: r.sha, seq: Number(r.seq), runId: Number(r.run_id), runAt: r.run_at } : null,
           judgedAt: r.judged_at,
+          failures: r.failures,
+          failedAt: r.failed_at,
         }),
       );
     },
@@ -985,6 +1004,8 @@ export function supabaseCodeEvidenceStore(db: SupabaseClient): CodeEvidenceStore
             run_id: road.proved?.runId ?? null,
             run_at: road.proved?.runAt ?? null,
             judged_at: road.judgedAt,
+            failures: road.failures,
+            failed_at: road.failedAt,
           },
           { onConflict: 'org_id,repo,road' },
         );
@@ -1004,6 +1025,19 @@ export function supabaseCodeEvidenceStore(db: SupabaseClient): CodeEvidenceStore
     },
     async saveFailures(orgId, repo, failures, failedAt) {
       const { error } = await db.from('plan_sources').update({ evidence_failures: failures, evidence_failed_at: failedAt }).eq('org_id', orgId).eq('repo', repo);
+      if (error) throw error;
+    },
+    async restart(orgId, repo) {
+      for (const table of ['code_commits', 'code_roads']) {
+        const { error } = await db.from(table).delete().eq('org_id', orgId).eq('repo', repo);
+        if (error) throw error;
+      }
+      // Last: should a delete above fail, the next tick still finds the old branch, and starts again.
+      const { error } = await db.from('plan_sources').update({ head_branch: null, walk_stuck_sha: null, walk_stuck_failures: 0 }).eq('org_id', orgId).eq('repo', repo);
+      if (error) throw error;
+    },
+    async saveStuck(orgId, repo, sha, failures) {
+      const { error } = await db.from('plan_sources').update({ walk_stuck_sha: sha, walk_stuck_failures: failures }).eq('org_id', orgId).eq('repo', repo);
       if (error) throw error;
     },
     async evidence(orgId, repo) {

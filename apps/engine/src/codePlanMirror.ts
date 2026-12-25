@@ -36,6 +36,11 @@ export interface PlanSourceRow {
   /** The evidence syncs that failed in a row (codeEvidenceSync.ts waits after them), and when the last did. */
   evidenceFailures: number;
   evidenceFailedAt: string | null;
+  /** The branch its stored commits were walked on; null before the first walk, and once the walk starts again. */
+  headBranch: string | null;
+  /** The commit the evidence's walk is stuck on, and on how many syncs in a row it failed to be read; null and none if not. */
+  walkStuckSha: string | null;
+  walkStuckFailures: number;
 }
 
 /** The database as the mirror needs it (service role). */
