@@ -23,7 +23,9 @@ import { type AgentTools, step, type ToolSpec } from './tools';
 /** Google's image model served in the EU (checked on 2026-12-18: europe-west1 and europe-west4 answer; the Gemini 3 image models are served only globally). */
 export const GOOGLE_IMAGE_MODEL = process.env.ENGINE_IMAGE_MODEL || 'gemini-2.5-flash-image';
 export const GOOGLE_IMAGE_REGION = 'europe-west4';
-export const OPENAI_IMAGE_MODEL = 'gpt-image-1';
+/** Its fast model for everyday pictures. «medium» rather than «auto»: about 0.03–0.04 $ an image, and never the dearer grades. */
+export const OPENAI_IMAGE_MODEL = 'gpt-image-2.6-flare';
+const OPENAI_QUALITY = 'medium';
 
 export const ASPECTS = ['1:1', '16:9', '9:16', '4:3', '3:4'] as const;
 export type Aspect = (typeof ASPECTS)[number];
@@ -118,7 +120,7 @@ export function openAiImageMaker(call: HttpCall, key: string, model = OPENAI_IMA
       const res = await call('https://api.openai.com/v1/images/generations', {
         method: 'POST',
         headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ model, prompt, size: OPENAI_SIZES[aspect], n: 1, ...output }),
+        body: JSON.stringify({ model, prompt, size: OPENAI_SIZES[aspect], quality: OPENAI_QUALITY, n: 1, ...output }),
       });
       if (res.status === 401 || res.status === 403) throw new ImageRefusal('OpenAI no acepta la clave de la organización para generar imágenes. Pide a una persona que la revise en Conexiones.');
       if (res.status === 400) throw new ImageRefusal('OpenAI no ha generado esa imagen: suele ser por lo que pide la descripción. Cámbiala y prueba otra vez.');
