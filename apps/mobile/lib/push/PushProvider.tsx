@@ -57,12 +57,16 @@ export function PushProvider({ children }: { children: ReactNode }) {
   const [permission, setPermission] = useState<Permission>('undetermined');
   const [tap, setTap] = useState<PushData | null>(null);
   const onScreen = useRef<string | null>(null);
+  // Whose screen it is: every organisation has a General and a Decisiones, at the same route.
+  const orgId = useActiveOrg().active?.id ?? null;
+  const org = useRef(orgId);
+  org.current = orgId;
   // Whose device and which token went to the database last, so it's written
   // once per sign-in and token, not on every render that changes the session.
   const registered = useRef<string | null>(null);
 
   useEffect(() => {
-    setForegroundFilter((d) => d.kind === 'reply' && d.route === onScreen.current);
+    setForegroundFilter((d) => d.kind === 'reply' && d.route === onScreen.current && (!d.orgId || d.orgId === org.current));
     let alive = true;
     readPermission()
       .then((p) => alive && setPermission(p))
@@ -111,17 +115,22 @@ export function PushProvider({ children }: { children: ReactNode }) {
 
   const setOnScreen = useCallback((route: string | null) => {
     onScreen.current = route;
-    if (route) void dismissRoute(route);
+    if (route) void dismissRoute(route, org.current);
   }, []);
 
   const leaveScreen = useCallback((route: string) => {
     if (onScreen.current === route) onScreen.current = null;
   }, []);
 
+  // The screen on view now shows another organisation's: its pushes go too.
+  useEffect(() => {
+    if (onScreen.current) void dismissRoute(onScreen.current, orgId);
+  }, [orgId]);
+
   // Pushes that came while the app was in the background, for the screen it comes back on.
   useEffect(() => {
     const sub = AppState.addEventListener('change', (state) => {
-      if (state === 'active' && onScreen.current) void dismissRoute(onScreen.current);
+      if (state === 'active' && onScreen.current) void dismissRoute(onScreen.current, org.current);
     });
     return () => sub.remove();
   }, []);

@@ -483,6 +483,22 @@ export interface PushData {
   route: string;
 }
 
+/**
+ * The tag an Android notification carries: the organisation, the screen it opens and the conversation, so a newer one
+ * of the same three replaces it and the app knows it when it takes a screen's pushes away (readPushTag). Null when
+ * the push says no screen.
+ */
+export function pushTag(data: { orgId?: string; route?: string }, collapseId: string | null): string | null {
+  return data.route ? [data.orgId ?? '', data.route, collapseId ?? ''].join('|') : null;
+}
+
+/** What a tag made by `pushTag` opens, or null when it isn't one. */
+export function readPushTag(tag: string): Pick<PushData, 'orgId' | 'route'> | null {
+  const [orgId, route, ...rest] = tag.split('|');
+  if (!route?.startsWith('/') || rest.length === 0) return null;
+  return orgId ? { orgId, route } : { route };
+}
+
 // External parties: the people, companies and services an organisation works
 // with outside (supabase/migrations/20261126800000_external_parties.sql,
 // docs/decisions/external-parties.md). The record's `externos/` is the master.

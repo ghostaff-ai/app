@@ -6,7 +6,7 @@
 // reads a push's data on each platform.
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { act, render, waitFor } from '@testing-library/react-native';
-import type { PushData } from '@ghostaff/shared';
+import { type PushData, pushTag } from '@ghostaff/shared';
 import type { ReactNode } from 'react';
 import { Text } from 'react-native';
 import { linkOpened, nextLink } from '@/lib/openedLink';
@@ -20,7 +20,7 @@ const mockClient = {
   deviceToken: jest.fn(async (): Promise<Device | null> => ({ token: 'tok-1', platform: 'ios', apnsEnvironment: 'sandbox', bundleId: 'ai.ghostaff.app.dev' })),
   tap: null as ((d: PushData) => void) | null,
   hide: null as ((d: PushData) => boolean) | null,
-  dismissRoute: jest.fn(async (_route: string) => {}),
+  dismissRoute: jest.fn(async (_route: string, _orgId: string | null) => {}),
 };
 
 jest.mock('@/lib/push/pushClient', () => ({
@@ -36,7 +36,7 @@ jest.mock('@/lib/push/pushClient', () => ({
   setForegroundFilter: (hide: (d: PushData) => boolean) => {
     mockClient.hide = hide;
   },
-  dismissRoute: (route: string) => mockClient.dismissRoute(route),
+  dismissRoute: (route: string, orgId: string | null) => mockClient.dismissRoute(route, orgId),
 }));
 
 const mockServices = {
@@ -311,6 +311,24 @@ describe('the foreground filter', () => {
   });
 });
 
+describe('the same screen in two organisations', () => {
+  // Every organisation has a General, at the same route.
+  it("shows a push for the other one's General, and clears the pushes of the one switched to", async () => {
+    mockSession = signedIn;
+    const view = await render(tree());
+    await waitFor(() => expect(mockClient.hide).not.toBeNull());
+    await act(async () => push?.setOnScreen('/general'));
+    expect(mockClient.hide?.({ kind: 'reply', orgId: 'org-1', route: '/general' })).toBe(true);
+    expect(mockClient.hide?.({ kind: 'reply', orgId: 'org-2', route: '/general' })).toBe(false);
+
+    mockClient.dismissRoute.mockClear();
+    mockOrg.active = { id: 'org-2', name: 'Ghostaff' };
+    await view.rerender(tree());
+    expect(mockClient.dismissRoute.mock.calls).toEqual([['/general', 'org-2']]);
+    expect(mockClient.hide?.({ kind: 'reply', orgId: 'org-2', route: '/general' })).toBe(true);
+  });
+});
+
 describe('opening a chat clears its pushes', () => {
   // Opening the chat a push points at takes that push, and every other for the
   // same chat, off the phone's notification centre; returning to the app on
@@ -322,7 +340,7 @@ describe('opening a chat clears its pushes', () => {
     mockClient.dismissRoute.mockClear();
 
     await act(async () => push?.setOnScreen('/chat/agent-1'));
-    expect(mockClient.dismissRoute).toHaveBeenCalledWith('/chat/agent-1');
+    expect(mockClient.dismissRoute).toHaveBeenCalledWith('/chat/agent-1', 'org-1');
 
     mockClient.dismissRoute.mockClear();
     await act(async () => push?.setOnScreen(null));
@@ -357,7 +375,7 @@ describe('opening a chat clears its pushes', () => {
       mockClient.dismissRoute.mockClear();
 
       await act(async () => listeners.forEach((l) => l('active')));
-      expect(mockClient.dismissRoute).toHaveBeenCalledWith('/chat/agent-1');
+      expect(mockClient.dismissRoute).toHaveBeenCalledWith('/chat/agent-1', 'org-1');
 
       mockClient.dismissRoute.mockClear();
       await act(async () => push?.setOnScreen(null));
@@ -389,13 +407,47 @@ describe('dismissing the presented pushes of a route', () => {
       presented('d', { kind: 'daily', route: '/decisiones' }),
       presented('e', { kind: 'other' }),
     ];
-    await dismissRoute('/chat/agent-1');
+    await dismissRoute('/chat/agent-1', 'org-1');
     expect(mockPresented.dismissed).toEqual(['a', 'c']);
+  });
+
+  // As expo-notifications lists what Android drew with the app closed: an identifier with its tag, no trigger, and
+  // Android's own extras for data, with none of ours.
+  const drawnByAndroid = (tag: string) => ({
+    request: {
+      identifier: `expo-notifications://foreign_notifications?tag=${encodeURIComponent(tag)}&id=0`,
+      content: { data: { 'android.title': 'Jaime', 'android.text': 'Te ha contestado' } },
+      trigger: null,
+    },
+  });
+
+  it('removes those that came with the app closed on Android, which carry only a tag', async () => {
+    const mine = drawnByAndroid(pushTag({ orgId: 'org-1', route: '/general' }, 'thread-1')!);
+    const daily = drawnByAndroid(pushTag({ route: '/general' }, null)!);
+    mockPresented.list = [
+      mine,
+      drawnByAndroid(pushTag({ orgId: 'org-2', route: '/general' }, 'thread-2')!),
+      drawnByAndroid(pushTag({ orgId: 'org-1', route: '/chat/agent-1' }, 'thread-3')!),
+      daily,
+      drawnByAndroid('thread-of-an-older-engine'),
+      drawnByAndroid('%'),
+    ];
+    await dismissRoute('/general', 'org-1');
+    expect(mockPresented.dismissed).toEqual([mine.request.identifier, daily.request.identifier]);
+  });
+
+  it("leaves another organisation's push for the same route", async () => {
+    mockPresented.list = [
+      presented('a', { kind: 'reply', orgId: 'org-1', route: '/general' }),
+      presented('b', { kind: 'reply', orgId: 'org-2', route: '/general' }),
+    ];
+    await dismissRoute('/general', 'org-2');
+    expect(mockPresented.dismissed).toEqual(['b']);
   });
 
   it('never throws when the phone cannot list them', async () => {
     mockPresented.failList = true;
-    await expect(dismissRoute('/decisiones')).resolves.toBeUndefined();
+    await expect(dismissRoute('/decisiones', 'org-1')).resolves.toBeUndefined();
     expect(mockPresented.dismissed).toEqual([]);
   });
 });

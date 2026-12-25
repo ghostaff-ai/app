@@ -1,4 +1,4 @@
-import type { DevicePlatform, PushData } from '@ghostaff/shared';
+import { type DevicePlatform, type PushData, readPushTag } from '@ghostaff/shared';
 import Constants from 'expo-constants';
 import * as Notifications from 'expo-notifications';
 import { Platform } from 'react-native';
@@ -141,14 +141,30 @@ export function setForegroundFilter(hide: (data: PushData) => boolean): void {
 }
 
 /**
- * Takes every push that opens `route` off the phone's notification centre:
- * called when that screen is on view, so a chat once opened leaves no push
- * behind. Never throws: a push left there is only clutter.
+ * What a push in the notification centre opens, and in which organisation; null when it isn't one of ours. One that
+ * came with the app closed was drawn by Android itself, which keeps none of its data: expo-notifications lists it
+ * under an identifier of its own, `expo-notifications://foreign_notifications?tag=…&id=0`, and the tag says it
+ * (pushTag, set by the engine).
  */
-export async function dismissRoute(route: string): Promise<void> {
+function opens(request: Notifications.NotificationRequest): Pick<PushData, 'orgId' | 'route'> | null {
+  const data = pushDataOf(request);
+  if (data) return data;
+  const tag = /^expo-notifications:\/\/foreign_notifications\?(?:.*&)?tag=([^&]*)/.exec(request.identifier)?.[1];
+  return tag ? readPushTag(decodeURIComponent(tag)) : null;
+}
+
+/**
+ * Takes every push that opens `route` in the organisation `orgId` off the phone's notification centre, and those of
+ * no organisation: called when that screen is on view, so a chat once opened leaves no push behind. Never throws: a
+ * push left there is only clutter.
+ */
+export async function dismissRoute(route: string, orgId: string | null): Promise<void> {
   try {
     const presented = await Notifications.getPresentedNotificationsAsync();
-    const ours = presented.filter((n) => pushDataOf(n.request)?.route === route);
+    const ours = presented.filter((n) => {
+      const to = opens(n.request);
+      return to?.route === route && (!to.orgId || to.orgId === orgId);
+    });
     await Promise.all(ours.map((n) => Notifications.dismissNotificationAsync(n.request.identifier)));
   } catch {
     // Nothing to repair: the next visit to the screen tries again.
