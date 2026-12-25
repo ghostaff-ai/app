@@ -39,6 +39,7 @@ export { ClockIcon as Clock } from 'phosphor-react-native/src/icons/Clock';
 export { CloudSlashIcon as CloudSlash } from 'phosphor-react-native/src/icons/CloudSlash';
 export { CopyIcon as Copy } from 'phosphor-react-native/src/icons/Copy';
 export { CursorTextIcon as CursorText } from 'phosphor-react-native/src/icons/CursorText';
+export { DiceFiveIcon as DiceFive } from 'phosphor-react-native/src/icons/DiceFive';
 export { DotsThreeIcon as DotsThree } from 'phosphor-react-native/src/icons/DotsThree';
 export { DotsThreeVerticalIcon as DotsThreeVertical } from 'phosphor-react-native/src/icons/DotsThreeVertical';
 export { DownloadSimpleIcon as DownloadSimple } from 'phosphor-react-native/src/icons/DownloadSimple';

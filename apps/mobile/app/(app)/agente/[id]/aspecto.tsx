@@ -1,27 +1,80 @@
 import { APPEARANCE_SLOT_NAMES, APPEARANCE_SLOTS, type AgentAppearance, type AppearanceSlot, describeError, partsOfSlot, wornOf } from '@ghostaff/shared';
-import type { Agent } from '@ghostaff/shared';
+import type { Agent, GhostPart } from '@ghostaff/shared';
 import { getAgent, setAgentAppearance } from '@ghostaff/shared/services';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ScrollView, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { GhostViewer } from '@/components/ghost/GhostViewer';
-import { Button, Chip, ErrorText, Loading, Notice } from '@/components/ui';
+import { CaretLeft, CaretRight, DiceFive, Icon } from '@/components/icons';
+import { Announced, Button, ErrorText, Loading, Notice } from '@/components/ui';
+import { selection } from '@/lib/haptics';
 import { refreshAgents } from '@/lib/hooks/useAgents';
 import { useGhostParts } from '@/lib/hooks/useGhostParts';
 import { useActiveOrg } from '@/lib/org/ActiveOrgContext';
 import { supabase } from '@/lib/supabase';
 
-// How an agent's ghost looks (ghost-creator.md), opened from its sheet by an owner: the ghost live on top, dressed as
-// chosen so far, and one short row of choices per slot below, each with «Nada» and its parts. «Guardar» keeps it
-// (set_agent_appearance, owners only; the main agent can propose the same change, rule 6). An agent nobody dressed
-// is drawn as its own ghost until then, and one that was dressed can go back to it. No colour, every part free
-// (Álvaro, 2026-12-20). The parts are the database's list (useGhostParts), so a new one shows here with no new build;
-// a stored part no longer on it is left off. Each part's model downloads when first picked, the ghost shown without
-// it meanwhile; one that doesn't come is said under the ghost.
+// How an agent's ghost looks (ghost-creator.md), opened from its sheet by an owner, like a game's character creator:
+// the ghost live and big, dressed as chosen so far, with a pair of arrows at its head and another at its body that step
+// that slot through «Nada» and its parts, both ways round, and «Al azar», which dresses every slot at once with a
+// different outfit. What it wears is said in words under it. «Guardar» keeps it (set_agent_appearance, owners only;
+// the main agent can propose the same change, rule 6). An agent nobody dressed is drawn as its own ghost until then,
+// and one that was dressed can go back to it. No colour, every part free (Álvaro, 2026-12-20). The parts are the
+// database's list (useGhostParts), in its order, so a new one shows here with no new build; a stored part no longer on
+// it is left off. Each part's model downloads when first picked, the ghost shown without it meanwhile; one that
+// doesn't come is said under the ghost.
 
 type Parts = AgentAppearance['parts'];
 
 const sameParts = (a: Parts, b: Parts) => APPEARANCE_SLOTS.every((s) => a[s] === b[s]);
+
+const VIEWER_HEIGHT = 360;
+const ARROW_SIZE = 44;
+// Where each slot sits in the viewer, from the top: the camera (camera.ts) shows the ghost from about 27 % to 72 % of
+// the height, a hat on its crown and a scarf or jacket on its chest.
+const ARROW_AT: Record<AppearanceSlot, number> = { head: 0.28, body: 0.6 };
+
+/** The slot's part `step` places away from `now`, through «Nada» (undefined) and the slot's parts, wrapping round. */
+function stepped(known: readonly GhostPart[], slot: AppearanceSlot, now: Parts[AppearanceSlot], step: 1 | -1): Parts[AppearanceSlot] {
+  const ring = [undefined, ...partsOfSlot(known, slot).map((p) => p.part)];
+  return ring[(ring.indexOf(now) + step + ring.length) % ring.length];
+}
+
+/** A part in every slot that has any, never «Nada», and never the outfit shown now while there is another to give. */
+function randomOutfit(known: readonly GhostPart[], now: Parts): Parts {
+  const rings = APPEARANCE_SLOTS.map((slot) => [slot, partsOfSlot(known, slot).map((p) => p.part)] as const).filter(([, ps]) => ps.length);
+  const at = (n: number) => Math.floor(Math.random() * n);
+  const next: Parts = Object.fromEntries(rings.map(([slot, ps]) => [slot, ps[at(ps.length)]]));
+  if (sameParts(next, now)) {
+    // The same again: move one slot that has another part to a different one.
+    const free = rings.filter(([, ps]) => ps.length > 1);
+    const moved = free[at(free.length)];
+    if (moved) {
+      const [slot, ps] = moved;
+      next[slot] = ps[(ps.indexOf(next[slot] ?? '') + 1 + at(ps.length - 1)) % ps.length];
+    }
+  }
+  return next;
+}
+
+/** One of a slot's arrows, over the viewer's edge at that slot's height. */
+function Arrow({ slot, step, onPress }: { slot: AppearanceSlot; step: 1 | -1; onPress: () => void }) {
+  const back = step < 0;
+  return (
+    <Pressable
+      testID={`appearance-${slot}-${back ? 'prev' : 'next'}`}
+      accessibilityRole="button"
+      accessibilityLabel={`${APPEARANCE_SLOT_NAMES[slot]}: ${back ? 'anterior' : 'siguiente'}`}
+      onPress={() => {
+        selection();
+        onPress();
+      }}
+      className="absolute items-center justify-center rounded-full bg-sunk active:opacity-70"
+      style={{ top: VIEWER_HEIGHT * ARROW_AT[slot] - ARROW_SIZE / 2, width: ARROW_SIZE, height: ARROW_SIZE, [back ? 'left' : 'right']: 16 }}
+    >
+      <Icon icon={back ? CaretLeft : CaretRight} weight="bold" />
+    </Pressable>
+  );
+}
 
 export default function Aspecto() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -31,6 +84,8 @@ export default function Aspecto() {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<'save' | 'reset' | null>(null);
   const [missing, setMissing] = useState<string | null>(null);
+  // Said aloud only once the person changes something, not on opening.
+  const [touched, setTouched] = useState(false);
   const known = useGhostParts();
   // A late answer about another agent is dropped, and a save that ends after the person left doesn't go back again.
   const current = useRef(id);
@@ -77,15 +132,23 @@ export default function Aspecto() {
   // Nobody dressed it: saving, even with nothing on, swaps its own ghost for the base one, so it is always a change.
   const changed = !agent.appearance || !sameParts(agent.appearance.parts, worn);
 
-  const pick = (slot: AppearanceSlot, part: Parts[AppearanceSlot] | null) => {
+  const dress = (next: Parts) => {
     setError(null);
-    setParts((p) => {
-      const next = { ...p };
-      if (part) next[slot] = part;
-      else delete next[slot];
-      return next;
-    });
+    setTouched(true);
+    setParts(next);
   };
+  const step = (slot: AppearanceSlot, by: 1 | -1) => {
+    const next = { ...worn, [slot]: stepped(known.parts, slot, worn[slot], by) };
+    if (!next[slot]) delete next[slot];
+    dress(next);
+  };
+  const shuffle = () => {
+    selection();
+    dress(randomOutfit(known.parts, worn));
+  };
+  const nameOf = (slot: AppearanceSlot) => known.parts.find((p) => p.slot === slot && p.part === worn[slot])?.name ?? 'Nada';
+  const wearing = APPEARANCE_SLOTS.map((slot) => `${APPEARANCE_SLOT_NAMES[slot]}: ${nameOf(slot)}`).join(' · ');
+  const Wearing = touched ? Announced : Text;
 
   const save = async (to: AgentAppearance | null) => {
     setBusy(to ? 'save' : 'reset');
@@ -105,26 +168,28 @@ export default function Aspecto() {
   return (
     <ScrollView testID="agent-appearance-screen" className="flex-1 bg-surface" contentContainerClassName="pb-12">
       <Stack.Screen options={{ title: 'Su aspecto' }} />
-      <View style={{ height: 300 }} accessible accessibilityLabel={`${agent.name}, como quedará`}>
-        <GhostViewer ghost={agent.ghost} appearance={appearance} name={agent.name} onMissing={setMissing} />
+      <View style={{ height: VIEWER_HEIGHT }}>
+        <View style={StyleSheet.absoluteFill} accessible accessibilityLabel={`${agent.name}, como quedará`}>
+          <GhostViewer ghost={agent.ghost} appearance={appearance} name={agent.name} onMissing={setMissing} />
+        </View>
+        {known.parts.length
+          ? APPEARANCE_SLOTS.flatMap((slot) => [
+              <Arrow key={`${slot}-prev`} slot={slot} step={-1} onPress={() => step(slot, -1)} />,
+              <Arrow key={`${slot}-next`} slot={slot} step={1} onPress={() => step(slot, 1)} />,
+            ])
+          : null}
       </View>
       <View className="px-5">
         <ErrorText>{missing}</ErrorText>
-        {agent.appearance ? null : (
-          <Text className="text-center text-footnote text-muted">Hasta que guardes, {agent.name} sigue con su fantasma de siempre.</Text>
-        )}
         {known.parts.length ? (
-          APPEARANCE_SLOTS.map((slot) => (
-            <View key={slot} className="mt-5">
-              <Text className="text-footnote font-medium text-ink">{APPEARANCE_SLOT_NAMES[slot]}</Text>
-              <View accessibilityRole="radiogroup" accessibilityLabel={APPEARANCE_SLOT_NAMES[slot]} className="mt-2 flex-row flex-wrap gap-2">
-                <Chip testID={`appearance-${slot}-none`} label="Nada" on={!worn[slot]} onPress={() => pick(slot, null)} />
-                {partsOfSlot(known.parts, slot).map(({ part, name }) => (
-                  <Chip key={part} testID={`appearance-${slot}-${part}`} label={name} on={worn[slot] === part} onPress={() => pick(slot, part)} />
-                ))}
-              </View>
+          <View className="items-center">
+            <Wearing testID="appearance-current" className="text-center text-footnote text-muted">
+              {wearing}
+            </Wearing>
+            <View className="mt-3">
+              <Button testID="appearance-random" label="Al azar" icon={DiceFive} variant="secondary" size="small" onPress={shuffle} />
             </View>
-          ))
+          </View>
         ) : !known.loading && !known.error ? (
           <Text className="mt-5 text-center text-footnote text-muted">Todavía no hay partes que ponerle.</Text>
         ) : known.error && !known.loading ? (
@@ -134,6 +199,9 @@ export default function Aspecto() {
           </View>
         ) : (
           <Text className="mt-5 text-center text-footnote text-muted">Trayendo las partes…</Text>
+        )}
+        {agent.appearance ? null : (
+          <Text className="mt-5 text-center text-footnote text-muted">Hasta que guardes, {agent.name} sigue con su fantasma de siempre.</Text>
         )}
         <View className="mt-8">
           <Button
