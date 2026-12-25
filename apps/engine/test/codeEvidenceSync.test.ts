@@ -29,12 +29,15 @@ const source = (over: Partial<PlanSourceRow> = {}): PlanSourceRow => ({
   headSha: null,
   branch: null,
   roads: ROADS,
+  roadsRefused: [],
   doneEnv: 'beta',
   evidenceFailures: 0,
   evidenceFailedAt: null,
   headBranch: null,
   walkStuckSha: null,
   walkStuckFailures: 0,
+  mirrorFailures: 0,
+  mirrorFailedAt: null,
   ...over,
 });
 
@@ -67,6 +70,8 @@ function setup(commits: CodeCommit[] = []) {
     return commitOf(sha);
   };
   const ev = fakeEvidenceStore();
+  // What the engine said once of a source, kept across its ticks as the server keeps it.
+  const said = new Set<string>();
   // The source as the tick reads it, with what the store kept of it: its failures, branch and stuck commit.
   const sync = (head: string, over: Partial<PlanSourceRow> = {}, now = NOW, branch = HEAD_BRANCH) =>
     syncEvidence(
@@ -82,8 +87,9 @@ function setup(commits: CodeCommit[] = []) {
       }),
       { branch, sha: head },
       now,
+      said,
     );
-  return { code, read, ev, sync };
+  return { code, read, ev, said, sync };
 }
 
 /** What `log` wrote at that level, as its JSON lines. */
@@ -97,11 +103,37 @@ describe('syncEvidence: a source whose roads are not set', () => {
     const asked = [vi.spyOn(s.code.host, 'history'), vi.spyOn(s.code.host, 'openPulls'), vi.spyOn(s.code.host, 'runs')];
 
     expect(await s.sync('c1', { roads: null })).toEqual({ changed: false });
+    expect(await s.sync('c1', { roads: null })).toEqual({ changed: false });
     for (const a of asked) expect(a).not.toHaveBeenCalled();
     expect(s.read).toEqual([]);
     expect(s.ev.state.commits).toEqual([]);
     expect(s.ev.state.pulls.size).toBe(0);
-    expect(lines(info)).toEqual([expect.objectContaining({ message: 'engine.plan.evidence.unconfigured', orgId: ORG, repo: REPO })]);
+    // Once per engine process, not every minute.
+    expect(lines(info)).toEqual([expect.objectContaining({ message: 'engine.plan.evidence.unconfigured', orgId: ORG, repo: REPO, reason: 'its roads are not set', refused: [] })]);
+  });
+
+  it('reads nothing of a source with a road refused, warning once with the refusals, and again for new ones', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    vi.spyOn(console, 'info').mockImplementation(() => {});
+    const s = setup([commit('c1', null, ['apps/engine/a.ts', 'docs/plans/ongoing/plan-a.md'])]);
+    const asked = [vi.spyOn(s.code.host, 'history'), vi.spyOn(s.code.host, 'openPulls'), vi.spyOn(s.code.host, 'runs')];
+    const refused = ['El camino «roto»: `workflow` debe ser el nombre de un archivo .yml o .yaml.'];
+
+    expect(await s.sync('c1', { roads: null, roadsRefused: refused })).toEqual({ changed: false });
+    expect(await s.sync('c1', { roads: null, roadsRefused: refused })).toEqual({ changed: false });
+    for (const a of asked) expect(a).not.toHaveBeenCalled();
+    expect(s.ev.state.commits).toEqual([]);
+    expect(lines(warn)).toEqual([expect.objectContaining({ message: 'engine.plan.evidence.unconfigured', orgId: ORG, repo: REPO, reason: 'a road is refused', refused })]);
+
+    // Another refusal is said again; another source is its own.
+    const other = ['El camino «roto» no tiene `job`: el job que despliega.'];
+    await s.sync('c1', { roads: null, roadsRefused: other });
+    await s.sync('c1', { repo: 'ghostaff-ai/web', roads: null, roadsRefused: other });
+    expect(lines(warn).map((l) => [l.repo, l.refused])).toEqual([
+      [REPO, refused],
+      [REPO, other],
+      ['ghostaff-ai/web', other],
+    ]);
   });
 
   it('takes no roads, set so, as nothing deploys: a commit is in beta when walked', async () => {
@@ -459,17 +491,18 @@ describe('syncEvidence: the back-off', () => {
 });
 
 describe('syncEvidence: what it says', () => {
-  it('says once per tick that called GitHub how many calls it made and how many commits it stored', async () => {
+  it('says how many calls a sync made and what it stored, but not on a tick that only listed the pull requests', async () => {
     const info = vi.spyOn(console, 'info').mockImplementation(() => {});
     const s = setup(chain('c', 3, null));
     await s.sync('c3');
     // The history's page, the three commits, the open pull requests (no road applies to scripts/).
     expect(lines(info)).toEqual([expect.objectContaining({ message: 'engine.plan.evidence.synced', orgId: ORG, repo: REPO, calls: 5, commits: 3 })]);
 
-    // An idle tick: the head is stored, nothing changes, and the open pull requests are listed all the same.
+    // An idle tick: the head is stored and nothing changes. The open pull requests are listed all the same, on every
+    // tick, which alone is not worth a line a minute.
     info.mockClear();
     await s.sync('c3');
-    expect(lines(info)).toEqual([expect.objectContaining({ message: 'engine.plan.evidence.synced', calls: 1, commits: 0, failed: [] })]);
+    expect(lines(info)).toEqual([]);
   });
 
   it('says it on a tick that only read a road’s runs, storing nothing', async () => {
@@ -481,7 +514,7 @@ describe('syncEvidence: what it says', () => {
     info.mockClear();
     await s.sync('c1');
     // The open pull requests, and the web road's runs: none new.
-    expect(lines(info)).toEqual([expect.objectContaining({ message: 'engine.plan.evidence.synced', calls: 2, commits: 0, roadsSaved: 0, reached: 0 })]);
+    expect(lines(info)).toEqual([expect.objectContaining({ message: 'engine.plan.evidence.synced', calls: 2, pullListCalls: 1, commits: 0, roadsSaved: 0, reached: 0 })]);
   });
 });
 

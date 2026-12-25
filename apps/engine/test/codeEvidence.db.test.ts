@@ -65,16 +65,19 @@ describe.skipIf(!url || !key)('the code evidence, on Postgres', () => {
     if (admin) await admin.from('organizations').delete().eq('id', orgId);
   });
 
-  it('gives a source its branch, its roads and its environment, leaving out and logging a road it refuses', async () => {
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    const ours = (await supabasePlanSourceStore(admin).sources()).filter((s) => s.orgId === orgId);
-    expect(ours.map(({ repo, branch, roads, doneEnv }) => ({ repo, branch, roads, doneEnv }))).toEqual([
-      { repo: REPO, branch: 'develop', roads: [{ name: 'engine', workflow: 'ci.yml', job: 'Deploy', paths: ['apps/engine/'] }], doneEnv: 'staging' },
+  it('gives a source its branch, its roads and its environment; with a road refused, no roads and why', async () => {
+    const sources = supabasePlanSourceStore(admin);
+    const ours = async () => (await sources.sources()).filter((s) => s.orgId === orgId).map(({ repo, branch, roads, roadsRefused, doneEnv }) => ({ repo, branch, roads, roadsRefused, doneEnv }));
+    expect(await ours()).toEqual([
+      // One road refused leaves them all not set: its commits would otherwise be in beta once walked (fail closed).
+      { repo: REPO, branch: 'develop', roads: null, roadsRefused: [expect.stringContaining('«roto»')], doneEnv: 'staging' },
       // Its roads never set: not configured, which is not «nothing deploys».
-      { repo: OTHER, branch: null, roads: null, doneEnv: 'beta' },
+      { repo: OTHER, branch: null, roads: null, roadsRefused: [], doneEnv: 'beta' },
     ]);
-    const logged = warn.mock.calls.map((c) => JSON.parse(String(c[0])) as Record<string, unknown>).filter((l) => l.orgId === orgId);
-    expect(logged).toEqual([expect.objectContaining({ message: 'engine.plan.evidence.road', repo: REPO, refused: [expect.stringContaining('«roto»')] })]);
+    const engine = { name: 'engine', workflow: 'ci.yml', job: 'Deploy', paths: ['apps/engine/'] };
+    const fixed = await admin.from('plan_sources').update({ roads: [engine] }).eq('org_id', orgId).eq('repo', REPO);
+    if (fixed.error) throw fixed.error;
+    expect((await ours())[0]).toEqual({ repo: REPO, branch: 'develop', roads: [engine], roadsRefused: [], doneEnv: 'staging' });
   });
 
   it('keeps a source’s evidence failures and when the last was, and forgets them, as the source is read', async () => {

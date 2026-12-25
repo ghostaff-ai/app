@@ -2,7 +2,8 @@
 // our GitHub App «Ghostaff Registro», installed by an organisation on its record
 // repo. The engine signs a ten-minute JWT with the App's key (Secret Manager,
 // never in the database) and swaps it for a one-hour installation token limited
-// to that one repo. Tokens are kept in memory until five minutes before expiry.
+// to that one repo. The engine's own tokens are kept in memory until five minutes
+// before expiry (cachedRepoToken).
 
 import { createSign } from 'node:crypto';
 
@@ -224,20 +225,30 @@ export function actionsWriter(loadConfig: () => Promise<GithubAppConfig | null>,
   };
 }
 
+/** How long before it expires a cached token is minted again: a call made with it must not outlive it. */
+const TOKEN_MARGIN_MS = 5 * 60_000;
+
 /**
- * Installation tokens for one repo each, cached until near expiry: for the
- * engine's own sync only. A token handed to an agent run is always fresh
- * (freshRepoToken), so no run holds the token the sync or another run uses.
+ * Tokens of one `access`, one per installation and repo, each kept until five minutes before it expires: for the
+ * engine's own reads only (the record's sync, a plan source's evidence). A token handed to an agent run is always
+ * fresh, so no run holds the token the engine or another run uses. Asked for another access, it refuses rather than
+ * hand out a token that may do something else.
  */
-export function repoTokens(loadConfig: () => Promise<GithubAppConfig | null>, f: Fetch = fetch, now = () => Date.now()): RepoTokens {
-  const mint = freshRepoToken(loadConfig, f, now);
-  const cache = new Map<string, { token: string; expires: number }>();
-  return async (installation, repo) => {
+export function cachedRepoToken(fresh: FreshRepoToken, access: RepoAccess, now = () => Date.now()): FreshRepoToken {
+  const cache = new Map<string, MintedToken>();
+  return async (installation, repo, asked = access) => {
+    if (asked !== access) throw new Error(`a cached token of ${repo} is for ${access}, not ${asked}`);
     const key = `${installation}:${repo}`;
     const hit = cache.get(key);
-    if (hit && hit.expires - 5 * 60_000 > now()) return hit.token;
-    const t = await mint(installation, repo);
-    cache.set(key, { token: t.token, expires: Date.parse(t.expiresAt) });
-    return t.token;
+    if (hit && Date.parse(hit.expiresAt) - TOKEN_MARGIN_MS > now()) return hit;
+    const minted = await fresh(installation, repo, access);
+    cache.set(key, minted);
+    return minted;
   };
+}
+
+/** Installation tokens that write one repo's contents each, cached (cachedRepoToken): the record's sync. */
+export function repoTokens(loadConfig: () => Promise<GithubAppConfig | null>, f: Fetch = fetch, now = () => Date.now()): RepoTokens {
+  const token = cachedRepoToken(freshRepoToken(loadConfig, f, now), 'write', now);
+  return async (installation, repo) => (await token(installation, repo)).token;
 }

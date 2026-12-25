@@ -7,7 +7,6 @@ import { memoryPath, photoForOlderApps, planSourceRoads, type PlanSourceStage, t
 import { type MemoryPlace, type MemoryStore, placeDir } from './memory';
 import { type CodeEvidenceStore, planEvidence, type StoredPull, type StoredRoad } from './codeEvidenceSync';
 import type { PlanSourceRow, PlanSourceStore } from './codePlanMirror';
-import { log } from './log';
 import type { RecordFilesStore } from './recordFiles';
 import type { RecordReader } from './recordTools';
 import type { RecordAgent } from './recordProvision';
@@ -819,6 +818,8 @@ type PlanSourceDbRow = {
   head_branch: string | null;
   walk_stuck_sha: string | null;
   walk_stuck_failures: number;
+  mirror_failures: number;
+  mirror_failed_at: string | null;
 };
 
 /** The code repos whose plans the organisations' plans mirror (codePlanMirror.ts); a closing organisation's are left out. */
@@ -829,7 +830,7 @@ export function supabasePlanSourceStore(db: SupabaseClient): PlanSourceStore {
         db
           .from('plan_sources')
           .select(
-            'org_id, repo, plans_dir, shown, head_sha, branch, roads, done_env, evidence_failures, evidence_failed_at, head_branch, walk_stuck_sha, walk_stuck_failures, organizations!inner(closes_on)',
+            'org_id, repo, plans_dir, shown, head_sha, branch, roads, done_env, evidence_failures, evidence_failed_at, head_branch, walk_stuck_sha, walk_stuck_failures, mirror_failures, mirror_failed_at, organizations!inner(closes_on)',
           )
           .is('organizations.closes_on', null)
           .order('org_id')
@@ -837,9 +838,10 @@ export function supabasePlanSourceStore(db: SupabaseClient): PlanSourceStore {
           .range(from, to),
       );
       return rows.map((r): PlanSourceRow => {
-        // Not set is not «no roads»: the source's evidence is not read at all (codeEvidenceSync.ts).
-        const { roads, refused } = r.roads === null ? { roads: null, refused: [] } : planSourceRoads(r.roads);
-        if (refused.length) log.warn('engine.plan.evidence.road', { orgId: r.org_id, repo: r.repo, refused });
+        // Not set is not «no roads», and neither is one refused: the source's evidence is not read at all, and the
+        // sync says why (codeEvidenceSync.ts).
+        const read = r.roads === null ? null : planSourceRoads(r.roads);
+        const refused = read?.refused ?? [];
         return {
           orgId: r.org_id,
           repo: r.repo,
@@ -847,22 +849,25 @@ export function supabasePlanSourceStore(db: SupabaseClient): PlanSourceStore {
           shown: r.shown,
           headSha: r.head_sha,
           branch: r.branch,
-          roads,
+          roads: read && !refused.length ? read.roads : null,
+          roadsRefused: refused,
           doneEnv: r.done_env,
           evidenceFailures: r.evidence_failures,
           evidenceFailedAt: r.evidence_failed_at,
           headBranch: r.head_branch,
           walkStuckSha: r.walk_stuck_sha,
           walkStuckFailures: r.walk_stuck_failures,
+          mirrorFailures: r.mirror_failures,
+          mirrorFailedAt: r.mirror_failed_at,
         };
       });
     },
-    async mirrored(orgId, repo, head) {
-      const { error } = await db
-        .from('plan_sources')
-        .update({ head_sha: head.sha, head_branch: head.branch, mirrored_at: new Date().toISOString() })
-        .eq('org_id', orgId)
-        .eq('repo', repo);
+    async mirrored(orgId, repo, headSha) {
+      const { error } = await db.from('plan_sources').update({ head_sha: headSha, mirrored_at: new Date().toISOString() }).eq('org_id', orgId).eq('repo', repo);
+      if (error) throw error;
+    },
+    async saveMirrorFailures(orgId, repo, failures, failedAt) {
+      const { error } = await db.from('plan_sources').update({ mirror_failures: failures, mirror_failed_at: failedAt }).eq('org_id', orgId).eq('repo', repo);
       if (error) throw error;
     },
   };
@@ -1028,7 +1033,8 @@ export function supabaseCodeEvidenceStore(db: SupabaseClient): CodeEvidenceStore
       if (error) throw error;
     },
     async restart(orgId, repo) {
-      for (const table of ['code_commits', 'code_roads']) {
+      // The roads first: a restart that stops half-way never leaves a road's old proof over the new walk's commits.
+      for (const table of ['code_roads', 'code_commits']) {
         const { error } = await db.from(table).delete().eq('org_id', orgId).eq('repo', repo);
         if (error) throw error;
       }

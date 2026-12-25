@@ -81,7 +81,7 @@ export interface CodeEvidenceStore {
   /** The source's evidence syncs failed in a row, and when the last did: none and null once one succeeds. */
   saveFailures(orgId: string, repo: string, failures: number, failedAt: string | null): Promise<void>;
   /**
-   * Deletes the source's commits and roads, then clears its `head_branch` and the commit its walk is stuck on: the
+   * Deletes the source's roads and commits, then clears its `head_branch` and the commit its walk is stuck on: the
    * next walk is a first walk. Its pull requests stay.
    */
   restart(orgId: string, repo: string): Promise<void>;
@@ -103,7 +103,10 @@ export const COMMITS_PER_TICK = 100;
  * a commit GitHub never answers for would otherwise hold the walk for ever.
  */
 const STUCK_MAX = 3;
-/** The longest a source whose evidence failed, or a road whose runs couldn't be read, waits before the next try, in minutes. */
+/**
+ * The longest a source whose evidence failed, a road whose runs couldn't be read, or a source that failed to mirror
+ * (codePlanMirror.ts), waits before the next try, in minutes.
+ */
 const BACK_OFF_MAX = 60;
 /** What `code_commits.message` keeps of a first line. */
 const MESSAGE_MAX = 200;
@@ -112,7 +115,7 @@ const MESSAGE_MAX = 200;
 export const backOffMinutes = (failures: number) => (failures === 0 ? 0 : Math.min(2 ** (failures - 1), BACK_OFF_MAX));
 
 /** Whether what failed `failures` times in a row, the last at `failedAt`, still waits at `now`. */
-const backingOff = (failures: number, failedAt: string | null, now: Date) => failedAt !== null && now.getTime() < Date.parse(failedAt) + backOffMinutes(failures) * 60_000;
+export const backingOff = (failures: number, failedAt: string | null, now: Date) => failedAt !== null && now.getTime() < Date.parse(failedAt) + backOffMinutes(failures) * 60_000;
 
 /** A day as a task's `done` is, cut where `today` (plan.ts) cuts it. */
 const dayOf = (at: string) => madridMinute(new Date(at)).slice(0, 10);
@@ -164,6 +167,8 @@ interface Tally {
   roadsSaved: number;
   /** Commits that reached beta. */
   reached: number;
+  /** The calls that listed the open pull requests: made on every tick, so alone they are not worth a line. */
+  pullListCalls: number;
 }
 
 /**
@@ -281,7 +286,9 @@ async function syncCommits(store: CodeEvidenceStore, host: CodeHost, source: Pla
  */
 async function syncPulls(store: CodeEvidenceStore, host: CodeHost, source: PlanSourceRow, tally: Tally): Promise<void> {
   const { orgId, repo } = source;
+  const before = host.calls();
   const open = await host.openPulls();
+  tally.pullListCalls = host.calls() - before;
   const stored = new Map((await store.pulls(orgId, repo)).map((p) => [p.number, p]));
   // GitHub no longer lists it as open: merged or closed.
   const still = new Set(open.map((p) => p.number));
@@ -429,26 +436,48 @@ async function onBranch(store: CodeEvidenceStore, source: PlanSourceRow, branch:
 }
 
 /**
+ * Whether the source's evidence may be read: not while its roads are not set, for without them every commit would be
+ * in beta once walked; nor while one is refused, for reading on without it would put its commits in beta (fail
+ * closed). Why not is said once per source, reason and refusals in this engine process (`said`, which the server
+ * keeps across ticks), not every minute: a warning when a road is refused.
+ */
+function configured(source: PlanSourceRow, said: Set<string>): source is PlanSourceRow & { roads: PlanSourceRoad[] } {
+  if (source.roads !== null) return true;
+  const { orgId, repo, roadsRefused: refused } = source;
+  const reason = refused.length ? 'a road is refused' : 'its roads are not set';
+  const key = [orgId, repo, reason, ...refused].join(':');
+  if (said.has(key)) return false;
+  said.add(key);
+  (refused.length ? log.warn : log.info)('engine.plan.evidence.unconfigured', { orgId, repo, reason, refused });
+  return false;
+}
+
+/**
  * Reads what changed in a source's code since the last tick and stores it, in three steps that each fail alone: the
  * commits of `head.branch` up to `head.sha` (a batch a tick), the open pull requests, and the roads' runs. First, a
- * branch that is not the one stored starts the walk again (onBranch), whatever else: the mirror writes the new one
- * after this. A source whose roads are not set is not read: without them every commit would be in beta once walked.
- * After a sync where a step failed (logged) the source waits `backOffMinutes` before the next; one without failure
- * forgets them. A road that can't be read fails no step: it waits alone. One line says what a sync that called GitHub
- * or stored anything stored, and how many calls it made. `changed` is whether a linked commit was stored or a linked
- * pull request opened or closed; what that changes of the tasks is decided from them (codePlanMirror.ts).
+ * branch that is not the one stored starts the walk again (onBranch), whatever else. A source whose roads are not
+ * set, or have one refused, is not read (configured). After a sync where a step failed (logged) the source waits
+ * `backOffMinutes` before the next; one without failure forgets them. A road that can't be read fails no step: it
+ * waits alone. One line says what a sync stored and how many calls it made, when it stored anything, failed, or
+ * called GitHub for more than the list of open pull requests (every tick lists them). `changed` is whether a linked
+ * commit was stored or a linked pull request opened or closed; what that changes of the tasks is decided from them
+ * (codePlanMirror.ts).
  */
-export async function syncEvidence(store: CodeEvidenceStore, host: CodeHost, given: PlanSourceRow, head: { branch: string; sha: string }, now: Date): Promise<{ changed: boolean }> {
+export async function syncEvidence(
+  store: CodeEvidenceStore,
+  host: CodeHost,
+  given: PlanSourceRow,
+  head: { branch: string; sha: string },
+  now: Date,
+  said: Set<string>,
+): Promise<{ changed: boolean }> {
   const source = await onBranch(store, given, head.branch);
+  if (!configured(source, said)) return { changed: false };
   const { orgId, repo, roads } = source;
-  if (roads === null) {
-    log.info('engine.plan.evidence.unconfigured', { orgId, repo, reason: 'its roads are not set' });
-    return { changed: false };
-  }
   if (backingOff(source.evidenceFailures, source.evidenceFailedAt, now)) return { changed: false };
 
   const before = host.calls();
-  const tally: Tally = { commits: 0, linked: 0, left: 0, pullsSaved: 0, pullsOpened: 0, pullsClosed: 0, roadsSaved: 0, reached: 0 };
+  const tally: Tally = { commits: 0, linked: 0, left: 0, pullsSaved: 0, pullsOpened: 0, pullsClosed: 0, roadsSaved: 0, reached: 0, pullListCalls: 0 };
   const failures = source.evidenceFailures + 1;
   const failed: string[] = [];
   const step = async (name: string, run: () => Promise<void>) => {
@@ -468,6 +497,6 @@ export async function syncEvidence(store: CodeEvidenceStore, host: CodeHost, giv
 
   const calls = host.calls() - before;
   const stored = tally.commits + tally.pullsSaved + tally.roadsSaved + tally.reached;
-  if (calls > 0 || stored > 0 || failed.length) log.info('engine.plan.evidence.synced', { orgId, repo, headSha: head.sha, calls, ...tally, failed });
+  if (calls > tally.pullListCalls || stored > 0 || failed.length) log.info('engine.plan.evidence.synced', { orgId, repo, headSha: head.sha, calls, ...tally, failed });
   return { changed: tally.linked > 0 || tally.pullsOpened > 0 || tally.pullsClosed > 0 };
 }

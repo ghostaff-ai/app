@@ -50,7 +50,7 @@ import { supabaseAvatarStore } from './avatars';
 import { supabaseLogoStore } from './orgLogos';
 import { supabaseFileStore } from './files';
 import { digestDue, supabaseGeneralStore } from './generalDigest';
-import { actionsWriter, freshRepoToken, queuedRuns, repoTokens, runConclusion } from './githubApp';
+import { actionsWriter, cachedRepoToken, freshRepoToken, queuedRuns, repoTokens, runConclusion } from './githubApp';
 import { googleCaller } from './googleCaller';
 import { type ForgejoConfig, forgejoAdmin } from './forgejo';
 import { lessonOrgs, reviewDue, supabaseLessonStore } from './lessons';
@@ -525,6 +525,10 @@ const recordPush: RecordPushDeps = {
 const githubRecordToken = githubAppId && githubAppKey ? freshRepoToken(async () => ({ appId: githubAppId, privateKey: githubAppKey })) : null;
 const planSourceStore = supabasePlanSourceStore(admin);
 const codeEvidenceStore = supabaseCodeEvidenceStore(admin);
+// Built once, so the code repos' `evidence` tokens are cached across ticks; and what the evidence said once of a
+// source (its roads not set, or one refused) is said once per engine process (codePlanMirror.ts).
+const planSourceReach = codeReach(recordSync, githubRecordToken && cachedRepoToken(githubRecordToken, 'evidence'));
+const planEvidenceSaid = new Set<string>();
 const voiceStore = supabaseVoiceNoteStore(admin);
 const routineStore = supabaseRoutineStore(admin);
 const wakeStore = supabaseWakeStore(admin);
@@ -669,7 +673,7 @@ const cron = {
         fallback: 0,
       },
       // The code repos' plans, as tasks of the organisation's plan, and what their code says of each (codePlanMirror.ts).
-      codePlans: { run: () => mirrorAll(planDeps, planSourceStore, codeEvidenceStore, codeReach(recordSync, githubRecordToken)), fallback: 0 },
+      codePlans: { run: () => mirrorAll(planDeps, planSourceStore, codeEvidenceStore, planSourceReach, planEvidenceSaid), fallback: 0 },
       // A bank's consent that ends within a week: whoever connected it is told once, by day; one over turns failing (banks.ts).
       bankConsents: { run: () => warnExpiringBanks({ store: banks.store, notices }, new Date()), fallback: null },
       // Trade Republic logins nobody confirmed in ten minutes, and their secret half in the vault (brokers.ts).

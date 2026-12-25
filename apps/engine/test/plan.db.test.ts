@@ -168,13 +168,25 @@ describe.skipIf(!url || !key)('the plan, on Postgres', () => {
     // The tick's sources, and the head it mirrored.
     const sources = supabasePlanSourceStore(admin);
     const ours = async () => (await sources.sources()).filter((s) => s.orgId === orgId);
-    // Roads not set yet, no evidence failed, and no commit walked.
-    const settings = { branch: null, roads: null, doneEnv: 'beta', evidenceFailures: 0, evidenceFailedAt: null, headBranch: null, walkStuckSha: null, walkStuckFailures: 0 };
+    // Roads not set yet, no evidence or mirror failed, and no commit walked.
+    const settings = {
+      branch: null,
+      roads: null,
+      roadsRefused: [],
+      doneEnv: 'beta',
+      evidenceFailures: 0,
+      evidenceFailedAt: null,
+      headBranch: null,
+      walkStuckSha: null,
+      walkStuckFailures: 0,
+      mirrorFailures: 0,
+      mirrorFailedAt: null,
+    };
     expect(await ours()).toEqual([
       { orgId, repo: 'ghostaff-ai/app', plansDir: 'docs/plans', shown: false, headSha: null, ...settings },
       { orgId, repo: 'ghostaff-ai/web', plansDir: 'docs/plans', shown: true, headSha: null, ...settings },
     ]);
-    await sources.mirrored(orgId, 'ghostaff-ai/web', { branch: 'develop', sha: 'abc123' });
+    await sources.mirrored(orgId, 'ghostaff-ai/web', 'abc123');
     expect((await ours()).map((s) => s.headSha)).toEqual([null, 'abc123']);
     const { data } = await admin
       .from('plan_sources')
@@ -183,7 +195,19 @@ describe.skipIf(!url || !key)('the plan, on Postgres', () => {
       .eq('repo', 'ghostaff-ai/web')
       .single<{ mirrored_at: string | null; head_branch: string | null }>();
     expect(data!.mirrored_at).not.toBeNull();
-    expect(data!.head_branch).toBe('develop');
+    // The branch is the evidence's to write, with its commits.
+    expect(data!.head_branch).toBeNull();
+
+    // The mirror's failures, kept and forgotten.
+    await sources.saveMirrorFailures(orgId, 'ghostaff-ai/web', 2, '2026-12-25T10:00:00+00:00');
+    expect((await ours()).map((s) => [s.mirrorFailures, s.mirrorFailedAt && Date.parse(s.mirrorFailedAt)])).toEqual([
+      [0, null],
+      [2, Date.parse('2026-12-25T10:00:00Z')],
+    ]);
+    // A failure without its time is refused.
+    await expect(sources.saveMirrorFailures(orgId, 'ghostaff-ai/web', 1, null)).rejects.toMatchObject({ code: '23514' });
+    await sources.saveMirrorFailures(orgId, 'ghostaff-ai/web', 0, null);
+    expect((await ours()).map((s) => s.mirrorFailures)).toEqual([0, 0]);
   });
 
   it('gives a mirrored task the phase of its linked code: none, the branch until it all arrives, then the environment', async () => {
