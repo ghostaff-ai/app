@@ -1,4 +1,4 @@
--- A chat read on one device takes its push off the person's other phones (20261225600000_push_clears.sql): a silent
+-- A chat read on one device takes its push off the person's other phones (20261225700000_push_clears.sql): a silent
 -- `clear` is queued only when a push of that chat went out, once, and only for the person who read; it never passes
 -- the push it takes away, nor takes one that is newer.
 begin;

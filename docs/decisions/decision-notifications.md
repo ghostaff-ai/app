@@ -1,7 +1,7 @@
 # Notifications: an agent's reply and the decisions that wait reach a person without opening the app
 
 **Summary:** Pushes carry names and an aviso's approved label, never agent text; an agent message pushes by its level (contesta, te_necesita, aviso; informa none) through push_outbox, to APNs/FCM.
-**Binds:** apps/engine/src/notify.ts, apps/engine/src/push/**, apps/mobile/lib/push/**, supabase/migrations/20261126400000_notifications.sql, supabase/migrations/20261225600000_push_clears.sql
+**Binds:** apps/engine/src/notify.ts, apps/engine/src/push/**, apps/mobile/lib/push/**, supabase/migrations/20261126400000_notifications.sql, supabase/migrations/20261225700000_push_clears.sql
 
 **Context.** Until Órdago's agents moved to our runner, Telegram was the only thing that told its founders an agent had answered, reported, opened a decision or failed. The day it went off, nothing would. The worst case is a runner agent, which takes minutes: you write, close the app and never learn it replied. Jaime asked for this on 2026-11-24, replacing [app-design.md](../plans/ongoing/app-design.md) decision 14 («one a day, plus a push only for a decision due today or money leaving»). Built in November 2026 (`20261126400000_notifications.sql`, `apps/engine/src/notify.ts`, `apps/engine/src/push/`, `apps/mobile/lib/push/`); settings added on 2026-12-10. Verified on the beta (Álvaro, 2026-12-12): `push_outbox` shows `reply` pushes sent to an iPhone and an Android on 2026-12-12 and the `daily` one sent to both on 2026-12-11 and 12, and they appeared on the phones. How it works today: [architecture.md](../architecture.md#how-a-push-reaches-a-phone).
 
