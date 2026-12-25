@@ -9,6 +9,7 @@ import { withChange } from '@/components/photo/widget/grid';
 import { WidgetDetail } from '@/components/photo/widget/WidgetDetail';
 import { WidgetEditSheet } from '@/components/photo/widget/WidgetEditSheet';
 import { WidgetGrid } from '@/components/photo/widget/WidgetGrid';
+import type { PageScroll } from '@/components/photo/widget/pageScroll';
 import { WidgetBeingMade } from '@/components/photo/WidgetBeingMade';
 import { WidgetSheet, type WidgetSheetFor } from '@/components/photo/WidgetSheet';
 import { Button, ErrorText } from '@/components/ui';
@@ -35,6 +36,7 @@ export function Widgets({
   onMoved,
   onEdited,
   onDragging,
+  page,
 }: {
   photo: AgentPhoto | null;
   agentId: string;
@@ -53,8 +55,10 @@ export function Widgets({
   onMoved?: (move: 'archive' | 'restore') => void;
   /** A change by hand, once written, to count it. */
   onEdited?: (what: WidgetChange['op']) => void;
-  /** One is carried in edit mode: the page around should hold still. */
+  /** A finger is on one in edit mode: the page around should hold still. */
   onDragging?: (dragging: boolean) => void;
+  /** The page around, which moves under one carried to its edge. */
+  page?: PageScroll;
 }) {
   const engine = useEngine();
   const [sheet, setSheet] = useState<WidgetSheetFor | null>(null);
@@ -162,7 +166,7 @@ export function Widgets({
       {making.map((a) => (
         <WidgetBeingMade key={a.id} agentName={agentName} words={a.words} />
       ))}
-      {editing ? <Text className="mb-3 ml-1 text-footnote text-muted">Toca uno para cambiar cómo se ve. Mantén y arrastra para moverlo.</Text> : null}
+      {editing ? <Text className="mb-3 ml-1 text-footnote text-muted">Toca uno para cambiar cómo se ve. Arrástralo para moverlo.</Text> : null}
       {widgets.length ? (
         <WidgetGrid
           widgets={widgets}
@@ -174,6 +178,7 @@ export function Widgets({
           onRemove={archive}
           onReorder={(order) => quietly({ op: 'order', order: order.map((w) => w.ref) })}
           onDragging={onDragging}
+          page={page}
         />
       ) : !proposal && !making.length && !photo?.error ? (
         <View className="items-center rounded-2xl bg-card px-5 py-6">

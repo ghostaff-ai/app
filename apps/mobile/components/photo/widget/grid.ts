@@ -45,18 +45,47 @@ export function cellRect(cell: Cell, width: number, cols: number, gap: number) {
   return { left: cell.x * (unit + gap), top: cell.y * (unit + gap), width: cell.w * unit + (cell.w - 1) * gap, height: cell.h * unit + (cell.h - 1) * gap };
 }
 
-/** Which rect a point falls in, or null. */
-export function rectAt(rects: Array<{ left: number; top: number; width: number; height: number }>, x: number, y: number): number | null {
-  const at = rects.findIndex((r) => x >= r.left && x <= r.left + r.width && y >= r.top && y <= r.top + r.height);
-  return at < 0 ? null : at;
-}
-
 /** The list with the item at `from` moved to `to`. */
 export function moved<T>(list: T[], from: number, to: number): T[] {
   const out = list.slice();
   const [item] = out.splice(from, 1);
   out.splice(to, 0, item!);
   return out;
+}
+
+/** A row further is further than a column: a hole at the end of the last row is the end of the list, not the row above. */
+const ROW_WEIGHT = 1.5;
+
+/**
+ * Where a carried widget would land, its middle at `at`: of the places it could take, each with the others making
+ * room, the nearest. Only among its own (pinned or not), as the pinned ones always come first.
+ */
+export function landing(widgets: Array<{ size: WidgetSize; pinned: boolean }>, from: number, at: { x: number; y: number }, layout: { width: number; cols: number; gap: number }): number {
+  let best = from;
+  let least = Number.POSITIVE_INFINITY;
+  for (let to = 0; to < widgets.length; to++) {
+    if (widgets[to]!.pinned !== widgets[from]!.pinned) continue;
+    const { cells } = packWidgets(moved(widgets, from, to).map((w) => w.size), layout.cols);
+    const r = cellRect(cells[to]!, layout.width, layout.cols, layout.gap);
+    const far = Math.hypot(r.left + r.width / 2 - at.x, (r.top + r.height / 2 - at.y) * ROW_WEIGHT);
+    // The same place from two positions: the one nearer to where it was.
+    const same = Math.abs(far - least) < 0.5;
+    if (same ? Math.abs(to - from) < Math.abs(best - from) : far < least) {
+      best = to;
+      least = far;
+    }
+  }
+  return best;
+}
+
+/** How near the page's edge a finger makes it move, and how fast at most, in points a second. */
+const EDGE = 72;
+const EDGE_SPEED = 700;
+
+/** How fast the page moves under a finger at `y`, up (negative) or down, in points a second. */
+export function edgeSpeed(y: number, view: { top: number; bottom: number }): number {
+  const into = y < view.top + EDGE ? y - (view.top + EDGE) : Math.max(0, y - (view.bottom - EDGE));
+  return Math.max(-1, Math.min(1, into / EDGE)) * EDGE_SPEED;
 }
 
 /** The settings as a change leaves them, shown before the engine has written it (it checks, and says why if not). */
