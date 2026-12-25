@@ -414,6 +414,25 @@ export function resultOf(lastLine: string): { ok: boolean; text: string | null }
 }
 
 /**
+ * What the agent has told people so far, after one more stream-json line. Claude Code ends with one `result` per
+ * stretch: when a background command finishes after the agent's report, it wakes the agent and a second `result`
+ * follows. The last report counts, but words with nothing to tell never replace one (Releaser, 2026-12-25: «SIN
+ * NOVEDAD» after its beta report, whose aviso reached nobody), and an aviso stays with the report that fires it.
+ */
+export function reportAfter(before: string | null, line: string): string | null {
+  const { ok, text } = resultOf(line);
+  if (!ok || text === null) return before;
+  if (before === null || endsWithNothing(before)) return text;
+  if (endsWithNothing(text)) return before;
+  return AVISO.test(before) && !AVISO.test(text) ? `${before}\n\n${text}` : text;
+}
+
+const AVISO = /<aviso>[^<]*<\/aviso>/i;
+
+/** `tellsNothing` of @ghostaff/shared/services (a test holds them together), past the reason the engine takes out. */
+const endsWithNothing = (text: string): boolean => /(^|\n)[`*\s]*SIN NOVEDAD[`*.\s]*$/.test(withoutReason(text));
+
+/**
  * Whether Claude Code stopped because Anthropic refused the subscription itself (401 or 403: a revoked token, an
  * organisation that turned off Claude Code for its subscriptions), not because of the task. The engine then marks
  * the account refused and starts the run again on the next one (apps/engine/src/runResume.ts).
@@ -432,12 +451,14 @@ export function accountRefused(lastLine: string): boolean {
 /** What the agent said, with what the runner has to add (an audio not sent, a record not pushed): its «SIN NOVEDAD» goes, as there is news now. */
 export const withNotes = (said: string | null, notes: string[]): string | null => (notes.length ? [noteworthy(said) ? said : null, ...notes].filter(Boolean).join('\n\n') : said);
 
+const withoutReason = (text: string): string => text.replace(/[`*]*<sin_trabajo>[^<]*(<\/?sin_trabajo>?)?[`*]*/gi, '');
+
 /**
  * Whether the agent has something to tell people: anything but `SIN NOVEDAD` (in backticks or bold, too), alone or with
  * why it found nothing to do, which the engine takes out (apps/engine/src/nothingToDo.ts).
  */
 export function noteworthy(text: string | null): boolean {
-  return text !== null && text.replace(/[`*]*<sin_trabajo>[^<]*(<\/?sin_trabajo>?)?[`*]*/gi, '').replace(/^[`*\s]+|[`*\s]+$/g, '') !== NOTHING_NEW;
+  return text !== null && withoutReason(text).replace(/^[`*\s]+|[`*\s]+$/g, '') !== NOTHING_NEW;
 }
 
 /**

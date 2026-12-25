@@ -3,7 +3,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { blockReason, onlyWhatRuns, type PushContext, readPushRules } from '../src/guard';
-import { accountRefused, agentEnv, isSecretEnv, claudeArgs, cloneArgs, crashText, credentialKey, credentialKeyOf, pushRules, decisionFiles, endingOf, engineClosedRun, fixDecisionsPrompt, newDecisions, ownNewDecisionFiles, tokenNearExpiry, noteworthy, withNotes, passwdIds, readSpec, redact, resultOf, limitsOf } from '../src/lib';
+import { tellsNothing } from '@ghostaff/shared/services';
+import { accountRefused, agentEnv, isSecretEnv, claudeArgs, cloneArgs, crashText, credentialKey, credentialKeyOf, pushRules, decisionFiles, endingOf, engineClosedRun, fixDecisionsPrompt, newDecisions, ownNewDecisionFiles, tokenNearExpiry, noteworthy, withNotes, passwdIds, readSpec, redact, reportAfter, resultOf, limitsOf } from '../src/lib';
 
 /** Root's proxy to Anthropic as Claude Code sees it: its URL and this run's placeholder. */
 const CLAUDE = { url: 'http://127.0.0.1:4000', placeholder: 'tok' };
@@ -222,6 +223,41 @@ describe('the end of a run', () => {
     expect(resultOf('{"type":"result","is_error":true,"result":"Se acabaron los turnos"}')).toEqual({ ok: false, text: 'Se acabaron los turnos' });
     expect(resultOf('{"type":"assistant"}')).toEqual({ ok: false, text: null });
     expect(resultOf('not json')).toEqual({ ok: false, text: null });
+  });
+
+  describe('with a background command that wakes the agent after its report', () => {
+    const result = (text: string, more: object = {}) => JSON.stringify({ type: 'result', subtype: 'success', is_error: false, result: text, ...more });
+    const told = (...lines: string[]) => lines.reduce<string | null>(reportAfter, null);
+    const report = 'La 0.52.0 ya está en beta.\n<aviso>version-en-beta</aviso>';
+
+    it('keeps the report, and the aviso it fires, when it has nothing more to tell', () => {
+      // The order Claude Code 2.1.330 writes them in, seen on 2026-12-25.
+      const woken = ['{"type":"system","subtype":"task_notification"}', '{"type":"assistant","message":{"content":[{"type":"text","text":"SIN NOVEDAD"}]}}'];
+      expect(told(result(report), ...woken, result('SIN NOVEDAD'))).toBe(report);
+      for (const nothing of ['**SIN NOVEDAD**.', 'La CI ha acabado.\n\nSIN NOVEDAD', 'SIN NOVEDAD\n<sin_trabajo>all_done</sin_trabajo>', '  '])
+        expect(told(result(report), result(nothing))).toBe(report);
+    });
+
+    it('takes the later report, and the first one after nothing to tell', () => {
+      expect(told(result('Espero a la CI.'), result('Mergeado.'))).toBe('Mergeado.');
+      expect(told(result('SIN NOVEDAD'), result('Mergeado.'), result('SIN NOVEDAD'))).toBe('Mergeado.');
+      expect(told(result('SIN NOVEDAD'), result('SIN NOVEDAD'))).toBe('SIN NOVEDAD');
+      expect(told('{"type":"assistant"}', 'not json')).toBeNull();
+    });
+
+    it('does not lose an aviso to a later report without it, nor fire it twice', () => {
+      expect(told(result(report), result('El PR a producción espera.'))).toBe(`${report}\n\nEl PR a producción espera.`);
+      expect(told(result(report), result('Corregido.\n<aviso>version-en-beta</aviso>'))).toBe('Corregido.\n<aviso>version-en-beta</aviso>');
+    });
+
+    it('never takes an error for a report', () => {
+      expect(told(result(report), result('Se acabaron los turnos', { is_error: true }))).toBe(report);
+    });
+
+    it('calls nothing to tell what the engine does', () => {
+      for (const text of ['SIN NOVEDAD', '`SIN NOVEDAD`', 'He mirado.\nSIN NOVEDAD.', 'SIN NOVEDAD en Murcia, pero Valencia cambia.', 'Dije SIN NOVEDAD', 'Hecho.'])
+        expect(told(result('Informe.'), result(text)) === 'Informe.', text).toBe(tellsNothing(text));
+    });
   });
 
   it('tells a subscription Anthropic refused (401, 403) from any other failure', () => {
