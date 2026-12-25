@@ -1,5 +1,5 @@
 import { deleteMyAccount, keepMyAccount, myAccountClosing } from '@ghostaff/shared/services';
-import { clearCache, useCached, writeCache } from './cache';
+import { clearCache, samePerson, useCached, writeCache } from './cache';
 import { forgetDrafts } from './drafts';
 import { forgetQueue } from './sendQueue';
 import { supabase } from './supabase';
@@ -25,6 +25,7 @@ const dayNow = () => myAccountClosing(supabase).catch(() => undefined);
  * answer that never arrived, the database refuses: it is already closing, which is what was asked for.
  */
 export async function closeAccount(userId: string): Promise<string> {
+  const still = samePerson();
   const day = await deleteMyAccount(supabase).catch(async (e: unknown) => {
     const already = await dayNow();
     if (!already) throw e;
@@ -32,7 +33,7 @@ export async function closeAccount(userId: string): Promise<string> {
   });
   // It is done: what fails to be forgotten here must not look like a refusal.
   await Promise.all([clearCache(), forgetDrafts(userId), forgetUnsentNotes(userId), forgetQueue(userId)]).catch(() => undefined);
-  writeCache(KEY, day);
+  if (still()) writeCache(KEY, day);
   return day;
 }
 

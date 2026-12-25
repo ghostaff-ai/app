@@ -40,6 +40,16 @@ it('a space just closed is among them with no read at all', async () => {
   expect(mockList).not.toHaveBeenCalled();
 });
 
+it('closed once somebody else is signed in, it is not listed among theirs', async () => {
+  let done!: (day: string) => void;
+  mockClose.mockReturnValue(new Promise<string>((r) => (done = r)));
+  const closed = closeSpace(space, 'o1');
+  setCacheOwner('u2');
+  done('2999-01-22T10:00:00Z');
+  await closed;
+  expect(peekCache('closingSpaces')).toBeUndefined();
+});
+
 it('closed already, asked again, is a yes; refused for real is not', async () => {
   mockClose.mockRejectedValue(refused);
   mockList.mockResolvedValue([closing('o1')]);

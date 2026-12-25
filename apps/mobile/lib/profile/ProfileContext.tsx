@@ -3,7 +3,7 @@ import type { Profile } from '@ghostaff/shared';
 import { getMyProfile, saveProfile } from '@ghostaff/shared/services';
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useAuth } from '../auth/AuthContext';
-import { readCache, writeCache } from '../cache';
+import { readCache, samePerson, writeCache } from '../cache';
 import { supabase } from '../supabase';
 
 const PROFILE_KEY = 'profile';
@@ -71,7 +71,9 @@ export function ProfileProvider({ children }: { children: ReactNode }) {
   }, [userId, tick]);
 
   const save = useCallback(async (p: Profile) => {
+    const still = samePerson();
     const saved = await saveProfile(supabase, p);
+    if (!still()) return;
     setProfile(saved);
     writeCache(PROFILE_KEY, saved);
   }, []);

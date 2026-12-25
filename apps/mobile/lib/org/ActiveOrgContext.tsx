@@ -4,7 +4,7 @@ import type { MyOrganization } from '@ghostaff/shared';
 import { listMyOrganizations } from '@ghostaff/shared/services';
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useAuth } from '../auth/AuthContext';
-import { readCache, writeCache } from '../cache';
+import { readCache, samePerson, writeCache } from '../cache';
 import { supabase } from '../supabase';
 
 // Which organisation the person is looking at. Remembered on the device, so
@@ -103,8 +103,11 @@ export function ActiveOrgProvider({ children }: { children: ReactNode }) {
   const enter = useCallback(
     async (orgId?: string) => {
       if (!userId) return;
+      const still = samePerson();
       const orgs = await listMyOrganizations(supabase, userId);
+      if (!still()) return;
       if (orgId) await AsyncStorage.setItem(STORAGE_KEY, orgId).catch(() => {});
+      if (!still()) return;
       setOrganizations(orgs);
       setActiveId(orgs.find((o) => o.id === orgId)?.id ?? orgs[0]?.id ?? null);
       writeCache(ORGS_KEY, orgs);

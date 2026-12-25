@@ -1,7 +1,7 @@
 import type { MyOrganization } from '@ghostaff/shared';
 import type { ClosingOrganization } from '@ghostaff/shared/services';
 import { closeOrganization, myClosingOrganizations, reopenOrganization } from '@ghostaff/shared/services';
-import { fetchShared, peekCache, readsSettled, useCached, writeCache } from './cache';
+import { fetchShared, peekCache, readsSettled, samePerson, useCached, writeCache } from './cache';
 import { supabase } from './supabase';
 
 // The spaces an owner closed, until the day they are deleted (docs/plans/ongoing/leave-and-export.md). Out
@@ -27,6 +27,7 @@ export async function refreshClosingSpaces(): Promise<ClosingOrganization[]> {
 
 /** Closes a space, and shows it among the closing ones with the day the database gave. */
 export async function closeSpace(space: MyOrganization, typedName: string): Promise<void> {
+  const still = samePerson();
   let closesOn: string;
   try {
     closesOn = await closeOrganization(supabase, space.id, typedName);
@@ -36,6 +37,7 @@ export async function closeSpace(space: MyOrganization, typedName: string): Prom
     throw e;
   }
   await readsSettled(KEY);
+  if (!still()) return;
   const { id, name, kind, logoPath, role } = space;
   writeCache(KEY, [...(peekCache<ClosingOrganization[]>(KEY) ?? NONE).filter((o) => o.id !== id), { id, name, kind, logoPath, role, closesOn }]);
 }
