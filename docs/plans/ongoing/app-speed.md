@@ -2,7 +2,7 @@
 
 **Priority:** high — Álvaro (2026-12-18): «the app feels slow in many points … the chat messages take too much time to load»
 **Gate:** none — technical; agents decide
-**Next:** land the web's half of step 8 (ghostaff-ai/web, `perf/web-build-finish-call`, reviewed), then from 2026-12-28 make the beta readings listed there and retire this plan
+**Next:** from 2026-12-28 make the beta readings listed there and retire this plan
 
 ## What was measured (2026-12-18)
 
@@ -111,12 +111,11 @@ starts empty and reads everything again, on every visit.
    Also landed: a person's message in General is pushed at once, not at the 5-minute round (#488; 134 s median on beta
    before); a deploy that leaves the runner unchanged doesn't replace its image, 16 of the last 40 replayed (#491);
    and opening the app from another space's notification no longer jumps back to the old space (#486).
-   Undoing an answered decision now ends 30 seconds after answering.
+   Undoing an answered decision now ends 30 seconds after answering. The web's packages are in a file of their own
+   (#497, switched on by ghostaff-ai/web#20, live since 2026-12-25): a first visit after a deploy should download
+   about 244 KB of JavaScript instead of 744. Still to check: that `__vendor-*.js` keeps its name in the next deploy.
 
    **Not landed:**
-   - *The web's packages in a file of their own* (#497 is in, but does nothing until ghostaff-ai/web calls it). A first
-     visit after a deploy would download 244 KB of JavaScript instead of 744. The call waited for a green `develop`
-     that has #497, which exists since 2026-12-25 (2a26491e).
    - *Holding the opening picture until the first screen is ready.* On Android it changed nothing: `expo-splash-screen` has
      no options in `app.config.ts`, so the native side isn't connected and JavaScript can't hold the picture. It needs
      a new build and a choice of picture, background and dark mode, which is a founder's. The JavaScript half is a
