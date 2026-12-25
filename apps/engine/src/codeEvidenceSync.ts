@@ -6,7 +6,7 @@
 
 import type { PlanSourceRoad } from '@ghostaff/shared';
 import { madridMinute } from '@ghostaff/shared/record';
-import { type CodeCommit, commitLinks, commitPr, inBeta, ofPullRequest, type PlanEvidence, proves, roadReachedAt, roadsFor } from './codeEvidence';
+import { type CodeCommit, codePaths, commitLinks, commitPr, inBeta, ofPullRequest, type PlanEvidence, proves, roadReachedAt, roadsFor } from './codeEvidence';
 import type { CodeHost } from './codeHost';
 import type { PlanSourceRow } from './codePlanMirror';
 import type { MirroredTask } from './codePlans';
@@ -186,7 +186,7 @@ async function syncCommits(store: CodeEvidenceStore, host: CodeHost, source: Pla
   const walkedAt = now.toISOString();
   const rows = walked.map((c, i): StoredCommit => {
     const seq = (last ?? 0) + i + 1;
-    const applies = roadsFor(c.files, roads);
+    const applies = roadsFor(codePaths(c.files), roads);
     return {
       sha: c.sha,
       seq,
@@ -270,7 +270,7 @@ async function judgeRoad(
   const proving: { sha: string; seq: number; runId: number; runAt: string }[] = [];
   for (const r of useful) {
     const jobs = (await host.jobs(r.id)).filter((j) => j.name.startsWith(road.job));
-    if (proves({ ...r, jobs })) proving.push({ sha: r.sha, seq: seqs.get(r.sha)!, runId: r.id, runAt: r.at });
+    if (proves({ ...r, jobs }, road.step)) proving.push({ sha: r.sha, seq: seqs.get(r.sha)!, runId: r.id, runAt: r.at });
   }
   if (useful.length && !proving.length) {
     log.warn('engine.plan.evidence.road.unproven', { orgId, repo, road: road.name, workflow: road.workflow, job: road.job, runs: useful.map((r) => r.id) });

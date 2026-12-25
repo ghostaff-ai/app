@@ -22,6 +22,9 @@ const changedPaths = (files: CodeCommit['files']) => files.flatMap((f) => (f.pre
 /** Markdown is a plan's design or its header: never evidence of work, and nothing deploys it. */
 const isCode = (path: string) => !path.endsWith('.md');
 
+/** The code a commit changed: its paths that are not Markdown, a renamed file's old one too. What its roads go by. */
+export const codePaths = (files: CodeCommit['files']): string[] => changedPaths(files).filter(isCode);
+
 /** The plans a commit (or a pull request) is linked to by its files: those whose file it touches along with code. */
 export function commitLinks(files: CodeCommit['files'], plansDir: string): { plans: string[]; code: boolean } {
   const paths = changedPaths(files);
@@ -34,17 +37,27 @@ export function commitLinks(files: CodeCommit['files'], plansDir: string): { pla
   return { plans: [...new Set(plans)].sort(), code: true };
 }
 
-/** The pull request a commit merged, by its first line: a merge commit's, or a squash's `(#N)`; null for a direct push. */
+/** The largest number a pull request's column holds, Postgres's `int`: GitHub's numbers never get there. */
+const MAX_PR = 2_147_483_647;
+
+/**
+ * The pull request a commit merged, by its first line: a merge commit's, or a squash's `(#N)`; null for a direct push,
+ * and for what is no pull request's number (`#0`, `#01`, one past `MAX_PR`), which would not be stored.
+ */
 export function commitPr(message: string): number | null {
   const first = message.split('\n', 1)[0]!.trimEnd();
-  const number = (/^Merge pull request #(\d+)\b/.exec(first) ?? /\(#(\d+)\)$/.exec(first))?.[1];
-  return number === undefined ? null : Number(number);
+  const number = Number((/^Merge pull request #([1-9]\d*)\b/.exec(first) ?? /\(#([1-9]\d*)\)$/.exec(first))?.[1]);
+  // NaN, of a line that names none, is not below it either.
+  return number <= MAX_PR ? number : null;
 }
 
-/** The roads that apply to a commit: those with a path prefix one of its changed code paths starts with. */
-export function roadsFor(files: CodeCommit['files'], roads: PlanSourceRoad[]): string[] {
-  const paths = changedPaths(files).filter(isCode);
-  return roads.filter((r) => r.paths.some((prefix) => paths.some((path) => path.startsWith(prefix)))).map((r) => r.name);
+/**
+ * The roads that apply to a commit: those with a path prefix one of its code paths (`codePaths`) starts with. All of
+ * them when its paths are unknown (null, its files could not be read): none can be ruled out.
+ */
+export function roadsFor(paths: string[] | null, roads: PlanSourceRoad[]): string[] {
+  const applies = (r: PlanSourceRoad) => paths === null || r.paths.some((prefix) => paths.some((path) => path.startsWith(prefix)));
+  return roads.filter(applies).map((r) => r.name);
 }
 
 /** A completed run of a road's workflow on the branch. */
@@ -55,8 +68,8 @@ export interface RoadRun {
   at: string;
   /** What started it: `push`, `workflow_dispatch`, `pull_request`… */
   event: string;
-  /** The run's jobs whose name starts with the road's `job`. */
-  jobs: { name: string; conclusion: string | null }[];
+  /** The run's jobs whose name starts with the road's `job`, each with its steps. */
+  jobs: { name: string; conclusion: string | null; steps: { name: string; conclusion: string | null }[] }[];
 }
 
 /**
@@ -68,9 +81,14 @@ export const ofPullRequest = (run: Pick<RoadRun, 'event'>) => run.event === 'pul
 /**
  * A run proves its road when its matching jobs ran, at least one, and all succeeded. What the run says of itself is
  * not asked: a run whose one job was skipped may say it succeeded. A pull request's run proves nothing.
+ *
+ * With `step`, the road's step that ships, each of those jobs also has a step of that exact name that succeeded: a job
+ * may succeed with that step skipped, having shipped nothing.
  */
-export function proves(run: RoadRun): boolean {
-  return !ofPullRequest(run) && run.jobs.length > 0 && run.jobs.every((job) => job.conclusion === 'success');
+export function proves(run: RoadRun, step?: string): boolean {
+  const shipped = (job: RoadRun['jobs'][number]) =>
+    job.conclusion === 'success' && (step === undefined || job.steps.some((s) => s.name === step && s.conclusion === 'success'));
+  return !ofPullRequest(run) && run.jobs.length > 0 && run.jobs.every(shipped);
 }
 
 /**

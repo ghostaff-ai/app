@@ -17,14 +17,16 @@ export interface CodeHost {
   head(branch: string | null): Promise<{ branch: string; sha: string }>;
   /**
    * One page of the commits reachable from `sha`, `sha` first, newest first, `HISTORY_PAGE` at most: their shas,
-   * parents and dates, without their files. Enough to follow the first parents and know which to read.
+   * parents, dates, messages and authors, without their files. Enough to follow the first parents and know which to
+   * read, and to keep one that can't be read.
    */
-  history(sha: string): Promise<Pick<CodeCommit, 'sha' | 'parents' | 'date'>[]>;
+  history(sha: string): Promise<Omit<CodeCommit, 'files'>[]>;
   commit(sha: string): Promise<CodeCommit>;
   openPulls(): Promise<{ number: number; title: string; headSha: string; updatedAt: string }[]>;
   pullFiles(number: number): Promise<CodeCommit['files']>;
   /** The 20 newest completed runs of a workflow (its file name) on a branch, whatever started them. */
   runs(workflow: string, branch: string): Promise<Omit<RoadRun, 'jobs'>[]>;
+  /** A run's jobs, each with its steps. */
   jobs(runId: number): Promise<RoadRun['jobs']>;
 }
 
@@ -40,14 +42,37 @@ interface GithubFile {
   previous_filename?: string;
 }
 
-interface GithubCommit {
+/** A commit as a history lists it: what a commit's own answer holds too, but its files. */
+interface GithubListedCommit {
   sha: string;
   commit: { message: string; author: { name?: string } | null; committer: { date: string } };
   /** The GitHub account of the git author; null when GitHub knows none. */
   author: { login?: string } | null;
   parents: { sha: string }[];
+}
+
+interface GithubCommit extends GithubListedCommit {
   files: GithubFile[];
 }
+
+interface GithubJob {
+  name: string;
+  conclusion: string | null;
+  steps?: { name: string; conclusion: string | null }[];
+}
+
+/** A commit's author: the GitHub account's login, else the git author's name, else nobody. */
+const authorOf = (c: GithubListedCommit): string | null => c.author?.login || c.commit.author?.name || null;
+
+/** What a history and a commit's own answer say alike of it. */
+const described = (c: GithubListedCommit): Omit<CodeCommit, 'files'> => ({
+  sha: c.sha,
+  parents: c.parents.map((p) => p.sha),
+  message: c.commit.message,
+  author: authorOf(c),
+  // When it was committed, which is when it got to the branch: its author's date may be long before.
+  date: c.commit.committer.date,
+});
 
 export function githubCodeHost(repo: string, token: string, f: Fetch = fetch): CodeHost {
   let calls = 0;
@@ -94,10 +119,8 @@ export function githubCodeHost(repo: string, token: string, f: Fetch = fetch): C
       return { branch: name, sha: (await get<{ object: { sha: string } }>(at(`git/ref/heads/${ref}`))).body.object.sha };
     },
     async history(sha) {
-      const { body } = await get<{ sha: string; parents: { sha: string }[]; commit: { committer: { date: string } } }[]>(
-        at(`commits?sha=${encodeURIComponent(sha)}&per_page=${HISTORY_PAGE}`),
-      );
-      return body.map((c) => ({ sha: c.sha, parents: c.parents.map((p) => p.sha), date: c.commit.committer.date }));
+      const { body } = await get<GithubListedCommit[]>(at(`commits?sha=${encodeURIComponent(sha)}&per_page=${HISTORY_PAGE}`));
+      return body.map(described);
     },
     async commit(sha) {
       let first: GithubCommit | undefined;
@@ -106,16 +129,7 @@ export function githubCodeHost(repo: string, token: string, f: Fetch = fetch): C
         first ??= body;
         return body.files;
       });
-      const c = first!;
-      return {
-        sha: c.sha,
-        parents: c.parents.map((p) => p.sha),
-        message: c.commit.message,
-        author: c.author?.login || c.commit.author?.name || null,
-        // When it was committed, which is when it got to the branch: its author's date may be long before.
-        date: c.commit.committer.date,
-        files: changed(`commits/${sha}`, files),
-      };
+      return { ...described(first!), files: changed(`commits/${sha}`, files) };
     },
     async openPulls() {
       // Oldest first: one opened while paging is added at the end, and repeats none.
@@ -136,8 +150,8 @@ export function githubCodeHost(repo: string, token: string, f: Fetch = fetch): C
       return body.workflow_runs.map((r) => ({ id: r.id, sha: r.head_sha, at: r.updated_at, event: r.event }));
     },
     async jobs(runId) {
-      const jobs = await every(`actions/runs/${runId}/jobs?per_page=100`, (body: { jobs: { name: string; conclusion: string | null }[] }) => body.jobs);
-      return jobs.map((j) => ({ name: j.name, conclusion: j.conclusion }));
+      const jobs = await every(`actions/runs/${runId}/jobs?per_page=100`, (body: { jobs: GithubJob[] }) => body.jobs);
+      return jobs.map((j) => ({ name: j.name, conclusion: j.conclusion, steps: (j.steps ?? []).map((s) => ({ name: s.name, conclusion: s.conclusion })) }));
     },
   };
 }

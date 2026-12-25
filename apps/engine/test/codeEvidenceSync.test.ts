@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { CodeCommit } from '../src/codeEvidence';
 import { planEvidence, syncEvidence } from '../src/codeEvidenceSync';
 import type { PlanSourceRow } from '../src/codePlanMirror';
-import { fakeCodeHost } from './fixtures/fakeCodeHost';
+import { fakeCodeHost, type FakeRun } from './fixtures/fakeCodeHost';
 import { fakeEvidenceStore } from './fixtures/fakeCodeEvidence';
 
 // A source's code evidence read on the tick (plan «Plan sees the work», slice 2): the branch's first parents walked
@@ -404,7 +404,7 @@ describe('syncEvidence: the pull requests', () => {
 describe('syncEvidence: the roads', () => {
   /** The web road's job, deployed. */
   const WEB = [{ name: 'ghostaff.ai', conclusion: 'success' }];
-  const run = (id: number, sha: string, at: string, jobs: { name: string; conclusion: string | null }[] = WEB, event = 'push') => ({
+  const run = (id: number, sha: string, at: string, jobs: NonNullable<FakeRun['jobs']> = WEB, event = 'push') => ({
     id,
     sha,
     at,
@@ -442,6 +442,20 @@ describe('syncEvidence: the roads', () => {
     expect(s.ev.state.roads.get('engine')).toEqual({ road: 'engine', proved: { sha: 'c2', seq: 2, runId: 12, runAt: '2026-12-24T08:00:00Z' }, judgedAt: '2026-12-24T08:00:00Z' });
     expect(s.ev.state.commits.map((c) => c.reachedAt)).toEqual(['2026-12-24T08:00:00Z', '2026-12-24T08:00:00Z']);
     expect((await s.ev.store.evidence(ORG, REPO)).get('plan-a')).toEqual({ lastCommitDay: '2026-12-22', reachedDay: '2026-12-24', openPull: false });
+  });
+
+  it('asks a road’s step of its jobs: a job that succeeded without shipping proves nothing', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const roads = [{ name: 'app', workflow: 'web.yml', job: 'Beta (', step: 'Publish over the air', paths: ['apps/mobile/'] }];
+    const beta = (conclusion: string) => [{ name: 'Beta (ios)', conclusion: 'success', steps: [{ name: 'Publish over the air', conclusion }] }];
+    const s = setup([commit('c1', null, ['apps/mobile/a.tsx'])]);
+    s.code.state.workflows['web.yml']!.push(run(20, 'c1', '2026-12-24T08:00:00Z', beta('skipped')));
+    await s.sync('c1', { roads });
+    expect(s.ev.state.commits[0]!.reachedAt).toBeNull();
+
+    s.code.state.workflows['web.yml']!.push(run(21, 'c1', '2026-12-24T09:00:00Z', beta('success')));
+    await s.sync('c1', { roads });
+    expect(s.ev.state.commits[0]!.reachedAt).toBe('2026-12-24T09:00:00Z');
   });
 
   it('never moves a road back on a later re-run of older code, and reads no run once nothing waits', async () => {

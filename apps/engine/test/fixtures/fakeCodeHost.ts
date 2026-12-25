@@ -2,7 +2,7 @@
 // hold with a 422, an unknown branch, pull request, workflow or run with a 404 (as GitHub answers them). What it holds is
 // in `state`, which a test changes between two ticks. It never pages: each call is one request, as `calls` counts.
 
-import type { CodeCommit } from '../../src/codeEvidence';
+import type { CodeCommit, RoadRun } from '../../src/codeEvidence';
 import { type CodeHost, HISTORY_PAGE } from '../../src/codeHost';
 import { GithubRefused } from '../../src/githubApp';
 
@@ -23,7 +23,7 @@ export interface FakeRun {
   event: string;
   branch: string;
   /** None unless given. */
-  jobs?: { name: string; conclusion: string | null }[];
+  jobs?: { name: string; conclusion: string | null; steps?: RoadRun['jobs'][number]['steps'] }[];
 }
 
 export interface FakeCode {
@@ -64,7 +64,7 @@ export function fakeCodeHost(seed: Partial<FakeCode> = {}) {
         }
       }
       const rest = [...reached.values()].slice(1).sort((a, b) => Date.parse(b.date) - Date.parse(a.date));
-      return [start, ...rest].slice(0, HISTORY_PAGE).map(({ sha, parents, date }) => ({ sha, parents: [...parents], date }));
+      return [start, ...rest].slice(0, HISTORY_PAGE).map(({ sha, parents, date, message, author }) => ({ sha, parents: [...parents], date, message, author }));
     },
     commit: async (sha) => {
       calls++;
@@ -91,7 +91,8 @@ export function fakeCodeHost(seed: Partial<FakeCode> = {}) {
     },
     jobs: async (runId) => {
       calls++;
-      return structuredClone(found(Object.values(state.workflows).flat().find((r) => r.id === runId), `actions/runs/${runId}/jobs`).jobs ?? []);
+      const run = found(Object.values(state.workflows).flat().find((r) => r.id === runId), `actions/runs/${runId}/jobs`);
+      return structuredClone((run.jobs ?? []).map((job) => ({ ...job, steps: job.steps ?? [] })));
     },
   };
   return { host, state };
