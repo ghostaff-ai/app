@@ -7,6 +7,7 @@
 
 import { MAX_TEXT_INPUT, MAX_UNSEEN, type HelloMessage, type InputMessage, type SeenMessage } from '@ghostaff/shared';
 import type { Cdp } from './cdp';
+import { log } from './log';
 import type { RelayLink } from './relay';
 
 /** At most 5 frames a second. */
@@ -103,7 +104,7 @@ interface Frame {
 /** Attaches to the newest open tab and streams it once the phone says `hello`. */
 export async function startStreamer(cdp: Cdp, link: RelayLink, opts: StreamerOptions = {}): Promise<Streamer> {
   const now = opts.now ?? Date.now;
-  const onError = opts.onError ?? ((what, error) => console.error(`hand-off stream: ${what} failed:`, error instanceof Error ? error.message : String(error)));
+  const onError = opts.onError ?? ((what, error) => log.error('runner.handoff.stream.failed', { what, error }));
 
   const [target] = await cdp.pages();
   if (!target) throw new Error('no open tab to stream');
