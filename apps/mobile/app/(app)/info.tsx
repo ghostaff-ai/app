@@ -2,7 +2,7 @@ import type { Agent } from '@ghostaff/shared';
 import { isMainAgent } from '@ghostaff/shared/services';
 import { Stack, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useMemo } from 'react';
-import { Image, Platform, ScrollView, Text, View } from 'react-native';
+import { Platform, ScrollView, Text, View } from 'react-native';
 import { GroupFace } from '@/components/chat/GroupFace';
 import { Avatar } from '@/components/chat/Avatar';
 import { DownloadSimple, FolderSimple } from '@/components/icons';
@@ -11,7 +11,8 @@ import { useAuth } from '@/lib/auth/AuthContext';
 import { useAgents } from '@/lib/hooks/useAgents';
 import { useMembers, useMyLevels } from '@/lib/hooks/useChat';
 import { useActiveOrg } from '@/lib/org/ActiveOrgContext';
-import { GHOSTS } from '@/lib/team';
+import { lookOf } from '@/lib/team';
+import { AgentFace } from '@/components/ghost/AgentFace';
 
 // General's info, as WhatsApp's group info (Álvaro, 2026-12-12: «entender cómo el chat habilita a
 // los agentes»), opened by tapping its header: every person writes, and an agent answers only when
@@ -39,7 +40,7 @@ function GeneralInfo({ thread, agents, agentsError }: { thread: string | null; /
   const me = session?.user.id;
   const { active } = useActiveOrg();
   const { members, loading, error } = useMembers(active?.id ?? null);
-  const mainGhost = useMemo(() => agents?.find(isMainAgent)?.ghost ?? 'base', [agents]);
+  const main = useMemo(() => lookOf(agents?.find(isMainAgent) ?? { ghost: 'base' }), [agents]);
   const first = members.find((m) => m.userId !== me);
   if (loading && !members.length) return <Loading />;
   return (
@@ -47,7 +48,7 @@ function GeneralInfo({ thread, agents, agentsError }: { thread: string | null; /
       <Stack.Screen options={{ title: 'Info. del chat' }} />
       <View className="mt-6 items-center">
         <View style={{ transform: [{ scale: 2 }] }} className="my-5">
-          <GroupFace person={first ? { name: first.displayName, id: first.userId } : null} ghost={mainGhost} />
+          <GroupFace person={first ? { name: first.displayName, id: first.userId } : null} ghost={main.ghost} appearance={main.appearance} />
         </View>
         <Text accessibilityRole="header" className="mt-3 font-display text-title2 text-ink">
           General
@@ -90,7 +91,7 @@ function GeneralInfo({ thread, agents, agentsError }: { thread: string | null; /
             <ListRow
               key={a.id}
               testID={`chat-info-agent-${a.id}`}
-              leading={<Image source={GHOSTS[a.ghost].picture} style={{ width: 32, height: 32 }} resizeMode="contain" />}
+              leading={<AgentFace ghost={a.ghost} appearance={a.appearance} size={32} />}
               title={a.name}
               subtitle={`Contesta si escribes @${a.name}`}
             />

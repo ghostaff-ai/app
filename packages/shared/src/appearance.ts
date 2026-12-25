@@ -1,8 +1,9 @@
 // How an agent's ghost is dressed (docs/plans/ongoing/ghost-creator.md): one base ghost and the parts it wears, at
 // most one in each slot. The parts there are live in one place, public.ghost_parts (listGhostParts): the creator
 // screen, the main agent's settings tool, the app's renderer and set_agent_appearance all read it, and each part's
-// model is downloaded from the public bucket `ghost-parts` when it is first worn. A new part is a row there and its
-// file in supabase/storage/ghost-parts/ (scripts/ghost-parts.sh), with no new build of the app.
+// model is downloaded from the public bucket `ghost-parts` when it is first worn, and its picture wherever the ghost is
+// small. A new part is a row there and its files in supabase/storage/ghost-parts/ (scripts/ghost-parts.sh), with no
+// new build of the app.
 
 // Two slots (Álvaro, 2026-12-21: «the neck is also the body»): any head part goes with any body part.
 export const APPEARANCE_SLOTS = ['head', 'body'] as const;
@@ -31,6 +32,27 @@ export interface GhostPart {
   model: string;
   /** The model's size, to tell a whole download from a cut one. */
   bytes: number;
+  /**
+   * Its layer of the small picture of a dressed ghost (scripts/ghost-stills.mjs): a file in GHOST_PARTS_BUCKET,
+   * <part>-<sha256's first 12>.png, and its box in the bare base's frame. Null when it doesn't show from the front, or
+   * the row has none: the ghost's picture is then the base's without it.
+   */
+  picture: GhostPartPicture | null;
+}
+
+/** [x, y, width, height] in pixels of the bare base's picture frame, which the base fills from [0, 0]; it may reach outside it. */
+export type PictureBox = [number, number, number, number];
+
+export interface GhostPartPicture {
+  file: string;
+  box: PictureBox;
+}
+
+function pictureFrom(part: string, file: unknown, box: unknown): GhostPartPicture | null {
+  if (typeof file !== 'string' || !file.startsWith(`${part}-`) || !file.endsWith('.png')) return null;
+  if (!Array.isArray(box) || box.length !== 4 || !box.every((n) => typeof n === 'number' && Number.isFinite(n))) return null;
+  const [x, y, w, h] = box as number[];
+  return w! > 0 && h! > 0 ? { file, box: [x!, y!, w!, h!] } : null;
 }
 
 /**
@@ -41,11 +63,11 @@ export function ghostPartsFrom(rows: unknown): GhostPart[] {
   if (!Array.isArray(rows)) return [];
   return rows.flatMap((r: Record<string, unknown> | null) => {
     if (typeof r !== 'object' || r === null) return [];
-    const { part, slot, name, model, model_bytes: bytes } = r;
+    const { part, slot, name, model, model_bytes: bytes, picture, picture_box: box } = r;
     if (!isPartId(part) || !isAppearanceSlot(slot) || typeof name !== 'string' || !name.trim()) return [];
     if (typeof model !== 'string' || !model.startsWith(`${part}-`) || !model.endsWith('.glb')) return [];
     if (typeof bytes !== 'number' || !(bytes > 0)) return [];
-    return [{ part, slot, name, model, bytes }];
+    return [{ part, slot, name, model, bytes, picture: pictureFrom(part, picture, box) }];
   });
 }
 

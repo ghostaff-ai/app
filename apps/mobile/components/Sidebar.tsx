@@ -1,7 +1,8 @@
 import { Link, router, useGlobalSearchParams, usePathname, type Href } from 'expo-router';
 import { type ReactNode, useEffect } from 'react';
-import { Image, Pressable, Text, View } from 'react-native';
-import { spaceLook, unheardCount } from '@ghostaff/shared';
+import { Pressable, Text, View } from 'react-native';
+import { type AgentAppearance, spaceLook, unheardCount } from '@ghostaff/shared';
+import { AgentFace } from '@/components/ghost/AgentFace';
 import { Buildings, CaretDown, Icon, MapTrifold, SealCheck, SidebarSimple, User, UsersThree, type IconComponent } from '@/components/icons';
 import { SpaceAvatar } from '@/components/SpaceAvatar';
 import { useSidebarFolded } from '@/lib/desktopPrefs';
@@ -14,7 +15,7 @@ import { useTrayCount, useTrays } from '@/lib/hooks/useTrays';
 import { desktopSection, EMPRESA_SECTIONS, type DesktopNav } from '@/lib/layout';
 import { useActiveOrg } from '@/lib/org/ActiveOrgContext';
 import { useProfile } from '@/lib/profile/ProfileContext';
-import { GHOSTS, isGhostId } from '@/lib/team';
+import { lookOf } from '@/lib/team';
 import { usePalette } from '@/lib/theme';
 
 // The desktop's navigation (docs/plans/ongoing/desktop-web.md, decision 4): the
@@ -91,14 +92,14 @@ export function Sidebar() {
     { nav: 'plan', href: '/plan', label: 'Plan', icon: MapTrifold },
     { nav: 'empresa', href: '/empresa', label: look.tab, icon: look.icon === 'person' ? User : Buildings },
   ];
-  const ghost = (id: string | undefined) => <GhostPicture id={id} />;
+  const ghost = (agent: { ghost: string; appearance?: AgentAppearance | null } | null | undefined) => <GhostPicture agent={agent} />;
   const trees: Record<DesktopNav, Sub[]> = {
     // A helper sits under the agent it answers to (agents-under-agents.md, decision 10).
-    equipo: teamTree(agents.items).map(({ agent: a, depth }) => ({ key: a.id, href: `/chat/${a.id}`, label: a.name, leading: ghost(a.ghost), depth })),
+    equipo: teamTree(agents.items).map(({ agent: a, depth }) => ({ key: a.id, href: `/chat/${a.id}`, label: a.name, leading: ghost(a), depth })),
     // Escuchar's programmes (escuchar.md) first, as the band above shows what plays; then the trays.
     decisiones: [
       ...openPrograms.programs.map((p) => ({ key: p.id, href: `/programa/${p.id}` as Href, label: p.name, leading: null, count: unheardCount(p) })),
-      ...openTrays.trays.map((t) => ({ key: t.id, href: `/bandeja/${t.id}` as Href, label: t.title, leading: ghost(t.agent?.ghost), count: t.items.length })),
+      ...openTrays.trays.map((t) => ({ key: t.id, href: `/bandeja/${t.id}` as Href, label: t.title, leading: ghost(t.agent), count: t.items.length })),
     ],
     plan: [],
     empresa: EMPRESA_SECTIONS.map((s) => ({ key: s.id, href: `/empresa?seccion=${s.slug}`, label: s.label, leading: null })),
@@ -259,8 +260,8 @@ export function Sidebar() {
   );
 }
 
-/** An agent's ghost, small, beside its name in a tree. */
-function GhostPicture({ id }: { id: string | undefined }) {
-  const ghost = id && isGhostId(id) ? id : 'base';
-  return <Image source={GHOSTS[ghost].picture} style={{ width: 20, height: 20 }} resizeMode="contain" accessibilityIgnoresInvertColors />;
+/** An agent's ghost, small, beside its name in a tree, dressed as it is. */
+function GhostPicture({ agent }: { agent: { ghost: string; appearance?: AgentAppearance | null } | null | undefined }) {
+  const look = lookOf(agent ?? { ghost: 'base' });
+  return <AgentFace ghost={look.ghost} appearance={look.appearance} size={20} />;
 }

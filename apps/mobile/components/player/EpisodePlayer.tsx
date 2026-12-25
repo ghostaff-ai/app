@@ -24,6 +24,7 @@ import { useReducedMotion } from '@/lib/motion';
 import { useActiveOrg } from '@/lib/org/ActiveOrgContext';
 import { DARK } from '@/lib/palette';
 import { type EpisodeTrack, player, type Track, usePlayer } from '@/lib/player';
+import { lookOf } from '@/lib/team';
 
 // An episode in the full player: the whole screen, as Spotify's (escuchar.md, decisions 3 and 8; Álvaro, 2026-12-23,
 // drawn as F0 to F3 in https://claude.ai/artifact/2DzGabqCojna7Hh8AEAsoW). Its cover at the top centre over its own
@@ -237,12 +238,12 @@ export function EpisodePlayer({ open, track, episode: ep, comment, onClose }: { 
   const tags = useMemo(
     () => [
       ...hearers.filter((m) => m.userId !== me).map((m) => ({ id: m.userId, name: m.displayName, ghost: null })),
-      ...agents.filter((a) => levels[a.id] === 'talk').map((a) => ({ id: a.id, name: a.name, ghost: a.ghost })),
+      ...agents.filter((a) => levels[a.id] === 'talk').map((a) => ({ id: a.id, name: a.name, ...lookOf(a) })),
     ],
     [hearers, agents, levels, me],
   );
   const names = useMemo(() => [...agents.map((a) => a.name), ...members.map((m) => m.displayName)], [agents, members]);
-  const ghosts = useMemo(() => Object.fromEntries(agents.map((a) => [a.id, a.ghost])), [agents]);
+  const ghosts = useMemo(() => Object.fromEntries(agents.map((a) => [a.id, lookOf(a)])), [agents]);
 
   // Going somewhere else: the player goes at once, under the screen that opens.
   const go = (route: string) => {

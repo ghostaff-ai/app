@@ -32,6 +32,7 @@ import { KeyboardColumn } from '@/lib/keyboard';
 import { useActiveOrg } from '@/lib/org/ActiveOrgContext';
 import { usePush } from '@/lib/push/PushProvider';
 import { usePalette } from '@/lib/theme';
+import { lookOf } from '@/lib/team';
 
 // General (docs/plans/ongoing/general-chat.md): the people's chat, one per
 // organisation, where everyone in it talks to each other, mostly by voice
@@ -79,10 +80,10 @@ export default function General() {
   );
   // Every agent's name is drawn bold in the messages, also one the viewer can't call.
   const shown = useMemo(() => [...agents.map((a) => a.name), ...members.map((m) => m.displayName)], [agents, members]);
-  const ghostOf = useMemo(() => Object.fromEntries(agents.map((a) => [a.id, a.ghost])), [agents]);
+  const ghostOf = useMemo(() => Object.fromEntries(agents.map((a) => [a.id, lookOf(a)])), [agents]);
   const others = useMemo(() => members.filter((m) => m.userId !== me), [members, me]);
   const people = useMemo(() => groupSubtitle(others.map((m) => m.displayName), talkable.length), [others, talkable]);
-  const mainGhost = useMemo(() => agents.find(isMainAgent)?.ghost ?? 'base', [agents]);
+  const main = useMemo(() => lookOf(agents.find(isMainAgent) ?? { ghost: 'base' }), [agents]);
   const isOwner = active?.role === 'owner';
   const owners = useMemo(() => members.filter((m) => m.role === 'owner').map((m) => m.displayName), [members]);
   const asks = useAccountAsks({ orgId, messages, agents, reloadAgents, owners, isOwner, returnPath: 'general' });
@@ -126,14 +127,14 @@ export default function General() {
       row.message.shortOf ? (
         <ShortAnswer
           message={row.message}
-          ghost={row.message.authorAgentId ? ghostOf[row.message.authorAgentId] : undefined}
+          look={row.message.authorAgentId ? ghostOf[row.message.authorAgentId] : undefined}
           canOpen={!!row.message.authorAgentId && (levels[row.message.authorAgentId] ?? 'none') !== 'none'}
         />
       ) : (
         <MessageView
           message={row.message}
           mine={row.message.authorKind === 'person' && row.message.authorUserId === me}
-          ghost={row.message.authorAgentId ? ghostOf[row.message.authorAgentId] : undefined}
+          look={row.message.authorAgentId ? ghostOf[row.message.authorAgentId] : undefined}
           showAuthor={row.first}
           ticks={ticks}
           unplayed={row.unread}
@@ -196,7 +197,7 @@ export default function General() {
               className="flex-row items-center active:opacity-60"
               style={{ maxWidth: 260 }}
             >
-              <GroupFace person={others[0] ? { name: others[0].displayName, id: others[0].userId } : null} ghost={mainGhost} />
+              <GroupFace person={others[0] ? { name: others[0].displayName, id: others[0].userId } : null} ghost={main.ghost} appearance={main.appearance} />
               <View className="ml-2 flex-shrink">
                 <Text className="font-display text-base text-ink" numberOfLines={1}>
                   General

@@ -26,7 +26,7 @@ const reply: ChatMessage = {
 describe("an agent's ghost beside its message", () => {
   it.each([false, true])('opens its chat, from any other chat (on a desktop: %s)', async (desktop) => {
     mockDesktop = desktop;
-    await render(<MessageView message={reply} mine={false} ghost="base" showAuthor names={[]} />);
+    await render(<MessageView message={reply} mine={false} look={{ ghost: 'base', appearance: null }} showAuthor names={[]} />);
     await fireEvent.press(screen.getByLabelText('Abrir el chat de Secretaría'));
     expect(router.push).toHaveBeenCalledWith('/chat/agent-1');
   });
@@ -46,7 +46,7 @@ describe("an agent's ghost beside its message", () => {
   it('opens its sheet in its own chat, as the header does', async () => {
     await render(
       <ChatAgentContext.Provider value="agent-1">
-        <MessageView message={reply} mine={false} ghost="base" showAuthor names={[]} />
+        <MessageView message={reply} mine={false} look={{ ghost: 'base', appearance: null }} showAuthor names={[]} />
       </ChatAgentContext.Provider>,
     );
     await fireEvent.press(screen.getByLabelText('Ver la ficha de Secretaría'));

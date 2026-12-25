@@ -46,5 +46,5 @@ part he likes goes into the app as the README's last step says.
 ## Landing
 
 `ideas.json` and the scripts are not Markdown or UI, so they go through `pnpm pr:land`, as does a
-new part's migration (with its file in `supabase/storage/ghost-parts/`, uploaded to beta first: README
+new part's migration (with its model and picture in `supabase/storage/ghost-parts/`, uploaded to beta first: README
 step 10). A Markdown-only change goes straight to `develop`.

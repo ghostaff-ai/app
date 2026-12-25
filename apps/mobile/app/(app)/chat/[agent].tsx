@@ -1,7 +1,7 @@
 import { router, Stack, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useHeaderHeight } from 'expo-router/react-navigation';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Image, Pressable, Text, useWindowDimensions, View } from 'react-native';
+import { Pressable, Text, useWindowDimensions, View } from 'react-native';
 import { interviewLine, isWayKey, messageText, shortNext, soonest } from '@ghostaff/shared';
 import { agentJob, decideAction, dictateNote, offerInterview, undoSettingChange } from '@ghostaff/shared/services';
 import { AgentPage } from '@/components/agent/AgentPage';
@@ -49,8 +49,9 @@ import { useActiveOrg } from '@/lib/org/ActiveOrgContext';
 import { refusedLine, useIncomingShare } from '@/lib/share/incoming';
 import { usePush } from '@/lib/push/PushProvider';
 import { loadAskState, saveDecline, shouldAsk, type AskState } from '@/lib/push/softAsk';
-import { agentSubtitle, GHOSTS } from '@/lib/team';
+import { agentSubtitle, lookOf } from '@/lib/team';
 import { usePalette } from '@/lib/theme';
+import { AgentFace } from '@/components/ghost/AgentFace';
 
 // An agent's one chat (group-chat-per-agent.md), opened straight from its card
 // in Equipo: one long conversation, as in a WhatsApp group, with what the agent
@@ -189,7 +190,7 @@ export default function Chat() {
   const me = session?.user.id;
   const agent = agents.find((a) => a.id === agentId);
   const names = useMemo(() => [...agents.map((a) => a.name), ...members.filter((m) => m.userId !== me).map((m) => m.displayName)], [agents, members, me]);
-  const ghostOf = useMemo(() => Object.fromEntries(agents.map((a) => [a.id, a.ghost])), [agents]);
+  const ghostOf = useMemo(() => Object.fromEntries(agents.map((a) => [a.id, lookOf(a)])), [agents]);
   const owner = members.find((m) => m.role === 'owner' && m.userId !== me)?.displayName ?? null;
   const isOwner = active?.role === 'owner';
   const owners = useMemo(() => members.filter((m) => m.role === 'owner').map((m) => m.displayName), [members]);
@@ -322,7 +323,7 @@ export default function Chat() {
       <MessageView
         message={row.message}
         mine={row.message.authorKind === 'person' && row.message.authorUserId === me}
-        ghost={row.message.authorAgentId ? ghostOf[row.message.authorAgentId] : undefined}
+        look={row.message.authorAgentId ? ghostOf[row.message.authorAgentId] : undefined}
         showAuthor={row.first}
         ticks={ticks}
         unplayed={row.unread}
@@ -369,7 +370,6 @@ export default function Chat() {
     );
   }
   if (!agent) return <Notice title="No encontramos este agente" body="Puede que ya no esté en el equipo, o que no tengas acceso." />;
-  const g = GHOSTS[agent.ghost];
   const showClock = agent.runner !== 'ordago_job' && (canTalk || routines.length > 0);
   const nextLabel = next ? shortNext(next, new Date(), next.timezone) : null;
 
@@ -387,7 +387,7 @@ export default function Chat() {
               <ChatShapes />
             ) : messages.length === 0 ? (
               <View className="flex-1 items-center justify-center px-8">
-                <Image source={g.picture} style={{ width: 120, height: 120 }} resizeMode="contain" />
+                <AgentFace ghost={agent.ghost} appearance={agent.appearance} size={120} />
                 <Text className="mt-3 font-display text-title2 text-ink">{agent.name}</Text>
                 <Text className="mt-1 text-center text-base text-muted">{agentJob(agent)}</Text>
                 <Text className="mt-6 text-center text-footnote text-muted">La ve todo el que tiene acceso a {agent.name}.</Text>
@@ -465,7 +465,7 @@ export default function Chat() {
             const subtitle = typingNow ?? atWork ?? interviewing ?? agentSubtitle(agent, desktop);
             const title = (
               <>
-                <Image source={g.picture} style={{ width: 28, height: 28 }} resizeMode="contain" />
+                <AgentFace ghost={agent.ghost} appearance={agent.appearance} size={28} />
                 <View className="ml-2 flex-shrink">
                   <Text className="font-display text-base text-ink" numberOfLines={1}>
                     {agent.name}

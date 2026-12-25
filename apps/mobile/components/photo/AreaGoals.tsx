@@ -1,15 +1,15 @@
 import { type Agent, type AgentPhoto, type GoalBlock, goalVerdict, type GoalVerdict } from '@ghostaff/shared';
 import { listAgentPhotos } from '@ghostaff/shared/services';
 import { useCallback, useState } from 'react';
-import { Image, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 import { GoalSpark } from '@/components/photo/GoalSpark';
 import { formatNumber } from '@/components/photo/PhotoView';
 import { verdictTones } from '@/components/photo/verdict';
 import { PressableLink } from '@/components/ui';
 import { supabase } from '@/lib/supabase';
 import { cardGoal } from '@/lib/team/card';
-import { GHOSTS } from '@/lib/team';
 import { usePalette } from '@/lib/theme';
+import { AgentFace } from '@/components/ghost/AgentFace';
 
 // «Cómo va cada área» on Empresa (agent-photo.md, PR 3): the goal each agent
 // keeps on its photo, one row each, against its path, the way the panel's
@@ -59,7 +59,7 @@ export function AreaGoals({ agents, photos }: { agents: Agent[]; photos: AgentPh
               href={`/chat/${agent.id}?ver=widgets`}
               className={`min-h-16 flex-row items-center py-3 active:opacity-70 ${i > 0 ? 'border-t border-line' : ''}`}
             >
-              <Image source={GHOSTS[agent.ghost].picture} style={{ width: 36, height: 36 }} resizeMode="contain" />
+              <AgentFace ghost={agent.ghost} appearance={agent.appearance} size={36} />
               <View className="ml-3 mr-2 flex-1">
                 <Text className="text-base font-semibold text-ink" numberOfLines={1}>
                   {agent.name}
