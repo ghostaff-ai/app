@@ -141,12 +141,9 @@ starts empty and reads everything again, on every visit.
      after a new image, 16–28 s otherwise).
    - After the first JPEG an agent generates, the log line `engine.images.jpeg.refused`.
 
-   **Found on the way, still to fix:**
-   - `fetchShared` (`apps/mobile/lib/cache.ts`) keeps an answer under whoever is signed in when it arrives, so a read
-     running across a sign-out and a sign-in can be kept under the second person's name.
-   - `scripts/lib/stack-lock.sh` takes another lock file when `XDG_RUNTIME_DIR` is unset, so two sessions don't exclude
-     each other. An emulator was killed mid-run by it.
-   - Before `private` (#494) reaches production, check its API doesn't expose that schema
-     ([environments.md](environments.md)).
-   - `lib/guidePhoto.ts` still draws a photo twice, as `lib/attach.ts` did. Deleting messages still scans `agent_runs`
-     and `decisions.origin_message`. The desktop sidebar reads the decisions on every move.
+   **Found on the way.** Fixed on 2026-12-25: a read running across a sign-out and a sign-in was kept under the second
+   person's name (#511); and in #512, the stack lock's two files, images with only an OpenAI key, a guide's photo drawn
+   twice, and message deletes that read all of `agent_runs` and `decisions`. Left as it is: the desktop sidebar reads the
+   decisions on every move, since its number is always in view and an OK given in a chat tells nobody. Still to check
+   before the first production release: that its API doesn't expose `private` ([environments.md](environments.md)). On
+   2026-12-25 `ghostaff-prod`'s address didn't resolve, so it couldn't be asked; beta doesn't expose it.
