@@ -591,3 +591,64 @@ To pick up with the slice that touches it:
 3. **A run on a commit that wasn't walked** (a dispatch on an old sha, or a head newer than the walk): passed over for the next run (Task 3).
 4. **The app's road on a commit that doesn't touch the app**: the road doesn't apply, so its skipped native build never holds the commit out of beta (Task 3, `roadsFor`; Task 5, a commit no road applies to).
 5. **A plan's own PR closed without merging**: the PR is marked closed; the task, moved to doing by it, stays doing (nothing demotes in this slice) (Task 5, open-then-closed test).
+
+## Before Slice 3: tasks (written 2026-12-25 against `origin/develop` 1f428722)
+
+What «Left from Slice 1» and «Left from Slice 2» said to settle before a source is connected, in one pull request. Nothing is shown yet: no organisation has a `plan_sources` row. Each task is test-first and ends green with `pnpm check` (and `pnpm test:db` and pgTAP where it touches the database). Migration version: one after the last on `origin/develop` when it lands (today's last is `20261225950000`).
+
+**What GitHub really answers** (read 2026-12-25 on `ghostaff-ai/app`, `actions/workflows/<file>/runs?branch=develop&status=completed`):
+- A run started by `workflow_run` (Beta, Web) has `head_branch` `develop` and `head_sha` the commit the CI run it follows ran on: the branch's commit, as the roads assume.
+- A run whose every job was skipped (Beta after a CI that failed or was cancelled) is listed `completed`, conclusion `skipped`, its jobs `skipped`; a skipped matrix job keeps its name unexpanded (`Beta (${{ matrix.platform }})`), which still starts with `Beta (`. It proves nothing: no job succeeded.
+- **Beta's `Beta (ios)` and `Beta (android)` succeed without shipping**: when its decision is `skip` (the fingerprint's last build failed) and without `EXPO_TOKEN`, the job ends green with its steps skipped. Only the step `Publish over the air` ships a change (it runs on `update` and on `build`).
+- Web's job is `ghostaff.ai / Deploy ghostaff.ai` and always deploys when it runs; CI's is `Deploy / Deploy beta` (deploy.yml, every step always runs).
+
+**Decided here** (Claude, 2026-12-25; Jaime can overturn any):
+1. **A road may name the step that ships** (`step`, optional): then each matching job proves it only when that step concluded `success`. Ghostaff's `app` road is job `Beta (`, step `Publish over the air`. Left: an iPhone build sent with `--no-wait` that fails later on EAS had its update published for a build that never arrives; the next push finds the failed build, decides `skip` and proves nothing.
+2. **A commit keeps its code paths, not its roads** (`code_commits.paths`, the non-Markdown paths it changed; null when its files could not be read): the roads that apply to a commit are worked out from the settings of the day when it is judged, so a road added or changed later applies to commits still waiting. A commit already in beta stays so. `code_commits.roads` goes.
+3. **A refused road leaves the source's roads not set**: with any road refused no evidence is read (fail closed), instead of reading on without it and putting its commits in beta. Why is said once per source per engine process (`engine.plan.evidence.unconfigured`, with the refusals, `warn` when some road is refused, `info` when none is set), not every minute.
+4. **Each road backs off alone**: a road whose runs can't be read waits 2^(failures−1) minutes, an hour at most (`code_roads.failures`, `failed_at`), and no longer counts toward the source's back-off; the walk and the PRs go on.
+5. **A branch read that is not the one stored starts again**: when the head's branch differs from `head_branch` (the setting changed, or the repo's default did), the source's `code_commits` and `code_roads` are deleted and the next walk is a first walk. Pull requests stay. Tasks keep their state: nothing demotes.
+6. **No poison commit**: `commitPr` takes only `[1-9]\d*` up to 2147483647; a NUL is taken out of a commit's first line and author; a walk stores the commits of its batch read before one that fails; a commit that fails to be read on 3 syncs in a row (`plan_sources.walk_stuck_sha`, `walk_stuck_failures`) is stored from its history entry (first line, author, date), with unknown paths: no plans, and every road in the settings applies to it.
+7. **The plan mirror backs off too** (`plan_sources.mirror_failures`, `mirror_failed_at`, the same 2^(failures−1) minutes up to an hour): a source that fails to mirror, or whose organisation can't be reached, is skipped until then, so a broken source logs once an hour, not every minute. A source backing off reads no evidence either.
+8. **The `evidence` token is cached** per installation and repo until five minutes before it expires: the engine's own read, as `repoTokens` does for records. The head is still read once a tick.
+9. **Agents may read the files of hidden tasks** under `plan/tareas/` (a run clones the whole record, and `leer_registro` reads it): a git clone can't hide a file, so this is accepted. What agents act on comes from the plan tools and wakes, which hide them; Slice 3 keeps a source hidden only from its connection to its triage.
+10. **`engine.plan.evidence.synced` is said for every sync that called GitHub** (after the head), so a tick that only polls runs shows its cost.
+
+### Task 1: database
+- Migration `<version>_plan_sources_settle.sql`:
+  - `plan_sources`: `mirror_failures integer not null default 0 check (>= 0)`, `mirror_failed_at timestamptz`, a check that `(mirror_failures = 0) = (mirror_failed_at is null)`; `walk_stuck_sha text`, `walk_stuck_failures integer not null default 0 check (>= 0)`, a check that `(walk_stuck_failures = 0) = (walk_stuck_sha is null)`.
+  - `code_commits`: `paths text[]` (nullable: null is «files not read»), drop `roads`.
+  - `code_roads`: `failures integer not null default 0 check (>= 0)`, `failed_at timestamptz`, a check that `(failures = 0) = (failed_at is null)`.
+- pgTAP (`supabase/tests/database/code_evidence.test.sql`): the new columns and checks, `roads` gone, members still read and can't write them.
+
+### Task 2: the shared model
+- `packages/shared/src/plan.ts`: `PlanSourceRoad` gains `step?: string` («the step of each matching job that ships the change; without it, the job's success»). `planSourceRoads` keeps it when it is non-empty text, refuses it otherwise (`El camino «…»: \`step\` debe ser el nombre de un paso.`), and leaves it out when absent.
+- Tests: a road with a step, without, with an empty or non-text step.
+
+### Task 3: evidence (pure) and reading GitHub
+- `codeEvidence.ts`:
+  - `commitPr`: only `[1-9]\d*` up to 2147483647, else null (`#0`, `#01`, `#99999999999`).
+  - `codePaths(files): string[]`: the non-Markdown changed paths, renamed files' old ones too (what `roadsFor` reads today).
+  - `roadsFor(paths: string[] | null, roads)`: null applies every road.
+  - `RoadRun.jobs` entries gain `steps: { name: string; conclusion: string | null }[]`; `proves(run, step?: string)`: as today, and with `step` each matching job also has a step of that exact name concluded `success`.
+- `codeHost.ts`: `jobs()` returns each job's steps; `history()` also returns each commit's `message` and `author` (the account's login, else the git author's name, else null), as `commit()` does.
+- Tests: the `commitPr` cases above; `roadsFor(null, …)`; `proves` with a step that succeeded, was skipped, or is missing from one of two matching jobs; the fake host's jobs with steps.
+
+### Task 4: the evidence sync
+- `CodeEvidenceStore` changes (`recordStore.ts` implements them): `StoredCommit.roads` → `paths: string[] | null`; `pending()` returns `{ sha, seq, paths }`; `StoredRoad` gains `failures: number` and `failedAt: string | null`; new `restart(orgId, repo)` (deletes the source's commits and roads, clears `head_branch` and the stuck commit) and `saveStuck(orgId, repo, sha: string | null, failures: number)`. `PlanSourceRow` gains `headBranch`, `walkStuckSha`, `walkStuckFailures`.
+- `syncEvidence`:
+  - before the steps, when `source.headBranch` is not null and differs from `head.branch`: `restart`, logged `engine.plan.evidence.restarted` with both branches; the walk is then a first walk;
+  - the walk: commits read one by one; when one fails, those before it are stored, the stuck commit saved (`failures` + 1 when it is the same sha, else 1) and the step fails; the stuck commit whose failures reached 3 is stored from its history entry (`paths` null), logged `engine.plan.evidence.commit.unread`, and the stuck commit cleared; a batch read whole clears it too. A first line and author lose any NUL (`firstLine`, and the author the same);
+  - roads: the roads a pending commit waits on are `roadsFor(paths, settings)`; a road backing off (`failures`, `failedAt`, `backOffMinutes`) is not judged and holds its commits; one whose runs can't be read saves its failure (`failures` + 1, now) and is logged as today; one read without failure forgets them; road failures no longer fail the step nor count toward the source's back-off;
+  - the `synced` line: also when the sync made a GitHub call.
+- Tests (`codeEvidenceSync.test.ts`): a road added after a commit was walked applies to it while it waits; a commit in beta stays when a road is added; a branch changed restarts and walks again from 30 days; a refused commit read at the 50th of a batch stores the 49 before it; the same commit failing three syncs is stored with no plans and waits on every road; a different commit failing resets the count; a road whose workflow GitHub refuses backs off alone while the walk and PRs go on; the `synced` line on a tick that only read runs; a commit message with a NUL and `(#0)` stored. `codeEvidence.db.test.ts`: `restart`, `saveStuck`, the road failures, `paths` null.
+
+### Task 5: the mirror and the tick
+- `PlanSourceRow` gains `mirrorFailures`, `mirrorFailedAt`; `PlanSourceStore` gains `saveMirrorFailures(orgId, repo, failures, failedAt)`. `recordStore.ts` `sources()`: with any road refused, `roads` is null and `refused` carries why (`PlanSourceRow.roadsRefused: string[]`); it no longer logs.
+- `mirrorAll(deps, sources, evidence, reach, said: Set<string>)`: a source backing off is skipped; one that fails or can't be reached saves its failure (+1, now) and is logged once per back-off (`engine.plan.mirror.failed` error, `engine.plan.mirror.unreachable` warn); one that mirrors without failure forgets them. `said` is kept by the server across ticks: `syncEvidence` says `unconfigured` once per source per engine process (rule 3), keyed by org, repo and the reason.
+- `codeReach`: the `evidence` token is cached per installation and repo until five minutes before `expiresAt` (`cachedRepoToken(fresh, 'evidence', now)` in `githubApp.ts`, or `repoTokens` taking the access); `server.ts` builds it once.
+- Tests (`codePlanMirror.test.ts`): a failing source is skipped the next minute and tried after its wait, then forgets; an unreachable one is warned once per wait; the plans still mirror while the source's evidence backs off; a refused road reads no evidence and says so once over two ticks; the token minted once over two ticks and again near its expiry.
+
+### Task 6: the docs
+- `docs/architecture.md`, «Plan from code»: the step, paths per commit, the branch restart, the stuck commit, the back-offs, the cached token, and that hidden tasks' files are readable by agents (rule 9).
+- This plan: «Built (before Slice 3)», what is left, and «Next» to plan Slice 3. Ghostaff's roads above gain the app's step.
