@@ -42,7 +42,8 @@ starts empty and reads everything again, on every visit.
    `over_10s`, or `left` when they went elsewhere first). A screen that showed what it had at once records nothing,
    so the share of a screen's visits that waited is `screen_waited` over `screen_viewed`. `app_opened` records how
    long a launch took to reach the person's screens (not one where they signed in, or did a first step, on the way),
-   and, since 2026-12-23, which step took longest (`step`) and how long that one took (`step_wait`). In development the
+   and, since 2026-12-23, which step took longest (`step`) and how long that one took (`step_wait`), and, since 2026-12-25, what it was
+   opened on (`platform`: `ios`, `android` or `web`, a phone's browser included). In development the
    exact milliseconds are logged (`[waits]`). Read them on the beta with
    `bash scripts/db-admin.sh beta GET '/rest/v1/product_events?name=in.(screen_waited,app_opened)&select=name,attrs,at'`,
    or in BigQuery with the rest of the usage data. The same PR shows a list's pull-to-refresh spinner only for a
@@ -70,8 +71,8 @@ starts empty and reads everything again, on every visit.
    - who isn't an owner doesn't wait for the connections, which only decide the owner's AI gate.
 
    Over-the-air updates don't hold a launch (`fallbackToCacheTimeout: 0`). `app_opened` also counted a sign-in under
-   a minute as a slow launch; it no longer does. Still not seen: the time before the app's code runs, and whether a
-   launch was on the web or a phone.
+   a minute as a slow launch; it no longer does. Still not seen: the time before the app's code runs. Whether a
+   launch was on the web or a phone is recorded since 2026-12-25 (`platform`).
 7. **Shapes instead of a spinner (Jaime, 2026-12-23).** Equipo, Decisiones, General and an agent's chat draw the
    shapes of what is coming where it will be (`components/Skeleton.tsx`), after 300 ms, as most waits are over by
    then. They time the wait as `Loading` does, so `screen_waited` means what it did. Decisiones draws the shape of

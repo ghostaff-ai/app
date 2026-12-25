@@ -1,6 +1,7 @@
 // How long people wait is measured (app-speed.md, step 3): each spinner a screen shows, and how long the app takes to
 // open, recorded as usage data in steps a person feels; and a list's pull-to-refresh spinner shows only for a pull.
 import { act, render, renderHook } from '@testing-library/react-native';
+import { Platform } from 'react-native';
 import { Loading } from '@/components/ui';
 import { usePullRefresh } from '@/lib/hooks/usePullRefresh';
 import { noteWhere, resetWaits, useLaunchAside, useLaunchStep, useLaunchTiming } from '@/lib/waits';
@@ -69,6 +70,12 @@ describe('opening the app', () => {
     now += 1200;
     await rerender({ session: false, organizations: false, open: true });
     expect(mockCount).toHaveBeenCalledWith('o1', 'app_opened', expect.objectContaining({ step: 'organizations', step_wait: 'under_3s' }));
+  });
+
+  it.each(['ios', 'android', 'web'] as const)('says it was opened on %s', async (platform) => {
+    jest.replaceProperty(Platform, 'OS', platform);
+    await renderHook(() => useLaunchTiming(true, 'o1'));
+    expect(mockCount).toHaveBeenCalledWith('o1', 'app_opened', expect.objectContaining({ platform }));
   });
 
   it('says «other» when most of it went outside the steps it knows', async () => {
