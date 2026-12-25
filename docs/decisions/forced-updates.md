@@ -1,7 +1,7 @@
 # Everyone on the latest version, by force
 
 **Summary:** The app starts again by itself on each new version, at a moment with nothing to lose; a native build that no longer gets updates is covered by a page whose only way on is installing the new one.
-**Binds:** apps/mobile/lib/appUpdates.ts, apps/mobile/components/UpdateGate.tsx, scripts/release-app-build.mjs, supabase/migrations/20261225500000_app_builds.sql
+**Binds:** apps/mobile/lib/appUpdates.ts, apps/mobile/components/UpdateGate.tsx, scripts/release-app-build.mjs, supabase/migrations/20261225600000_app_builds.sql
 
 **Context.** An update over the air reaches only phones with a build of the same native side. On 2026-12-25 Álvaro was still meeting a crash fixed two days before: the version his phone reported was older than the fix, and nothing had told him.
 
