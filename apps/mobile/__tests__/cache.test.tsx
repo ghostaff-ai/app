@@ -3,7 +3,7 @@
 // from the phone, and what the database no longer has goes once it answers.
 import type { ChatMessage } from '@ghostaff/shared';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { act, renderHook } from '@testing-library/react-native';
+import { act, renderHook, waitFor } from '@testing-library/react-native';
 import { cacheWritten, clearCache, fetchShared, MAX_STORED, peekCache, readCache, setCacheOwner, useCached, watchCache, writeCache } from '@/lib/cache';
 import { useThread } from '@/lib/hooks/useChat';
 
@@ -39,6 +39,7 @@ const message = (id: string, text: string, at: string): ChatMessage => ({
   createdAt: at,
 });
 
+const NONE: string[] = [];
 const settle = () => act(async () => {});
 
 beforeEach(async () => {
@@ -108,6 +109,72 @@ describe('useCached', () => {
     writeCache('agents:o1', ['Fin']);
     await cacheWritten();
     expect(await AsyncStorage.getAllKeys()).toEqual([]);
+  });
+});
+
+describe('a read still running when somebody else signs in', () => {
+  /** A read of the team asked by Ana, answered when the test says. */
+  const asked = () => {
+    let answer!: (names: string[]) => void;
+    const fetch = jest.fn(() => new Promise<string[]>((r) => (answer = r)));
+    return { fetch, answer: (names: string[]) => answer(names) };
+  };
+  const kept = async () => (await AsyncStorage.getAllKeys()).filter((k) => k.startsWith('ghostaff.cache.'));
+
+  it.each([
+    ['somebody else', () => setCacheOwner('bea')],
+    ['nobody', () => setCacheOwner(null)],
+  ])('is given to whoever asked and kept nowhere: %s', async (_who, change) => {
+    const { fetch, answer } = asked();
+    const read = fetchShared('agents:o1', fetch);
+    change();
+    answer(['de Ana']);
+    expect(await read).toEqual(['de Ana']);
+    await cacheWritten();
+    expect(peekCache('agents:o1')).toBeUndefined();
+    expect(await kept()).toEqual([]);
+  });
+
+  it('leaves alone what the next person was answered meanwhile', async () => {
+    const { fetch, answer } = asked();
+    const read = fetchShared('agents:o1', fetch);
+    setCacheOwner('bea');
+    await fetchShared('agents:o1', async () => ['de Bea']);
+    answer(['de Ana']);
+    await read;
+    expect(peekCache('agents:o1')).toEqual(['de Bea']);
+  });
+
+  it('is not shown on a screen still open, which asks again as who is here now', async () => {
+    const ana = asked();
+    let calls = 0;
+    const fetch = () => (++calls === 1 ? ana.fetch() : Promise.resolve(['de Bea']));
+    const seen: string[][] = [];
+    const { result } = await renderHook(() => {
+      const list = useCached<string[]>('agents:o1', fetch, NONE);
+      seen.push(list.data);
+      return list;
+    });
+    await act(async () => {
+      setCacheOwner('bea');
+      ana.answer(['de Ana']);
+    });
+    await waitFor(() => expect(result.current.data).toEqual(['de Bea']));
+    expect(result.current.loading).toBe(false);
+    expect(seen).not.toContainEqual(['de Ana']);
+  });
+
+  it('that fails says nothing to who is here now', async () => {
+    let refuse!: (e: Error) => void;
+    let calls = 0;
+    const fetch = () => (++calls === 1 ? new Promise<string[]>((_, no) => (refuse = no)) : Promise.resolve(['de Bea']));
+    const { result } = await renderHook(() => useCached<string[]>('agents:o1', fetch, NONE));
+    await act(async () => {
+      setCacheOwner('bea');
+      refuse(new Error('de Ana'));
+    });
+    await waitFor(() => expect(result.current.data).toEqual(['de Bea']));
+    expect(result.current.error).toBeNull();
   });
 });
 

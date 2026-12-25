@@ -50,6 +50,15 @@ export function setCacheOwner(userId: string | null): void {
   forgetMemory();
 }
 
+/**
+ * Whoever is signed in now; the answer says whether they still are. Asked before waiting for something of theirs that is
+ * kept or shown afterwards: if somebody else signed in meanwhile, it isn't theirs.
+ */
+export function samePerson(): () => boolean {
+  const who = owner;
+  return () => owner === who;
+}
+
 /** Forgets everything kept, in memory and on the phone: on sign-out. */
 export async function clearCache(): Promise<void> {
   forgetMemory();
@@ -129,15 +138,19 @@ async function store(k: string, text: string): Promise<void> {
 /** Waits for the writes to the phone started so far (tests). */
 export const cacheWritten = () => writing;
 
-/** Runs `fetch` for `key`, once however many screens ask at the same time, and keeps its answer: what was kept, if it says the same. */
+/**
+ * Runs `fetch` for `key`, once however many screens ask at the same time, and keeps its answer: what was kept, if it says
+ * the same. An answer that arrives once somebody else is signed in, or nobody, is given to whoever asked and kept nowhere.
+ */
 export function fetchShared<T>(key: string, fetch: () => Promise<T>): Promise<T> {
   const k = scoped(key) ?? key;
   const running = inFlight.get(k) as Promise<T> | undefined;
   if (running) return running;
+  const still = samePerson();
   const p = fetch()
     .then((value) => {
-      // Somebody else signed in meanwhile: they haven't been answered.
-      if ((scoped(key) ?? key) === k) answeredKeys.add(k);
+      if (!still()) return value;
+      answeredKeys.add(k);
       return writeCache(key, value);
     })
     .finally(() => {
@@ -190,6 +203,7 @@ export function useCached<T>(key: string | null, fetch: (() => Promise<T>) | nul
   current.current = key;
   /** The key the network has answered for: what the phone kept no longer replaces it. */
   const fresh = useRef<string | null>(null);
+  const again = useRef<() => Promise<void>>(async () => undefined);
 
   const load = useCallback(async () => {
     if (!key || !fetch) {
@@ -198,17 +212,27 @@ export function useCached<T>(key: string | null, fetch: (() => Promise<T>) | nul
       return;
     }
     setLoading(true);
+    const still = samePerson();
+    // Asked by who was signed in before: a screen still here shows nothing of theirs, and asks as who is here now.
+    const theirs = () => {
+      if (still()) return false;
+      if (owner && current.current === key) void again.current();
+      return true;
+    };
+    let left = false;
     try {
       const value = await fetchShared(key, fetch);
-      if (current.current !== key) return;
+      left = theirs();
+      if (left || current.current !== key) return;
       fresh.current = key;
       setData(value);
       setAnsweredFor(key);
       setError(null);
     } catch (e) {
-      if (current.current === key) setError(describeError(e).text);
+      left = theirs();
+      if (!left && current.current === key) setError(describeError(e).text);
     } finally {
-      if (current.current === key) {
+      if (!left && current.current === key) {
         setLoading(false);
         setReadyFor(key);
       }
@@ -216,6 +240,7 @@ export function useCached<T>(key: string | null, fetch: (() => Promise<T>) | nul
     // `fetch` follows `key`: a new key is a new read.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key, fetch]);
+  again.current = load;
 
   useEffect(() => {
     fresh.current = null;
