@@ -59,9 +59,15 @@ export interface PlanSourceRoad {
   workflow: string;
   /**
    * The jobs that prove the road, by the start of their name: a run proves it only when such jobs ran and all
-   * succeeded. Never the run as a whole, which may say it succeeded when its one job was skipped.
+   * succeeded or, with a `step`, when that step of each succeeded. Never the run as a whole, which may say it
+   * succeeded when its one job was skipped.
    */
   job: string;
+  /**
+   * The step of each matching job that ships the change; without it, the job's success. For a job that can
+   * end green having skipped what ships.
+   */
+  step?: string;
   /** Path prefixes (`apps/engine/`), not globs. */
   paths: string[];
 }
@@ -73,7 +79,7 @@ export function planSourceRoads(raw: unknown): { roads: PlanSourceRoad[]; refuse
   if (!Array.isArray(raw)) return { roads, refused: ['Los caminos deben ser una lista.'] };
   const text = (v: unknown): v is string => typeof v === 'string' && v.trim() !== '';
   raw.forEach((entry: unknown, i) => {
-    const { name, workflow, job, paths } = (entry ?? {}) as Record<string, unknown>;
+    const { name, workflow, job, step, paths } = (entry ?? {}) as Record<string, unknown>;
     if (!text(name)) return refused.push(`El camino ${i + 1} no tiene nombre.`);
     const road = `El camino «${name}»`;
     // The engine keeps each road's last run by its name.
@@ -82,10 +88,12 @@ export function planSourceRoads(raw: unknown): { roads: PlanSourceRoad[]; refuse
     // Only a job that ran proves a road: a run whose one job was skipped may still say it succeeded.
     if (job === undefined || job === null) return refused.push(`${road} no tiene \`job\`: el job que despliega.`);
     if (!text(job)) return refused.push(`${road}: \`job\` debe ser el nombre de un job.`);
+    // Only an absent step leaves the job's success as the proof: a blank or null one is a mistake, not that.
+    if (step !== undefined && !text(step)) return refused.push(`${road}: \`step\` debe ser el nombre de un paso.`);
     if (!Array.isArray(paths) || paths.length === 0 || !paths.every(text)) return refused.push(`${road} no tiene rutas en \`paths\`.`);
     const outside = paths.find((p) => p.startsWith('/') || p.includes('..'));
     if (outside !== undefined) return refused.push(`${road}: la ruta «${outside}» no puede empezar por «/» ni llevar «..».`);
-    roads.push({ name, workflow, job, paths });
+    roads.push({ name, workflow, job, ...(step !== undefined && { step }), paths });
   });
   return { roads, refused };
 }

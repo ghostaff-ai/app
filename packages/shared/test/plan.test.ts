@@ -130,6 +130,13 @@ describe('planSourceRoads', () => {
     expect(planSourceRoads([])).toEqual({ roads: [], refused: [] });
   });
 
+  it('keeps the step that ships the change, and gives no step to a road without one', () => {
+    const app = { name: 'app', workflow: 'beta.yml', job: 'Beta (', step: 'Publish over the air', paths: ['apps/app/'] };
+    const { roads, refused } = planSourceRoads([app, road]);
+    expect({ roads, refused }).toEqual({ roads: [app, road], refused: [] });
+    expect(roads[1]).not.toHaveProperty('step');
+  });
+
   it.each([
     ['no name', { ...road, name: undefined }, 'El camino 2 no tiene nombre.'],
     ['a blank name', { ...road, name: '  ' }, 'El camino 2 no tiene nombre.'],
@@ -143,6 +150,10 @@ describe('planSourceRoads', () => {
     ['a null job', { ...road, name: 'x', job: null }, 'El camino «x» no tiene `job`: el job que despliega.'],
     ['a job that is no name', { ...road, name: 'x', job: 3 }, 'El camino «x»: `job` debe ser el nombre de un job.'],
     ['a blank job', { ...road, name: 'x', job: '' }, 'El camino «x»: `job` debe ser el nombre de un job.'],
+    ['an empty step', { ...road, name: 'x', step: '' }, 'El camino «x»: `step` debe ser el nombre de un paso.'],
+    ['a blank step', { ...road, name: 'x', step: '  ' }, 'El camino «x»: `step` debe ser el nombre de un paso.'],
+    ['a step that is no name', { ...road, name: 'x', step: 3 }, 'El camino «x»: `step` debe ser el nombre de un paso.'],
+    ['a null step', { ...road, name: 'x', step: null }, 'El camino «x»: `step` debe ser el nombre de un paso.'],
     ['no paths', { ...road, name: 'x', paths: undefined }, 'El camino «x» no tiene rutas en `paths`.'],
     ['empty paths', { ...road, name: 'x', paths: [] }, 'El camino «x» no tiene rutas en `paths`.'],
     ['a blank path', { ...road, name: 'x', paths: [''] }, 'El camino «x» no tiene rutas en `paths`.'],
