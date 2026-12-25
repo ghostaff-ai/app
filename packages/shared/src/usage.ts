@@ -72,6 +72,10 @@ export function waitOf(ms: number): Exclude<UsageWait, 'left'> {
 export const LAUNCH_STEPS = ['start', 'fonts', 'session', 'profile', 'organizations', 'connections', 'other'] as const;
 export type LaunchStep = (typeof LAUNCH_STEPS)[number];
 
+/** What the app was opened on. `web` is any browser, a phone's too. */
+export const USAGE_PLATFORMS = ['ios', 'android', 'web'] as const;
+export type UsagePlatform = (typeof USAGE_PLATFORMS)[number];
+
 /** What kind of error made a screen fail to draw (crashReport). */
 export const CRASH_ERRORS = ['type_error', 'reference_error', 'range_error', 'syntax_error', 'render_loop', 'error', 'other'] as const;
 export type CrashError = (typeof CRASH_ERRORS)[number];
@@ -110,9 +114,10 @@ export const USAGE_EVENTS = {
   screen_waited: { screen: USAGE_SCREENS, wait: USAGE_WAITS },
   /**
    * The app opened on a signed-in person's screens, this long after it started. Since 2026-12-23, also the step that
-   * took longest and how long that one took; an app from before sends only `wait`.
+   * took longest and how long that one took; an app from before sends only `wait`. Since 2026-12-25, also what it was
+   * opened on.
    */
-  app_opened: { wait: USAGE_WAITS, step: LAUNCH_STEPS, step_wait: USAGE_WAITS },
+  app_opened: { wait: USAGE_WAITS, step: LAUNCH_STEPS, step_wait: USAGE_WAITS, platform: USAGE_PLATFORMS },
   /**
    * Since 2026-12-20. A screen failed to draw and showed «Algo ha fallado» (CrashScreen): where, what kind of error,
    * its first line as a redacted slug and a code of that line, the one shown on the screen (crashReport).
