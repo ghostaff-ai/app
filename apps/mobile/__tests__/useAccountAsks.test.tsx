@@ -8,6 +8,7 @@ import { accountStates, useAccountAsks } from '@/lib/hooks/useAccountAsks';
 const mockConnect = jest.fn();
 const mockResume = jest.fn();
 const mockSetAccounts = jest.fn();
+const mockHistory = jest.fn(async (..._a: unknown[]): Promise<ChatMessage[]> => []);
 let mockItems: Array<{ kind: string; provider: string; status: string }> = [];
 jest.mock('@/lib/supabase', () => ({ supabase: {} }));
 jest.mock('@/lib/hooks/useConnections', () => ({ useConnections: () => ({ items: mockItems, reload: jest.fn() }), useEngine: () => ({ url: 'http://engine', token: async () => 't' }) }));
@@ -16,7 +17,7 @@ const mockBankConnect = jest.fn();
 jest.mock('@/lib/hooks/useBankConnect', () => ({ useBankConnect: () => ({ connect: (...a: unknown[]) => mockBankConnect(...a) }) }));
 jest.mock('@ghostaff/shared/services', () =>
   require('@/test/fakeServices').fakeServices(
-    { resumeAfterAccount: (...a: unknown[]) => mockResume(...a), setAgentAccounts: (...a: unknown[]) => mockSetAccounts(...a) },
+    { resumeAfterAccount: (...a: unknown[]) => mockResume(...a), setAgentAccounts: (...a: unknown[]) => mockSetAccounts(...a), listMessages: (...a: unknown[]) => mockHistory(...a) },
     { real: ['EngineError'] },
   ),
 );
@@ -114,15 +115,25 @@ it('a pasted password goes to the newest open mailbox card, for an owner only', 
   const messages = [messageWith(ask('correo', { askId: 'old' })), messageWith(ask('notion', { askId: 'n1' }), ask('correo', { askId: 'new', another: true }))];
   const { result } = await hook(messages);
   await act(async () => {
-    expect(result.current.offerPassword('qwrtzxcvbnmkplkj')).toBe(true);
+    expect(await result.current.offerPassword('qwrtzxcvbnmkplkj')).toBe(true);
   });
   expect(result.current.offered('new')).toBe('qwrtzxcvbnmkplkj');
   expect(result.current.offered('old')).toBeUndefined();
 
   const member = await hook(messages, null, false);
-  expect(member.result.current.offerPassword('qwrtzxcvbnmkplkj')).toBe(false);
+  expect(await member.result.current.offerPassword('qwrtzxcvbnmkplkj')).toBe(false);
   const none = await hook([messageWith(ask('notion', { askId: 'n1' }))]);
-  expect(none.result.current.offerPassword('qwrtzxcvbnmkplkj')).toBe(false);
+  expect(await none.result.current.offerPassword('qwrtzxcvbnmkplkj')).toBe(false);
+});
+
+it('and to one further back than the messages the chat has loaded', async () => {
+  mockHistory.mockResolvedValueOnce([messageWith(ask('correo', { askId: 'far' })), messageWith(ask('notion', { askId: 'n1' }))]);
+  const { result } = await hook([messageWith(ask('notion', { askId: 'n1' }))]);
+  await act(async () => {
+    expect(await result.current.offerPassword('qwrtzxcvbnmkplkj')).toBe(true);
+  });
+  expect(mockHistory).toHaveBeenCalledWith(expect.anything(), 't1', 300);
+  expect(result.current.offered('far')).toBe('qwrtzxcvbnmkplkj');
 });
 
 it('with a mailbox working, a card asking for another never goes on by itself; the first one does', async () => {

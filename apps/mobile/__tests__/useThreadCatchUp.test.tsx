@@ -6,6 +6,7 @@
 // seconds, not the reply.
 import { type ChatMessage, TEXTS } from '@ghostaff/shared';
 import { act, renderHook } from '@testing-library/react-native';
+import { clearCache, peekCache, setCacheOwner } from '@/lib/cache';
 import { connection } from '@/lib/connection';
 import { useThread } from '@/lib/hooks/useChat';
 import { replyFailed } from '@/lib/replyFailures';
@@ -25,7 +26,13 @@ const mine: ChatMessage = {
 const reply: ChatMessage = { ...mine, id: 'm2', authorKind: 'agent', authorUserId: null, authorAgentId: 'a1', authorName: 'Dirección', parts: [{ type: 'text', text: 'Lo preparo' }], createdAt: '2026-11-30T10:00:01Z' };
 
 let mockStored: ChatMessage[] = [];
-const mockList = jest.fn(async (limit = 300) => structuredClone(mockStored.slice(-limit)));
+/** Each read of the chat: its newest, so many of them, or all since a message (`since n60`), none when it has gone. */
+const mockList = jest.fn(async (what: number | string = 300): Promise<ChatMessage[] | null> => {
+  if (typeof what === 'number') return structuredClone(mockStored.slice(-what));
+  const from = mockStored.findIndex((m) => `since ${m.id}` === what);
+  return from < 0 ? null : structuredClone(mockStored.slice(from));
+});
+const mockBefore = jest.fn(async (page: ChatMessage[]) => page);
 let mockArrives: (m: ChatMessage) => void = () => {};
 let mockLive: () => void = () => {};
 let mockTrouble: () => void = () => {};
@@ -36,7 +43,9 @@ jest.mock('@/lib/hooks/useConnections', () => ({ useEngine: () => null }));
 jest.mock('expo-router', () => ({ useFocusEffect: () => {} }));
 jest.mock('@ghostaff/shared/services', () => require('@/test/fakeServices').fakeServices({
   getThread: async () => ({ id: 't1', agentId: 'a1' }),
-  listMessages: (_c: unknown, _t: string, limit?: number) => mockList(limit),
+  // The page before the oldest on screen isn't read again: apart.
+  listMessages: async (_c: unknown, _t: string, limit = 300, before: string | null = null) => (before ? mockBefore(mockStored.filter((m) => m.createdAt <= before).slice(-limit)) : mockList(limit)),
+  listMessagesBackTo: (_c: unknown, _t: string, id: string) => mockList(`since ${id}`),
   markThreadRead: async () => {},
   myReadMark: async () => null,
   readByAllUntil: async () => null,
@@ -169,11 +178,11 @@ describe('how much a chat reads again', () => {
   const nth = (n: number): ChatMessage => ({ ...mine, id: `n${n}`, parts: [{ type: 'text', text: String(n) }], createdAt: new Date(Date.parse(mine.createdAt) + n * 1000).toISOString() });
   const range = (from: number, to: number) => Array.from({ length: to - from }, (_, i) => nth(from + i));
   const ids = (ms: ChatMessage[]) => ms.map((m) => m.id);
-  /** How many messages each read asked for, since last looked. */
+  /** What each read asked for, since last looked. */
   const asked = () => {
-    const limits = mockList.mock.calls.map(([limit]) => limit);
+    const reads = mockList.mock.calls.map(([what]) => what);
     mockList.mockClear();
-    return limits;
+    return reads;
   };
   const open = async () => {
     const hook = await renderHook(() => useThread('t1'));
@@ -185,10 +194,15 @@ describe('how much a chat reads again', () => {
     jest.useFakeTimers();
     mockStored = range(0, 100);
     mockList.mockClear();
+    setCacheOwner('me');
   });
-  afterEach(() => jest.useRealTimers());
+  afterEach(async () => {
+    jest.useRealTimers();
+    await clearCache();
+    setCacheOwner(null);
+  });
 
-  it('all of it to open, then the newest: when it goes live and while it waits for an answer', async () => {
+  it('a page to open, then the newest: when it goes live and while it waits for an answer', async () => {
     const { result } = await open();
     await act(async () => mockLive());
     await act(async () => mockLive());
@@ -197,10 +211,10 @@ describe('how much a chat reads again', () => {
     await act(async () => result.current.add(nth(100)));
     await act(async () => void (await jest.advanceTimersByTimeAsync(5 * 60_000)));
     expect(asked()).toEqual([40, 40, 40, 40, 40, 40]);
-    expect(ids(result.current.messages)).toEqual(ids(range(0, 101)));
+    expect(ids(result.current.messages)).toEqual(ids(range(60, 101)));
   });
 
-  it('all of it until one read has gone well', async () => {
+  it('a page until one read has gone well', async () => {
     mockList.mockImplementationOnce(async () => {
       throw new TypeError('Failed to fetch');
     });
@@ -212,7 +226,7 @@ describe('how much a chat reads again', () => {
     expect(asked()).toEqual([300, 300, 40]);
   });
 
-  it('all of it once the connection is back after trouble, and again if that read fails', async () => {
+  it('all since the oldest it has once the connection is back after trouble, and again if that read fails', async () => {
     await open();
     await act(async () => mockLive());
     asked();
@@ -223,10 +237,10 @@ describe('how much a chat reads again', () => {
     await act(async () => mockLive());
     await act(async () => mockLive());
     await act(async () => mockLive());
-    expect(asked()).toEqual([300, 300, 40]);
+    expect(asked()).toEqual(['since n0', 'since n0', 40]);
   });
 
-  it('all of it when the service is back', async () => {
+  it('all since the oldest it has when the service is back', async () => {
     const real = globalThis.fetch;
     globalThis.fetch = (async () => {
       throw new TypeError('Failed to fetch');
@@ -238,11 +252,11 @@ describe('how much a chat reads again', () => {
     });
     asked();
     await act(async () => connection.reached());
-    expect(asked()).toEqual([300]);
+    expect(asked()).toEqual(['since n0']);
     globalThis.fetch = real;
   });
 
-  it('all of it when the connection dropped again while it was being read', async () => {
+  it('that again when the connection dropped again while it was being read', async () => {
     await open();
     await act(async () => mockTrouble());
     let answer!: (ms: ChatMessage[]) => void;
@@ -252,10 +266,10 @@ describe('how much a chat reads again', () => {
     await act(async () => mockTrouble());
     await act(async () => answer(mockStored));
     await act(async () => mockLive());
-    expect(asked()).toEqual([300]);
+    expect(asked()).toEqual(['since n0']);
   });
 
-  it('all of it when only a read asked for before the last drop has come', async () => {
+  it('that again when only a read asked for before the last drop has come', async () => {
     await open();
     let answer!: (ms: ChatMessage[]) => void;
     mockList.mockImplementationOnce(() => new Promise((r) => (answer = r)));
@@ -269,17 +283,17 @@ describe('how much a chat reads again', () => {
     await act(async () => answer(mockStored));
     asked();
     await act(async () => mockLive());
-    expect(asked()).toEqual([300]);
+    expect(asked()).toEqual(['since n0']);
   });
 
-  it('all of it when more was missed than the newest bring, even with the latest on screen', async () => {
+  it('all since the oldest it has when more was missed than the newest bring, even with the latest on screen', async () => {
     const { result } = await open();
     asked();
     mockStored = range(0, 160);
     await act(async () => mockArrives(nth(159)));
     await act(async () => mockLive());
-    expect(asked()).toEqual([40, 300]);
-    expect(ids(result.current.messages)).toEqual(ids(range(0, 160)));
+    expect(asked()).toEqual([40, 'since n0']);
+    expect(ids(result.current.messages)).toEqual(ids(range(60, 160)));
   });
 
   it('only the newest when they reach what is on screen', async () => {
@@ -288,7 +302,7 @@ describe('how much a chat reads again', () => {
     mockStored = range(0, 139);
     await act(async () => mockLive());
     expect(asked()).toEqual([40]);
-    expect(ids(result.current.messages)).toEqual(ids(range(0, 139)));
+    expect(ids(result.current.messages)).toEqual(ids(range(60, 139)));
   });
 
   it('and the newest say nothing of whether there are older ones, nor that what they lack is gone', async () => {
@@ -297,6 +311,70 @@ describe('how much a chat reads again', () => {
     expect(result.current.loadOlder).toBeDefined();
     await act(async () => mockLive());
     expect(result.current.loadOlder).toBeDefined();
-    expect(ids(result.current.messages)).toEqual(ids(range(150, 450)));
+    expect(ids(result.current.messages)).toEqual(ids(range(410, 450)));
+  });
+
+  it('with no gap after hundreds were missed, and with what changed meanwhile in the ones on screen', async () => {
+    const { result } = await open();
+    await act(async () => mockTrouble());
+    mockStored = range(0, 500).map((m) => (m.id === 'n70' || m.id === 'n10' ? { ...m, deletedAt: '2026-12-01T10:00:00Z' } : m));
+    await act(async () => mockLive());
+    expect(ids(result.current.messages)).toEqual(ids(range(60, 500)));
+    expect(result.current.messages.find((m) => m.id === 'n70')?.deletedAt).toBeTruthy();
+    await act(async () => result.current.loadOlder!());
+    expect(ids(result.current.messages)).toEqual(ids(range(0, 500)));
+    expect(result.current.messages[10]?.deletedAt).toBeTruthy();
+  });
+
+  it('a page when the oldest it has is no longer there to read back to', async () => {
+    const { result } = await open();
+    await act(async () => mockTrouble());
+    asked();
+    mockStored = range(1, 500);
+    await act(async () => mockLive());
+    expect(asked()).toEqual(['since n0', 300]);
+    expect(ids(result.current.messages)).toEqual(ids(range(200, 500)));
+    expect(result.current.loadOlder).toBeDefined();
+  });
+
+  it('and drops the page asked for before that one, which would leave a gap', async () => {
+    mockStored = range(0, 700);
+    const { result } = await open();
+    await act(async () => result.current.loadOlder!());
+    let answer!: () => void;
+    mockBefore.mockImplementationOnce((page) => new Promise((r) => (answer = () => r(page))));
+    await act(async () => result.current.loadOlder!());
+    await act(async () => mockTrouble());
+    mockStored = range(0, 1200).filter((m) => m.id !== 'n400');
+    await act(async () => mockLive());
+    await act(async () => answer());
+    expect(ids(result.current.messages)).toEqual(ids(range(900, 1200)));
+  });
+
+  it('of a chat read far back, no more than its last page', async () => {
+    mockStored = range(0, 700);
+    const { result } = await open();
+    await act(async () => result.current.loadOlder!());
+    await act(async () => result.current.loadOlder!());
+    expect(result.current.messages).toHaveLength(599);
+    await act(async () => mockTrouble());
+    asked();
+    await act(async () => mockLive());
+    expect(asked()).toEqual(['since n400']);
+  });
+
+  it('and keeps on the phone nothing that may lack messages in the middle', async () => {
+    await open();
+    await act(async () => void (await jest.advanceTimersByTimeAsync(1_500)));
+    const kept = () => ids(peekCache<ChatMessage[]>('messages:t1') ?? []);
+    expect(kept()).toEqual(ids(range(60, 100)));
+    await act(async () => mockTrouble());
+    await act(async () => mockArrives(nth(199)));
+    await act(async () => void (await jest.advanceTimersByTimeAsync(1_500)));
+    expect(kept()).toEqual(ids(range(60, 100)));
+    mockStored = range(0, 200);
+    await act(async () => mockLive());
+    await act(async () => void (await jest.advanceTimersByTimeAsync(1_500)));
+    expect(kept()).toEqual(ids(range(160, 200)));
   });
 });

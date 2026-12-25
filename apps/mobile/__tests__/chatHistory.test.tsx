@@ -3,18 +3,19 @@ import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import type { ReactNode } from 'react';
 import Chat from '@/app/(app)/chat/[agent]';
 import General from '@/app/(app)/general';
-import { clearCache } from '@/lib/cache';
+import { clearCache, setCacheOwner, writeCache } from '@/lib/cache';
+import { connection } from '@/lib/connection';
 
-// A chat opens with its latest messages (CHAT_PAGE); scrolling up brings the ones before, to its first, in General
+// A chat opens with its latest 40 messages; scrolling up brings the ones before, a page at a time, to its first, in General
 // and in an agent's chat alike. The screens are mounted whole: what was missing was the screen asking for them.
 
 const start = Date.parse('2026-12-01T00:00:00Z');
 const mockMsg = (n: number): ChatMessage =>
   ({ id: `m${n}`, threadId: 't', authorKind: 'person', authorUserId: 'bea', authorAgentId: null, authorName: 'Bea', parts: [{ type: 'text', text: `mensaje ${n}` }], state: 'done', steps: [], createdAt: new Date(start + n * 60_000).toISOString() }) as ChatMessage;
-const mockAll = Array.from({ length: 700 }, (_, n) => mockMsg(n));
+let mockAll = Array.from({ length: 700 }, (_, n) => mockMsg(n));
 
 /** What the screen hands the list: its rows, and what to do at the top. Nothing is drawn. */
-let mockListProps: { data: { key: string }[]; onStartReached?: () => void; maintainVisibleContentPosition?: unknown };
+let mockListProps: { data: { key: string; count?: number }[]; onStartReached?: () => void; maintainVisibleContentPosition?: unknown };
 const mockGoes = jest.fn();
 jest.mock('@legendapp/list/react-native', () => {
   const React = require('react');
@@ -30,8 +31,17 @@ const shown = () => mockListProps.data.map((r) => r.key).filter((k) => /^m\d+$/.
 
 let mockParams: Record<string, string> = {};
 let mockPinned: string | null = null;
+let mockReadUntil: string | null = null;
+let mockNoNetwork = false;
+let mockLive: () => void = () => {};
+let mockTrouble: () => void = () => {};
+const history = mockAll;
 let mockLevels: () => Promise<Record<string, string>> = async () => ({ dir: 'talk' });
+beforeEach(() => setCacheOwner('ana'));
 afterEach(() => {
+  mockAll = history;
+  mockReadUntil = null;
+  mockNoNetwork = false;
   mockPinned = null;
   mockLevels = async () => ({ dir: 'talk' });
   clearCache();
@@ -78,15 +88,19 @@ jest.mock('@ghostaff/shared/services', () => ({
     offerInterview: async () => {},
     getThread: async () => ({ id: 't', agentId: 'dir', kind: 'agent', pinnedMessage: mockPinned }),
     getMessage: async (_c: unknown, _t: string, id: string) => mockAll.find((m) => m.id === id) ?? null,
-    listMessages: async (_c: unknown, _t: string, limit = 300, before: string | null = null) => mockAll.filter((m) => !before || m.createdAt <= before).slice(-limit),
-    listMessagesBackTo: async (_c: unknown, _t: string, id: string, before: string) => mockAll.filter((m) => m.createdAt >= mockAll.find((x) => x.id === id)!.createdAt && m.createdAt <= before),
+    listMessages: async (_c: unknown, _t: string, limit = 300, before: string | null = null) => mockNoNetwork ? new Promise(() => {}) : mockAll.filter((m) => !before || m.createdAt <= before).slice(-limit),
+    listMessagesBackTo: async (_c: unknown, _t: string, id: string, before: string | null) => mockAll.filter((m) => m.createdAt >= mockAll.find((x) => x.id === id)!.createdAt && (!before || m.createdAt <= before)),
     searchMessages: async (_c: unknown, _t: string, query: string, from: { createdAt: string }) => ({ found: mockAll.filter((m) => m.createdAt <= from.createdAt && `mensaje ${m.id.slice(1)}` === query), next: null }),
-    myReadMark: async () => null,
+    myReadMark: async () => mockReadUntil,
     markThreadRead: async () => {},
     readByAllUntil: async () => null,
     listReactions: async () => [],
     subscribeToReactions: () => () => {},
-    subscribeToThread: () => () => {},
+    subscribeToThread: (_c: unknown, _t: string, _arrives: unknown, live: () => void, _head: unknown, trouble: () => void) => {
+      mockLive = live;
+      mockTrouble = trouble;
+      return () => {};
+    },
     joinTyping: () => ({ say: () => {}, leave: () => {} }),
   }),
   isMainAgent: (a: { isMain?: boolean }) => !!a.isMain,
@@ -98,6 +112,7 @@ const open = async (Screen: () => ReactNode, params: Record<string, string> = {}
   await render(<Screen />);
   for (let i = 0; i < 3; i++) await act(async () => {});
 };
+const flush = () => act(async () => void (await new Promise((r) => setTimeout(r, 0))));
 const reachTop = () => act(async () => mockListProps.onStartReached?.());
 
 it.each([
@@ -105,7 +120,9 @@ it.each([
   ["an agent's chat", Chat],
 ])('%s goes back to its first message as the person scrolls up', async (_name, Screen) => {
   await open(Screen);
-  expect(shown()).toHaveLength(300);
+  expect(shown()).toEqual(mockAll.slice(660).map((m) => m.id));
+  await reachTop();
+  expect(shown()).toEqual(mockAll.slice(400).map((m) => m.id));
   await reachTop();
   await reachTop();
   expect(shown()).toEqual(mockAll.map((m) => m.id));
@@ -149,7 +166,7 @@ it.each([
 ])('%s shows a pinned message older than what it loads, and goes to it', async (_name, Screen) => {
   mockPinned = 'm50';
   await open(Screen);
-  expect(shown()).toHaveLength(300);
+  expect(shown()).toHaveLength(40);
   mockGoes.mockClear();
   jest.useFakeTimers();
   await fireEvent.press(screen.getByLabelText('Mensaje fijado de Bea: mensaje 50'));
@@ -197,4 +214,100 @@ it('going to one of the first messages asks for no more above, which would move 
 it('holds the first message on screen, so a transcript opened while reading back grows down', async () => {
   await open(Chat);
   expect(mockListProps.maintainVisibleContentPosition).toEqual({ data: true, size: true, anchor: 'start' });
+});
+
+describe.each([
+  ['General', General],
+  ["an agent's chat", Chat],
+])('%s, opening with its latest messages', (_name, Screen) => {
+  const unread = () => mockListProps.data.find((r) => r.key === 'unread')?.count;
+  const at = (n: number) => mockAll[n]!.createdAt;
+  const keep = (from: number, to: number) => writeCache('messages:t', mockAll.slice(from, to));
+  const upTo = (from: number) => mockAll.slice(from).map((m) => m.id);
+
+  it('counts every message not read, further back than them too', async () => {
+    mockReadUntil = at(599);
+    await open(Screen);
+    expect(unread()).toBe(100);
+    expect(shown()).toEqual(upTo(600));
+  });
+
+  it('reads no more than them when the person had read up to one of them', async () => {
+    mockReadUntil = at(690);
+    await open(Screen);
+    expect(unread()).toBe(9);
+    expect(shown()).toEqual(upTo(660));
+  });
+
+  it('has no gap after hundreds were missed, and shows what was deleted meanwhile', async () => {
+    mockAll = history.slice(0, 300);
+    await open(Screen);
+    await act(async () => mockTrouble());
+    mockAll = history.map((m) => (m.id === 'm280' ? { ...m, deletedAt: '2026-12-02T00:00:00Z' } : m));
+    await act(async () => mockLive());
+    expect(shown()).toEqual(upTo(260));
+    expect((mockListProps.data as { key: string; message?: ChatMessage }[]).find((r) => r.key === 'm280')?.message?.deletedAt).toBeTruthy();
+  });
+
+  it('has none either once the service is back', async () => {
+    jest.useFakeTimers();
+    const real = globalThis.fetch;
+    globalThis.fetch = (async () => {
+      throw new TypeError('Failed to fetch');
+    }) as unknown as typeof fetch;
+    mockAll = history.slice(0, 300);
+    await open(Screen);
+    await act(async () => {
+      connection.doubt();
+      await jest.advanceTimersByTimeAsync(5_000);
+    });
+    mockAll = history;
+    await act(async () => connection.reached());
+    expect(shown()).toEqual(upTo(260));
+    globalThis.fetch = real;
+    jest.useRealTimers();
+  });
+
+  it('keeps the older ones the phone had, next to them', async () => {
+    keep(650, 690);
+    await open(Screen);
+    expect(shown()).toEqual(upTo(650));
+    await reachTop();
+    expect(shown()).toEqual(upTo(400));
+  });
+
+  it('has the page before them ready, whatever the network does as the person scrolls up', async () => {
+    await open(Screen);
+    mockNoNetwork = true;
+    await reachTop();
+    expect(shown()).toEqual(upTo(400));
+  });
+
+  it('lets go of the ones the phone had when some are missing in between', async () => {
+    keep(500, 540);
+    await open(Screen);
+    expect(shown()).toEqual(upTo(660));
+  });
+
+  it('lets go of one the phone had that is no longer in the chat', async () => {
+    keep(655, 695);
+    mockAll = history.filter((m) => m.id !== 'm680');
+    await open(Screen);
+    expect(shown()).toEqual(upTo(655));
+  });
+});
+
+it("an agent's chat the phone kept from long ago, opened at an older message, has no gap up to the newest", async () => {
+  writeCache('messages:t', mockAll.slice(300, 340));
+  writeCache('head:t', { id: 't', agentId: 'dir', kind: 'agent', pinnedMessage: null });
+  await open(Chat, { m: 'm200' });
+  await flush();
+  expect(shown()).toEqual(mockAll.slice(171).map((m) => m.id));
+});
+
+it("an agent's chat opened at a message the phone kept reads no more than its latest", async () => {
+  writeCache('messages:t', mockAll.slice(655, 695));
+  await open(Chat, { m: 'm657' });
+  await flush();
+  expect(shown()).toEqual(mockAll.slice(655).map((m) => m.id));
 });

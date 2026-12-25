@@ -1,5 +1,5 @@
 import { ACCOUNT_PROVIDERS, type AccountAskPart, type AccountProvider, type AccountStates, type Agent, type ChatMessage, type Connection, accountNeed, accountsWithGrant, accountStatesFrom, connectorFor, isAccountAskPart } from '@ghostaff/shared';
-import { EngineError, listConnectorRequests, requestConnector, resumeAfterAccount, setAgentAccounts } from '@ghostaff/shared/services';
+import { CHAT_PAGE, EngineError, listConnectorRequests, listMessages, requestConnector, resumeAfterAccount, setAgentAccounts } from '@ghostaff/shared/services';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { bankErrorMessage, bankResultMessage } from '../banks';
 import { supabase } from '../supabase';
@@ -42,7 +42,7 @@ export interface AskControls {
   /** An app password the person pasted in the chat, handed to this card's form; undefined when none was. */
   offered(askId: string): string | undefined;
   /** Hands a pasted app password to the latest open mailbox card; false when there is none the viewer can fill. */
-  offerPassword(password: string): boolean;
+  offerPassword(password: string): Promise<boolean>;
 }
 
 /** Whether a card asks for a connector of this kind. */
@@ -77,6 +77,13 @@ export function asksToResume(messages: readonly ChatMessage[], ready: (ask: Acco
 /** Each provider's health, by the rule the engine uses too (accountStatesFrom). */
 export const accountStates = (items: readonly Pick<Connection, 'kind' | 'provider' | 'status'>[]): AccountStates =>
   accountStatesFrom(items.filter((i) => i.kind === 'account'));
+
+/** The newest open card asking for a mailbox with its form. */
+const openMailboxAsk = (messages: readonly ChatMessage[]): AccountAskPart | undefined =>
+  [...messages]
+    .reverse()
+    .flatMap((m) => m.parts.filter(isAccountAskPart))
+    .find((a) => a.status === 'open' && isMailboxAsk(a) && a.need !== 'grant');
 
 export function useAccountAsks(opts: {
   orgId: string | null;
@@ -220,16 +227,21 @@ export function useAccountAsks(opts: {
 
   // The card a pasted password goes to: the newest open mailbox card, for someone who can connect one.
   const offerPassword = useCallback(
-    (password: string): boolean => {
+    async (password: string): Promise<boolean> => {
       if (!isOwner) return false;
-      for (const m of [...messages].reverse()) {
-        const ask = m.parts.filter(isAccountAskPart).find((a) => a.status === 'open' && isMailboxAsk(a) && a.need !== 'grant');
-        if (ask) {
-          setOffer({ askId: ask.askId, password });
-          return true;
-        }
+      let ask = openMailboxAsk(messages);
+      const threadId = messages.find((m) => m.threadId)?.threadId;
+      // The chat may have loaded only its latest messages.
+      if (!ask && threadId && messages.length < CHAT_PAGE) {
+        ask = openMailboxAsk(
+          await listMessages(supabase, threadId, CHAT_PAGE).catch((e: unknown) => {
+            console.warn('[chat] looking for the mailbox card', e);
+            return [];
+          }),
+        );
       }
-      return false;
+      if (ask) setOffer({ askId: ask.askId, password });
+      return !!ask;
     },
     [isOwner, messages],
   );
