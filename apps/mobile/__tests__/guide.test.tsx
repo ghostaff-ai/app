@@ -49,9 +49,10 @@ jest.mock('expo-image-manipulator', () => {
   const image = () => ({
     width: 800,
     height: 600,
+    release: () => undefined,
     saveAsync: async () => ({ uri: `file:///shot-${++mockShots}.jpg`, width: 800, height: 600, base64: 'AAAA' }),
   });
-  const context = { resize: () => context, renderAsync: async () => image() };
+  const context = { renderAsync: async () => image(), release: () => undefined };
   return { ImageManipulator: { manipulate: () => context }, SaveFormat: { JPEG: 'jpeg' } };
 });
 const mockCopy = jest.fn(async (_text: string) => true);

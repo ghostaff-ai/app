@@ -1,6 +1,6 @@
 import type { GuidePhoto } from '@ghostaff/shared';
-import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import * as ImagePicker from 'expo-image-picker';
+import { shrinkPhoto } from './shrinkPhoto';
 
 // A photo of the person's screen for a guide (docs/plans/ongoing/guided-access.md):
 // from the camera or the library on the phone, a file or a paste on the web. It
@@ -22,15 +22,7 @@ export type Picked = { shot: ReadyShot } | { denied: true } | null;
 
 /** Shrinks any image the device can read (a file, a blob or a data URL) to what the guide sends. */
 export async function readyShot(uri: string): Promise<ReadyShot> {
-  const original = await ImageManipulator.manipulate(uri).renderAsync();
-  const { width, height } = original;
-  const image =
-    Math.max(width, height) > LONG_SIDE
-      ? await ImageManipulator.manipulate(original)
-          .resize(width >= height ? { width: LONG_SIDE } : { height: LONG_SIDE })
-          .renderAsync()
-      : original;
-  const saved = await image.saveAsync({ format: SaveFormat.JPEG, compress: JPEG_QUALITY, base64: true });
+  const saved = await shrinkPhoto(uri, LONG_SIDE, JPEG_QUALITY, { base64: true });
   if (!saved.base64) throw new Error('the photo came back without its data');
   return { uri: saved.uri, width: saved.width, height: saved.height, photo: { mediaType: 'image/jpeg', data: saved.base64 } };
 }
