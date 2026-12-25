@@ -4,10 +4,11 @@ import type { Agent, ChatMessage } from '@ghostaff/shared';
 import { agentJob, answerPhotoProposal } from '@ghostaff/shared/services';
 import { router, useFocusEffect } from 'expo-router';
 import { memo, useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
-import { ScrollView, Text, View } from 'react-native';
+import { Platform, ScrollView, Text, View } from 'react-native';
 import { AgentCollections } from '@/components/collection/CollectionView';
 import { DecisionCard } from '@/components/DecisionCard';
 import { GhostViewer } from '@/components/ghost/GhostViewer';
+import { usePageScroll } from '@/components/photo/widget/pageScroll';
 import { Widgets } from '@/components/photo/Widgets';
 import { StageTag } from '@/components/team/StageTag';
 import { ErrorText } from '@/components/ui';
@@ -62,8 +63,10 @@ export const AgentPage = memo(function AgentPage({
   const engine = useEngine();
   const [answering, setAnswering] = useState(false);
   const [answerError, setAnswerError] = useState<string | null>(null);
-  // While a widget is carried in edit mode the page holds still, so the finger moves the widget, not the page.
+  // While a finger is on a widget in edit mode the page holds still, so it moves the widget, not the page. In a browser
+  // the widget itself says so (WidgetGrid.tsx), and the scrollbar stays.
   const [scrolls, setScrolls] = useState(true);
+  const { page, props: scroller } = usePageScroll();
   const collections = useCollections(agent.id);
   const desktop = useIsDesktop();
   const { reload: reloadOverview } = overview;
@@ -121,7 +124,7 @@ export const AgentPage = memo(function AgentPage({
   };
 
   return (
-    <ScrollView testID="agent-page" className="flex-1 bg-surface" contentContainerClassName="px-5 pb-12" scrollEnabled={scrolls}>
+    <ScrollView {...scroller} testID="agent-page" className="flex-1 bg-surface" contentContainerClassName="px-5 pb-12" scrollEnabled={scrolls}>
       {desktop ? (
         <>
           {/* The ghost scrolls away with the page, so a long page isn't half ghost (Jaime, 2026-11-27).
@@ -151,7 +154,8 @@ export const AgentPage = memo(function AgentPage({
         }}
         onMoved={(move) => count(agent.orgId, 'widget_moved', { move })}
         onEdited={(what) => count(agent.orgId, 'widget_edited', { what })}
-        onDragging={(d) => setScrolls(!d)}
+        onDragging={Platform.OS === 'web' ? undefined : (d) => setScrolls(!d)}
+        page={page}
         onAnswer={(a) => void answer(a)}
         answering={answering}
         answerError={answerError}
