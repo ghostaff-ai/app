@@ -10,16 +10,17 @@ import { Announced, Button, ErrorText, Loading, Notice } from '@/components/ui';
 import { selection } from '@/lib/haptics';
 import { refreshAgents } from '@/lib/hooks/useAgents';
 import { useGhostParts } from '@/lib/hooks/useGhostParts';
+import { useReducedMotion } from '@/lib/motion';
 import { useActiveOrg } from '@/lib/org/ActiveOrgContext';
 import { supabase } from '@/lib/supabase';
 
 // How an agent's ghost looks (ghost-creator.md), opened from its sheet by an owner, like a game's character creator:
-// the ghost live and big, dressed as chosen so far, with a pair of arrows at its head and another at its body that step
-// that slot through «Nada» and its parts, both ways round, and «Al azar», which dresses every slot at once with a
-// different outfit. What it wears is said in words under it. «Guardar» keeps it (set_agent_appearance, owners only;
-// the main agent can propose the same change, rule 6). An agent nobody dressed is drawn as its own ghost until then,
-// and one that was dressed can go back to it. No colour, every part free (Álvaro, 2026-12-20). The parts are the
-// database's list (useGhostParts), in its order, so a new one shows here with no new build; a stored part no longer on
+// «Al azar» on top, which dresses every slot at once with a different outfit, then the ghost live and big, dressed as
+// chosen so far, with a pair of arrows at its head and another at its body that step that slot through «Nada» and its
+// parts, both ways round. The names of the parts it wears are under it. «Guardar» keeps it (set_agent_appearance,
+// owners only; the main agent can propose the same change, rule 6) and the ghost spins once before the screen closes.
+// An agent nobody dressed is drawn as its own ghost until then, and one that was dressed can go back to it. No colour,
+// every part free (Álvaro, 2026-12-20). The parts are the database's list (useGhostParts), in its order, so a new one shows here with no new build; a stored part no longer on
 // it is left off. Each part's model downloads when first picked, the ghost shown without it meanwhile; one that
 // doesn't come is said under the ghost.
 
@@ -27,11 +28,15 @@ type Parts = AgentAppearance['parts'];
 
 const sameParts = (a: Parts, b: Parts) => APPEARANCE_SLOTS.every((s) => a[s] === b[s]);
 
-const VIEWER_HEIGHT = 360;
+const VIEWER_HEIGHT = 440;
+// Closer than elsewhere: the ghost is what this screen is about.
+const ZOOM = 1.25;
 const ARROW_SIZE = 44;
-// Where each slot sits in the viewer, from the top: the camera (camera.ts) shows the ghost from about 27 % to 72 % of
-// the height, a hat on its crown and a scarf or jacket on its chest.
-const ARROW_AT: Record<AppearanceSlot, number> = { head: 0.28, body: 0.6 };
+// Where each slot sits in the viewer, from the top: at ZOOM the camera (camera.ts) shows the ghost from about 22 % to
+// 78 % of the height, its eyes at a quarter and its chest just under two thirds.
+const ARROW_AT: Record<AppearanceSlot, number> = { head: 0.23, body: 0.63 };
+// How long the ghost spins once after «Guardar» before the screen closes (a full turn of GhostViewer's `spins`).
+const SAVED_SPIN_MS = 1100;
 
 /** The slot's part `step` places away from `now`, through «Nada» (undefined) and the slot's parts, wrapping round. */
 function stepped(known: readonly GhostPart[], slot: AppearanceSlot, now: Parts[AppearanceSlot], step: 1 | -1): Parts[AppearanceSlot] {
@@ -87,6 +92,8 @@ export default function Aspecto() {
   // Said aloud only once the person changes something, not on opening.
   const [touched, setTouched] = useState(false);
   const known = useGhostParts();
+  const [spins, setSpins] = useState(0);
+  const still = useReducedMotion();
   // A late answer about another agent is dropped, and a save that ends after the person left doesn't go back again.
   const current = useRef(id);
   current.current = id;
@@ -146,8 +153,7 @@ export default function Aspecto() {
     selection();
     dress(randomOutfit(known.parts, worn));
   };
-  const nameOf = (slot: AppearanceSlot) => known.parts.find((p) => p.slot === slot && p.part === worn[slot])?.name ?? 'Nada';
-  const wearing = APPEARANCE_SLOTS.map((slot) => `${APPEARANCE_SLOT_NAMES[slot]}: ${nameOf(slot)}`).join(' · ');
+  const wearing = APPEARANCE_SLOTS.flatMap((slot) => known.parts.find((p) => p.slot === slot && p.part === worn[slot])?.name ?? []).join(' · ');
   const Wearing = touched ? Announced : Text;
 
   const save = async (to: AgentAppearance | null) => {
@@ -158,7 +164,13 @@ export default function Aspecto() {
       // The agent's page under this one draws it from the team it read before: read again, so it shows the new look.
       // Saved already: a failed read only leaves the old look until the next one, so it is told, not thrown.
       refreshAgents(agent.orgId).catch((e) => console.warn('[aspecto] could not read the team again', e));
-      if (shown.current) router.back();
+      if (!shown.current) return;
+      if (to && !still) {
+        setSpins((n) => n + 1);
+        await new Promise((done) => setTimeout(done, SAVED_SPIN_MS));
+        if (!shown.current) return;
+      }
+      router.back();
     } catch (e) {
       setError(`No se ha guardado. ${describeError(e).text}`);
       setBusy(null);
@@ -168,9 +180,14 @@ export default function Aspecto() {
   return (
     <ScrollView testID="agent-appearance-screen" className="flex-1 bg-surface" contentContainerClassName="pb-12">
       <Stack.Screen options={{ title: 'Su aspecto' }} />
+      {known.parts.length ? (
+        <View className="mt-4 items-center">
+          <Button testID="appearance-random" label="Al azar" icon={DiceFive} variant="secondary" size="small" onPress={shuffle} />
+        </View>
+      ) : null}
       <View style={{ height: VIEWER_HEIGHT }}>
         <View style={StyleSheet.absoluteFill} accessible accessibilityLabel={`${agent.name}, como quedará`}>
-          <GhostViewer ghost={agent.ghost} appearance={appearance} name={agent.name} onMissing={setMissing} />
+          <GhostViewer ghost={agent.ghost} appearance={appearance} name={agent.name} onMissing={setMissing} zoom={ZOOM} spins={spins} />
         </View>
         {known.parts.length
           ? APPEARANCE_SLOTS.flatMap((slot) => [
@@ -183,11 +200,11 @@ export default function Aspecto() {
         <ErrorText>{missing}</ErrorText>
         {known.parts.length ? (
           <View className="items-center">
-            <Wearing testID="appearance-current" className="text-center text-footnote text-muted">
-              {wearing}
-            </Wearing>
-            <View className="mt-3">
-              <Button testID="appearance-random" label="Al azar" icon={DiceFive} variant="secondary" size="small" onPress={shuffle} />
+            {/* Its own line even when it wears nothing, so the buttons under it don't move. */}
+            <View className="min-h-5">
+              <Wearing testID="appearance-current" className="text-center text-footnote text-muted">
+                {wearing}
+              </Wearing>
             </View>
           </View>
         ) : !known.loading && !known.error ? (
@@ -199,9 +216,6 @@ export default function Aspecto() {
           </View>
         ) : (
           <Text className="mt-5 text-center text-footnote text-muted">Trayendo las partes…</Text>
-        )}
-        {agent.appearance ? null : (
-          <Text className="mt-5 text-center text-footnote text-muted">Hasta que guardes, {agent.name} sigue con su fantasma de siempre.</Text>
         )}
         <View className="mt-8">
           <Button

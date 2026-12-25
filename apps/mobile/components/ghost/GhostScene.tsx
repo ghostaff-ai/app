@@ -13,7 +13,7 @@ import { intoModelSpace } from '@/lib/team/modelSpace';
 import { partModelUri } from '@/lib/team/partModel';
 import { DRESSED_BASE_MODEL, NAME_LETTERS_MODEL } from '@/lib/team/parts';
 import { usePalette, useScheme } from '@/lib/theme';
-import { GHOST_HEIGHT } from './camera';
+import { GHOST_HEIGHT, SPIN_DECAY } from './camera';
 import { type SpinState, StudioLight } from './stage';
 
 // One ghost, live: a solid model made by Tripo from Álvaro's pictures
@@ -429,7 +429,7 @@ export function GhostScene({
     if (!s.dragging) {
       if (Math.abs(s.velocity) > 0.3) {
         s.yaw += s.velocity * delta;
-        s.velocity *= Math.exp(-2.5 * delta);
+        s.velocity *= Math.exp(-SPIN_DECAY * delta);
       } else {
         s.velocity = 0;
         const home = Math.round(s.yaw / (Math.PI * 2)) * Math.PI * 2 + Math.sin(t * 0.5) * 0.18;

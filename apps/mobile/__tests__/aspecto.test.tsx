@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from '@testing-library/react-native';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import Aspecto from '@/app/(app)/agente/[id]/aspecto';
 
 // How an agent's ghost looks (ghost-creator.md): the live ghost with a pair of arrows per slot, «Al azar», «Guardar».
@@ -9,6 +9,7 @@ let mockAppearance: unknown = null;
 let mockSaveFails = false;
 const mockSaved: unknown[] = [];
 const mockViewed: unknown[] = [];
+let mockSpins = 0;
 let mockMissing: ((words: string | null) => void) | undefined;
 const part = (part: string, slot: string, name: string) => ({ part, slot, name, model: `${part}-0123456789ab.glb`, model_bytes: 1000 });
 const mockRows = [
@@ -29,12 +30,15 @@ jest.mock('expo-router', () => ({
   useLocalSearchParams: () => ({ id: 'a1' }),
 }));
 jest.mock('@/components/ghost/GhostViewer', () => ({
-  GhostViewer: (p: { appearance: unknown; onMissing?: (words: string | null) => void }) => {
+  GhostViewer: (p: { appearance: unknown; onMissing?: (words: string | null) => void; spins?: number }) => {
     mockViewed.push(p.appearance);
+    mockSpins = p.spins ?? 0;
     mockMissing = p.onMissing;
     return null;
   },
 }));
+let mockStill = false;
+jest.mock('@/lib/motion', () => ({ useReducedMotion: () => mockStill }));
 jest.mock('@/lib/org/ActiveOrgContext', () => ({ useActiveOrg: () => ({ active: { id: 'o1', role: mockRole } }) }));
 jest.mock('@/lib/supabase', () => ({ supabase: {} }));
 const mockRefreshed: string[] = [];
@@ -60,7 +64,8 @@ jest.mock('@ghostaff/shared/services', () =>
   }),
 );
 
-const wearing = () => screen.getByTestId('appearance-current').props.children;
+// What it wears, in words; nothing at all when it wears nothing.
+const wearing = () => screen.queryByTestId('appearance-current')?.props.children ?? '';
 const press = (id: string) => fireEvent.press(screen.getByTestId(id));
 const back = () => jest.requireMock('expo-router').router.back as jest.Mock;
 
@@ -74,25 +79,31 @@ describe('an agent’s look', () => {
     mockRefreshed.length = 0;
     mockPartsFail = 0;
     mockMissing = undefined;
+    mockSpins = 0;
+    mockStill = false;
     back().mockClear();
   });
 
   it('dresses an agent nobody dressed, from the bare base, and saves what it shows', async () => {
     await render(<Aspecto />);
-    expect(await screen.findByText('Hasta que guardes, Finanzas sigue con su fantasma de siempre.')).toBeOnTheScreen();
-    expect(wearing()).toBe('Cabeza: Nada · Cuerpo: Nada');
+    await screen.findByTestId('appearance-random');
+    expect(screen.queryByText(/Hasta que guardes/)).toBeNull();
+    expect(wearing()).toBe('');
     expect(screen.getByLabelText('Cabeza: siguiente')).toBeOnTheScreen();
     expect(screen.getByLabelText('Cuerpo: anterior')).toBeOnTheScreen();
     await press('appearance-head-next');
     await press('appearance-head-next');
     await press('appearance-body-next');
-    expect(wearing()).toBe('Cabeza: Boina · Cuerpo: Cuello y corbata');
+    expect(wearing()).toBe('Boina · Cuello y corbata');
     expect(mockViewed.at(-1)).toEqual({ parts: { head: 'beret', body: 'collar-tie' } });
     await press('appearance-save');
     expect(mockSaved).toEqual([['a1', { parts: { head: 'beret', body: 'collar-tie' } }]]);
     // The agent's page underneath reads the team again, so it shows the new look.
     expect(mockRefreshed).toEqual(['o1']);
-    expect(back()).toHaveBeenCalled();
+    // It spins once, then the screen closes.
+    expect(mockSpins).toBe(1);
+    expect(back()).not.toHaveBeenCalled();
+    await waitFor(() => expect(back()).toHaveBeenCalled(), { timeout: 3000 });
   });
 
   it('steps each slot through «Nada» and its parts, both ways round', async () => {
@@ -100,25 +111,25 @@ describe('an agent’s look', () => {
     await screen.findByTestId('appearance-head-prev');
     // back from «Nada» wraps to the last part, forward from the last part wraps to «Nada»
     await press('appearance-head-prev');
-    expect(wearing()).toBe('Cabeza: Cascos · Cuerpo: Nada');
+    expect(wearing()).toBe('Cascos');
     await press('appearance-head-prev');
-    expect(wearing()).toBe('Cabeza: Boina · Cuerpo: Nada');
+    expect(wearing()).toBe('Boina');
     await press('appearance-head-next');
     await press('appearance-head-next');
-    expect(wearing()).toBe('Cabeza: Nada · Cuerpo: Nada');
+    expect(wearing()).toBe('');
     expect(mockViewed.at(-1)).toEqual({ parts: {} });
     await press('appearance-body-prev');
-    expect(wearing()).toBe('Cabeza: Nada · Cuerpo: Bolsillo');
+    expect(wearing()).toBe('Bolsillo');
     await press('appearance-body-next');
     await press('appearance-body-next');
-    expect(wearing()).toBe('Cabeza: Nada · Cuerpo: Cuello y corbata');
+    expect(wearing()).toBe('Cuello y corbata');
   });
 
   it('starts from what it wears, steps from there, and saves only a change', async () => {
     mockAppearance = { parts: { head: 'bun', body: 'jacket' } };
     await render(<Aspecto />);
     await screen.findByTestId('appearance-current');
-    expect(wearing()).toBe('Cabeza: Moño · Cuerpo: Chaqueta');
+    expect(wearing()).toBe('Moño · Chaqueta');
     expect(screen.getByTestId('appearance-save').props.accessibilityState.disabled).toBe(true);
     await press('appearance-head-next');
     await press('appearance-head-prev');
@@ -126,7 +137,7 @@ describe('an agent’s look', () => {
     await press('appearance-head-next');
     await press('appearance-head-next');
     await press('appearance-body-next');
-    expect(wearing()).toBe('Cabeza: Cascos · Cuerpo: Bolsillo');
+    expect(wearing()).toBe('Cascos · Bolsillo');
     await press('appearance-save');
     expect(mockSaved).toEqual([['a1', { parts: { head: 'headphones', body: 'pocket' } }]]);
   });
@@ -138,13 +149,13 @@ describe('an agent’s look', () => {
       await screen.findByTestId('appearance-random');
       random.mockReturnValueOnce(0.5).mockReturnValueOnce(0.5); // Boina, Acreditación
       await press('appearance-random');
-      expect(wearing()).toBe('Cabeza: Boina · Cuerpo: Acreditación');
+      expect(wearing()).toBe('Boina · Acreditación');
       expect(mockViewed.at(-1)).toEqual({ parts: { head: 'beret', body: 'badge' } });
       // The same draw again: one slot moves to another part.
       random.mockReturnValue(0.5);
       await press('appearance-random');
-      expect(wearing()).not.toBe('Cabeza: Boina · Cuerpo: Acreditación');
-      expect(wearing()).not.toMatch(/Nada/);
+      expect(wearing()).not.toBe('Boina · Acreditación');
+      expect(wearing()).toMatch(/^[^·]+ · [^·]+$/); // a part in each slot, never «Nada»
       await press('appearance-save');
     } finally {
       random.mockRestore();
@@ -160,6 +171,19 @@ describe('an agent’s look', () => {
     await render(<Aspecto />);
     await fireEvent.press(await screen.findByText('Volver a su fantasma de siempre'));
     expect(mockSaved).toEqual([['a1', null]]);
+    // Back to its own ghost: no spin, the screen closes at once.
+    expect(mockSpins).toBe(0);
+    expect(back()).toHaveBeenCalled();
+  });
+
+  it('closes at once without the spin when the phone asks for less motion', async () => {
+    mockStill = true;
+    await render(<Aspecto />);
+    await fireEvent.press(await screen.findByTestId('appearance-head-next'));
+    await press('appearance-save');
+    expect(mockSaved).toEqual([['a1', { parts: { head: 'bun' } }]]);
+    expect(mockSpins).toBe(0);
+    expect(back()).toHaveBeenCalled();
   });
 
   it('says it was not saved, next to the button, and stays', async () => {
@@ -177,7 +201,7 @@ describe('an agent’s look', () => {
     try {
       await render(<Aspecto />);
       await fireEvent.press(await screen.findByTestId('appearance-head-prev'));
-      expect(wearing()).toBe('Cabeza: Corona · Cuerpo: Nada');
+      expect(wearing()).toBe('Corona');
       expect(mockViewed.at(-1)).toEqual({ parts: { head: 'crown' } });
       await fireEvent.press(screen.getByText('Guardar'));
     } finally {
@@ -190,7 +214,7 @@ describe('an agent’s look', () => {
     mockAppearance = { parts: { head: 'crown', body: 'scarf' } };
     await render(<Aspecto />);
     await screen.findByTestId('appearance-current');
-    expect(wearing()).toBe('Cabeza: Nada · Cuerpo: Bufanda');
+    expect(wearing()).toBe('Bufanda');
     expect(mockViewed.at(-1)).toEqual({ parts: { body: 'scarf' } });
     await fireEvent.press(screen.getByText('Guardar'));
     expect(mockSaved).toEqual([['a1', { parts: { body: 'scarf' } }]]);

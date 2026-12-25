@@ -7,3 +7,7 @@ export const GHOST_HEIGHT = 2.0;
 
 /** The ghost's share of the stage's height at zoom 1: what the camera sees from top to bottom, over the ghost. */
 export const GHOST_SHARE = GHOST_HEIGHT / (2 * CAMERA.distance * Math.tan((CAMERA.fov * Math.PI) / 360));
+
+/** How fast a free spin slows: its velocity times e^(-SPIN_DECAY t) (GhostScene.tsx); GhostViewer's `spins` uses it
+ * to start one that travels a whole turn. */
+export const SPIN_DECAY = 2.5;
