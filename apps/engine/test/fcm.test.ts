@@ -3,7 +3,7 @@ import { fcmTransport } from '../src/push/fcm';
 import type { Device, Push } from '../src/push/transport';
 
 const device: Device = { token: 'tok-a', platform: 'android', apnsEnvironment: null, bundleId: 'app.ghostaff' };
-const push: Push = { title: 'Ana', body: 'Tienes una decisión', data: { thread: 't1' }, collapseId: 'c1' };
+const push: Push = { title: 'Ana', body: 'Tienes una decisión', data: { kind: 'reply', orgId: 'org-1', route: '/chat/a1' }, collapseId: 'c1' };
 
 function transportAnswering(status: number, json: unknown = {}) {
   const calls: Array<{ url: string; auth: string | null; body: unknown }> = [];
@@ -25,20 +25,20 @@ describe('FCM transport', () => {
         message: {
           token: 'tok-a',
           notification: { title: 'Ana', body: 'Tienes una decisión' },
-          data: { thread: 't1' },
-          // The tag makes a conversation's newer notification replace the one on screen.
-          android: { priority: 'high', collapse_key: 'c1', notification: { channel_id: 'default', tag: 'c1' } },
+          // The tag makes a conversation's newer notification replace the one on screen, and says which screen clears it.
+          data: { kind: 'reply', orgId: 'org-1', route: '/chat/a1', tag: 'org-1|/chat/a1|c1' },
+          android: { priority: 'high', collapse_key: 'c1', notification: { channel_id: 'default', tag: 'org-1|/chat/a1|c1' } },
         },
       },
     });
   });
 
-  it('omits collapse_key and the tag when there is none', async () => {
+  it('without a collapse id (the daily one) sends no collapse_key, and still a tag, so opening its screen clears it', async () => {
     const { transport, calls } = transportAnswering(200);
-    await transport.send(device, { ...push, collapseId: null });
+    await transport.send(device, { ...push, data: { kind: 'daily', route: '/decisiones' }, collapseId: null });
     const android = (calls[0]!.body as { message: { android: { notification: object } } }).message.android;
     expect(android).not.toHaveProperty('collapse_key');
-    expect(android.notification).toEqual({ channel_id: 'default' });
+    expect(android.notification).toEqual({ channel_id: 'default', tag: '|/decisiones|' });
   });
 
   it('maps failures to a verdict', async () => {

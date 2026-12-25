@@ -2,6 +2,7 @@
 // google-auth-library, so no firebase-admin.
 
 import { GoogleAuth } from 'google-auth-library';
+import { pushTag } from '@ghostaff/shared';
 import type { Device, Outcome, Push, PushTransport } from './transport';
 
 const SCOPE = 'https://www.googleapis.com/auth/firebase.messaging';
@@ -51,6 +52,7 @@ export function fcmTransport(
       // One deadline for the token and the request, so a stalled Google never holds the drain: it is a `retry`.
       const signal = AbortSignal.timeout(timeoutMs);
       let res: Response;
+      const tag = pushTag(push.data, push.collapseId);
       try {
         const token = await untilAborted(accessToken(), signal);
         res = await doFetch(url, {
@@ -61,13 +63,17 @@ export function fcmTransport(
             message: {
               token: device.token,
               notification: { title: push.title, body: push.body },
-              data: push.data,
+              // `tag` again among the data: a push shown with the app open is drawn by expo-notifications, which takes it
+              // from here, so it replaces the one Android drew and is replaced by it.
+              data: tag ? { ...push.data, tag } : push.data,
               // collapse_key folds pushes still waiting on Google's side; the tag makes a conversation's
               // newer notification replace the one already on the phone's screen (APNs' collapse id does both).
+              // It also says which screen the push opens: with the app closed Android draws it itself and keeps
+              // none of `data` on it, so the tag is all the app can read to take it away (pushClient.ts).
               android: {
                 priority: 'high',
                 ...(push.collapseId ? { collapse_key: push.collapseId } : {}),
-                notification: { channel_id: 'default', ...(push.collapseId ? { tag: push.collapseId } : {}) },
+                notification: { channel_id: 'default', ...(tag ? { tag } : {}) },
               },
             },
           }),
