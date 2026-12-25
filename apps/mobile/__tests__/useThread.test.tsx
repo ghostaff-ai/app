@@ -7,7 +7,7 @@ import { act, renderHook } from '@testing-library/react-native';
 import { AppState } from 'react-native';
 import { useThread } from '@/lib/hooks/useChat';
 
-const mockMark = jest.fn(async (..._a: unknown[]) => {});
+const mockMark = jest.fn(async (..._a: unknown[]) => false);
 let mockOnMessage: (m: ChatMessage) => void = () => {};
 
 jest.mock('@/lib/supabase', () => ({ supabase: {} }));
@@ -84,7 +84,7 @@ describe('useThread marks read only while seen', () => {
   it('marks read on open and when a message arrives on screen', async () => {
     await renderHook(() => useThread('t1'));
     await settle();
-    expect(mockMark).toHaveBeenCalledWith({}, 't1');
+    expect(mockMark).toHaveBeenCalledWith({}, 't1', null);
     mockMark.mockClear();
     await arrives();
     expect(mockMark).toHaveBeenCalledTimes(1);
@@ -126,7 +126,7 @@ describe('useThread marks read only while seen', () => {
     await arrives();
     expect(mockMark).not.toHaveBeenCalled();
     await goTo('active');
-    expect(mockMark).toHaveBeenCalledWith({}, 't1');
+    expect(mockMark).toHaveBeenCalledWith({}, 't1', null);
   });
 
   it("doesn't mark read while another screen covers it, and marks it on focus", async () => {
@@ -141,7 +141,7 @@ describe('useThread marks read only while seen', () => {
     await goTo('active');
     expect(mockMark).not.toHaveBeenCalled();
     await mockFocus();
-    expect(mockMark).toHaveBeenCalledWith({}, 't1');
+    expect(mockMark).toHaveBeenCalledWith({}, 't1', null);
   });
 
   it("doesn't mark read on open when the app opened in the background", async () => {
@@ -150,6 +150,6 @@ describe('useThread marks read only while seen', () => {
     await settle();
     expect(mockMark).not.toHaveBeenCalled();
     await goTo('active');
-    expect(mockMark).toHaveBeenCalledWith({}, 't1');
+    expect(mockMark).toHaveBeenCalledWith({}, 't1', null);
   });
 });

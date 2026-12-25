@@ -1,6 +1,7 @@
 import { type DevicePlatform, type PushData, readPushTag } from '@ghostaff/shared';
 import Constants from 'expo-constants';
 import * as Notifications from 'expo-notifications';
+import * as TaskManager from 'expo-task-manager';
 import { Platform } from 'react-native';
 import { appEnv } from '../env';
 
@@ -16,6 +17,8 @@ export interface Device {
   platform: DevicePlatform;
   apnsEnvironment: 'production' | 'sandbox' | null;
   bundleId: string;
+  /** This app takes a read chat's push away when told (clearReadPushes). */
+  clears: boolean;
 }
 
 // The engine's FCM messages name this channel. Android 8+ drops a notification
@@ -72,9 +75,10 @@ export async function deviceToken(): Promise<Device | null> {
         // A dev build is signed for Apple's sandbox gateway; beta and the store app for production.
         apnsEnvironment: appEnv === 'dev' ? 'sandbox' : 'production',
         bundleId: Constants.expoConfig?.ios?.bundleIdentifier ?? '',
+        clears: await clearing,
       };
     }
-    return { token: data, platform: 'android', apnsEnvironment: null, bundleId: Constants.expoConfig?.android?.package ?? '' };
+    return { token: data, platform: 'android', apnsEnvironment: null, bundleId: Constants.expoConfig?.android?.package ?? '', clears: await clearing };
   } catch {
     return null;
   }
@@ -97,12 +101,16 @@ function asPushData(raw: Record<string, unknown>): PushData | null {
  * are the FCM message's data, in `content.data`.
  */
 export function pushDataOf(request: Notifications.NotificationRequest): PushData | null {
+  return asPushData(keysOf(request));
+}
+
+function keysOf(request: Notifications.NotificationRequest): Record<string, unknown> {
   const trigger = request.trigger;
   if (trigger && 'type' in trigger && trigger.type === 'push' && trigger.payload) {
     const { aps: _aps, ...keys } = trigger.payload;
-    return asPushData(keys);
+    return keys;
   }
-  return asPushData((request.content.data as Record<string, unknown> | null) ?? {});
+  return (request.content.data as Record<string, unknown> | null) ?? {};
 }
 
 // A tap can reach us twice: as the last response (the one that started the
@@ -132,6 +140,8 @@ export function onTap(cb: (data: PushData) => void): () => void {
 export function setForegroundFilter(hide: (data: PushData) => boolean): void {
   Notifications.setNotificationHandler({
     handleNotification: async (n) => {
+      // A silent push (clearReadPushes) comes through here too on Android, and would be drawn empty.
+      if (readChatOf(keysOf(n.request))) return { shouldShowBanner: false, shouldShowList: false, shouldPlaySound: false, shouldSetBadge: false };
       const data = pushDataOf(n.request);
       const show = !(data && hide(data));
       // On Android a silent one doesn't drop down, so a shown push keeps its sound.
@@ -147,10 +157,19 @@ export function setForegroundFilter(hide: (data: PushData) => boolean): void {
  * (pushTag, set by the engine).
  */
 function opens(request: Notifications.NotificationRequest): Pick<PushData, 'orgId' | 'route'> | null {
-  const data = pushDataOf(request);
-  if (data) return data;
-  const tag = /^expo-notifications:\/\/foreign_notifications\?(?:.*&)?tag=([^&]*)/.exec(request.identifier)?.[1];
-  return tag ? readPushTag(decodeURIComponent(tag)) : null;
+  return pushDataOf(request) ?? readPushTag(tagOf(request));
+}
+
+/** The tag Android has a push under. One the app drew has it as its identifier, where an iPhone has the collapse id. */
+function tagOf({ identifier }: Notifications.NotificationRequest): string {
+  const foreign = /^expo-notifications:\/\/foreign_notifications\?(?:.*&)?tag=([^&]*)/.exec(identifier)?.[1];
+  return foreign ? decodeURIComponent(foreign) : identifier;
+}
+
+/** The conversation a push in the notification centre is of: what the engine gave it as its collapse id. */
+function conversationOf(request: Notifications.NotificationRequest): string {
+  const tag = tagOf(request);
+  return readPushTag(tag)?.collapseId ?? tag;
 }
 
 /**
@@ -169,4 +188,45 @@ export async function dismissRoute(route: string, orgId: string | null): Promise
   } catch {
     // Nothing to repair: the next visit to the screen tries again.
   }
+}
+
+const CLEAR_TASK = 'ghostaff.clearReadPushes';
+/** The phone's clock against the engine's, and a push's way to the phone. */
+const CLOCK_SLACK_MS = 2_000;
+/** Whether this phone takes read chats' pushes away: false until the task is registered, and where it can't be. */
+let clearing: Promise<boolean> = Promise.resolve(false);
+
+/** The chat a silent `clear` push says was read, and when it was sent; null for any other push. */
+function readChatOf(keys: Record<string, unknown>): { thread: string; sentAt: number } | null {
+  const { kind, thread } = keys;
+  const sentAt = Number(keys.sentAt);
+  return kind === 'clear' && typeof thread === 'string' && thread && Number.isFinite(sentAt) ? { thread, sentAt } : null;
+}
+
+/**
+ * Takes a chat's push off this phone once the person has read it on another device: the engine sends a silent push
+ * that wakes the app, closed too, and this runs with no screen. Called from entry.ts as the app's code loads, or a
+ * closed app would wake without it. An iPhone wakes an app only a few times an hour, and never one the person
+ * swiped away: there the push stays until the chat is opened.
+ */
+export function clearReadPushes(): void {
+  TaskManager.defineTask<Notifications.NotificationTaskPayload>(CLEAR_TASK, async ({ data }) => {
+    const read = data && 'data' in data ? readChatOf(data.data ?? {}) : null;
+    if (!read) return Notifications.BackgroundNotificationTaskResult.NoData;
+    const presented = await Notifications.getPresentedNotificationsAsync();
+    const old = presented.filter((n) => {
+      // Seconds on an iPhone, milliseconds on Android.
+      const at = Platform.OS === 'ios' ? n.date * 1000 : n.date;
+      return conversationOf(n.request) === read.thread && at <= read.sentAt + CLOCK_SLACK_MS;
+    });
+    await Promise.all(old.map((n) => Notifications.dismissNotificationAsync(n.request.identifier)));
+    return Notifications.BackgroundNotificationTaskResult.NewData;
+  });
+  clearing = Notifications.registerTaskAsync(CLEAR_TASK).then(
+    () => true,
+    (e: unknown) => {
+      console.warn('push: this phone cannot clear read chats', e);
+      return false;
+    },
+  );
 }

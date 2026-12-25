@@ -7,6 +7,8 @@ export interface Device {
   platform: 'ios' | 'android';
   apnsEnvironment: 'production' | 'sandbox' | null;
   bundleId: string;
+  /** Its app takes a read chat's push away when told (a `clear`); an older one would show an empty notification. */
+  clears: boolean;
 }
 
 export interface Push {
@@ -14,6 +16,8 @@ export interface Push {
   body: string;
   data: Record<string, string>;
   collapseId: string | null;
+  /** Shows nothing: it only wakes the app, which reads `data`. */
+  silent?: boolean;
 }
 
 /**

@@ -12,12 +12,12 @@ import { Text } from 'react-native';
 import { linkOpened, nextLink } from '@/lib/openedLink';
 import { FALLBACK_TIME_ZONE, PushProvider, useOpenPushTap, usePush } from '@/lib/push/PushProvider';
 
-type Device = { token: string; platform: 'ios' | 'android'; apnsEnvironment: 'production' | 'sandbox' | null; bundleId: string };
+type Device = { token: string; platform: 'ios' | 'android'; apnsEnvironment: 'production' | 'sandbox' | null; bundleId: string; clears: boolean };
 
 const mockClient = {
   permission: jest.fn(async () => 'granted'),
   requestPermission: jest.fn(async () => 'granted'),
-  deviceToken: jest.fn(async (): Promise<Device | null> => ({ token: 'tok-1', platform: 'ios', apnsEnvironment: 'sandbox', bundleId: 'ai.ghostaff.app.dev' })),
+  deviceToken: jest.fn(async (): Promise<Device | null> => ({ token: 'tok-1', platform: 'ios', apnsEnvironment: 'sandbox', bundleId: 'ai.ghostaff.app.dev', clears: true })),
   tap: null as ((d: PushData) => void) | null,
   hide: null as ((d: PushData) => boolean) | null,
   dismissRoute: jest.fn(async (_route: string, _orgId: string | null) => {}),
@@ -135,7 +135,7 @@ beforeEach(async () => {
   mockAuthLoading = false;
   mockOrg.active = { id: 'org-1', name: 'Órdago' };
   mockClient.permission.mockImplementation(async () => 'granted');
-  mockClient.deviceToken.mockImplementation(async () => ({ token: 'tok-1', platform: 'ios', apnsEnvironment: 'sandbox', bundleId: 'ai.ghostaff.app.dev' }));
+  mockClient.deviceToken.mockImplementation(async () => ({ token: 'tok-1', platform: 'ios', apnsEnvironment: 'sandbox', bundleId: 'ai.ghostaff.app.dev', clears: true }));
   mockServices.registerDevice.mockImplementation(async () => {});
   mockServices.forgetDevice.mockImplementation(async () => {});
   mockClient.tap = null;
@@ -158,6 +158,7 @@ describe('registering the device', () => {
       apnsEnvironment: 'sandbox',
       bundleId: 'ai.ghostaff.app.dev',
       timeZone: phoneZone,
+      clears: true,
     });
     await waitFor(async () => expect(await AsyncStorage.getItem('ghostaff.pushToken')).toBe('tok-1'));
   });

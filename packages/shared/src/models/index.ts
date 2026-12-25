@@ -492,11 +492,12 @@ export function pushTag(data: { orgId?: string; route?: string }, collapseId: st
   return data.route ? [data.orgId ?? '', data.route, collapseId ?? ''].join('|') : null;
 }
 
-/** What a tag made by `pushTag` opens, or null when it isn't one. */
-export function readPushTag(tag: string): Pick<PushData, 'orgId' | 'route'> | null {
+/** What a tag made by `pushTag` opens and its conversation, or null when it isn't one. */
+export function readPushTag(tag: string): (Pick<PushData, 'orgId' | 'route'> & { collapseId: string }) | null {
   const [orgId, route, ...rest] = tag.split('|');
   if (!route?.startsWith('/') || rest.length === 0) return null;
-  return orgId ? { orgId, route } : { route };
+  const collapseId = rest.join('|');
+  return orgId ? { orgId, route, collapseId } : { route, collapseId };
 }
 
 // External parties: the people, companies and services an organisation works
