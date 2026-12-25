@@ -64,8 +64,12 @@ jest.mock('@ghostaff/shared/services', () =>
   }),
 );
 
-// What it wears, in words; nothing at all when it wears nothing.
-const wearing = () => screen.queryByTestId('appearance-current')?.props.children ?? '';
+// What it wears, as its arrows say it to a screen reader («Nada» for an empty slot); no line of it is shown.
+const wearing = () =>
+  ['head', 'body']
+    .map((slot) => screen.getByTestId(`appearance-${slot}-next`).props.accessibilityValue.text)
+    .filter((name: string) => name !== 'Nada')
+    .join(' · ');
 const press = (id: string) => fireEvent.press(screen.getByTestId(id));
 const back = () => jest.requireMock('expo-router').router.back as jest.Mock;
 
@@ -88,6 +92,8 @@ describe('an agent’s look', () => {
     await render(<Aspecto />);
     await screen.findByTestId('appearance-random');
     expect(screen.queryByText(/Hasta que guardes/)).toBeNull();
+    // No words for what it wears: the ghost shows it.
+    expect(screen.queryByTestId('appearance-current')).toBeNull();
     expect(wearing()).toBe('');
     expect(screen.getByLabelText('Cabeza: siguiente')).toBeOnTheScreen();
     expect(screen.getByLabelText('Cuerpo: anterior')).toBeOnTheScreen();
@@ -128,7 +134,7 @@ describe('an agent’s look', () => {
   it('starts from what it wears, steps from there, and saves only a change', async () => {
     mockAppearance = { parts: { head: 'bun', body: 'jacket' } };
     await render(<Aspecto />);
-    await screen.findByTestId('appearance-current');
+    await screen.findByTestId('appearance-head-next');
     expect(wearing()).toBe('Moño · Chaqueta');
     expect(screen.getByTestId('appearance-save').props.accessibilityState.disabled).toBe(true);
     await press('appearance-head-next');
@@ -213,7 +219,7 @@ describe('an agent’s look', () => {
   it('leaves off a stored part the list no longer has, so saving never sends it', async () => {
     mockAppearance = { parts: { head: 'crown', body: 'scarf' } };
     await render(<Aspecto />);
-    await screen.findByTestId('appearance-current');
+    await screen.findByTestId('appearance-head-next');
     expect(wearing()).toBe('Bufanda');
     expect(mockViewed.at(-1)).toEqual({ parts: { body: 'scarf' } });
     await fireEvent.press(screen.getByText('Guardar'));
