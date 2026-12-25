@@ -54,6 +54,16 @@ bash "$lock" spawner bash -c 'sleep 30 >/dev/null 2>&1 & echo $! >"$1"' _ "$dir/
 pids+=("$(cat "$dir/orphan.pid")")
 STACK_LOCK_TIMEOUT=1 bash "$lock" after true 2>/dev/null || fail "a leftover child of the holder keeps the lock"
 
+# Every session takes the same lock, whatever its environment says. A stand-in flock names the file and takes nothing.
+mkdir "$dir/bin"
+printf '#!/bin/sh\nfor a; do case "$a" in *.lock) echo "$a"; exit 0;; esac; done\n' >"$dir/bin/flock"
+chmod +x "$dir/bin/flock"
+taken() { env -u STACK_LOCK_FILE -u XDG_RUNTIME_DIR -u TMPDIR PATH="$dir/bin:$PATH" "$@" bash "$lock" which true; }
+plain="$(taken)"
+[[ "$plain" == /*/ghostaff-local-stack.lock ]] || fail "no lock is named by default ($plain)"
+[[ "$(taken XDG_RUNTIME_DIR="$dir")" == "$plain" ]] || fail "XDG_RUNTIME_DIR changes the lock"
+[[ "$(taken TMPDIR="$dir")" == "$plain" ]] || fail "TMPDIR changes the lock"
+
 # No command is a usage error.
 bash "$lock" label 2>/dev/null && fail "a missing command is accepted"
 

@@ -183,7 +183,7 @@ describe('what each maker is asked', () => {
     const { d, seen } = deps();
     await openAiImageMaker(d.call!, 'sk-x').make('Un perro', '16:9', 'png');
     expect(seen.calls[0]!.headers.Authorization).toBe('Bearer sk-x');
-    expect(seen.calls[0]!.body).toEqual({ model: 'gpt-image-1', prompt: 'Un perro', size: '1536x1024', n: 1 });
+    expect(seen.calls[0]!.body).toEqual({ model: 'gpt-image-2.6-flare', prompt: 'Un perro', size: '1536x1024', quality: 'medium', n: 1 });
   });
 
   it('OpenAI asked for a jpg: JPEG in the request and in what comes back', async () => {
