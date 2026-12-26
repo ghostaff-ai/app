@@ -1,8 +1,8 @@
 # The website: ghostaff.ai, what it is, and the pages the platforms ask for
 
 **Priority:** high — the founders are starting the automation consultancy for small companies now (2026-12-15)
-**Gate:** Álvaro — his read of the rebuilt home (live on ghostaff.ai since 2026-12-19, web #8–#11; Jaime's mock: claude.ai/artifact/2f25vrJ42Xd4FQeqzR9ag8); the founders' photos and one line each
-**Next:** what Álvaro asks after looking at the live home; then «Open decisions» 1 and 2
+**Gate:** Álvaro — a Higgsfield month, for the opening's owner shot (Open decision 4); the founders' photos and one line each
+**Next:** the opening in Blender lands (web `feat/story-dusk`: the lights go off, the agents appear); then the owner's shot once Higgsfield is connected; then «Open decisions» 1 and 2
 
 Jaime's request (2026-11-19), with foundable.com/es as a loose visual reference («salvando las distancias»). The direction changed on 2026-12-11 → 16 in the founders' voice notes in the General chat of space «Ghostaff» (beta); «Direction» is that, and it wins over the decisions of 2026-11-21 wherever they differ.
 
@@ -35,7 +35,7 @@ Out of the page: the film, the long FAQ (two or three questions at most, folded)
 1. **Prices on the page?** My pick: no figures yet, only «pagas cuando notas el ahorro»; the price is said in the first conversation until the first four customers set it. Dirección is drafting a pricing proposal (2026-12-16).
 2. ~~**Where «Cuéntanos tu empresa» goes.**~~ Decided (Jaime, 2026-12-19): a form at `/empieza` (`/en/start`), four questions one at a time (what the company does, how many they are, what takes their time, how to reach them), posted to the engine's `POST /leads` on beta (`apps/engine/src/leads.ts`, `LEADS_ORG=ghostaff`), which keeps the lead for 180 days and posts it as Dirección in space Ghostaff, at `te_necesita`. The mail stays in the footer.
 3. **Customer cases.** Gonzalo's company as the first one once it runs, with his yes.
-4. **A moving hero, and Higgsfield.** The page works without it (the live 3D ghosts). If wanted: Higgsfield Starter (about 19 $, 270 credits a month, no watermark on any paid plan) buys one hero shot in two or three takes; Plus (about 59 $, 1,200 credits) a short sequence. Pay one month, spend it, cancel: credits expire monthly. Nothing paid yet (Álvaro, 2026-12-15).
+4. **The opening: the owner leaves, the ghosts appear** (Álvaro, 2026-12-26). The render is Blender, not Higgsfield, and stays so (Álvaro likes it; «3D», not the flat pictures of the mock). The first scroll ends the working day: the rooms' lights go off and the agents appear, all in Blender (web `docs/story.md`). Still to do: the owner of the company leaving the building, made with Higgsfield as image-to-video from a frame of our render, ending exactly on the render's first frame, in both cuts (16:9 and 9:16), turned into frames the scroll plays; the footer's «made with AI» note comes back with it. A generic person, never a real one. Cost: one month of the cheapest plan without a watermark (about 19 $, check before paying), then cancel; nothing paid yet. Higgsfield is a claude.ai connector now: Álvaro signs in through its link, no command.
 5. **«Entrar»** in the header (to `/app`) stays for customers, quieter than the main call.
 
 ## Decisions still standing (Álvaro, 2026-11-21)
