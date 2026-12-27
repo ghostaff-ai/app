@@ -6,7 +6,7 @@ import { AppState, Platform } from 'react-native';
 import type { ReadyFile } from './attach';
 import { connection } from './connection';
 import type { RecordedNote } from './hooks/useVoiceNote';
-import { type Bytes, dropBytes, keepBytes, localUri, openBytes, readBytes } from './queueFiles';
+import { type Bytes, deviceFiles } from './deviceFiles';
 import { REPLY_FAILED, replyFailed } from './replyFailures';
 import { supabase } from './supabase';
 
@@ -17,8 +17,10 @@ import { supabase } from './supabase';
 //
 // Each has the id its message will have, made here, and the database and the engine keep one message per id: one that
 // arrived without the phone hearing of it isn't stored twice. Each is a record of its own on the device, its bytes
-// beside it (queueFiles.ts), so closing the app or the page loses nothing; where it can't be written down, the chat says
+// beside it (deviceFiles.ts), so closing the app or the page loses nothing; where it can't be written down, the chat says
 // so. Nothing goes while the app is closed: it goes when it is opened.
+
+const { dropBytes, keepBytes, localUri, openBytes, readBytes } = deviceFiles({ folder: 'send-queue', database: 'ghostaff.sendQueue' });
 
 const PREFIX = 'ghostaff.sendQueue.';
 /** Chats whose agent still has to be asked to answer what was stored there. */

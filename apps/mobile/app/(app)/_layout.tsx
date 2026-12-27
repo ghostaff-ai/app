@@ -27,6 +27,7 @@ import { useProfile } from '@/lib/profile/ProfileContext';
 import { useOpenPushTap } from '@/lib/push/PushProvider';
 import { useOpenShare } from '@/lib/share/incoming';
 import { usePalette } from '@/lib/theme';
+import { useWallpapersReady } from '@/lib/wallpaperStore';
 
 // Signed in. An account being deleted sees only its day and the way back (cuenta-cerrada): it belongs to no
 // organisation, so only someone without one waits to know. Then the way in has five steps, each a guard: a profile first
@@ -80,7 +81,9 @@ export default function AppLayout() {
   const seenConnections = useRef(false);
   if (connections.loaded || (org.active && org.active.role !== 'owner')) seenConnections.current = true;
 
-  const waiting = org.loading || me.loading || (!org.active && !(closing.known && closingSpaces.known)) || (!!org.active && !seenConnections.current) || (!!org.active && !consent.known && !consent.error);
+  // Read from the device before any chat can be drawn, so none opens on one wallpaper and then shows another.
+  const wallpapersReady = useWallpapersReady(userId);
+  const waiting = !wallpapersReady || org.loading || me.loading || (!org.active && !(closing.known && closingSpaces.known)) || (!!org.active && !seenConnections.current) || (!!org.active && !consent.known && !consent.error);
   const error = me.error ?? org.error ?? (org.active ? null : (closing.error ?? closingSpaces.error));
   const hasProfile = !!me.profile;
   const closed = !org.active && !!closing.day;
@@ -193,6 +196,7 @@ export default function AppLayout() {
         <Stack.Screen name="navegador/[handoff]" options={{ title: 'Navegador', headerShown: false }} />
         <Stack.Screen name="general" options={{ title: 'General' }} />
         <Stack.Screen name="archivos" options={{ title: 'Archivos' }} />
+        <Stack.Screen name="fondo" options={{ title: 'Fondo de los chats' }} />
         <Stack.Screen name="info" options={{ title: 'Info. del chat' }} />
         <Stack.Screen name="importar-chat" options={{ title: 'Importar conversación' }} />
         <Stack.Screen name="tareas-programadas/[agent]" options={{ title: 'Tareas programadas' }} />

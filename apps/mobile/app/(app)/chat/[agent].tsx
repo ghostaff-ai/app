@@ -8,6 +8,7 @@ import { AgentPage } from '@/components/agent/AgentPage';
 import { type SwapHandle, SwapPanes, type SwapSide } from '@/components/agent/SwapPanes';
 import { OtherSideBar } from '@/components/chat/OtherSideBar';
 import { Wallpaper } from '@/components/chat/Wallpaper';
+import { WallpaperNote } from '@/components/chat/WallpaperNote';
 import { ChatDock } from '@/components/chat/ChatDock';
 import { ChatList, type RenderMessage } from '@/components/chat/ChatList';
 import { ChatMenu } from '@/components/chat/ChatMenu';
@@ -80,7 +81,7 @@ const HEADER_START_BACK = 56;
 function PushAsk({ onAnswered }: { onAnswered: () => void }) {
   const { ask } = usePush();
   return (
-    <View testID="push-ask" className="px-4 pb-2">
+    <View testID="push-ask" className="mx-2 mb-2 rounded-2xl bg-chip px-3 py-2">
       <Text className="text-footnote text-muted">¿Te aviso cuando te conteste?</Text>
       <View className="mt-1 flex-row gap-2">
         <Button
@@ -348,8 +349,8 @@ export default function Chat() {
 
   if (!agent && (agentsLoading || levelsLoading)) {
     const shapes = (
-      <View className="flex-1 bg-chat">
-        <Wallpaper />
+      <View className="flex-1 bg-surface">
+        <Wallpaper chat={agentId} />
         <ChatShapes composer />
       </View>
     );
@@ -375,7 +376,7 @@ export default function Chat() {
 
   const chatBody = (
     <ChatAgentContext.Provider value={agent.id}>
-      <Wallpaper />
+      <Wallpaper chat={agentId} />
       {ma.pinnedBar}
       <KeyboardColumn offset={headerHeight} padsSafeArea>
         {/* The keyboard's room is padding on the column, which a floating child's `bottom` doesn't see: the dock goes by this one, which shrinks. */}
@@ -388,9 +389,11 @@ export default function Chat() {
             ) : messages.length === 0 ? (
               <View className="flex-1 items-center justify-center px-8">
                 <AgentFace ghost={agent.ghost} appearance={agent.appearance} size={120} />
-                <Text className="mt-3 font-display text-title2 text-ink">{agent.name}</Text>
-                <Text className="mt-1 text-center text-base text-muted">{agentJob(agent)}</Text>
-                <Text className="mt-6 text-center text-footnote text-muted">La ve todo el que tiene acceso a {agent.name}.</Text>
+                <WallpaperNote>
+                  <Text className="text-center font-display text-title2 text-ink">{agent.name}</Text>
+                  <Text className="mt-1 text-center text-base text-muted">{agentJob(agent)}</Text>
+                  <Text className="mt-6 text-center text-footnote text-muted">La ve todo el que tiene acceso a {agent.name}.</Text>
+                </WallpaperNote>
               </View>
             ) : (
               <ChatList
@@ -535,7 +538,7 @@ export default function Chat() {
             {desk}
           </Pane>
           <PaneHandle before={DESK_PANES.desk.id} after={DESK_PANES.chat.id} />
-          <Pane {...DESK_PANES.chat} folds keepPixelSize testID="chat-column" className="bg-chat">
+          <Pane {...DESK_PANES.chat} folds keepPixelSize testID="chat-column" className="bg-surface">
             {chatBody}
           </Pane>
         </PaneGroup>
@@ -554,7 +557,7 @@ export default function Chat() {
             </View>
           }
           chat={
-            <View testID="chat-column" className="flex-1 bg-chat">
+            <View testID="chat-column" className="flex-1 bg-surface">
               {chatBody}
             </View>
           }

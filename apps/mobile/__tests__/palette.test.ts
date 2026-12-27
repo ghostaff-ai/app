@@ -21,9 +21,6 @@ describe('palette', () => {
   it('has the chat colours of chat-look.md', () => {
     expect(COLOR_NAMES).toEqual(
       expect.arrayContaining([
-        'chat',
-        'chat-top',
-        'chat-bottom',
         'mine',
         'mine-muted',
         'mine-sunk',

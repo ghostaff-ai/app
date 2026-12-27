@@ -5,6 +5,7 @@ import { FILE_COLOURS } from '../components/chat/fileColours';
 import { kebab, mutedOnWash, type Palette, PALETTES, type Scheme, TEXT_COLORS, WIDGET_GLOW, WIDGET_TONES } from '../lib/palette';
 import { PERSON_COLOURS } from '../lib/chat';
 import tailwind from '../tailwind.config';
+import { COLOURS } from '../lib/wallpapers';
 import { contrast, over, type Rgb, rgb } from '../test/contrast';
 
 // Every pair of colours the app draws, held to WCAG AA: 4.5:1 for words (none of ours count as large but the
@@ -15,11 +16,11 @@ type Ground = Name | { tint: Name; on: Name };
 
 /** Words and what they are written on. */
 const WORDS: Array<[text: Name, on: Ground[], where: string]> = [
-  ['ink', ['surface', 'card', 'sunk', 'raised', 'chat', 'chatTop', 'chatBottom', 'mine', 'mineSunk', 'theirs', 'chip'], 'everything'],
+  ['ink', ['surface', 'card', 'sunk', 'raised', 'mine', 'mineSunk', 'theirs', 'chip'], 'everything'],
   ['ink', [{ tint: 'muted', on: 'card' }], 'the «En la línea» pill'],
-  ['muted', ['surface', 'card', 'sunk', 'chat', 'chatTop', 'chatBottom', 'theirs', 'chip'], 'subtitles, captions, placeholders, a message’s time'],
+  ['muted', ['surface', 'card', 'sunk', 'theirs', 'chip'], 'subtitles, captions, placeholders, a message’s time'],
   ['onAccent', ['accent'], 'the main button'],
-  ['noText', ['surface', 'card', 'sunk', 'chat', 'chatTop', 'chatBottom', 'theirs', 'mine'], 'errors, «Revisar», an unsent voice note'],
+  ['noText', ['surface', 'card', 'sunk', 'theirs', 'mine'], 'errors, «Revisar», an unsent voice note'],
   ['okText', ['surface', 'card', 'sunk', { tint: 'ok', on: 'card' }], 'a goal ahead, a figure going up'],
   ['waitingText', ['surface', 'card', 'sunk', { tint: 'waiting', on: 'card' }], '«Te espera», a goal behind'],
   ['onWaiting', ['waiting'], 'the count that waits for you'],
@@ -40,10 +41,10 @@ const MARKS: Array<[mark: Name, on: Name[], where: string]> = [
   ['chatAccent', ['surface', 'card', 'sunk', 'theirs', 'mine'], 'the send button, the audio’s bars'],
 ];
 
-/** The chip is see-through, over the chat; the rest are opaque. */
+/** The chip is a little see-through, over the chat's wallpaper (below, over any); the rest are opaque. */
 function ground(p: Palette, on: Ground): Rgb {
   if (typeof on === 'object') return over(rgb(p[on.tint]), 0.15, rgb(p[on.on]));
-  return rgb(p[on], on === 'chip' ? rgb(p.chat) : undefined);
+  return rgb(p[on], on === 'chip' ? rgb(p.surface) : undefined);
 }
 
 const nameOf = (on: Ground) => (typeof on === 'object' ? `a tint of ${on.tint} on ${on.on}` : on);
@@ -79,6 +80,22 @@ describe.each(Object.keys(PALETTES) as Scheme[])('contrast in %s', (scheme) => {
     it('shows its icon on its accent', () => {
       expect(contrast(rgb(scheme === 'dark' ? p.surface : '#FFFFFF'), rgb(tones.accent))).toBeGreaterThanOrEqual(3);
     });
+  });
+
+  // Words on a wallpaper go on the chip. A photo is anything from black to white, and dimming only darkens it.
+  const behind = [
+    ['a black photo', '#000000'],
+    ['a white photo', '#FFFFFF'],
+    ...COLOURS.flatMap((colour) => {
+      const { ground: g, stroke, gradient } = colour[scheme];
+      return [g, stroke, ...gradient].map((v) => [`${colour.id} ${v}`, v] as const);
+    }),
+  ] as const;
+  it.each(behind)('reads every word a wallpaper may carry over %s', (_name, wallpaper) => {
+    const pill = rgb(p.chip, rgb(wallpaper));
+    const words = [p.ink, p.muted, p.mineMuted, p.noText, ...PERSON_COLOURS.map((c) => c[scheme])];
+    for (const w of words) expect(contrast(rgb(w), pill)).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(rgb(p.read), pill)).toBeGreaterThanOrEqual(3);
   });
 
   it('reads white on the button that removes', () => {

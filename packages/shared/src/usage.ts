@@ -153,8 +153,8 @@ const SCREEN_RULES: [RegExp, UsageScreen][] = [
   [/^\/chat\//, 'chat'],
   // Where something shared from another app goes is the way into that chat (share-sheet.md, Android).
   [/^\/compartir$/, 'chat'],
-  // A chat's info is part of that chat.
-  [/^\/info$/, 'chat'],
+  // A chat's info and its background are part of that chat.
+  [/^\/(info|fondo)$/, 'chat'],
   [/^\/conversacion\//, 'conversacion'],
   // Bringing another app's chat into General is part of it.
   [/^\/(general|importar-chat)$/, 'general'],

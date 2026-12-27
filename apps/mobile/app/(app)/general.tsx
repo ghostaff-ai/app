@@ -5,6 +5,7 @@ import { Pressable, Text, View } from 'react-native';
 import { decideAction, dictateNote, isMainAgent, undoSettingChange } from '@ghostaff/shared/services';
 import { GroupFace } from '@/components/chat/GroupFace';
 import { Wallpaper } from '@/components/chat/Wallpaper';
+import { WallpaperNote } from '@/components/chat/WallpaperNote';
 import { ChatDock } from '@/components/chat/ChatDock';
 import { ChatList, type RenderMessage } from '@/components/chat/ChatList';
 import { Composer } from '@/components/chat/Composer';
@@ -33,6 +34,7 @@ import { useActiveOrg } from '@/lib/org/ActiveOrgContext';
 import { usePush } from '@/lib/push/PushProvider';
 import { usePalette } from '@/lib/theme';
 import { lookOf } from '@/lib/team';
+import { generalChat } from '@/lib/wallpaperStore';
 
 // General (docs/plans/ongoing/general-chat.md): the people's chat, one per
 // organisation, where everyone in it talks to each other, mostly by voice
@@ -157,16 +159,16 @@ export default function General() {
 
   if (loading)
     return (
-      <View className="flex-1 bg-chat">
-        <Wallpaper />
+      <View className="flex-1 bg-surface">
+        <Wallpaper chat={orgId ? generalChat(orgId) : undefined} />
         <ChatShapes composer />
       </View>
     );
   if (missing) return <Notice title="No encontramos el chat General" body="Vuelve a Equipo y ábrelo de nuevo." />;
 
   return (
-    <View className="flex-1 bg-chat">
-      <Wallpaper />
+    <View className="flex-1 bg-surface">
+      <Wallpaper chat={orgId ? generalChat(orgId) : undefined} />
       <Stack.Screen
         options={{
           title: 'General',
@@ -218,11 +220,13 @@ export default function General() {
             {searching ? (
               <ChatSearch threadId={chatId} messages={messages} onClose={() => setSearching(false)} onPick={pick} />
             ) : messages.length === 0 ? (
-              <View className="flex-1 items-center justify-center px-8">
-                <Text className="font-display text-title2 text-ink">Habla con tu equipo</Text>
-                <Text className="mt-2 text-center text-base text-muted">
-                  Mándale un audio a quien está en {active?.name ?? 'la empresa'}. Si mencionas a un agente con @, aquí deja una respuesta corta y el resto está en su chat. Cada día leen lo que habláis.
-                </Text>
+              <View className="flex-1 items-center justify-center px-6">
+                <WallpaperNote>
+                  <Text className="text-center font-display text-title2 text-ink">Habla con tu equipo</Text>
+                  <Text className="mt-2 text-center text-base text-muted">
+                    Mándale un audio a quien está en {active?.name ?? 'la empresa'}. Si mencionas a un agente con @, aquí deja una respuesta corta y el resto está en su chat. Cada día leen lo que habláis.
+                  </Text>
+                </WallpaperNote>
               </View>
             ) : (
               <ChatList

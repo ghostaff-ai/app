@@ -5,7 +5,7 @@ import { router, Stack, useFocusEffect, useLocalSearchParams } from 'expo-router
 import { useCallback, useRef, useState } from 'react';
 import { Pressable, ScrollView, Switch, Text, View } from 'react-native';
 import { Avatar } from '@/components/chat/Avatar';
-import { Bell, Brain, Clock, Eye, FolderSimple, Lightning, LinkSimple, Plus, Prohibit, SealCheck, Target, User } from '@/components/icons';
+import { Bell, Brain, Clock, Eye, FolderSimple, Lightning, LinkSimple, PaintBrush, Plus, Prohibit, SealCheck, Target, User } from '@/components/icons';
 import { Button, ErrorText, ListRow, ListSection, Loading, Notice, RowIcon } from '@/components/ui';
 import { RUNS, seenLine, toolsLine, whenLine } from '@/lib/agentSheet';
 import { useAuth } from '@/lib/auth/AuthContext';
@@ -19,6 +19,8 @@ import { useActiveOrg } from '@/lib/org/ActiveOrgContext';
 import { supabase } from '@/lib/supabase';
 import { helpersOf } from '@/lib/team/filters';
 import { AgentFace } from '@/components/ghost/AgentFace';
+import { wallpaperName } from '@/lib/wallpapers';
+import { setWallpaper, useWallpaper } from '@/lib/wallpaperStore';
 
 // An agent's sheet, the one screen about it, opened by tapping its chat's header (agent-sheet.md,
 // Álvaro 2026-12-12): its ghost and job, then everything about how it is set, each line with
@@ -26,7 +28,7 @@ import { AgentFace } from '@/components/ghost/AgentFace';
 // agent whose helper it is, agents-under-agents.md), who is under it («A su cargo»), when it works (its own timetable and its scheduled
 // tasks), who may see it, what it works with, how much it decides alone, and how it runs. An owner opens each line to change it;
 // the main agent can propose the same changes (rule 6). Then what it keeps (its goals and lists, on
-// agente/[id].tsx; on a desktop they stand beside the chat instead; its memory, its chat's files), whether
+// agente/[id].tsx; on a desktop they stand beside the chat instead; its memory, its chat's files and background), whether
 // it tells the person what it says (on by default only when it answers to them, switched right here), who
 // is in its chat and how each takes part, as in a WhatsApp group's info (everyone who sees the agent sees
 // them), extra runs and removing it, which deletes its chat too (two taps, so not by accident). Under its job, an owner
@@ -57,6 +59,7 @@ export default function AjustesDelAgente() {
   const chat = useChatMembers(id ?? null);
   const reloadChat = chat.reload;
   const push = usePushSettings();
+  const { wallpaper, own: ownWallpaper } = useWallpaper(id);
   const owner = active?.role === 'owner' && !!agent && active.id === agent.orgId;
 
   // Each of these reads by itself as the screen opens; coming back to it reads them again (useRoutines does its own).
@@ -129,6 +132,8 @@ export default function AjustesDelAgente() {
     setError(null);
     try {
       await deleteAgent(supabase, agent.id);
+      // Its chat's background goes with it; left behind, it would only take room.
+      if (ownWallpaper) void setWallpaper(agent.id, null).catch(() => undefined);
       // Its page and chat are gone too: back to Equipo, not to them.
       router.dismissTo('/');
     } catch (e) {
@@ -282,6 +287,14 @@ export default function AjustesDelAgente() {
             href={`/archivos?thread=${thread}`}
           />
         ) : null}
+        <ListRow
+          testID="agent-wallpaper"
+          leading={<RowIcon icon={PaintBrush} />}
+          title="Fondo de este chat"
+          subtitle={ownWallpaper ? wallpaperName(wallpaper) : 'El de todos los chats'}
+          chevron
+          href={`/fondo?chat=${agent.id}`}
+        />
         {/* The person's own pushes from this agent (decision-notifications.md, «Settings»), for whoever sees it:
             the switch says whether it tells them what it says; the row opens the finer switches. */}
         <ListRow

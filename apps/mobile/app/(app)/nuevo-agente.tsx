@@ -281,7 +281,11 @@ function Drafting({ draftId }: { draftId: string }) {
             <Button testID="draft-start" label="Que empiece" disabled={!ready || !engine || trying} busy={starting} onPress={() => void start()} />
           </View>
         </View>
-        {!ready ? <Text className="mt-1 text-center text-footnote text-muted">Cuando tenga nombre e instrucciones</Text> : null}
+        {!ready ? (
+          <View className="mt-1 self-center rounded-lg bg-chip px-3 py-1">
+            <Text className="text-center text-footnote text-muted">Cuando tenga nombre e instrucciones</Text>
+          </View>
+        ) : null}
       </View>
       <Composer
         placeholder={`Escribe a ${main?.name ?? 'Dirección'}`}
@@ -298,7 +302,7 @@ function Drafting({ draftId }: { draftId: string }) {
   );
 
   return (
-    <View className="flex-1 bg-chat">
+    <View className="flex-1 bg-surface">
       <Wallpaper />
       <Stack.Screen options={{ title: draft.name?.trim() || 'Nuevo agente' }} />
       {ma.pinnedBar}

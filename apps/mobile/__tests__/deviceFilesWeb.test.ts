@@ -1,6 +1,8 @@
 // What the web keeps of a photo, a file or a voice note until it goes: in IndexedDB, so it survives a reload; and where
 // the browser won't, as long as the page, told to the queue so it can say so.
-type Web = typeof import('@/lib/queueFiles.web');
+import type { DeviceFiles } from '@/lib/deviceFiles';
+
+type Web = DeviceFiles;
 
 /** As much of IndexedDB as the module uses: what is put stays in `disk` for the next page. */
 const disk = new Map<string, unknown>();
@@ -29,7 +31,7 @@ const open = () => {
 const page = (): Web => {
   let web!: Web;
   jest.isolateModules(() => {
-    web = require('../lib/queueFiles.web');
+    web = require('../lib/deviceFiles.web').deviceFiles({ folder: 'things', database: 'ghostaff.things' });
   });
   return web;
 };

@@ -25,7 +25,7 @@ export function GroupFace({ person, ghost, appearance = null }: { person: { name
       >
         <AgentFace ghost={ghost} appearance={appearance} size={26} />
       </View>
-      <View style={{ position: 'absolute', left: 0, top: 0, borderRadius: 16, borderWidth: 2, borderColor: c.chat }}>
+      <View style={{ position: 'absolute', left: 0, top: 0, borderRadius: 16, borderWidth: 2, borderColor: c.surface }}>
         <Avatar name={person.name} id={person.id} size={27} />
       </View>
     </View>
