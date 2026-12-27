@@ -498,6 +498,14 @@ describe('the guard', () => {
     expect(blocked('gh pr create --base main --title x --body y', apps, c)).toMatch(/producción/);
     expect(blocked('gh pr create -B beta -R ordago-app/ordago-apps --title x', ctx.record, c)).toMatch(/producción/);
     expect(blocked('gh pr edit 12 --base=main', apps, c)).toMatch(/producción/);
+    // The promotion, and only it: from beta, into main, of a repo it may write.
+    expect(blocked('gh pr create --base main --head beta --title 0.53.0 --body-file b.md', apps, c)).toBeNull();
+    expect(blocked('gh pr create -R ordago-app/ordago-apps -B main -H beta --title x', ctx.record, c)).toBeNull();
+    expect(blocked('gh pr create --base main --head feat/x --title x', apps, c)).toMatch(/producción/);
+    expect(blocked('gh pr create --base main --head someone:beta --title x', apps, c)).toMatch(/producción/);
+    expect(blocked('gh pr create --base beta --head beta --title x', apps, c)).toMatch(/producción/);
+    expect(blocked('gh pr edit 12 --base main --head beta', apps, c)).toMatch(/producción/);
+    expect(blocked('gh pr create -R otra/cosa --base main --head beta --title x', apps, c)).toMatch(/producción/);
     expect(blocked('gh pr create --base main --title x', reels, c)).toBeNull();
     expect(blocked('gh api repos/ordago-app/ordago-apps/pulls/12/reviews', ctx.record, c)).toBeNull();
     expect(blocked('gh api -X PUT repos/ordago-app/ordago-apps/pulls/12/merge', ctx.record, c)).toMatch(/API/);

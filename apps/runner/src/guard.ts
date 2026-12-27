@@ -13,7 +13,8 @@
 // repos those are the runner writes, as root, to PUSH_RULES before the agent
 // starts. Where the agent has `gh` (a repo whose pull requests it handles), a PR
 // lands through the repo's own flow (Órdago's `pnpm pr:land`), never `gh pr
-// merge`; CI is started by the engine, not by `gh` (apps/engine/src/ci.ts); no PR is opened against production's branches; and branches and
+// merge`; CI is started by the engine, not by `gh` (apps/engine/src/ci.ts); no PR is opened against production's branches, but the
+// promotion itself, `beta` into `main`, which carries only what beta already has and ships nothing until it merges; and branches and
 // merges are not written through the API, which would get round the push rules.
 // The repos it may not write have no branch rules on GitHub's free plan: there,
 // this is the only net.
@@ -42,6 +43,7 @@ const RULES: [RegExp, string][] = [
 ];
 
 const GH = /\bgh\b(?<args>[^|;&]*)/g;
+const GH_PR_CREATE = /\spr\s+create\b/;
 const GH_PR_BASE = /\spr\s+(?:create|edit)\b/;
 const GH_API = /^\s*api\b/;
 /** A `gh api` call that writes (a method, or fields, which make it a POST) to a branch or a merge. */
@@ -121,6 +123,8 @@ function ghReason(args: string, cwd: string, ctx: PushContext): string | null {
   const named = /(?:^|\s)(?:--repo|-R)(?:\s+|=)?(\S+)/.exec(args)?.[1]?.replace(/^(?:https:\/\/)?github\.com\//, '').replace(/\.git$/, '');
   const repo = named ? ctx.writable?.find((w) => w.repo.toLowerCase() === named.toLowerCase()) : writableAt(cwd, ctx);
   if (repo?.main) return null;
+  const head = /(?:^|\s)(?:--head|-H)(?:\s+|=)(\S+)/.exec(args)?.[1];
+  if (repo && base === 'main' && head === 'beta' && GH_PR_CREATE.test(args)) return null;
   return `Un PR a \`${base}\`${repo ? ` de \`${repo.repo}\`` : ''} no lo abres tú: es de producción. Ábrelo contra \`develop\` (o la rama base del repo).`;
 }
 
