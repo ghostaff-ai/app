@@ -43,6 +43,7 @@ const STARTS_NOTHING: Record<string, string> = {
   handoffs: 'only expires',
   emulatorsSwept: 'only deletes machines',
   transcriptsSwept: 'only deletes files',
+  wordsExpired: 'only deletes',
   guidedSecretsSwept: 'only deletes secrets',
   resumed: 'a paused run is a running one: closing ended it',
   repliesRetried: 'closing ended every reply being written',

@@ -43,6 +43,10 @@ case "${1:-}" in
     # The organisations whose people's corrections become lessons their agents keep (apps/engine/src/lessons.ts): slugs
     # or ids separated by spaces, or `all`; empty is off. On since Álvaro read the test lessons (2026-12-16).
     export LESSON_REVIEWS="ghostaff ordago"
+    # Agents whose chats, chat files and runs' texts are deleted after 90 days (apps/engine/src/wordsExpire.ts), by id and
+    # spaced; empty is none. Órdago's Comunidad, which reads what players write: Órdago's privacy page promises them the
+    # 90 days, so it leaves this list only when that page changes. An agent made again has another id.
+    export WORDS_EXPIRE_AGENTS="7cefe08a-87fb-4484-9dde-fa6e2a45b2d8"
     # The organisation whose Dirección hears of each «Cuéntanos tu empresa» sent from ghostaff.ai (apps/engine/src/leads.ts),
     # by slug: the founders' own space. Empty turns POST /leads off.
     export LEADS_ORG=ghostaff
@@ -71,6 +75,8 @@ case "${1:-}" in
     export HARNESS_TRIAL_RUNS=
     # Off: beta first (learning-from-finished-work.md).
     export LESSON_REVIEWS=
+    # Comunidad is on beta only. Before it moves here, its id here (20261227100000_agent_words_expire.sql).
+    export WORDS_EXPIRE_AGENTS=
     # Off: the site posts to beta, where the founders' space is, while production is paused.
     export LEADS_ORG=
     # Before production opens to anyone: the founders' space there (public-release.md, item 7).

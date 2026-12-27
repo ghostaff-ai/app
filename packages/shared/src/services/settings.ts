@@ -2167,6 +2167,8 @@ export const DATABASE_FUNCTIONS: Record<string, FunctionReach> = {
   take_emulator: { reach: 'never', why: 'the engine notes a machine for a run before it creates it, within the agent\'s day' },
   queue_outside_event: { reach: 'never', why: 'the engine keeps what a system outside Ghostaff sent, with the key an owner gave it' },
   hand_over_outside_events: { reach: 'not_a_setting' },
+  expire_agent_words: { reach: 'never', why: 'a promise to people outside the organisation: which agents forget, and when, is ours to set' },
+  expired_agent_files: { reach: 'not_a_setting' },
   receive_lead: { reach: 'never', why: 'the engine keeps what a visitor of ghostaff.ai sent and tells the founders, with no one signed in' },
   forget_old_leads: { reach: 'not_a_setting' },
   agree_to_ai: { reach: 'never', why: "a person's own permission for their data: nobody gives it for them" },
