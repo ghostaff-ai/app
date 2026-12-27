@@ -15,12 +15,15 @@ export interface OutboxRow {
   id: string;
   userId: string;
   orgId: string | null;
-  kind: 'reply' | 'daily' | 'notice';
+  /** `clear` shows nothing: a chat read on one device takes its push off the person's others. */
+  kind: 'reply' | 'daily' | 'notice' | 'clear';
   title: string;
   body: string;
   data: Record<string, string>;
   collapseId: string | null;
   attempts: number;
+  /** Of a `clear`: the phone the chat was read on, which is not told. */
+  fromDevice: string | null;
 }
 
 export interface Candidate {
@@ -157,13 +160,21 @@ async function drainRow(store: OutboxStore, transport: PushTransport, row: Outbo
     await store.finish(row.id, 'gave_up', 'too many attempts');
     return 'skipped';
   }
-  const devices = await store.devicesOf(row.userId);
+  const clear = row.kind === 'clear';
+  const devices = (await store.devicesOf(row.userId)).filter((d) => !clear || (d.clears && d.token !== row.fromDevice));
   if (devices.length === 0) {
     await store.finish(row.id, 'no_device');
     return 'skipped';
   }
 
-  const push: Push = { title: row.title, body: row.body, data: row.data, collapseId: row.collapseId };
+  const push: Push = {
+    title: row.title,
+    body: row.body,
+    // When it left, so that one the phone gets late never takes away a push newer than it.
+    data: clear ? { ...row.data, sentAt: String(Date.now()) } : row.data,
+    collapseId: row.collapseId,
+    ...(clear ? { silent: true } : {}),
+  };
   const outcomes = await Promise.all(
     devices.map(async (device) => {
       try {
@@ -387,6 +398,7 @@ const toRow = (r: Raw): OutboxRow => ({
   data: (r.data as Record<string, string>) ?? {},
   collapseId: (r.collapse_id as string | null) ?? null,
   attempts: r.attempts as number,
+  fromDevice: (r.from_device as string | null) ?? null,
 });
 
 /** The notices through `queue_notice`, which checks the person's switches and keeps one per key. */
@@ -416,13 +428,14 @@ export function supabaseOutboxStore(admin: SupabaseClient): OutboxStore {
     },
     async devicesOf(userId) {
       const rows = check(
-        await admin.from('device_tokens').select('token, platform, apns_environment, bundle_id').eq('user_id', userId),
+        await admin.from('device_tokens').select('token, platform, apns_environment, bundle_id, clears').eq('user_id', userId),
       ) as Raw[];
       return rows.map((r) => ({
         token: r.token as string,
         platform: r.platform as Device['platform'],
         apnsEnvironment: (r.apns_environment as Device['apnsEnvironment']) ?? null,
         bundleId: r.bundle_id as string,
+        clears: r.clears === true,
       }));
     },
     async finish(id, outcome, error) {

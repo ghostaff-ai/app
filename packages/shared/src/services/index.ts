@@ -2,6 +2,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { listHeldQuestions } from './questionsADay';
 import { normalizeLink } from './links';
 import { type AgentAppearance, appearanceFrom, GHOST_PARTS_BUCKET, type GhostPart, ghostPartsFrom } from '../appearance';
+import type { AppError, AppErrorSource } from '../appErrors';
 import { keepSubscribed, type RealtimeTrouble } from './realtime';
 import { type AiPick, aiPickFrom, type AiUsageDay, limitsFromRow } from '../aiUsage';
 import type { AccountProvider } from '../connectors';
@@ -121,8 +122,8 @@ export interface DecisionRow {
   media?: unknown;
   detail?: string | null;
   agent_id: string | null;
-  /** Embedded from agents through agent_id. */
-  agent?: DecisionAgent | null;
+  /** Embedded from agents through agent_id, its appearance as stored. */
+  agent?: (Omit<DecisionAgent, 'appearance'> & { appearance?: unknown }) | null;
   answer: Answer | null;
   answer_option: string | null;
   answered_by_name: string | null;
@@ -134,6 +135,11 @@ export interface DecisionRow {
   closed_at: string | null;
   origin_message?: string | null;
   owner_signs?: boolean | null;
+}
+
+/** An agent embedded in a row (a decision's, a tray's, a program's), its appearance read tolerantly. */
+function agentJoined<A extends { appearance?: unknown }>(a: A | null | undefined): (Omit<A, 'appearance'> & { appearance: AgentAppearance | null }) | null {
+  return a ? { ...a, appearance: appearanceFrom(a.appearance) } : null;
 }
 
 export function decisionFromRow(r: DecisionRow): Decision {
@@ -163,7 +169,7 @@ export function decisionFromRow(r: DecisionRow): Decision {
     blocks: drawableBlocks(r.blocks),
     media: playableMedia(r.media),
     detail: r.detail ?? null,
-    agent: r.agent ?? null,
+    agent: agentJoined(r.agent),
     answer:
       r.answer && r.answered_at
         ? {
@@ -183,7 +189,7 @@ export function decisionFromRow(r: DecisionRow): Decision {
 }
 
 const DECISION_COLUMNS =
-  'id, org_id, record_id, source_path, area, kind, question, context, proposed_by, created_on, rule_proposal, recommendation, if_yes, if_no, quote, sources, due_on, options, recommended_option, high_stakes, to_do, blocks, media, detail, agent_id, agent:agents(id, name, ghost), answer, answer_option, answered_by_name, answered_at, answer_note, answer_text, answer_source, written_back_at, closed_at, origin_message, owner_signs';
+  'id, org_id, record_id, source_path, area, kind, question, context, proposed_by, created_on, rule_proposal, recommendation, if_yes, if_no, quote, sources, due_on, options, recommended_option, high_stakes, to_do, blocks, media, detail, agent_id, agent:agents(id, name, ghost, appearance), answer, answer_option, answered_by_name, answered_at, answer_note, answer_text, answer_source, written_back_at, closed_at, origin_message, owner_signs';
 
 interface MembershipWithOrg {
   role: MembershipRole;
@@ -627,6 +633,7 @@ export interface PendingActionRow {
   agent_id: string | null;
   agent_name: string | null;
   agent_ghost: string | null;
+  agent_appearance?: unknown;
   label: string;
   preview: string;
   created_at: string;
@@ -655,7 +662,7 @@ export function actionCardFromRow(r: PendingActionRow, orgId: string): Decision 
     options: [],
     recommendedOption: null,
     highStakes: false,
-    agent: r.agent_id && r.agent_name ? { id: r.agent_id, name: r.agent_name, ghost: r.agent_ghost ?? 'base' } : null,
+    agent: r.agent_id && r.agent_name ? { id: r.agent_id, name: r.agent_name, ghost: r.agent_ghost ?? 'base', appearance: appearanceFrom(r.agent_appearance) } : null,
     answer: null,
     closedAt: null,
     action: { id: r.id, threadId: r.thread_id },
@@ -1748,6 +1755,11 @@ export async function linkPreview(engine: EngineAccess, url: string): Promise<Li
   return callEngine<LinkPreview>(engine, 'GET', `/link-preview?url=${encodeURIComponent(url)}`);
 }
 
+/** Sends the app's own errors to the engine's log (errorLog.ts in the app). */
+export async function reportAppErrors(engine: EngineAccess, source: AppErrorSource, errors: AppError[]): Promise<void> {
+  await callEngine(engine, 'POST', '/app-errors', { source, errors });
+}
+
 /** Who is typing or recording in a chat right now, as the header says it. */
 export interface Typing {
   userId: string;
@@ -2060,7 +2072,7 @@ export async function setAgentAppearance(client: SupabaseClient, agentId: string
 
 /** The parts a ghost can wear (public.ghost_parts), in the screen's order: the one list, read by anyone signed in. */
 export async function listGhostParts(client: SupabaseClient): Promise<GhostPart[]> {
-  const { data, error } = await client.from('ghost_parts').select('part, slot, name, model, model_bytes').order('position');
+  const { data, error } = await client.from('ghost_parts').select('part, slot, name, model, model_bytes, picture, picture_box').order('position');
   if (error) throw error;
   return ghostPartsFrom(data);
 }
@@ -2068,6 +2080,11 @@ export async function listGhostParts(client: SupabaseClient): Promise<GhostPart[
 /** Where a part's model is downloaded from: the public bucket, no sign-in needed. */
 export function ghostPartUrl(client: SupabaseClient, part: GhostPart): string {
   return client.storage.from(GHOST_PARTS_BUCKET).getPublicUrl(part.model).data.publicUrl;
+}
+
+/** Where a part's picture is read from (GhostPart.picture's file): the public bucket, no sign-in needed. */
+export function ghostPictureUrl(client: SupabaseClient, file: string): string {
+  return client.storage.from(GHOST_PARTS_BUCKET).getPublicUrl(file).data.publicUrl;
 }
 
 /** Who an agent answers to: one member who may see it, who then gets everything it says in its chat. Owners only. */
@@ -2526,9 +2543,19 @@ export function subscribeToReactions(
   return channel.stop;
 }
 
-export async function markThreadRead(client: SupabaseClient, threadId: string): Promise<void> {
-  const { error } = await client.rpc('mark_thread_read', { target_thread: threadId });
+/**
+ * Marks the chat read up to now. True when a push of it may be on another phone of the person's: `sendPushes` then
+ * takes it away at once. `device` is this phone's own token, null on the web.
+ */
+export async function markThreadRead(client: SupabaseClient, threadId: string, device: string | null): Promise<boolean> {
+  const { data, error } = await client.rpc('mark_thread_read', { target_thread: threadId, on_device: device });
   if (error) throw error;
+  return data === true;
+}
+
+/** Has the engine send the pushes that wait, instead of on its next round. */
+export async function sendPushes(engine: EngineAccess): Promise<void> {
+  await callEngine(engine, 'POST', '/pushes', {});
 }
 
 /** When the signed-in person last read the chat; null if never. Read before marking it, it is where «sin leer» begins. */
@@ -2836,7 +2863,7 @@ export interface PhotoProposalRow {
   agent_id: string;
   proposal: PhotoProposal;
   updated_at: string;
-  agents: { name: string; ghost: string } | null;
+  agents: { name: string; ghost: string; appearance?: unknown } | null;
   proposal_origin_message?: string | null;
   proposal_origin_title?: string | null;
 }
@@ -2865,7 +2892,7 @@ export function proposalCardFromRow(r: PhotoProposalRow, orgId: string): Decisio
     options: [],
     recommendedOption: null,
     highStakes: false,
-    agent: r.agents ? { id: r.agent_id, name: r.agents.name, ghost: r.agents.ghost } : null,
+    agent: r.agents ? { id: r.agent_id, name: r.agents.name, ghost: r.agents.ghost, appearance: appearanceFrom(r.agents.appearance) } : null,
     answer: null,
     closedAt: null,
     proposal: { agentId: r.agent_id, title: r.proposal.title, block: r.proposal.block },
@@ -2879,7 +2906,7 @@ export async function listPhotoProposals(client: SupabaseClient, orgId: string):
   const [{ data, error }, levels] = await Promise.all([
     client
       .from('agent_photos')
-      .select('agent_id, proposal:drawn_proposal, updated_at, proposal_origin_message, proposal_origin_title, agents(name, ghost)')
+      .select('agent_id, proposal:drawn_proposal, updated_at, proposal_origin_message, proposal_origin_title, agents(name, ghost, appearance)')
       .eq('org_id', orgId)
       .not('drawn_proposal', 'is', null)
       .returns<Array<Omit<PhotoProposalRow, 'proposal'> & { proposal: unknown }>>(),
@@ -2932,7 +2959,7 @@ export interface TrayRow {
   explanation: string | null;
   actions: TrayAction[] | null;
   updated_at: string;
-  agents: { name: string; ghost: string } | null;
+  agents: { name: string; ghost: string; appearance?: unknown } | null;
   tray_items: TrayItemRow[];
 }
 
@@ -2965,7 +2992,7 @@ export function trayFromRow(r: TrayRow): Tray {
     id: r.id,
     orgId: r.org_id,
     agentId: r.agent_id,
-    agent: r.agents,
+    agent: agentJoined(r.agents),
     name: r.name,
     title: r.title,
     explanation: r.explanation,
@@ -2985,7 +3012,7 @@ export async function listTrays(client: SupabaseClient, orgId: string): Promise<
   const [{ data, error }, items, levels] = await Promise.all([
     client
       .from('trays')
-      .select('id, org_id, agent_id, name, title, explanation, actions, updated_at, agents(name, ghost)')
+      .select('id, org_id, agent_id, name, title, explanation, actions, updated_at, agents(name, ghost, appearance)')
       .eq('org_id', orgId)
       .returns<Array<Omit<TrayRow, 'tray_items'>>>(),
     waitingTrayItems(client, orgId),
@@ -3025,7 +3052,7 @@ interface ProgramRow {
   name: string;
   description: string | null;
   cover: string | null;
-  agents: { name: string; ghost: string } | null;
+  agents: { name: string; ghost: string; appearance?: unknown } | null;
   episodes: EpisodeRow[];
 }
 
@@ -3061,7 +3088,7 @@ export async function listPrograms(client: SupabaseClient, orgId: string): Promi
   const [{ data, error }, mine] = await Promise.all([
     client
       .from('programs')
-      .select('id, org_id, agent_id, name, description, cover, agents(name, ghost), episodes(id, program_id, number, title, published_on, summary, audios, script_path, decision_record_id)')
+      .select('id, org_id, agent_id, name, description, cover, agents(name, ghost, appearance), episodes(id, program_id, number, title, published_on, summary, audios, script_path, decision_record_id)')
       .eq('org_id', orgId)
       .returns<ProgramRow[]>(),
     client.from('episode_progress').select('episode_id, position_ms, heard, lang, duration_ms').eq('org_id', orgId),
@@ -3079,7 +3106,7 @@ export async function listPrograms(client: SupabaseClient, orgId: string): Promi
       id: r.id,
       orgId: r.org_id,
       agentId: r.agent_id,
-      agent: r.agents,
+      agent: agentJoined(r.agents),
       name: r.name,
       description: r.description,
       cover: r.cover ?? null,
@@ -3820,6 +3847,8 @@ export interface DeviceRegistration {
   bundleId: string;
   /** IANA name (`Europe/Madrid`): the daily push goes out at the person's hour in it (09:00 unless they chose another). */
   timeZone: string;
+  /** This app takes a read chat's push away when told; one that can't is never sent a `clear`. */
+  clears: boolean;
 }
 
 /** This phone receives the signed-in person's pushes (a token another person held moves to them). */
@@ -3830,6 +3859,7 @@ export async function registerDevice(client: SupabaseClient, d: DeviceRegistrati
     apns_environment: d.apnsEnvironment,
     bundle_id: d.bundleId,
     time_zone: d.timeZone,
+    clears: d.clears,
   });
   if (error) throw error;
 }
@@ -3922,6 +3952,13 @@ export async function decisionMessage(client: SupabaseClient, orgId: string, dec
  * Records one of the catalog's events (usage-data.md): what a person did, never an id or anything written.
  * Throws on failure: the caller decides that something not counted must not stop the screen.
  */
+/** Where to install the newest build of the app, when the one with this `runtime` is older; null when it isn't. */
+export async function newerAppBuild(client: SupabaseClient, platform: 'ios' | 'android', runtime: string): Promise<string | null> {
+  const { data, error } = await client.rpc('newer_app_build', { on_platform: platform, my_runtime: runtime });
+  if (error) throw error;
+  return (data as string | null) ?? null;
+}
+
 export async function trackEvent<E extends UsageEvent>(client: SupabaseClient, orgId: string, event: E, attrs: UsageAttrs<E>): Promise<void> {
   const { error } = await client.rpc('track_event', { target_org: orgId, event_name: event, event_attrs: attrs });
   if (error) throw error;

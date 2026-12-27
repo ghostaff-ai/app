@@ -1,7 +1,7 @@
 import { MAIN_AGENT_NAME, type OrganizationKind, planColumns, planCounts, type PlanState, type PlanTask, spaceLook, stripMilestones } from '@ghostaff/shared';
 import { router, useFocusEffect } from 'expo-router';
 import { type ReactNode, useCallback, useMemo, useState } from 'react';
-import { Image, Platform, Pressable, RefreshControl, ScrollView, Text, View } from 'react-native';
+import { Platform, Pressable, RefreshControl, ScrollView, Text, View } from 'react-native';
 import { ChatCircleDots, Icon, Kanban, Microphone, PencilSimple, Plus, Rows, WarningCircle } from '@/components/icons';
 import { MilestoneLanes, MilestoneList, StateColumns } from '@/components/plan/Board';
 import { BoardDrag } from '@/components/plan/BoardDrag';
@@ -36,8 +36,9 @@ import {
 } from '@/lib/plan';
 import { moveLock, planLanes, planSummary, withMoves } from '@/lib/planBoard';
 import { useTabBarSpace, useTabScreenTop } from '@/lib/tabs';
-import { GHOSTS, type GhostId, isGhostId } from '@/lib/team';
+import { lookOf, type GhostLook } from '@/lib/team';
 import { usePalette } from '@/lib/theme';
+import { AgentFace } from '@/components/ghost/AgentFace';
 
 // Plan, the third tab (docs/decisions/roadmap.md, «The design» and «Pull request 2»; plan-tab-v2.md, «A — the
 // board»): the company's months ahead and what is being done now. Two views, kept on the device. «Por estado»: on
@@ -74,7 +75,7 @@ export default function PlanTab() {
   const [milestoneOpen, setMilestoneOpen] = useState<{ id: string | null } | null>(null);
   const filter = stripFilter(plan, wanted);
   const main = agents.find((a) => a.isMain) ?? null;
-  const mainGhost: GhostId = main && isGhostId(main.ghost) ? main.ghost : 'secretaria';
+  const mainLook: GhostLook = main ? lookOf(main) : { ghost: 'secretaria', appearance: null };
   const mainName = main?.name ?? MAIN_AGENT_NAME;
   // Dragging is the web's, with a mouse: an iPad, also wide, moves a card from its «Mover» sheet.
   const drags = desktop && Platform.OS === 'web';
@@ -123,7 +124,7 @@ export default function PlanTab() {
   const milestoneForm = (id: string | null) => (desktop ? setMilestoneOpen({ id }) : router.push(id ? { pathname: '/plan/hito', params: { id } } : '/plan/hito'));
 
   if (isFirstDay(plan))
-    return <FirstDay top={top} bottom={bottom} desktop={desktop} space={space} mainId={main?.id ?? null} mainName={mainName} ghost={mainGhost} orgId={orgId} kind={active?.kind ?? null} />;
+    return <FirstDay top={top} bottom={bottom} desktop={desktop} space={space} mainId={main?.id ?? null} mainName={mainName} look={mainLook} orgId={orgId} kind={active?.kind ?? null} />;
 
   const look = (t: PlanTask) => ({
     task: t,
@@ -134,7 +135,7 @@ export default function PlanTab() {
   });
   const milestoneOf = (t: PlanTask) => (filter === null ? (t.milestone ? (titleOf.get(t.milestone) ?? 'Sin hito') : 'Sin hito') : null);
   const proposalsCard = (compact?: boolean) =>
-    proposalCount ? <ProposalsCard tasks={proposals.tasks} milestones={proposals.milestones} origin={proposalsOrigin} ghost={mainGhost} compact={compact} /> : null;
+    proposalCount ? <ProposalsCard tasks={proposals.tasks} milestones={proposals.milestones} origin={proposalsOrigin} look={mainLook} compact={compact} /> : null;
   const loadError = error ? <ErrorText>{`No hemos podido actualizar el plan: ${error}`}</ErrorText> : null;
   const refresh = <RefreshControl refreshing={false} onRefresh={() => void reload()} />;
   const sheets = (
@@ -176,13 +177,13 @@ export default function PlanTab() {
           {board.view === 'state' ? (
             <>
               <MilestoneStrip items={strip} value={filter} onChange={setWanted} onNew={() => milestoneForm(null)} wrap />
-              {focus ? <FocusLine focus={focus} ghost={mainGhost} mainName={mainName} onEdit={() => milestoneForm(focus.milestone.id)} wide /> : null}
+              {focus ? <FocusLine focus={focus} look={mainLook} mainName={mainName} onEdit={() => milestoneForm(focus.milestone.id)} wide /> : null}
               <StateColumns columns={columns} counts={counts} top={proposalsCard(true)} empty={EMPTY_COLUMN} card={card} />
             </>
           ) : (
             <>
               {proposalCount ? <View style={{ maxWidth: 420 }}>{proposalsCard(true)}</View> : null}
-              <MilestoneLanes lanes={lanes} folded={board.folded} onFold={board.toggleFold} card={laneCard} ghost={mainGhost} mainName={mainName} />
+              <MilestoneLanes lanes={lanes} folded={board.folded} onFold={board.toggleFold} card={laneCard} look={mainLook} mainName={mainName} />
             </>
           )}
         </ScrollView>
@@ -233,7 +234,7 @@ export default function PlanTab() {
             </View>
             {focus ? (
               <View className="mt-4 px-5">
-                <FocusLine focus={focus} ghost={mainGhost} mainName={mainName} onEdit={() => milestoneForm(focus.milestone.id)} />
+                <FocusLine focus={focus} look={mainLook} mainName={mainName} onEdit={() => milestoneForm(focus.milestone.id)} />
               </View>
             ) : null}
             <View className="mt-4 px-5">
@@ -273,7 +274,7 @@ export default function PlanTab() {
 }
 
 /** A milestone, picked: when it should be done, how far it is, a bar, and Dirección's line on it when she wrote one. */
-function FocusLine({ focus, ghost, mainName, onEdit, wide }: { focus: MilestoneFocus; ghost: GhostId; mainName: string; onEdit: () => void; wide?: boolean }) {
+function FocusLine({ focus, look, mainName, onEdit, wide }: { focus: MilestoneFocus; look: GhostLook; mainName: string; onEdit: () => void; wide?: boolean }) {
   const c = usePalette();
   const edit = (
     <Pressable
@@ -294,7 +295,7 @@ function FocusLine({ focus, ghost, mainName, onEdit, wide }: { focus: MilestoneF
   );
   const note = focus.note ? (
     <View testID="plan-milestone-note" className={`flex-row items-center gap-2.5 bg-card ${wide ? 'rounded-2xl py-1.5 pl-1.5 pr-3' : 'rounded-[14px] px-3 py-2.5'}`}>
-      <Image source={GHOSTS[ghost].picture} style={{ width: wide ? 22 : 28, height: wide ? 22 : 28 }} resizeMode="contain" accessibilityLabel={mainName} />
+      <AgentFace ghost={look.ghost} appearance={look.appearance} size={wide ? 22 : 28} accessibilityLabel={mainName} />
       <Text className="shrink text-footnote text-ink">{focus.note}</Text>
     </View>
   ) : null;
@@ -334,7 +335,7 @@ function FirstDay({
   space,
   mainId,
   mainName,
-  ghost,
+  look,
   orgId,
   kind,
 }: {
@@ -344,7 +345,7 @@ function FirstDay({
   space: ReactNode;
   mainId: string | null;
   mainName: string;
-  ghost: GhostId;
+  look: GhostLook;
   orgId: string | null;
   kind: OrganizationKind | null;
 }) {
@@ -365,7 +366,7 @@ function FirstDay({
     >
       <ScreenTitle right={space}>Plan</ScreenTitle>
       <View className="mt-8 items-center gap-3.5">
-        <Image source={GHOSTS[ghost].picture} style={{ width: 132, height: 132 }} resizeMode="contain" accessibilityLabel={mainName} />
+        <AgentFace ghost={look.ghost} appearance={look.appearance} size={132} accessibilityLabel={mainName} />
         <Text accessibilityRole="header" className="max-w-[300px] text-center font-display text-title2 text-ink">
           {words.title}
         </Text>

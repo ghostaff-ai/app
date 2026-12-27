@@ -1,5 +1,5 @@
 import { type ChatMessage, messageText } from '@ghostaff/shared';
-import type { GhostId } from '@/lib/team';
+import type { GhostLook } from '@/lib/team';
 import { router } from 'expo-router';
 import { Pressable, Text, View } from 'react-native';
 import { WorkingFace } from '@/components/chat/working/WorkingFace';
@@ -11,7 +11,7 @@ import { usePalette } from '@/lib/theme';
  * without a bubble, so it doesn't take over the people's talk. A tap goes to the whole answer in the agent's chat,
  * where its decisions are; someone who can't see the agent only reads the line.
  */
-export function ShortAnswer({ message, ghost, canOpen }: { message: ChatMessage; ghost?: GhostId; canOpen: boolean }) {
+export function ShortAnswer({ message, look, canOpen }: { message: ChatMessage; look?: GhostLook; canOpen: boolean }) {
   const c = usePalette();
   const working = message.state === 'working';
   const needs = message.ping === 'te_necesita';
@@ -30,7 +30,7 @@ export function ShortAnswer({ message, ghost, canOpen }: { message: ChatMessage;
       style={{ maxWidth: '88%' }}
     >
       <View style={{ width: 30 }}>
-        <WorkingFace ghost={ghost ?? 'base'} state={message.state} paused={false} writing={false} />
+        <WorkingFace ghost={look?.ghost ?? 'base'} appearance={look?.appearance ?? null} state={message.state} paused={false} writing={false} />
       </View>
       <Text className="ml-1 shrink text-footnote text-muted" numberOfLines={4}>
         <Text className="font-semibold text-ink">{message.authorName}</Text>

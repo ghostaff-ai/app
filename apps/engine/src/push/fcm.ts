@@ -2,6 +2,7 @@
 // google-auth-library, so no firebase-admin.
 
 import { GoogleAuth } from 'google-auth-library';
+import { pushTag } from '@ghostaff/shared';
 import type { Device, Outcome, Push, PushTransport } from './transport';
 
 const SCOPE = 'https://www.googleapis.com/auth/firebase.messaging';
@@ -37,6 +38,32 @@ function untilAborted<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {
   });
 }
 
+/** The message FCM v1 takes for a push. */
+function messageOf(device: Device, push: Push) {
+  // The same collapse key as the chat's pushes: a phone that was off gets only the last of them. Normal priority, as
+  // Google asks of what shows nothing: a phone asleep gets it on waking, before anyone looks at it.
+  if (push.silent) {
+    return { token: device.token, data: push.data, android: { priority: 'normal', ...(push.collapseId ? { collapse_key: push.collapseId } : {}) } };
+  }
+  const tag = pushTag(push.data, push.collapseId);
+  return {
+    token: device.token,
+    notification: { title: push.title, body: push.body },
+    // `tag` again among the data: a push shown with the app open is drawn by expo-notifications, which takes it
+    // from here, so it replaces the one Android drew and is replaced by it.
+    data: tag ? { ...push.data, tag } : push.data,
+    // collapse_key folds pushes still waiting on Google's side; the tag makes a conversation's
+    // newer notification replace the one already on the phone's screen (APNs' collapse id does both).
+    // It also says which screen the push opens: with the app closed Android draws it itself and keeps
+    // none of `data` on it, so the tag is all the app can read to take it away (pushClient.ts).
+    android: {
+      priority: 'high',
+      ...(push.collapseId ? { collapse_key: push.collapseId } : {}),
+      notification: { channel_id: 'default', ...(tag ? { tag } : {}) },
+    },
+  };
+}
+
 export function fcmTransport(
   projectId: string,
   opts: { accessToken?: () => Promise<string>; fetch?: typeof fetch; timeoutMs?: number } = {},
@@ -58,18 +85,7 @@ export function fcmTransport(
           signal,
           headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
           body: JSON.stringify({
-            message: {
-              token: device.token,
-              notification: { title: push.title, body: push.body },
-              data: push.data,
-              // collapse_key folds pushes still waiting on Google's side; the tag makes a conversation's
-              // newer notification replace the one already on the phone's screen (APNs' collapse id does both).
-              android: {
-                priority: 'high',
-                ...(push.collapseId ? { collapse_key: push.collapseId } : {}),
-                notification: { channel_id: 'default', ...(push.collapseId ? { tag: push.collapseId } : {}) },
-              },
-            },
+            message: messageOf(device, push),
           }),
         });
       } catch {

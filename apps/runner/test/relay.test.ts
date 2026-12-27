@@ -14,6 +14,7 @@ function fake() {
       return channel;
     },
     subscribe: (cb: typeof report) => {
+      order.push('subscribe');
       report = cb;
       return channel;
     },
@@ -23,17 +24,23 @@ function fake() {
   const created: Array<{ url: string; opts: any }> = [];
   const channelCalls: Array<{ topic: string; opts: unknown }> = [];
   const disconnect = vi.fn();
+  const order: string[] = [];
+  const setAuth = vi.fn(async () => {
+    await Promise.resolve();
+    order.push('token set');
+  });
   const create = (url: string, opts: any): RelayClient => {
     created.push({ url, opts });
-    return { channel: (topic: string, o: unknown) => (channelCalls.push({ topic, opts: o }), channel as never), disconnect } as never;
+    return { channel: (topic: string, o: unknown) => (channelCalls.push({ topic, opts: o }), channel as never), setAuth, disconnect } as never;
   };
-  return { create, created, channelCalls, handlers, send, channel, disconnect, report: (s: Status, e?: Error) => report(s, e) };
+  return { create, created, channelCalls, handlers, send, channel, disconnect, order, report: (s: Status, e?: Error) => report(s, e) };
 }
 
 const relay = { url: 'https://x.supabase.co', apikey: 'anon', token: 'jwt-1', topic: 'handoff:abc' };
 
 async function join(f: ReturnType<typeof fake>, onTrouble = vi.fn()) {
   const p = joinRelay(relay, onTrouble, f.create);
+  await vi.waitFor(() => expect(f.order).toContain('subscribe'));
   f.report('SUBSCRIBED');
   return { link: await p, onTrouble };
 }
@@ -46,6 +53,12 @@ describe('joinRelay', () => {
     expect(f.created[0]!.opts.params.apikey).toBe('anon');
     expect(await f.created[0]!.opts.accessToken()).toBe('jwt-1');
     expect(f.channelCalls[0]).toEqual({ topic: 'handoff:abc', opts: { config: { private: true, broadcast: { self: false } } } });
+  });
+
+  it('sets the token before it subscribes: the first join carries it, not the apikey alone', async () => {
+    const f = fake();
+    await join(f);
+    expect(f.order).toEqual(['token set', 'subscribe']);
   });
 
   it('hands a phone message to its handler', async () => {
@@ -105,6 +118,7 @@ describe('joinRelay', () => {
   it('rejects when the first join fails', async () => {
     const f = fake();
     const p = joinRelay(relay, vi.fn(), f.create);
+    await vi.waitFor(() => expect(f.order).toContain('subscribe'));
     f.report('CHANNEL_ERROR', new Error('denied'));
     await expect(p).rejects.toThrow(/denied/);
     expect(f.disconnect).toHaveBeenCalled();
@@ -112,9 +126,15 @@ describe('joinRelay', () => {
 
   it('close leaves the channel and disconnects', async () => {
     const f = fake();
-    const { link } = await join(f);
+    const { link, onTrouble } = await join(f);
+    f.channel.unsubscribe.mockImplementationOnce(async () => {
+      f.report('CLOSED');
+      return 'ok';
+    });
     await link.close();
     expect(f.channel.unsubscribe).toHaveBeenCalled();
     expect(f.disconnect).toHaveBeenCalled();
+    // Its own goodbye is not trouble.
+    expect(onTrouble).not.toHaveBeenCalled();
   });
 });

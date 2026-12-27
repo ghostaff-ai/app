@@ -1,7 +1,7 @@
 import { type Program, type Tray, unheardCount } from '@ghostaff/shared';
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback } from 'react';
-import { Image, ScrollView, View } from 'react-native';
+import { ScrollView, View } from 'react-native';
 import { DecisionDeck, DeckToast } from '@/components/DecisionDeck';
 import { SealCheck, WarningCircle } from '@/components/icons';
 import { Cover } from '@/components/player/controls';
@@ -18,7 +18,8 @@ import { useIsDesktop } from '@/lib/layout';
 import { useActiveOrg } from '@/lib/org/ActiveOrgContext';
 import { usePush } from '@/lib/push/PushProvider';
 import { setTabBarHidden, useTabBarSpace, useTabScreenTop } from '@/lib/tabs';
-import { GHOSTS, isGhostId } from '@/lib/team';
+import { lookOf } from '@/lib/team';
+import { AgentFace } from '@/components/ghost/AgentFace';
 
 // Decisiones, the middle tab (empresa-equipo-decision.md, decisions 5–9): what waits for you, one card
 // at a time and in focus (components/DecisionDeck.tsx), with the tab bar hidden and a «×» back to
@@ -165,14 +166,14 @@ export default function Decisiones() {
 
 /** A tray with items waiting: its agent's ghost, its title, who keeps it and how many wait. */
 function TrayRow({ tray }: { tray: Tray }) {
-  const ghost = tray.agent && isGhostId(tray.agent.ghost) ? tray.agent.ghost : 'base';
+  const look = lookOf(tray.agent ?? { ghost: 'base' });
   const n = tray.items.length;
   return (
     <ListRow
       testID={`tray-row-${tray.name}`}
       title={tray.title}
       subtitle={tray.agent?.name ?? null}
-      leading={<Image source={GHOSTS[ghost].picture} style={{ width: 36, height: 36 }} resizeMode="contain" accessibilityIgnoresInvertColors />}
+      leading={<AgentFace ghost={look.ghost} appearance={look.appearance} size={36} />}
       value={String(n)}
       accessibilityLabel={`${tray.title}, de ${tray.agent?.name ?? 'un agente'}: ${n === 1 ? 'uno espera' : `${n} esperan`}`}
       chevron

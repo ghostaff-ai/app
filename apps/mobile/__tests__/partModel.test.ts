@@ -51,7 +51,7 @@ jest.mock('@ghostaff/shared/services', () =>
   }),
 );
 
-const beret: GhostPart = { part: 'beret', slot: 'head', name: 'Boina', model: 'beret-1543173a7854.glb', bytes: 166316 };
+const beret: GhostPart = { part: 'beret', slot: 'head', name: 'Boina', model: 'beret-1543173a7854.glb', bytes: 166316, picture: null };
 const kept = 'file:///cache/ghost-parts/beret-1543173a7854.glb';
 
 describe('a worn part on a phone', () => {

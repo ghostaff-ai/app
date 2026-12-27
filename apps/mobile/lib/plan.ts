@@ -20,7 +20,7 @@ import {
 } from '@ghostaff/shared';
 import { EngineError } from '@ghostaff/shared/services';
 import { MONTHS_LONG, shortDate, todayIso } from '@/lib/format';
-import { type GhostId, isGhostId } from '@/lib/team';
+import { type GhostLook, lookOf } from '@/lib/team';
 
 // What the Plan tab shows (docs/decisions/roadmap.md, «Pull request 2»), worked out from the plan
 // as read and what the app already knows (who is at work, which decisions wait), so the screens only
@@ -115,9 +115,9 @@ export function milestoneFocus(plan: Plan, id: string | null, today: string): Mi
 
 // Who does a task -------------------------------------------------------------------------------------
 
-/** A task's owner as the screens draw it: a ghost and the agent's name, or a person's face and name. */
+/** A task's owner as the screens draw it: a ghost (dressed as the agent is) and the agent's name, or a person's face and name. */
 export type OwnerLook =
-  | { kind: 'agent'; name: string; ghost: GhostId; agentId: string | null }
+  | ({ kind: 'agent'; name: string; agentId: string | null } & GhostLook)
   | { kind: 'person'; name: string; userId: string | null };
 
 const slugName = (slug: string) => capital(slug.replace(/-/g, ' '));
@@ -126,7 +126,7 @@ export function ownerLook(owner: PlanOwner | null, agents: readonly Agent[], mem
   if (!owner) return null;
   if (owner.kind === 'agent') {
     const agent = owner.agentId ? agents.find((a) => a.id === owner.agentId) : undefined;
-    return { kind: 'agent', name: agent?.name ?? slugName(owner.slug), ghost: agent && isGhostId(agent.ghost) ? agent.ghost : 'base', agentId: owner.agentId };
+    return { kind: 'agent', name: agent?.name ?? slugName(owner.slug), ...lookOf(agent ?? { ghost: 'base' }), agentId: owner.agentId };
   }
   const member = owner.userId ? members.find((m) => m.userId === owner.userId) : undefined;
   return { kind: 'person', name: member?.displayName ?? owner.name, userId: owner.userId };
@@ -171,7 +171,7 @@ export function ownerChoices(me: string | null, members: readonly OrgMember[], a
         key: `agent:${a.id}`,
         label: a.name,
         input: { kind: 'agent', agentId: a.id },
-        look: { kind: 'agent', name: a.name, ghost: isGhostId(a.ghost) ? a.ghost : 'base', agentId: a.id },
+        look: { kind: 'agent', name: a.name, ...lookOf(a), agentId: a.id },
       }),
     );
   return [...mine, ...others, ...talkable];

@@ -129,6 +129,8 @@ change reaches them over the air, but a native change waits for a new build, and
 builds with the same fingerprint runtime (`apps/mobile/fingerprint.config.js`). So a backend change keeps the previous
 app working:
 
+- **An app that is too old says so** ([forced-updates.md](docs/decisions/forced-updates.md)): updates over the air apply
+  themselves, and a native build that gets none is covered by «Hay una versión nueva». A native change asks everyone to install.
 - **Add before you remove.** A new column, function or route comes first; the old one goes only once no supported build uses it.
 - **A database function keeps its old signature** until no supported build calls it; add the new one beside it.
 - **Readers are tolerant**: an unknown field or enum value is ignored or shown neutrally, never a crash.

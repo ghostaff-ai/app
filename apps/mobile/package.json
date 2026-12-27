@@ -2,7 +2,7 @@
   "name": "ghostaff-mobile",
   "version": "0.1.0",
   "private": true,
-  "main": "expo-router/entry",
+  "main": "entry.ts",
   "scripts": {
     "start": "port=$(bash ../../scripts/metro-port.sh 8083) && expo start --port $port",
     "web": "port=$(bash ../../scripts/metro-port.sh 8083) && expo start --web --port $port",
@@ -49,6 +49,7 @@
     "expo-status-bar": "~58.0.5",
     "expo-symbols": "~58.0.5",
     "expo-system-ui": "~58.0.7",
+    "expo-task-manager": "~58.0.17",
     "expo-updates": "~58.0.22",
     "expo-video": "~58.0.14",
     "expo-web-browser": "~58.1.0",

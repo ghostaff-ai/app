@@ -106,6 +106,7 @@ export const LEFT_OUT: Record<string, string> = {
 export const NOT_ITS: Record<string, string> = {
   ai_consents: 'a person’s own permission',
   account_closings: 'a person’s, whose account is being deleted',
+  app_builds: 'our own builds of the app',
   channel_link_codes: 'a person’s, to link their WhatsApp',
   channel_links: 'a person’s',
   channel_messages: 'ids WhatsApp and Instagram already delivered',

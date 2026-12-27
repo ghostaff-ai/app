@@ -53,7 +53,7 @@ describe('how an agent is dressed, as stored (ghost-creator.md)', () => {
 describe('the parts there are (public.ghost_parts)', () => {
   it('are read in the database\'s order, each with its slot, name and model', () => {
     expect(PARTS.map((p) => p.part)).toEqual(['bun', 'beret', 'scarf', 'badge', 'jacket', 'pocket']);
-    expect(PARTS[1]).toEqual({ part: 'beret', slot: 'head', name: 'Boina', model: 'beret-1543173a7854.glb', bytes: 166316 });
+    expect(PARTS[1]).toEqual({ part: 'beret', slot: 'head', name: 'Boina', model: 'beret-1543173a7854.glb', bytes: 166316, picture: null });
     expect(partsOfSlot(PARTS, 'body').map((p) => p.part)).toEqual(['scarf', 'badge', 'jacket', 'pocket']);
   });
 
@@ -73,6 +73,25 @@ describe('the parts there are (public.ghost_parts)', () => {
     expect(ghostPartsFrom(odd).map((p) => p.part)).toEqual(['beret']);
     expect(ghostPartsFrom(null)).toEqual([]);
     expect(ghostPartsFrom({ part: 'bun' })).toEqual([]);
+  });
+
+  it('carry each part\'s picture and its box when the row has a good one, and none otherwise', () => {
+    const rows = [
+      { ...ROWS[0], picture: 'bun-73c4e77daf91.png', picture_box: [104, -35, 47, 40] },
+      { ...ROWS[1], picture: null, picture_box: null }, // shows nothing from the front
+      { ...ROWS[2], picture: 'beret-f2ebc2f794ce.png', picture_box: [1, 2, 3, 4] }, // another part's
+      { ...ROWS[3], picture: 'badge-d08928a83c36.png', picture_box: [1, 2, 3] },
+      { ...ROWS[4], picture: 'jacket-f84f41fdfb18.png', picture_box: [1, 2, 0, 4] },
+      ROWS[5], // a row from before pictures
+    ];
+    expect(ghostPartsFrom(rows).map((p) => [p.part, p.picture])).toEqual([
+      ['bun', { file: 'bun-73c4e77daf91.png', box: [104, -35, 47, 40] }],
+      ['beret', null],
+      ['scarf', null],
+      ['badge', null],
+      ['jacket', null],
+      ['pocket', null],
+    ]);
   });
 
   it('say what of a look can be worn: a part there is, in its own slot', () => {

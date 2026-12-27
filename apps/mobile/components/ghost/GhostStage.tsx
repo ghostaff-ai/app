@@ -1,6 +1,7 @@
 import { Component, type ComponentRef, type ReactNode, type RefObject, useCallback, useEffect, useRef, useState } from 'react';
 import { Image, View } from 'react-native';
 import { GHOSTS } from '@/lib/team';
+import { AgentFace } from './AgentFace';
 import { GHOST_SHARE } from './camera';
 import { downloadLiveGhost } from './downloadLiveGhost';
 import type { LiveGhostProps } from './LiveGhost';
@@ -47,12 +48,17 @@ export function GhostStage(props: LiveGhostProps) {
     };
   }, [wanted, failed]);
 
-  // A dressed ghost is the base one with its parts on, and shows bare first. The pictures are cropped to the ghost.
-  const still = GHOSTS[appearance ? 'base' : ghost].picture;
+  // The pictures are cropped to the ghost; a dressed one's to the bare base, what it wears reaching outside, so the
+  // ghost stands where the live one will.
+  const [height, setHeight] = useState(0);
   return (
-    <View ref={box} style={{ flex: 1 }}>
+    <View ref={box} testID="ghost-stage" style={{ flex: 1 }} onLayout={(e) => setHeight(e.nativeEvent.layout.height)}>
       <View className="absolute inset-0 items-center justify-center">
-        <Image testID="ghost-still" source={still} style={{ height: `${GHOST_SHARE * zoom * 100}%`, aspectRatio: 1 }} resizeMode="contain" accessibilityIgnoresInvertColors />
+        {appearance ? (
+          height > 0 ? <AgentFace testID="ghost-still" ghost={ghost} appearance={appearance} size={height * GHOST_SHARE * zoom} fit="base" /> : null
+        ) : (
+          <Image testID="ghost-still" source={GHOSTS[ghost].picture} style={{ height: `${GHOST_SHARE * zoom * 100}%`, aspectRatio: 1 }} resizeMode="contain" accessibilityIgnoresInvertColors />
+        )}
       </View>
       {Live ? (
         <View testID="ghost-live" className={`absolute inset-0 transition-opacity duration-200 motion-reduce:transition-none ${drawn ? 'opacity-100' : 'opacity-0'}`}>

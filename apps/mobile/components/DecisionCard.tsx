@@ -1,7 +1,8 @@
 import type { Decision } from '@ghostaff/shared';
-import { Image, Pressable, Text, View } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
+import { AgentFace } from '@/components/ghost/AgentFace';
 import { answerLabel, dueLabel, shortDate } from '@/lib/format';
-import { GHOSTS, askerOf } from '@/lib/team';
+import { askerOf } from '@/lib/team';
 
 // A decision in the inbox: the ghost of the agent that asks, the question, and
 // who asks with when it is due. The orange dot means it waits for you.
@@ -19,12 +20,7 @@ export function DecisionCard({ decision, onPress, selected }: { decision: Decisi
       onPress={onPress}
       className={`mb-2.5 flex-row items-center rounded-2xl border-2 bg-card px-3 py-3 active:opacity-80 ${selected ? 'border-ink' : 'border-transparent'}`}
     >
-      <Image
-        testID="agent-ghost"
-        source={GHOSTS[asker.ghost].picture}
-        style={{ width: 48, height: 48, marginRight: 14 }}
-        resizeMode="contain"
-      />
+      <AgentFace ghost={asker.ghost} appearance={asker.appearance} size={48} style={{ marginRight: 14 }} />
       <View className="flex-1">
         <Text className={`text-base leading-[21px] ${waiting ? 'font-semibold text-ink' : 'text-muted'}`} numberOfLines={3}>
           {decision.question}

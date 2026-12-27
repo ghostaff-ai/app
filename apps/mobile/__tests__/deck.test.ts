@@ -107,9 +107,10 @@ describe('the decision deck', () => {
   });
 
   it('shows the agent row that asked, else what propone says', () => {
-    expect(askerOf(d('a', { agent: { id: 'x', name: 'Pepa', ghost: 'redes' } }))).toEqual({ name: 'Pepa', ghost: 'redes' });
+    expect(askerOf(d('a', { agent: { id: 'x', name: 'Pepa', ghost: 'redes' } }))).toEqual({ name: 'Pepa', ghost: 'redes', appearance: null });
+    expect(askerOf(d('a', { agent: { id: 'x', name: 'Pepa', ghost: 'redes', appearance: { parts: { head: 'beret' } } } })).appearance).toEqual({ parts: { head: 'beret' } });
     expect(askerOf(d('a', { agent: { id: 'x', name: 'Pepa', ghost: 'nope' } })).ghost).toBe('base');
-    expect(askerOf(d('a'))).toEqual({ name: 'Finanzas', ghost: 'finanzas' });
+    expect(askerOf(d('a'))).toEqual({ name: 'Finanzas', ghost: 'finanzas', appearance: null });
   });
 });
 

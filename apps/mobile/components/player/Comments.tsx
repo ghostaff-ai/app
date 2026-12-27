@@ -1,15 +1,16 @@
-import { type CommentThread, completeMention, type EpisodeComment, mentionQuery, mentionSuggestions, splitMentions } from '@ghostaff/shared';
+import { type AgentAppearance, type CommentThread, completeMention, type EpisodeComment, mentionQuery, mentionSuggestions, splitMentions } from '@ghostaff/shared';
 import { type ComponentRef, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Image, type LayoutChangeEvent, Platform, Pressable, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, type LayoutChangeEvent, Platform, Pressable, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Avatar } from '@/components/chat/Avatar';
+import { AgentFace } from '@/components/ghost/AgentFace';
 import { clock } from '@/components/chat/RecordingBar';
 import { ArrowUp, Icon, X } from '@/components/icons';
 import { Announced } from '@/components/ui';
 import { personColour } from '@/lib/chat';
 import { DARK } from '@/lib/palette';
 import { player } from '@/lib/player';
-import { GHOSTS, type GhostId } from '@/lib/team';
+import type { GhostId, GhostLook } from '@/lib/team';
 
 // An episode's comments in the full player (escuchar.md, decision 8): each with the minute it is about, which jumps
 // there, its answers one level under it, and @names in bold. Written in a box over the keyboard that keeps the minute
@@ -31,13 +32,15 @@ export interface Tag {
   name: string;
   /** An agent's; null for a person. */
   ghost: GhostId | null;
+  /** How the agent is dressed. */
+  appearance?: AgentAppearance | null;
 }
 
-function Face({ id, name, ghost, size }: { id: string; name: string; ghost: GhostId | null; size: number }) {
-  if (!ghost) return <Avatar name={name} id={id} size={size} />;
+function Face({ id, name, look, size }: { id: string; name: string; look: GhostLook | null; size: number }) {
+  if (!look) return <Avatar name={name} id={id} size={size} />;
   return (
     <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: personColour(id) }} className="items-center justify-center overflow-hidden">
-      <Image source={GHOSTS[ghost].picture} style={{ width: size * 0.86, height: size * 0.86 }} resizeMode="contain" />
+      <AgentFace ghost={look.ghost} appearance={look.appearance} size={size * 0.86} />
     </View>
   );
 }
@@ -75,7 +78,7 @@ function CommentRow({
   answer?: boolean;
   mine: boolean;
   names: string[];
-  ghost: GhostId | null;
+  ghost: GhostLook | null;
   marked: boolean;
   moment: number | null;
   /** Not stored yet: why it couldn't be, or null while it is on its way; undefined once it is. */
@@ -95,7 +98,7 @@ function CommentRow({
   }
   return (
     <View testID={`comment-${c.id}`} className="-mx-2 flex-row gap-2.5 rounded-xl p-2" style={{ backgroundColor: marked ? 'rgba(255,255,255,0.08)' : 'transparent' }}>
-      <Face id={c.authorId ?? c.authorName} name={c.authorName} ghost={agent ? (ghost ?? 'base') : null} size={answer ? 28 : 32} />
+      <Face id={c.authorId ?? c.authorName} name={c.authorName} look={agent ? (ghost ?? { ghost: 'base', appearance: null }) : null} size={answer ? 28 : 32} />
       <View className="flex-1" style={{ gap: 3 }}>
         <View className="flex-row flex-wrap items-center gap-2">
           <Text style={{ color: P.ink, fontSize: 14, lineHeight: 20, fontWeight: '700' }}>{c.authorName}</Text>
@@ -172,7 +175,7 @@ export function Comments({
   onRetry: () => void;
   me: string | null;
   names: string[];
-  ghosts: Record<string, GhostId>;
+  ghosts: Record<string, GhostLook>;
   /** The comment a push opened. */
   marked: string | null;
   momentOf: (c: EpisodeComment) => number | null;
@@ -267,7 +270,7 @@ export function CommentBox({ answering, tags, onSend, onClose, onDropMoment }: {
               }}
               className="min-h-[46px] flex-row items-center gap-3 active:opacity-70"
             >
-              <Face id={t.id} name={t.name} ghost={t.ghost} size={28} />
+              <Face id={t.id} name={t.name} look={t.ghost ? { ghost: t.ghost, appearance: t.appearance ?? null } : null} size={28} />
               <Text style={{ color: P.ink, fontSize: 15, fontWeight: '600' }}>{t.name}</Text>
               {t.ghost ? <Text style={{ color: SOFT, fontSize: 13 }}>agente</Text> : null}
             </Pressable>

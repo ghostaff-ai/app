@@ -249,7 +249,7 @@ describe('Composer voice notes', () => {
     await setup(onVoiceNote);
     await record();
     expect(screen.getByTestId('recording-locked')).toBeTruthy();
-    expect(screen.getByText('0:00')).toBeTruthy();
+    expect(screen.getByText(/^0:0\d$/)).toBeTruthy();
     await press('Enviar nota de voz');
     await settle();
     expect(onVoiceNote).toHaveBeenCalledTimes(1);

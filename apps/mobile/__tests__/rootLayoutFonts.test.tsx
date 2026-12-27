@@ -31,6 +31,8 @@ const mockHeld = jest.fn();
 jest.mock('@/lib/hooks/useOpenedLink', () => ({ useNoteLinks: () => {}, useHeldLink: (...a: unknown[]) => mockHeld(...a) }));
 jest.mock('@/lib/profile/ProfileContext', () => ({ ProfileProvider: mockThrough }));
 jest.mock('@/lib/org/ActiveOrgContext', () => ({ ActiveOrgProvider: mockThrough, useActiveOrg: () => ({ active: null }) }));
+jest.mock('@/lib/hooks/useErrorLog', () => ({ useErrorLog: () => {} }));
+jest.mock('@/components/UpdateGate', () => ({ UpdateGate: mockThrough }));
 jest.mock('@/lib/player', () => ({ PlayerProvider: mockThrough }));
 jest.mock('@/lib/push/PushProvider', () => ({ PushProvider: mockThrough }));
 jest.mock('@/lib/share/incoming', () => ({ IncomingShareProvider: mockThrough }));

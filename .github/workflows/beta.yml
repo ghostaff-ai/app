@@ -202,3 +202,18 @@ jobs:
       - name: Publish over the air
         if: steps.decide.outputs.decision == 'update' || steps.decide.outputs.decision == 'build'
         run: eas update --auto --branch beta --platform "$PLATFORM" --environment preview --non-interactive
+
+      # Phones with an older native build get none of these updates: the app asks to be installed again
+      # (docs/decisions/forced-updates.md). After the publish, so the new build finds its update.
+      - name: Tell older builds there is a newer one
+        if: steps.decide.outputs.decision == 'update' || steps.decide.outputs.decision == 'build'
+        env:
+          HASH: ${{ steps.fingerprint.outputs.hash }}
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+        run: |
+          filter=()
+          [ "$PLATFORM" = ios ] && filter=(--build-profile "$PROFILE")
+          eas build:list --platform "$PLATFORM" "${filter[@]}" --fingerprint-hash "$HASH" \
+            --limit 10 --json --non-interactive > "$RUNNER_TEMP/released.json"
+          ref=$(source ../../scripts/env.sh beta && echo "$SUPABASE_REF")
+          node ../../scripts/release-app-build.mjs "$PLATFORM" "$HASH" "$ref" < "$RUNNER_TEMP/released.json"

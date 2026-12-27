@@ -16,7 +16,7 @@ The drawn version he approved: [mockup in the session of 2026-11-26] — a chat 
 - **Replying and reacting**: swipe a message right to reply (the quote sits above the box and in the bubble; a tap on it goes to the original). Long-press: six quick reactions plus any emoji, and Responder, Copiar, Reenviar a un agente, Fijar, Editar (15 minutes), Eliminar («Se eliminó este mensaje»). An emoji button in the box.
 - **Files**: a clip for documents, photos (several at once) and the camera, which has no button of its own beside it (Álvaro, 2026-12-13); what was picked waits inside the text box, above the words, each with its × and large on a tap, and goes only with «Enviar» (`AttachedFiles`, Álvaro, 2026-12-22; it replaces a full-screen preview); photos inline with a full-screen viewer, documents as a card with name, type and size. Each chat's «Archivos, enlaces y documentos».
 - **Presence and search**: «está escribiendo…» / «está grabando un audio…» in the header, a search in the chat, link previews.
-- **Left out**: stickers and GIFs, status, calls, wallpapers, disappearing messages, polls, location, contacts.
+- **Left out**: stickers and GIFs, status, calls, wallpapers (since 2026-12-25 in [chat-wallpapers.md](chat-wallpapers.md)), disappearing messages, polls, location, contacts.
 
 ## Decisions
 

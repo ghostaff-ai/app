@@ -1,9 +1,10 @@
-import type { ChatMessage } from '@ghostaff/shared';
+import type { AgentAppearance, ChatMessage } from '@ghostaff/shared';
 import { useEffect, useId, useRef, useState } from 'react';
 import { Animated, Easing, Platform, View } from 'react-native';
 import Svg, { Circle, Defs, RadialGradient, Stop } from 'react-native-svg';
 import { useReducedMotion } from '@/lib/motion';
-import { GHOSTS, type GhostId } from '@/lib/team';
+import { AgentFace } from '@/components/ghost/AgentFace';
+import type { GhostId } from '@/lib/team';
 import { usePalette } from '@/lib/theme';
 
 // The agent's ghost beside its reply, alive while it works
@@ -23,12 +24,15 @@ export const SMILE_MS = 2600;
 
 export function WorkingFace({
   ghost,
+  appearance = null,
   state,
   paused = false,
   writing,
   still: stillProp,
 }: {
   ghost: GhostId;
+  /** How it is dressed (AgentFace). */
+  appearance?: AgentAppearance | null;
   state: ChatMessage['state'];
   paused?: boolean;
   writing: boolean;
@@ -83,15 +87,13 @@ export function WorkingFace({
           </Svg>
         </Animated.View>
       ) : null}
-      <Animated.Image source={GHOSTS[ghost].picture} style={[{ width: SIZE, height: SIZE, opacity: smiling ? 0 : 1 }, move]} resizeMode="contain" accessibilityIgnoresInvertColors />
+      <Animated.View style={[{ opacity: smiling ? 0 : 1 }, move]}>
+        <AgentFace ghost={ghost} appearance={appearance} size={SIZE} />
+      </Animated.View>
       {smiling ? (
-        <Animated.Image
-          testID="working-smile"
-          source={GHOSTS[ghost].happy}
-          style={{ position: 'absolute', width: SIZE, height: SIZE, transform: [{ scale: pop }] }}
-          resizeMode="contain"
-          accessibilityIgnoresInvertColors
-        />
+        <Animated.View testID="working-smile" style={{ position: 'absolute', transform: [{ scale: pop }] }}>
+          <AgentFace ghost={ghost} appearance={appearance} size={SIZE} happy={1} testID="working-smile-face" />
+        </Animated.View>
       ) : null}
     </View>
   );

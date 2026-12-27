@@ -149,12 +149,15 @@ export function apnsTransport(
       const headers: Record<string, string> = {
         authorization: `bearer ${providerToken()}`,
         'apns-topic': device.bundleId,
-        'apns-push-type': 'alert',
-        'apns-priority': '10',
+        // Apple takes a silent push only as `background`, and only at priority 5.
+        'apns-push-type': push.silent ? 'background' : 'alert',
+        'apns-priority': push.silent ? '5' : '10',
         'content-type': 'application/json',
       };
-      if (push.collapseId) headers['apns-collapse-id'] = push.collapseId;
-      const payload = { aps: { alert: { title: push.title, body: push.body }, sound: 'default' }, ...push.data };
+      // A silent one with the chat's id could take the place of its push without taking it off the screen.
+      if (push.collapseId && !push.silent) headers['apns-collapse-id'] = push.collapseId;
+      const aps = push.silent ? { 'content-available': 1 } : { alert: { title: push.title, body: push.body }, sound: 'default' };
+      const payload = { aps, ...push.data };
 
       let res: { status: number; body: string };
       try {

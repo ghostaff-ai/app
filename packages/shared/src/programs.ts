@@ -1,5 +1,7 @@
 // Escuchar (docs/decisions/escuchar.md): the programmes an agent publishes and their episodes, as the app shows
 // them in Decisiones, below Bandejas, one row per programme.
+import type { AgentAppearance } from './appearance';
+
 
 /** A part of an episode in one of its languages. */
 export interface EpisodeSection {
@@ -52,7 +54,8 @@ export interface Program {
   id: string;
   orgId: string;
   agentId: string;
-  agent: { name: string; ghost: string } | null;
+  /** Its agent; `appearance` as agents.appearance, read by appearanceFrom. */
+  agent: { name: string; ghost: string; appearance?: AgentAppearance | null } | null;
   name: string;
   description: string | null;
   /** The cover's path in the «documents» bucket, an image its agent posted; null until it has one (agent-images.md). */

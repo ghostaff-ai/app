@@ -1,5 +1,6 @@
-import { type LaunchStep, type UsageScreen, waitOf } from '@ghostaff/shared';
+import { type LaunchStep, type UsagePlatform, type UsageScreen, waitOf } from '@ghostaff/shared';
 import { useEffect, useRef } from 'react';
+import { Platform } from 'react-native';
 import { count } from './usage';
 
 // How long people wait (app-speed.md, step 3): each spinner a screen shows, timed from when it appears to when it
@@ -80,7 +81,7 @@ export function useLaunchAside(aside: boolean): void {
 
 /**
  * Records, once per launch, how long the app took to open on the person's screens (`open`), counted from its start, and
- * which step of the way in took longest.
+ * which step of the way in took longest, and what it was opened on.
  */
 export function useLaunchTiming(open: boolean, orgId: string | null): void {
   useEffect(() => {
@@ -89,7 +90,10 @@ export function useLaunchTiming(open: boolean, orgId: string | null): void {
     const ms = Date.now() - startedAt;
     const longest = longestStep(ms);
     if (__DEV__) console.log(`[waits] the app opened after ${ms} ms (${[...steps].map(([step, s]) => `${step} ${s.ms}`).join(', ')})`);
-    if (ms <= LAUNCH_MAX_MS) count(orgId, 'app_opened', { wait: waitOf(ms), step: longest.step, step_wait: waitOf(longest.ms) });
+    if (ms > LAUNCH_MAX_MS) return;
+    // The app is built for these three only.
+    const platform = Platform.OS as UsagePlatform;
+    count(orgId, 'app_opened', { wait: waitOf(ms), step: longest.step, step_wait: waitOf(longest.ms), platform });
   }, [open, orgId]);
 }
 

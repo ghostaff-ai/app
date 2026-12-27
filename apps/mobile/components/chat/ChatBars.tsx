@@ -1,12 +1,12 @@
 import type { Agent, ChatMessage } from '@ghostaff/shared';
 import { quotePart } from '@ghostaff/shared';
-import { Image, Modal, Pressable, ScrollView, Text, View } from 'react-native';
+import { Modal, Pressable, ScrollView, Text, View } from 'react-native';
 import { ModalTouch } from '@/components/ModalTouch';
 import { type Quoted, QuotedPicture, QuotedWhat, quotedWords } from '@/components/chat/Quoted';
 import { Icon, PencilSimple, PushPin, X } from '@/components/icons';
 import { personColour, personNameColour } from '@/lib/chat';
-import { GHOSTS } from '@/lib/team';
 import { useColorVars, usePalette, useScheme } from '@/lib/theme';
+import { AgentFace } from '@/components/ghost/AgentFace';
 
 // The small bars of a chat as in WhatsApp (docs/plans/ongoing/chat-like-whatsapp.md,
 // phase 2): what you are replying to or editing, above the box; the pinned
@@ -99,7 +99,7 @@ export function AgentPicker({ visible, agents, onPick, onClose }: { visible: boo
               {agents.length === 0 ? <Text className="px-4 pb-4 text-footnote text-muted">No puedes hablar con ningún agente.</Text> : null}
               {agents.map((a) => (
                 <Pressable key={a.id} accessibilityRole="button" accessibilityLabel={`Reenviar a ${a.name}`} onPress={() => onPick(a)} className="min-h-14 flex-row items-center border-t border-line px-4 active:bg-sunk">
-                  <Image source={GHOSTS[a.ghost].picture} style={{ width: 32, height: 32 }} resizeMode="contain" />
+                  <AgentFace ghost={a.ghost} appearance={a.appearance} size={32} />
                   <Text className="ml-3 text-base text-ink">{a.name}</Text>
                 </Pressable>
               ))}

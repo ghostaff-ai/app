@@ -22,7 +22,7 @@ import type { Device, Outcome, Push, PushTransport } from '../src/push/transport
 import { NO_TOOLS, step } from '../src/tools';
 import type { VoiceNoteStore } from '../src/voiceNotes';
 
-const phone = (token: string): Device => ({ token, platform: 'android', apnsEnvironment: null, bundleId: 'club.ordago.ghostaff' });
+const phone = (token: string, clears = true): Device => ({ token, platform: 'android', apnsEnvironment: null, bundleId: 'club.ordago.ghostaff', clears });
 
 const row = (p: Partial<OutboxRow> = {}): OutboxRow => ({
   id: 'r1',
@@ -34,6 +34,7 @@ const row = (p: Partial<OutboxRow> = {}): OutboxRow => ({
   data: { kind: 'reply' },
   collapseId: 't1',
   attempts: 0,
+  fromDevice: null,
   ...p,
 });
 
@@ -98,6 +99,20 @@ describe('drainOutbox', () => {
     expect(m.closed).toEqual({ r1: 'sent' });
     expect(t.sent.map((s) => s.device.token)).toEqual(['a', 'b']);
     expect(t.sent[0]!.push).toEqual({ title: 'Ana', body: 'Te ha contestado', data: { kind: 'reply' }, collapseId: 't1' });
+  });
+
+  it("a chat read on one phone is told silently to the others whose app takes it, with when it left", async () => {
+    const m = memory([row({ kind: 'clear', title: '', body: '', data: { kind: 'clear', thread: 't1' }, fromDevice: 'read-here' })], {
+      u1: [phone('read-here'), phone('old-app', false), phone('other')],
+    });
+    const t = scripted({ other: 'delivered' });
+    const before = Date.now();
+    expect(await drainOutbox(m.store, t)).toEqual({ sent: 1, skipped: 0, retried: 0 });
+    expect(t.sent.map((s) => s.device.token)).toEqual(['other']);
+    const { data, ...rest } = t.sent[0]!.push;
+    expect(rest).toEqual({ title: '', body: '', collapseId: 't1', silent: true });
+    expect(data).toMatchObject({ kind: 'clear', thread: 't1' });
+    expect(Number(data.sentAt)).toBeGreaterThanOrEqual(before);
   });
 
   it('closes a row as no_device when the person has no phone', async () => {
@@ -392,7 +407,7 @@ describe('supabaseOutboxStore.retryLater', () => {
 describe('pushFromEnv', () => {
   const p8 = generateKeyPairSync('ec', { namedCurve: 'prime256v1' }).privateKey.export({ type: 'pkcs8', format: 'pem' }) as string;
   const apnsKey = JSON.stringify({ teamId: '8HWS4483VD', keyId: 'ABC123DEFG', privateKey: p8 });
-  const iphone: Device = { token: 'i', platform: 'ios', apnsEnvironment: 'production', bundleId: 'ai.ghostaff.app' };
+  const iphone: Device = { token: 'i', platform: 'ios', apnsEnvironment: 'production', bundleId: 'ai.ghostaff.app', clears: true };
   const push: Push = { title: 'Ana', body: 'Te ha contestado', data: {}, collapseId: null };
 
   it('is off with neither variable, and says so', () => {
@@ -605,12 +620,12 @@ describe('drainSoon', () => {
 });
 
 describe('a request that writes an agent message', () => {
-  const appWith = (pushes: ReturnType<typeof drainSoon>, tick: () => Promise<unknown>) =>
+  const appWith = (pushes: ReturnType<typeof drainSoon>, tick: () => Promise<unknown>, userFromToken: (token: string) => Promise<string | null> = async () => null) =>
     createApp({
       store: {} as never,
       vault: {} as never,
       checks: {} as never,
-      userFromToken: async () => null,
+      userFromToken,
       chat: {} as never,
       accounts: { publicUrl: 'https://engine' } as never,
       actions: {} as never,
@@ -618,6 +633,16 @@ describe('a request that writes an agent message', () => {
       pushes,
     });
   const cron = { method: 'POST', headers: { Authorization: 'Bearer google-id' } };
+
+  it('sends what waits when the app asks, after a chat is read; only someone signed in may ask', async () => {
+    const m = memory([row({ kind: 'clear' })], { u1: [phone('a')] });
+    const app = appWith(drainSoon(m.store, scripted({ a: 'delivered' })), async () => ({}), async (token) => (token === 'ana' ? 'u1' : null));
+    const ask = (token: string) => app.request('/pushes', { method: 'POST', headers: { Authorization: `Bearer ${token}` } });
+    expect((await ask('nobody')).status).toBe(401);
+    expect(m.closed).toEqual({});
+    expect((await ask('ana')).status).toBe(200);
+    expect(m.closed).toEqual({ r1: 'sent' });
+  });
 
   it('answers only once its pushes are sent: Cloud Run gives no CPU after the answer', async () => {
     const m = memory([row()], { u1: [phone('a')] });

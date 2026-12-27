@@ -333,11 +333,13 @@ need only Python and gcloud, and keep their pictures in `~/.cache/ghostaff-parts
     (geometry quantized and reordered, pictures at most 512 pixels in JPEG; nothing
     the phone must decode, since Draco, meshopt and KTX2 all need WebAssembly,
     which the phone's JavaScript lacks), names the file after its content
-    (`<part>-<sha256's first 12>.glb`) in `supabase/storage/ghost-parts/` and prints
-    its row. That row goes into `public.ghost_parts` in a migration of its own,
-    with its slot, its name in Spanish and its place in the row (`position`);
-    a changed part is the same: a new file, the row's `model` and `model_bytes`
-    updated, the old file deleted from the folder (but never from the buckets: a
+    (`<part>-<sha256's first 12>.glb`) in `supabase/storage/ghost-parts/`, draws
+    its small picture beside it («The small pictures» below) and prints its row.
+    That row goes into `public.ghost_parts` in a migration of its own,
+    with its slot, its name in Spanish, its place in the row (`position`) and its
+    `picture` and `picture_box`; a changed part is the same: new files, the row's
+    `model`, `model_bytes`, `picture` and `picture_box` updated, the old files
+    deleted from the folder (but never from the buckets: a
     phone with an older list may still ask for it). Before merging,
     `bash scripts/ghost-parts.sh upload beta` puts the folder into beta's public
     bucket `ghost-parts` (`upload prod` before the release, on a founder's word);
@@ -355,6 +357,31 @@ need only Python and gcloud, and keep their pictures in `~/.cache/ghostaff-parts
 
 **Size**: parts are downloaded, not bundled (step 10), so new ones don't grow the
 app: a squeezed part is 0.13-0.7 MB, fetched only when a ghost wears it.
+
+## The small pictures (2026-12-25)
+
+Wherever an agent is small (cards, chat, Equipo, the deck, the plan) the app draws
+a picture, not the live 3D. A dressed agent's is layers stacked in one frame
+(`apps/mobile/components/ghost/AgentFace.tsx`): the bare base's picture, bundled
+in `apps/mobile/assets/ghosts/parts/` (`base.png`, `base-happy.png` with smiling
+eyes, and its box in `stills.json`), then the picture of each part it wears,
+downloaded from the bucket beside the model, the head's over the body's. No
+combination needs a picture of its own, and a new part needs no new build.
+
+`node scripts/ghost-stills.mjs base` draws the base's and
+`node scripts/ghost-stills.mjs <part.glb>...` each part's (`squeeze` runs it for what
+it squeezes). Three.js draws them in a headless Chromium with software WebGL
+(`--use-angle=swiftshader`; `CHROMIUM=<path>` when it isn't found), the app's own
+camera and studio room, the ghost turned and lit as the six ghosts' pictures are:
+drawn that way, `secretaria.glb` measures RMSE 0.10 against `secretaria.png`,
+against 0.18 in the live scene's own light, which is paler. A part's picture is only
+its own pixels, the base drawn first into depth alone, so what the body hides from
+the front stays hidden: the backpack has none. Each is cropped to its pixels, with its
+box (`[x, y, width, height]`) in the base's frame, where the base fills
+`[0, 0, 221, 256]`; a hat's box reaches above, a cape's to the sides. The whole
+outfit fits the box it is drawn in, so a tall hat makes the ghost a little smaller,
+as the six ghosts' pictures fit their props. The name on a badge or pocket is not in
+the picture (it is the agent's own, only the live ghost writes it).
 
 ## Each slot's space (2026-12-21)
 

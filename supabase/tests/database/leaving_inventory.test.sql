@@ -38,6 +38,7 @@ create temp table neither (tbl text primary key, why text not null);
 insert into neither values
   ('ghost_parts', 'the catalogue of what a ghost can wear: ours, the same for everyone'),
   ('usage_exports', 'which days are in BigQuery: no organisation, no person'),
+  ('app_builds', 'the builds of the app people can install: ours, the same for everyone, one row per native change'),
   ('channel_messages', 'ids of messages WhatsApp and Instagram already delivered, no sender: nothing leads to a person'),
   ('organisation_closings', 'the slips of what was deleted for good, ids and counts and no name: they must outlive it'),
   ('guided_secret_orphans', 'secrets waiting to leave the vault: it must outlive its organisation, and the tick empties it'),

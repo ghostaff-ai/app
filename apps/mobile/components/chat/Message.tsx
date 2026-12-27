@@ -35,7 +35,7 @@ import { emojiOnly, firstLink, personColour, personNameColour, timeOf } from '@/
 import type { GuideControls } from '@/lib/hooks/useGuideCards';
 import { useChatAgent } from '@/lib/chatAgent';
 import { useSwapDrag } from '@/components/agent/SwapPanes';
-import type { GhostId } from '@/lib/team';
+import type { GhostLook } from '@/lib/team';
 import { usePalette, useScheme } from '@/lib/theme';
 
 // One message of a chat, as in WhatsApp (chat-like-whatsapp.md): everyone in
@@ -510,7 +510,7 @@ export function cardControls(message: ChatMessage, controls: { asks?: AskControl
 export const MessageView = memo(function MessageView({
   message,
   mine,
-  ghost,
+  look,
   showAuthor,
   group = true,
   ticks,
@@ -539,8 +539,8 @@ export const MessageView = memo(function MessageView({
 }: {
   message: ChatMessage;
   mine: boolean;
-  /** The ghost of the agent who wrote it, when an agent did. */
-  ghost?: GhostId;
+  /** How the agent who wrote it is drawn, when an agent did. */
+  look?: GhostLook;
   /** The first of a run by the same author: its tail, name and avatar. */
   showAuthor: boolean;
   /** Several people write here: names on others' bubbles. */
@@ -673,7 +673,7 @@ export const MessageView = memo(function MessageView({
     const textLast =
       !!text && !drawn.length && !sources && !audio.length && !files.length && !actions.length && !accountAsks.length && !keyAsks.length && !browser && !guideParts.length && !decisions.length && !wayIns.length && !quickShown;
     // Alive while it works (agent-working-look.md, decision 1).
-    const picture = <WorkingFace ghost={ghost ?? 'base'} state={message.state} paused={paused} writing={working && !paused && !!text.trim()} />;
+    const picture = <WorkingFace ghost={look?.ghost ?? 'base'} appearance={look?.appearance ?? null} state={message.state} paused={paused} writing={working && !paused && !!text.trim()} />;
     // Its ghost opens its chat, from any other; in its own chat, its sheet, as the header does.
     const agentId = message.authorAgentId;
     const own = !!agentId && agentId === inChatOf;

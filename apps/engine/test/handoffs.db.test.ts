@@ -2,14 +2,21 @@
 // CI's database lane gives one (`pnpm test:db`). It makes its own organisation, agent, run and person, and removes them.
 
 import { randomUUID } from 'node:crypto';
+import type { FrameMessage } from '@ghostaff/shared';
+import { openHandoffRelay } from '@ghostaff/shared/services';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { supabaseHandoffStore } from '../src/handoffs';
+import { joinRelay } from '../../runner/src/relay';
+import { relayToken, supabaseHandoffStore } from '../src/handoffs';
 import { asPersonFactory } from '../src/settings';
 import { accessToken } from './signIn';
 
 const url = process.env.SUPABASE_TEST_URL;
 const key = process.env.SUPABASE_TEST_SERVICE_KEY;
+/** The local stack's, the same on every machine (`supabase status`): neither is a secret. */
+const LOCAL_ANON_KEY =
+  'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZS1kZW1vIiwicm9sZSI6ImFub24iLCJleHAiOjE5ODM4MTI5OTZ9.CRXP1A7WOeoJeXxjNni43kdQwgnWNReilDMblYTn_I0';
+const LOCAL_JWT_SECRET = 'super-secret-jwt-token-with-at-least-32-characters-long';
 
 /** A zone where it is noon now, so the person is never in their night whenever this runs. */
 const noonZone = () => {
@@ -26,6 +33,7 @@ describe.skipIf(!url || !key)('a hand-off, on Postgres', () => {
   const email = `handoffs-${orgId}@example.test`;
   const password = `pw-${randomUUID()}`;
   let userId = '';
+  let personToken = '';
 
   const must = async (step: PromiseLike<{ error: unknown }>) => {
     const { error } = await step;
@@ -43,6 +51,7 @@ describe.skipIf(!url || !key)('a hand-off, on Postgres', () => {
     await must(admin.from('agent_runs').insert({ id: run, org_id: orgId, agent_id: agentId, origin: 'person', state: 'running', requested_by: userId }));
     await must(admin.from('device_tokens').insert({ token: `token-${orgId}`, user_id: userId, platform: 'android', bundle_id: 'ai.ghostaff', time_zone: noonZone() }));
     const token = await accessToken(url!, key!, email);
+    personToken = token;
     person = asPersonFactory(url!, key!)(token);
   });
 
@@ -85,4 +94,39 @@ describe.skipIf(!url || !key)('a hand-off, on Postgres', () => {
     expect(await store.expire()).toBe(1);
     expect(await store.poll(opened.id, run, false)).toEqual({ status: 'expired', reason: null });
   });
+
+  it('the runner and the phone meet on the real channel, and a token for another hand-off is refused', async () => {
+    const store = supabaseHandoffStore(admin);
+    const opened = await store.open(run, 'Pasa el test de imágenes', null);
+    if ('refused' in opened) throw new Error(`refused: ${opened.refused}`);
+    const passFor = (id: string) => ({
+      url: url!,
+      apikey: LOCAL_ANON_KEY,
+      token: relayToken(LOCAL_JWT_SECRET, id, new Date(opened.tokenUntil)),
+      topic: `handoff:${opened.id}`,
+    });
+    await expect(joinRelay(passFor(randomUUID()), () => {})).rejects.toThrow(/Unauthorized/);
+
+    const link = await joinRelay(passFor(opened.id), () => {});
+    const phone = createClient(url!, LOCAL_ANON_KEY, { accessToken: async () => personToken });
+    const screen = { width: 390, height: 844, dpr: 3 };
+    let relay: ReturnType<typeof openHandoffRelay> | undefined;
+    try {
+      const hello = new Promise((resolve) => link.on('hello', resolve));
+      const frame = new Promise<FrameMessage>((resolve) => {
+        relay = openHandoffRelay(phone, opened.id, { frame: resolve, focus: () => {}, trouble: () => {} });
+      });
+      relay!.hello(screen);
+      expect(await hello).toEqual(screen);
+      await link.send('frame', { seq: 1, jpeg: 'AAAA', width: 390, height: 844 });
+      expect(await frame).toMatchObject({ seq: 1, jpeg: 'AAAA' });
+      const input = new Promise((resolve) => link.on('input', resolve));
+      relay!.input({ kind: 'tap', x: 10, y: 20 });
+      expect(await input).toEqual({ kind: 'tap', x: 10, y: 20 });
+    } finally {
+      relay?.leave();
+      await link.close();
+      await store.close(opened.id, run);
+    }
+  }, 30_000);
 });

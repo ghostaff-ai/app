@@ -1,4 +1,5 @@
 import { AudioQuality, IOSOutputFormat, requestRecordingPermissionsAsync, setAudioModeAsync, useAudioRecorder, type RecordingOptions } from 'expo-audio';
+import { holdUpdates } from '../appUpdates';
 import { File } from 'expo-file-system';
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -136,6 +137,9 @@ export function useVoiceNote({ send, keepKey = null }: { send: (note: RecordedNo
   const levels = useRef<number[]>([]);
   /** Let go before the recorder had started: drop it once it does. */
   const dropWhenStarted = useRef(false);
+
+  // The app doesn't start again on a new version over a note being recorded or sent.
+  useEffect(() => (state === 'idle' ? undefined : holdUpdates()), [state]);
 
   // What the callbacks below need to see now, not as of the render that made them.
   const phase = useRef<Phase>('idle');

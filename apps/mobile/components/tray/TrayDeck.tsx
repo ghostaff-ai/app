@@ -240,7 +240,7 @@ export function TrayDeck({
         <KeyboardFloat footer={footer}>
           <View className="px-6 pb-4" style={{ maxWidth: 560, width: '100%', alignSelf: 'center' }}>
             <View className="items-center">
-              <GlowingGhost ghost={ghost} />
+              <GlowingGhost ghost={ghost} appearance={tray.agent?.appearance ?? null} />
               <Text testID="tray-line" className="mt-1.5 text-center text-footnote text-muted">
                 <Text className="font-semibold text-ink">{tray.agent?.name ?? 'Tu agente'}</Text> · {tray.title} · {done + 1} de {done + items.length}
               </Text>

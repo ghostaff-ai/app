@@ -110,6 +110,8 @@ export interface DecisionAgent {
   id: string;
   name: string;
   ghost: string;
+  /** How it is dressed (agents.appearance); null or left out, it is drawn as its ghost. */
+  appearance?: AgentAppearance | null;
 }
 
 export interface Decision {
@@ -481,6 +483,23 @@ export interface PushData {
   kind: 'reply' | 'daily' | 'notice';
   orgId?: string;
   route: string;
+}
+
+/**
+ * The tag an Android notification carries: the organisation, the screen it opens and the conversation, so a newer one
+ * of the same three replaces it and the app knows it when it takes a screen's pushes away (readPushTag). Null when
+ * the push says no screen.
+ */
+export function pushTag(data: { orgId?: string; route?: string }, collapseId: string | null): string | null {
+  return data.route ? [data.orgId ?? '', data.route, collapseId ?? ''].join('|') : null;
+}
+
+/** What a tag made by `pushTag` opens and its conversation, or null when it isn't one. */
+export function readPushTag(tag: string): (Pick<PushData, 'orgId' | 'route'> & { collapseId: string }) | null {
+  const [orgId, route, ...rest] = tag.split('|');
+  if (!route?.startsWith('/') || rest.length === 0) return null;
+  const collapseId = rest.join('|');
+  return orgId ? { orgId, route, collapseId } : { route, collapseId };
 }
 
 // External parties: the people, companies and services an organisation works

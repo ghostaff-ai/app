@@ -1,6 +1,6 @@
 import { type Agent, type ChatThread, type GoalBlock, goalVerdict, type GoalVerdict, type OrgMember } from '@ghostaff/shared';
 import { useId } from 'react';
-import { type GestureResponderEvent, Image, Platform, Text, View } from 'react-native';
+import { type GestureResponderEvent, Platform, Text, View } from 'react-native';
 import Svg, { Defs, RadialGradient, Rect, Stop } from 'react-native-svg';
 import { Avatar } from '@/components/chat/Avatar';
 import { BellSlash, Icon, Plus, PushPin } from '@/components/icons';
@@ -9,10 +9,10 @@ import { verdictTones } from '@/components/photo/verdict';
 import { StageTag } from '@/components/team/StageTag';
 import { PressableLink } from '@/components/ui';
 import { generalLastLine, shortTime } from '@/lib/chat';
-import { GHOSTS } from '@/lib/team';
 import { agoLabel, goalProgress, type TeamCard } from '@/lib/team/card';
 import { departmentLight, tagLabel } from '@/lib/team/status';
 import { usePalette } from '@/lib/theme';
+import { AgentFace } from '@/components/ghost/AgentFace';
 
 // The cards of Equipo (empresa-equipo-decision.md, decision 12):
 // General, one wide card per agent and «Contratar». Their test IDs are the
@@ -154,13 +154,9 @@ function GhostBadge({ agent }: { agent: Agent }) {
         </Defs>
         <Rect x="0" y="0" width="100%" height="100%" fill={`url(#light${id})`} />
       </Svg>
-      <Image
-        source={GHOSTS[agent.ghost].picture}
-        accessibilityElementsHidden
-        importantForAccessibility="no"
-        style={{ width: 56, height: 56 }}
-        resizeMode="contain"
-      />
+      <View accessibilityElementsHidden importantForAccessibility="no">
+        <AgentFace ghost={agent.ghost} appearance={agent.appearance} size={56} />
+      </View>
     </View>
   );
 }

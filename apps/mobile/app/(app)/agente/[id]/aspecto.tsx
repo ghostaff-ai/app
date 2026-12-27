@@ -6,7 +6,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { GhostViewer } from '@/components/ghost/GhostViewer';
 import { CaretLeft, CaretRight, DiceFive, Icon } from '@/components/icons';
-import { Announced, Button, ErrorText, Loading, Notice } from '@/components/ui';
+import { Button, ErrorText, Loading, Notice } from '@/components/ui';
 import { selection } from '@/lib/haptics';
 import { refreshAgents } from '@/lib/hooks/useAgents';
 import { useGhostParts } from '@/lib/hooks/useGhostParts';
@@ -15,9 +15,9 @@ import { useActiveOrg } from '@/lib/org/ActiveOrgContext';
 import { supabase } from '@/lib/supabase';
 
 // How an agent's ghost looks (ghost-creator.md), opened from its sheet by an owner, like a game's character creator:
-// «Al azar» on top, which dresses every slot at once with a different outfit, then the ghost live and big, dressed as
-// chosen so far, with a pair of arrows at its head and another at its body that step that slot through «Nada» and its
-// parts, both ways round. The names of the parts it wears are under it. «Guardar» keeps it (set_agent_appearance,
+// The ghost live and big, dressed as chosen so far, with a pair of arrows at its head and another at its body that step that slot through «Nada» and its
+// parts, both ways round, then «Al azar», which dresses every slot at once with a
+// different outfit, just above «Guardar». «Guardar» keeps it (set_agent_appearance,
 // owners only; the main agent can propose the same change, rule 6) and the ghost spins once before the screen closes.
 // An agent nobody dressed is drawn as its own ghost until then, and one that was dressed can go back to it. No colour,
 // every part free (Álvaro, 2026-12-20). The parts are the database's list (useGhostParts), in its order, so a new one shows here with no new build; a stored part no longer on
@@ -32,6 +32,9 @@ const VIEWER_HEIGHT = 440;
 // Closer than elsewhere: the ghost is what this screen is about.
 const ZOOM = 1.25;
 const ARROW_SIZE = 44;
+// How far each arrow's centre is from the ghost's middle line, so it sits just beside that part: the head is about
+// 75 px across each side at ZOOM, the body with its arms about 110.
+const ARROW_FROM_MIDDLE: Record<AppearanceSlot, number> = { head: 108, body: 140 };
 // Where each slot sits in the viewer, from the top: at ZOOM the camera (camera.ts) shows the ghost from about 22 % to
 // 78 % of the height, its eyes at a quarter and its chest just under two thirds.
 const ARROW_AT: Record<AppearanceSlot, number> = { head: 0.23, body: 0.63 };
@@ -61,20 +64,27 @@ function randomOutfit(known: readonly GhostPart[], now: Parts): Parts {
   return next;
 }
 
-/** One of a slot's arrows, over the viewer's edge at that slot's height. */
-function Arrow({ slot, step, onPress }: { slot: AppearanceSlot; step: 1 | -1; onPress: () => void }) {
+/** One of a slot's arrows, beside the ghost at that slot's height; what the slot wears is its value, said aloud. */
+function Arrow({ slot, step, wearing, onPress }: { slot: AppearanceSlot; step: 1 | -1; wearing: string; onPress: () => void }) {
   const back = step < 0;
   return (
     <Pressable
       testID={`appearance-${slot}-${back ? 'prev' : 'next'}`}
       accessibilityRole="button"
       accessibilityLabel={`${APPEARANCE_SLOT_NAMES[slot]}: ${back ? 'anterior' : 'siguiente'}`}
+      accessibilityValue={{ text: wearing }}
       onPress={() => {
         selection();
         onPress();
       }}
       className="absolute items-center justify-center rounded-full bg-sunk active:opacity-70"
-      style={{ top: VIEWER_HEIGHT * ARROW_AT[slot] - ARROW_SIZE / 2, width: ARROW_SIZE, height: ARROW_SIZE, [back ? 'left' : 'right']: 16 }}
+      style={{
+        top: VIEWER_HEIGHT * ARROW_AT[slot] - ARROW_SIZE / 2,
+        left: '50%',
+        marginLeft: step * ARROW_FROM_MIDDLE[slot] - ARROW_SIZE / 2,
+        width: ARROW_SIZE,
+        height: ARROW_SIZE,
+      }}
     >
       <Icon icon={back ? CaretLeft : CaretRight} weight="bold" />
     </Pressable>
@@ -89,8 +99,6 @@ export default function Aspecto() {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<'save' | 'reset' | null>(null);
   const [missing, setMissing] = useState<string | null>(null);
-  // Said aloud only once the person changes something, not on opening.
-  const [touched, setTouched] = useState(false);
   const known = useGhostParts();
   const [spins, setSpins] = useState(0);
   const still = useReducedMotion();
@@ -141,7 +149,6 @@ export default function Aspecto() {
 
   const dress = (next: Parts) => {
     setError(null);
-    setTouched(true);
     setParts(next);
   };
   const step = (slot: AppearanceSlot, by: 1 | -1) => {
@@ -153,8 +160,7 @@ export default function Aspecto() {
     selection();
     dress(randomOutfit(known.parts, worn));
   };
-  const wearing = APPEARANCE_SLOTS.flatMap((slot) => known.parts.find((p) => p.slot === slot && p.part === worn[slot])?.name ?? []).join(' · ');
-  const Wearing = touched ? Announced : Text;
+  const nameOf = (slot: AppearanceSlot) => known.parts.find((p) => p.slot === slot && p.part === worn[slot])?.name ?? 'Nada';
 
   const save = async (to: AgentAppearance | null) => {
     setBusy(to ? 'save' : 'reset');
@@ -180,34 +186,20 @@ export default function Aspecto() {
   return (
     <ScrollView testID="agent-appearance-screen" className="flex-1 bg-surface" contentContainerClassName="pb-12">
       <Stack.Screen options={{ title: 'Su aspecto' }} />
-      {known.parts.length ? (
-        <View className="mt-4 items-center">
-          <Button testID="appearance-random" label="Al azar" icon={DiceFive} variant="secondary" size="small" onPress={shuffle} />
-        </View>
-      ) : null}
       <View style={{ height: VIEWER_HEIGHT }}>
         <View style={StyleSheet.absoluteFill} accessible accessibilityLabel={`${agent.name}, como quedará`}>
           <GhostViewer ghost={agent.ghost} appearance={appearance} name={agent.name} onMissing={setMissing} zoom={ZOOM} spins={spins} />
         </View>
         {known.parts.length
           ? APPEARANCE_SLOTS.flatMap((slot) => [
-              <Arrow key={`${slot}-prev`} slot={slot} step={-1} onPress={() => step(slot, -1)} />,
-              <Arrow key={`${slot}-next`} slot={slot} step={1} onPress={() => step(slot, 1)} />,
+              <Arrow key={`${slot}-prev`} slot={slot} step={-1} wearing={nameOf(slot)} onPress={() => step(slot, -1)} />,
+              <Arrow key={`${slot}-next`} slot={slot} step={1} wearing={nameOf(slot)} onPress={() => step(slot, 1)} />,
             ])
           : null}
       </View>
       <View className="px-5">
         <ErrorText>{missing}</ErrorText>
-        {known.parts.length ? (
-          <View className="items-center">
-            {/* Its own line even when it wears nothing, so the buttons under it don't move. */}
-            <View className="min-h-5">
-              <Wearing testID="appearance-current" className="text-center text-footnote text-muted">
-                {wearing}
-              </Wearing>
-            </View>
-          </View>
-        ) : !known.loading && !known.error ? (
+        {known.parts.length ? null : !known.loading && !known.error ? (
           <Text className="mt-5 text-center text-footnote text-muted">Todavía no hay partes que ponerle.</Text>
         ) : known.error && !known.loading ? (
           <View className="mt-5 items-center">
@@ -217,7 +209,12 @@ export default function Aspecto() {
         ) : (
           <Text className="mt-5 text-center text-footnote text-muted">Trayendo las partes…</Text>
         )}
-        <View className="mt-8">
+        {known.parts.length ? (
+          <View className="mt-4 items-center">
+            <Button testID="appearance-random" label="Al azar" icon={DiceFive} variant="secondary" size="small" onPress={shuffle} />
+          </View>
+        ) : null}
+        <View className="mt-3">
           <Button
             testID="appearance-save"
             label="Guardar"
