@@ -8,7 +8,7 @@ import { useIsDesktop } from '@/lib/layout';
 import { usePalette } from '@/lib/theme';
 
 // Empresa (Perfil in a personal space) is a tab with its own stack (three-tabs.md, decision 11), so
-// Conexiones, Registro, Memoria, Preguntas de Dirección, «Con quién trabajáis», «Tu cuenta», its «Notificaciones», «Añadir conexión» and a connection's page slide in
+// Conexiones, Registro, Memoria, Preguntas de Dirección, «Con quién trabajáis», «Tu cuenta», its «Notificaciones» and «Tus datos y la IA», «Añadir conexión» and a connection's page slide in
 // over it, without the tab bar (lib/tabs.ts). Each page carries its own title; the header
 // above it holds only the way back.
 // On a desktop Conexiones' list stands beside its pages (components/
@@ -50,6 +50,7 @@ export default function EmpresaLayout() {
       <Stack.Screen name="cerrar" options={{ title: '' }} />
       <Stack.Screen name="persona/[id]" options={{ title: '' }} />
       <Stack.Screen name="cuenta" options={{ title: '' }} />
+      <Stack.Screen name="permiso-ia" options={{ title: '' }} />
       <Stack.Screen name="borrar-cuenta" options={{ title: '' }} />
       <Stack.Screen name="notificaciones/index" options={{ title: '' }} />
       <Stack.Screen name="notificaciones/[org]" options={{ title: '' }} />

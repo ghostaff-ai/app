@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { agreeToAi, hasAgreedToAi, reportMessage } from '../src/services';
+import { agreeToAi, hasAgreedToAi, reportMessage, withdrawAiConsent } from '../src/services';
 import { AI_CONSENT_VERSION } from '../src/storeRequirements';
 
 // docs/plans/ongoing/public-release.md, items 1 and 2; the rules are the database's (store_requirements.test.sql).
@@ -34,6 +34,14 @@ describe('whether a person agreed to the AI getting their data', () => {
     await agreeToAi(client);
     expect(calls).toEqual([['agree_to_ai', { agreed_version: AI_CONSENT_VERSION }]]);
     await expect(agreeToAi(calling({ code: '42501' }).client)).rejects.toEqual({ code: '42501' });
+  });
+
+  it('is no once they took it back, and says so when that failed', async () => {
+    expect(await hasAgreedToAi(reading({ data: { version: 0 } }).client, 'ana')).toBe(false);
+    const { client, calls } = calling();
+    await withdrawAiConsent(client);
+    expect(calls).toEqual([['withdraw_ai_consent']]);
+    await expect(withdrawAiConsent(calling({ code: '42501' }).client)).rejects.toEqual({ code: '42501' });
   });
 });
 

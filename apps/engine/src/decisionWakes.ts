@@ -16,7 +16,7 @@ import { log, nameOnly } from './log';
 import { mapAtOnce } from './recordFiles';
 import { NOTHING_NEW } from './runner';
 import { step } from './tools';
-import { openOrg, ORG_IS_OPEN } from './openOrgs';
+import { AGENTS_MAY_WORK, workingOrg } from './openOrgs';
 
 /** A decision answered in the record whose agent has not been told yet. */
 export interface AnsweredDecision {
@@ -200,9 +200,9 @@ export function supabaseWakeStore(admin: SupabaseClient): DecisionWakeStore {
         .from('decisions')
         .select(
           'id, agent_id, question, recommendation, options, recommended_option, answer, answer_option, answered_by, answered_by_name, answer_note, closed_at, to_do, origin:messages!origin_message(thread_id, reply_to, thread:threads!thread_id(owner:agents!agent_id(reports_to_agent))), ' +
-            openOrg('decisions'),
+            workingOrg('decisions'),
         )
-        .is(...ORG_IS_OPEN)
+        .is(...AGENTS_MAY_WORK)
         .not('answer', 'is', null)
         .not('written_back_at', 'is', null)
         .not('origin_message', 'is', null)
@@ -274,8 +274,8 @@ export function supabaseRunWakeStore(admin: SupabaseClient): RunWakeStore {
     async due(limit, orgId) {
       let q = admin
         .from('decisions')
-        .select(`id, agent_id, question, recommendation, options, recommended_option, answer, answer_option, answered_by, answered_by_name, answer_note, closed_at, to_do, ${openOrg('decisions')}`)
-        .is(...ORG_IS_OPEN)
+        .select(`id, agent_id, question, recommendation, options, recommended_option, answer, answer_option, answered_by, answered_by_name, answer_note, closed_at, to_do, ${workingOrg('decisions')}`)
+        .is(...AGENTS_MAY_WORK)
         .not('answer', 'is', null)
         .not('answered_by', 'is', null)
         .not('written_back_at', 'is', null)

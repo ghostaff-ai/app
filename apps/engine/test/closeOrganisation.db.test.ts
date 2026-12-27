@@ -148,9 +148,8 @@ describe.skipIf(!url || !key)('an organisation that is closing, on Postgres', ()
     expect([...WALKED, ...Object.keys(STARTS_NOTHING)].filter((s) => !steps.includes(s)), 'gone from the tick').toEqual([]);
   });
 
-  it('gives the tick nothing to do, nor whoever calls from outside', async () => {
-    const open = await busyOrg();
-    const closing = await busyOrg();
+  /** What each step of the tick would take now, by organisation, of these two. */
+  const walk = (open: { org: string }, other: { org: string }) => {
     const now = new Date();
     const day = 86_400_000;
     const takes: Record<string, () => Promise<string[]>> = {
@@ -172,17 +171,24 @@ describe.skipIf(!url || !key)('an organisation that is closing, on Postgres', ()
       bankConsents: async () => (await supabaseBankStore(admin).expiring(now.toISOString())).map((b) => b.orgId),
       records: async () => (await supabaseRecordStore(admin).orgsWithoutRecord()).map((o) => o.id),
       lessons: async () => {
-        await admin.from('answers').update({ answered_at: minutesAgo(60) }).in('org_id', [open.org, closing.org]);
-        return (await must(admin.rpc('queue_lesson_reviews', { only_orgs: [open.org, closing.org] })) as { org_id: string }[]).map((r) => r.org_id);
+        await admin.from('answers').update({ answered_at: minutesAgo(60) }).in('org_id', [open.org, other.org]);
+        return (await must(admin.rpc('queue_lesson_reviews', { only_orgs: [open.org, other.org] })) as { org_id: string }[]).map((r) => r.org_id);
       },
       episodeComments: async () => orgsOf('episode_comments', await supabaseEpisodeCommentStore(admin).overdue()),
-      readKeys: async () => (await Promise.all([open, closing].map(async (o) => (await supabaseAnswersStore(admin).keyByHash(keyHash(`gak_${o.org}`)))?.orgId))).filter((o): o is string => !!o),
+      readKeys: async () => (await Promise.all([open, other].map(async (o) => (await supabaseAnswersStore(admin).keyByHash(keyHash(`gak_${o.org}`)))?.orgId))).filter((o): o is string => !!o),
     };
     const orgsOf = async (table: string, ids: string[]) => {
-      const mine = await must(admin.from(table).select('id, org_id').in('org_id', [open.org, closing.org]));
+      const mine = await must(admin.from(table).select('id, org_id').in('org_id', [open.org, other.org]));
       return (mine as { id: string; org_id: string }[]).filter((r) => ids.includes(r.id)).map((r) => r.org_id);
     };
-    const ours = async (take: () => Promise<string[]>) => [...new Set(await take())].filter((o) => o === open.org || o === closing.org).sort();
+    const ours = async (take: () => Promise<string[]>) => [...new Set(await take())].filter((o) => o === open.org || o === other.org).sort();
+    return { takes, ours };
+  };
+
+  it('gives the tick nothing to do, nor whoever calls from outside', async () => {
+    const open = await busyOrg();
+    const closing = await busyOrg();
+    const { takes, ours } = walk(open, closing);
 
     // Both have something for every step, or finding nothing afterwards would prove nothing.
     for (const [name, take] of Object.entries(takes)) expect(await ours(take), `${name}, before`).toEqual([open.org, closing.org].sort());
@@ -200,6 +206,28 @@ describe.skipIf(!url || !key)('an organisation that is closing, on Postgres', ()
     const store = supabaseRecordStore(admin);
     expect(await ours(async () => (await store.orgsWithRecord()).map((o) => o.id))).toEqual([open.org]);
     expect(await store.orgsOfRecord('ghostaff', `records/${closing.org}`)).toEqual([]);
+  });
+
+  it('nor for a space where everybody took back their permission for the AI, but for what no AI sees', async () => {
+    const open = await busyOrg();
+    const stopped = await busyOrg();
+    // Somebody never asked is in the first; in the other there is only who took it back.
+    const [owner] = people;
+    const { data, error } = await admin.auth.admin.createUser({ email: `stays-${randomUUID()}@example.test`, email_confirm: true });
+    if (error) throw error;
+    people.push(data.user.id);
+    await must(admin.from('memberships').insert({ org_id: open.org, user_id: data.user.id, role: 'member', display_name: 'Bea' }));
+    const { takes, ours } = walk(open, stopped);
+    for (const [name, take] of Object.entries(takes)) expect(await ours(take), `${name}, before`).toEqual([open.org, stopped.org].sort());
+
+    await must(admin.from('ai_consents').insert({ user_id: owner, version: 0, withdrawn_at: new Date().toISOString() }));
+    try {
+      // Its bank's date, its record, its code's plans and what an outside system reads with its key: none goes to an AI.
+      const GOES_ON = ['bankConsents', 'records', 'codePlans', 'readKeys'];
+      for (const [name, take] of Object.entries(takes)) expect(await ours(take), name).toEqual(GOES_ON.includes(name) ? [open.org, stopped.org].sort() : [open.org]);
+    } finally {
+      await must(admin.from('ai_consents').delete().eq('user_id', owner));
+    }
   });
 
   it('lets nothing start while it is closing, whoever got there first', async () => {

@@ -12,7 +12,7 @@ import { avisosFromRows } from './ping';
 import { MAIN_AGENT_RUN, type RunnerAgent, type RunnerStore } from './runner';
 import type { SpareStore } from './spareCredit';
 import { type PhotoState, unreadable, widgetsNow } from './widgetCare';
-import { openOrg, ORG_IS_OPEN } from './openOrgs';
+import { AGENTS_MAY_WORK, openOrg, ORG_IS_OPEN, workingOrg } from './openOrgs';
 
 function check<T>(r: { data: T; error: unknown }): T {
   if (r.error) throw r.error;
@@ -303,7 +303,7 @@ export function supabaseRunnerStore(admin: SupabaseClient): RunnerStore {
     },
     async scheduledAgents() {
       const rows = check(
-        await admin.from('agents').select(`${RUNNER_AGENT}, ${openOrg('agents')}`).is(...ORG_IS_OPEN).or(ON_RUNNER).not('schedule', 'is', null).returns<RunnerAgentRow[]>(),
+        await admin.from('agents').select(`${RUNNER_AGENT}, ${workingOrg('agents')}`).is(...AGENTS_MAY_WORK).or(ON_RUNNER).not('schedule', 'is', null).returns<RunnerAgentRow[]>(),
       );
       return (rows ?? []).map(toRunnerAgent);
     },
@@ -477,7 +477,7 @@ export function cloudRunLauncher(auth: GoogleAuth): LaunchJob {
 export function supabaseSpareStore(admin: SupabaseClient): SpareStore {
   return {
     async fillingAgents() {
-      const rows = check(await admin.from('agents').select(`${RUNNER_AGENT}, ${openOrg('agents')}`).is(...ORG_IS_OPEN).or(ON_RUNNER).eq('fills_spare', true).returns<RunnerAgentRow[]>());
+      const rows = check(await admin.from('agents').select(`${RUNNER_AGENT}, ${workingOrg('agents')}`).is(...AGENTS_MAY_WORK).or(ON_RUNNER).eq('fills_spare', true).returns<RunnerAgentRow[]>());
       return (rows ?? []).map(toRunnerAgent);
     },
     async fillRunsSince(agentId, since) {

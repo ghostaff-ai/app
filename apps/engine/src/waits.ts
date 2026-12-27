@@ -8,7 +8,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { AGENT_SCHEDULE_TIMEZONE } from '@ghostaff/shared';
 import { type AgentTools, step, type ToolOutcome } from './tools';
-import { openOrg, ORG_IS_OPEN } from './openOrgs';
+import { AGENTS_MAY_WORK, workingOrg } from './openOrgs';
 
 /** The limits of a wait: not sooner than the tick can tell apart from now, not past a week, and a day's cap. */
 export const WAIT = {
@@ -72,8 +72,8 @@ export function supabaseWaitStore(admin: SupabaseClient): WaitStore {
     async due(now, limit) {
       const { data, error } = await admin
         .from('agents')
-        .select(`id, wake_at, wake_note, wake_repo, wake_run, ${openOrg('agents')}`)
-        .is(...ORG_IS_OPEN)
+        .select(`id, wake_at, wake_note, wake_repo, wake_run, ${workingOrg('agents')}`)
+        .is(...AGENTS_MAY_WORK)
         .not('wake_at', 'is', null)
         .lte('wake_at', now.toISOString())
         .order('wake_at', { ascending: true })
@@ -85,8 +85,8 @@ export function supabaseWaitStore(admin: SupabaseClient): WaitStore {
     async watched(now, limit) {
       const { data, error } = await admin
         .from('agents')
-        .select(`id, wake_at, wake_note, wake_repo, wake_run, ${openOrg('agents')}`)
-        .is(...ORG_IS_OPEN)
+        .select(`id, wake_at, wake_note, wake_repo, wake_run, ${workingOrg('agents')}`)
+        .is(...AGENTS_MAY_WORK)
         .not('wake_run', 'is', null)
         .gt('wake_at', now.toISOString())
         .order('wake_at', { ascending: true })

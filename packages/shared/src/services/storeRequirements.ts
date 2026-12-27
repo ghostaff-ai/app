@@ -2,7 +2,8 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { AI_CONSENT_VERSION, type ReportReason } from '../storeRequirements';
 
 // The permission before a person's data goes to an AI, and reporting an agent's message to Ghostaff
-// (docs/plans/ongoing/public-release.md). The rules are the database's (20261224950000_store_requirements.sql).
+// (docs/plans/ongoing/public-release.md). The rules are the database's (20261224950000_store_requirements.sql,
+// 20261227100000_withdraw_ai_consent.sql).
 
 /** A database from before `ai_consents`: PostgREST doesn't know the table. */
 const NO_SUCH_TABLE = 'PGRST205';
@@ -21,6 +22,12 @@ export async function hasAgreedToAi(client: SupabaseClient, userId: string): Pro
 /** Keeps that the signed-in person agreed. */
 export async function agreeToAi(client: SupabaseClient): Promise<void> {
   const { error } = await client.rpc('agree_to_ai', { agreed_version: AI_CONSENT_VERSION });
+  if (error) throw error;
+}
+
+/** The signed-in person takes that permission back: the database takes no more of their messages, from any device. */
+export async function withdrawAiConsent(client: SupabaseClient): Promise<void> {
+  const { error } = await client.rpc('withdraw_ai_consent');
   if (error) throw error;
 }
 

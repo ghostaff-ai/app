@@ -2,7 +2,7 @@ import { MAIN_AGENT_NAME } from '@ghostaff/shared';
 import { useState } from 'react';
 import { ScrollView } from 'react-native';
 import { Avatar } from '@/components/chat/Avatar';
-import { Bell, Camera, FileText, ImageSquare, InstagramLogo, LockSimple, SignOut, Trash, WhatsappLogo } from '@/components/icons';
+import { Bell, Camera, FileText, ImageSquare, InstagramLogo, LockSimple, SignOut, Sparkle, Trash, WhatsappLogo } from '@/components/icons';
 import { ListRow, ListSection, RowIcon, ScreenTitle } from '@/components/ui';
 import { useAuth } from '@/lib/auth/AuthContext';
 import { useAvatars } from '@/lib/avatars';
@@ -18,8 +18,8 @@ import { useTabStackScreenTop } from '@/lib/tabs';
 
 // «Tu cuenta», from the space's logo (empresa-sections.md, decision 3): what is
 // yours in every space rather than the company's. Your name, email and photo, your notifications, your
-// WhatsApp and Instagram linked to Ghostaff's (whatsapp-instagram-channels.md), the privacy
-// policy and the terms, signing out and, last, deleting it.
+// WhatsApp and Instagram linked to Ghostaff's (whatsapp-instagram-channels.md), your permission for the AI
+// (permiso-ia.tsx), the privacy policy and the terms, signing out and, last, deleting it.
 
 export default function Cuenta() {
   const top = useTabStackScreenTop();
@@ -110,6 +110,17 @@ export default function Cuenta() {
       {/* Ghostaff's WhatsApp number and Instagram account: what you forward there reaches Dirección. Each only when the engine has it. */}
       <ChannelSection channel="whatsapp" state={whatsapp} />
       <ChannelSection channel="instagram" state={instagram} />
+
+      <ListSection>
+        <ListRow
+          testID="open-ai-consent"
+          leading={<RowIcon icon={Sparkle} />}
+          title="Tus datos y la IA"
+          subtitle="Qué se manda, a quién y cómo retirar tu permiso"
+          chevron
+          href="/empresa/permiso-ia"
+        />
+      </ListSection>
 
       {LEGAL ? (
         <ListSection>

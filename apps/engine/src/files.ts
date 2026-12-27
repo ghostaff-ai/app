@@ -182,6 +182,10 @@ async function storeNew(deps: FileDeps, store: FileStore, userId: string, orgId:
   return message;
 }
 
+/** The database's refusal of a person's message, once they took back their permission for the AI (20261227100000_withdraw_ai_consent.sql), as one; any other error as it was. */
+export const refusedMessage = (error: { code?: string }): unknown =>
+  error.code === '42501' ? new Refusal(403, 'ai_consent_withdrawn', 'they took back their permission for the AI') : error;
+
 /** The agent, when the person may talk to it; a 404 when they can't see it, a 403 when they may only read. */
 export async function talkableAgent(deps: FileDeps, userId: string, agentId: unknown): Promise<ChatAgent> {
   if (!isUuid(agentId)) throw new Refusal(400, 'bad_request', 'agent must be a uuid');
@@ -220,7 +224,7 @@ export function supabaseFileStore(admin: SupabaseClient): FileStore {
         .insert({ id: m.id, thread_id: m.threadId, org_id: m.orgId, author_kind: 'person', author_user: m.userId, author_name: (member?.display_name as string | undefined) ?? '', passed_on: m.passedOn, parts: m.parts })
         .select(MESSAGE_COLUMNS)
         .single();
-      if (error) throw error;
+      if (error) throw refusedMessage(error);
       return messageFromRow(data);
     },
     async quotePart(messageId, threadId) {
