@@ -8,7 +8,7 @@ import { usePalette } from '@/lib/theme';
 
 /**
  * An agent's answer as General shows it (docs/plans/ongoing/general-chat.md, decision 8): its ghost and a line or two,
- * without a bubble, so it doesn't take over the people's talk. A tap goes to the whole answer in the agent's chat,
+ * on a pill rather than a bubble, so it doesn't take over the people's talk. A tap goes to the whole answer in the agent's chat,
  * where its decisions are; someone who can't see the agent only reads the line.
  */
 export function ShortAnswer({ message, look, canOpen }: { message: ChatMessage; look?: GhostLook; canOpen: boolean }) {
@@ -26,7 +26,7 @@ export function ShortAnswer({ message, look, canOpen }: { message: ChatMessage; 
       accessibilityRole={open ? 'button' : undefined}
       accessibilityLabel={`${message.authorName}: ${needs ? 'Te necesita. ' : ''}${text}`}
       accessibilityHint={open ? `Abre la respuesta entera en el chat de ${message.authorName}` : undefined}
-      className="mt-2 min-h-11 flex-row items-center self-start px-3 active:opacity-60"
+      className="ml-2 mt-2 min-h-11 flex-row items-center self-start rounded-2xl bg-chip py-1.5 pl-1 pr-3 active:opacity-60"
       style={{ maxWidth: '88%' }}
     >
       <View style={{ width: 30 }}>

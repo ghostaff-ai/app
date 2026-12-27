@@ -465,9 +465,11 @@ function EmojiMessage({
       {mine ? null : <View style={{ width: 30 }}>{tail ? avatar : null}</View>}
       <View className={mine ? 'items-end' : 'ml-1 items-start'} style={{ maxWidth: '78%' }}>
         {name && tail ? (
-          <Text className="mb-0.5 text-footnote font-semibold" style={{ color: nameColour }} numberOfLines={1}>
-            {name}
-          </Text>
+          <View className="mb-0.5 rounded-[9px] bg-chip px-[7px] py-[2px]">
+            <Text className="text-footnote font-semibold" style={{ color: nameColour }} numberOfLines={1}>
+              {name}
+            </Text>
+          </View>
         ) : null}
         <Pressable
           testID="emoji-message"

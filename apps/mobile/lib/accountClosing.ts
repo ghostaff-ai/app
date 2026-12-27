@@ -4,6 +4,7 @@ import { forgetDrafts } from './drafts';
 import { forgetQueue } from './sendQueue';
 import { supabase } from './supabase';
 import { forgetUnsentNotes } from './unsentNotes';
+import { forgetWallpapers } from './wallpaperStore';
 
 // The signed-in person's account on its way out (docs/plans/ongoing/leave-and-export.md): the day it is
 // deleted, which the way in reads ((app)/_layout.tsx) and the two screens change.
@@ -32,7 +33,7 @@ export async function closeAccount(userId: string): Promise<string> {
     return already;
   });
   // It is done: what fails to be forgotten here must not look like a refusal.
-  await Promise.all([clearCache(), forgetDrafts(userId), forgetUnsentNotes(userId), forgetQueue(userId)]).catch(() => undefined);
+  await Promise.all([clearCache(), forgetDrafts(userId), forgetUnsentNotes(userId), forgetQueue(userId), forgetWallpapers(userId)]).catch(() => undefined);
   if (still()) writeCache(KEY, day);
   return day;
 }

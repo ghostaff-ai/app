@@ -18,7 +18,7 @@ queue (`apps/mobile/lib/sendQueue.ts`):
   the next.
 - **Once.** The phone makes the message's id. `send_message` (words) and the engine (`?id=`, files and notes) store one
   message per id and answer with it again; `sender` says whose it is, so a queue never goes as another account.
-- **Kept.** Each is a record on the device with its bytes beside it (`queueFiles.ts`): a file on the phone, IndexedDB on
+- **Kept.** Each is a record on the device with its bytes beside it (`deviceFiles.ts`): a file on the phone, IndexedDB on
   the web, so a reload loses nothing. Where that fails (no space, a private window) the message says that closing loses
   it, and the browser asks before closing.
 - **Passwords.** One typed for the password box never reaches the queue; it refuses app passwords from anywhere else.

@@ -69,6 +69,7 @@ export { MapTrifoldIcon as MapTrifold } from 'phosphor-react-native/src/icons/Ma
 export { MicrophoneIcon as Microphone } from 'phosphor-react-native/src/icons/Microphone';
 export { MinusIcon as Minus } from 'phosphor-react-native/src/icons/Minus';
 export { NewspaperIcon as Newspaper } from 'phosphor-react-native/src/icons/Newspaper';
+export { PaintBrushIcon as PaintBrush } from 'phosphor-react-native/src/icons/PaintBrush';
 export { PaperclipIcon as Paperclip } from 'phosphor-react-native/src/icons/Paperclip';
 export { PaperPlaneRightIcon as PaperPlaneRight } from 'phosphor-react-native/src/icons/PaperPlaneRight';
 export { PauseIcon as Pause } from 'phosphor-react-native/src/icons/Pause';

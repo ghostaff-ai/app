@@ -2,7 +2,7 @@ import { MAIN_AGENT_NAME } from '@ghostaff/shared';
 import { useState } from 'react';
 import { ScrollView } from 'react-native';
 import { Avatar } from '@/components/chat/Avatar';
-import { Bell, Camera, FileText, ImageSquare, InstagramLogo, LockSimple, SignOut, Trash, WhatsappLogo } from '@/components/icons';
+import { Bell, Camera, FileText, ImageSquare, InstagramLogo, LockSimple, PaintBrush, SignOut, Trash, WhatsappLogo } from '@/components/icons';
 import { ListRow, ListSection, RowIcon, ScreenTitle } from '@/components/ui';
 import { useAuth } from '@/lib/auth/AuthContext';
 import { useAvatars } from '@/lib/avatars';
@@ -15,10 +15,12 @@ import { openLink } from '@/lib/openLink';
 import { useActiveOrg } from '@/lib/org/ActiveOrgContext';
 import { useProfile } from '@/lib/profile/ProfileContext';
 import { useTabStackScreenTop } from '@/lib/tabs';
+import { wallpaperName } from '@/lib/wallpapers';
+import { useWallpaper } from '@/lib/wallpaperStore';
 
 // «Tu cuenta», from the space's logo (empresa-sections.md, decision 3): what is
-// yours in every space rather than the company's. Your name, email and photo, your notifications, your
-// WhatsApp and Instagram linked to Ghostaff's (whatsapp-instagram-channels.md), the privacy
+// yours in every space rather than the company's. Your name, email and photo, your notifications, your chats'
+// background, your WhatsApp and Instagram linked to Ghostaff's (whatsapp-instagram-channels.md), the privacy
 // policy and the terms, signing out and, last, deleting it.
 
 export default function Cuenta() {
@@ -29,6 +31,7 @@ export default function Cuenta() {
   const { profile, reload: reloadProfile } = useProfile();
   const avatars = useAvatars();
   const engine = useEngine();
+  const { wallpaper } = useWallpaper();
   const whatsapp = useChannel('whatsapp');
   const instagram = useChannel('instagram');
   const [photoBusy, setPhotoBusy] = useState(false);
@@ -105,6 +108,7 @@ export default function Cuenta() {
           chevron
           href="/empresa/notificaciones"
         />
+        <ListRow testID="open-wallpaper" leading={<RowIcon icon={PaintBrush} />} title="Fondo de los chats" subtitle={wallpaperName(wallpaper)} chevron href="/fondo" />
       </ListSection>
 
       {/* Ghostaff's WhatsApp number and Instagram account: what you forward there reaches Dirección. Each only when the engine has it. */}

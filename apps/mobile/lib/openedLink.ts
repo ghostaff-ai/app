@@ -14,7 +14,7 @@ const RANK: Record<Stage, number> = { out: 0, loading: 0, closing: 0, unnamed: 1
 /** The screens a link opens, by the first part of their path. Any other address is not followed (openedLink.test.ts holds this to app/(app)). */
 const SCREENS = new Set([
   'a-su-cargo', 'acceso', 'agente', 'archivos', 'autonomia', 'bandeja', 'borrar-cuenta', 'cerebro', 'chat', 'conversacion',
-  'decision', 'decisiones', 'empresa', 'general', 'guia', 'herramientas', 'horario', 'importar-chat', 'info', 'invitar',
+  'decision', 'decisiones', 'empresa', 'fondo', 'general', 'guia', 'herramientas', 'horario', 'importar-chat', 'info', 'invitar',
   'memoria', 'navegador', 'nuevo-agente', 'organizaciones', 'persona', 'personas', 'plan', 'programa', 'responsable',
   'tarea-programada', 'tareas-programadas', 'unirme',
 ]);
@@ -23,7 +23,7 @@ const SCREENS = new Set([
 const OPENS_AT: Record<string, Stage> = { 'borrar-cuenta': 'unnamed', unirme: 'named' };
 
 /** What a screen reads from its address. The rest is dropped: a sign-in's code or a token is never kept. */
-const PARAMS = new Set(['agent', 'comentario', 'draft', 'episodio', 'hito', 'id', 'm', 'name', 'seccion', 'thread', 'ver']);
+const PARAMS = new Set(['agent', 'chat', 'comentario', 'draft', 'episodio', 'hito', 'id', 'm', 'name', 'seccion', 'thread', 'ver']);
 
 const MAX_LENGTH = 1000;
 /** Longer than a sign-in and the first steps take; after it, the person has moved on. */

@@ -16,6 +16,7 @@ beforeEach(async () => {
   await cacheWritten();
   await AsyncStorage.setItem('ghostaff.draft.u1:o1:chat', 'a medias');
   await AsyncStorage.setItem('ghostaff.draft.u2:o1:chat', 'de otra persona');
+  await AsyncStorage.setItem('ghostaff.wallpaper.u1:all', JSON.stringify({ drawing: 'ondas', colour: 'azul' }));
 });
 
 it('forgets on this device what was theirs, only theirs, and keeps the day', async () => {
@@ -24,6 +25,7 @@ it('forgets on this device what was theirs, only theirs, and keeps the day', asy
   expect(peekCache('members:o1')).toBeUndefined();
   expect(peekCache('accountClosing')).toBe('2027-01-22T10:00:00Z');
   expect(await AsyncStorage.getItem('ghostaff.draft.u1:o1:chat')).toBeNull();
+  expect(await AsyncStorage.getItem('ghostaff.wallpaper.u1:all')).toBeNull();
   expect(await AsyncStorage.getItem('ghostaff.draft.u2:o1:chat')).toBe('de otra persona');
 });
 

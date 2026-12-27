@@ -29,12 +29,6 @@ export type Palette = {
   onWaiting: string;
   /** A date that has passed on what isn't done (Plan's «vencida»): text and its clock, never a fill. */
   late: string;
-  /** The chat's background, behind the messages: the middle of its gradient. */
-  chat: string;
-  /** The top of the chat's background, its deepest. */
-  chatTop: string;
-  /** The bottom of the chat's background, where the last messages are. */
-  chatBottom: string;
   /** Your own message bubble. */
   mine: string;
   /** Secondary text inside your bubble. */
@@ -51,7 +45,7 @@ export type Palette = {
   onChatAccent: string;
   /** Read receipts. */
   read: string;
-  /** Floating pills: the day label, the unread divider. */
+  /** Under every word written straight on a chat's wallpaper: nearly solid, so it reads over any photo. */
   chip: string;
 };
 
@@ -73,9 +67,6 @@ export const LIGHT: Palette = {
   waitingText: '#B44503',
   onWaiting: '#16151E',
   late: '#B3261E',
-  chat: '#F0EEF8',
-  chatTop: '#E8E5F4',
-  chatBottom: '#F7F6FB',
   mine: '#E4DFFB',
   mineMuted: '#5D5581',
   mineSunk: '#D6CFF6',
@@ -84,7 +75,7 @@ export const LIGHT: Palette = {
   chatAccentText: '#4B3FC7',
   onChatAccent: '#FFFFFF',
   read: '#3D7BF0',
-  chip: 'rgba(255,255,255,0.78)',
+  chip: 'rgba(255,255,255,0.92)',
 };
 
 export const DARK: Palette = {
@@ -105,9 +96,6 @@ export const DARK: Palette = {
   waitingText: '#FF8A4C',
   onWaiting: '#16151E',
   late: '#FF7B6E',
-  chat: '#12121D',
-  chatTop: '#1B1830',
-  chatBottom: '#0C0D13',
   mine: '#352F63',
   mineMuted: '#A9A3D6',
   mineSunk: '#2A2550',
@@ -116,7 +104,7 @@ export const DARK: Palette = {
   chatAccentText: '#9992FF',
   onChatAccent: '#16151E',
   read: '#6AA8FF',
-  chip: 'rgba(28,30,41,0.85)',
+  chip: 'rgba(28,30,41,0.96)',
 };
 
 export type Scheme = 'light' | 'dark';
