@@ -51,6 +51,7 @@ logged() { grep -q -- "$1" "$fakes/log"; }
 
 # An existing service, a ready revision: deployed without traffic under its tag, checked there, then promoted.
 if deploy 1 '*'; then
+  logged "run deploy engine .*WORDS_EXPIRE_AGENTS=7cefe08a-" || fail "existing: the engine is not told whose words expire"
   logged "run deploy engine .*--no-traffic --tag $tag" || fail "existing: not deployed with --no-traffic --tag $tag"
   logged "curl https://$tag---engine-1.europe-west1.run.app/ready" || fail "existing: the tagged revision's /ready not checked"
   logged "run services update-traffic engine .*--to-latest --remove-tags $tag" || fail "existing: traffic not moved"

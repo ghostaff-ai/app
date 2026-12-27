@@ -79,6 +79,7 @@ import { supabaseTranscriptStore, sweepTranscripts } from './transcripts';
 import { drainSoon, pushFromEnv, pushTick, supabaseNoticeOutbox, supabaseOutboxStore } from './notify';
 import { startRoutines, supabaseRoutineStore } from './routines';
 import { supabaseAutonomyStore } from './autonomy';
+import { expireWords, wordsExpireAgents } from './wordsExpire';
 import { supabaseMandateStore } from './workProposals';
 import { holdQuestions } from './questionsADay';
 import { supabaseInterviewStore } from './interview';
@@ -618,6 +619,8 @@ const cron = {
       // After the runs that died are closed: their emulators, and any other machine nobody uses (emulators.ts).
       emulatorsSwept: { run: async () => (emulators ? sweepEmulators(emulators) : 0), fallback: 0 },
       transcriptsSwept: { run: () => sweepTranscripts(runner), fallback: 0 },
+      // The chats and runs of the agents whose words are kept 90 days (wordsExpire.ts); off without WORDS_EXPIRE_AGENTS.
+      wordsExpired: { run: async () => expireWords(admin, wordsExpireAgents(process.env.WORDS_EXPIRE_AGENTS)), fallback: 0 },
       guidedSecretsSwept: { run: () => sweepGuidedSecrets(guidedSecretOrphans, vault), fallback: 0 },
       // Before the timetable: a paused run holds its agent, and carries on before anything new starts.
       resumed: { run: () => resumeDue(chatDeps, jobs), fallback: 0 },

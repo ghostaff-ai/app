@@ -24,6 +24,9 @@ expect beta DEPLOY_BRANCH develop
 # Lessons and our harness's trial are on beta only (learning-from-finished-work.md, own-harness.md).
 expect beta LESSON_REVIEWS "ghostaff ordago"
 expect prod LESSON_REVIEWS ""
+# Órdago promises its players the 90 days (wordsExpire.ts): Comunidad stays on the list.
+expect beta WORDS_EXPIRE_AGENTS 7cefe08a-87fb-4484-9dde-fa6e2a45b2d8
+expect prod WORDS_EXPIRE_AGENTS ""
 # ghostaff.ai's leads reach the founders' space, which is on beta (leads.ts).
 expect beta LEADS_ORG ghostaff
 expect beta REPORTS_ORG ghostaff
