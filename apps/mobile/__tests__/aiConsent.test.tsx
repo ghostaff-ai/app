@@ -2,7 +2,7 @@ import type { Connection } from '@ghostaff/shared';
 import { act, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react-native';
 import AiData from '@/app/(app)/datos-ia';
 import { AppState } from 'react-native';
-import { CONSENT_WAIT_MS, FIRST_RETRY_MS, useAiConsent, whoGetsIt } from '@/lib/aiConsent';
+import { CONSENT_WAIT_MS, FIRST_RETRY_MS, takeBack, useAiConsent, whoGetsIt } from '@/lib/aiConsent';
 import { cacheWritten, clearCache, setCacheOwner } from '@/lib/cache';
 
 // The permission before a person's data goes to an AI (docs/plans/ongoing/public-release.md, item 1).
@@ -12,7 +12,8 @@ jest.mock('@/components/ghost/GhostViewer', () => ({ GhostViewer: () => null }))
 jest.mock('@/lib/supabase', () => ({ supabase: {} }));
 const mockHas = jest.fn();
 const mockAgree = jest.fn();
-jest.mock('@ghostaff/shared/services', () => ({ hasAgreedToAi: (...a: unknown[]) => mockHas(...a), agreeToAi: (...a: unknown[]) => mockAgree(...a) }));
+const mockWithdraw = jest.fn();
+jest.mock('@ghostaff/shared/services', () => ({ hasAgreedToAi: (...a: unknown[]) => mockHas(...a), agreeToAi: (...a: unknown[]) => mockAgree(...a), withdrawAiConsent: (...a: unknown[]) => mockWithdraw(...a) }));
 const mockSignOut = jest.fn();
 jest.mock('@/lib/auth/AuthContext', () => ({ useAuth: () => ({ session: { user: { id: 'ana' } }, signOut: mockSignOut }) }));
 jest.mock('@/lib/org/ActiveOrgContext', () => ({ useActiveOrg: () => ({ active: { id: 'org-1', name: 'Panadería' } }) }));
@@ -26,6 +27,7 @@ beforeEach(async () => {
   setCacheOwner('ana');
   mockHas.mockReset().mockResolvedValue(false);
   mockAgree.mockReset().mockResolvedValue(undefined);
+  mockWithdraw.mockReset().mockResolvedValue(undefined);
   mockConnections = { items: [ai('claude')], loaded: true };
 });
 
@@ -81,6 +83,40 @@ describe('whether they agreed', () => {
     mockHas.mockRejectedValue(new Error('Network request failed'));
     const { result } = await renderHook(() => useAiConsent('ana'));
     await waitFor(() => expect(result.current).toMatchObject({ agreed: true, known: true, error: null }));
+  });
+
+  it('is no as soon as they take it back, and a read from before doesn’t say yes again', async () => {
+    mockHas.mockResolvedValue(true);
+    const { result } = await renderHook(() => useAiConsent('ana'));
+    await waitFor(() => expect(result.current.agreed).toBe(true));
+    let answer!: (agreed: boolean) => void;
+    mockHas.mockReturnValue(new Promise((r) => (answer = r)));
+    await act(async () => {
+      void result.current.reload();
+      const taken = takeBack('ana');
+      answer(true);
+      await taken;
+    });
+    expect(result.current).toMatchObject({ agreed: false, known: true });
+  });
+
+  it('stays yes when taking it back failed', async () => {
+    mockHas.mockResolvedValue(true);
+    mockWithdraw.mockRejectedValue(new Error('Network request failed'));
+    const { result } = await renderHook(() => useAiConsent('ana'));
+    await waitFor(() => expect(result.current.agreed).toBe(true));
+    await act(async () => expect(takeBack('ana')).rejects.toThrow());
+    expect(result.current.agreed).toBe(true);
+  });
+
+  it('is read again on coming back to the app: it may have been taken back on another device', async () => {
+    const listen = jest.spyOn(AppState, 'addEventListener');
+    mockHas.mockResolvedValue(true);
+    const { result } = await renderHook(() => useAiConsent('ana'));
+    await waitFor(() => expect(result.current.agreed).toBe(true));
+    mockHas.mockResolvedValue(false);
+    await act(async () => listen.mock.calls.filter(([e]) => e === 'change').forEach(([, back]) => back('active')));
+    expect(result.current).toMatchObject({ agreed: false, known: true });
   });
 
   it('is not guessed when it can’t be read and nothing was kept', async () => {

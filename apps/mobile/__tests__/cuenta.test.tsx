@@ -58,6 +58,15 @@ describe('your notifications', () => {
   });
 });
 
+describe('your permission for the AI', () => {
+  it('opens «Tus datos y la IA»', async () => {
+    mockActive = { id: 'o1', slug: 'o', name: 'Panadería', kind: 'company', role: 'member', displayName: 'Ana' };
+    await render(<Cuenta />);
+    fireEvent.press(screen.getByText('Tus datos y la IA'));
+    expect(jest.requireMock('expo-router').router.push).toHaveBeenCalledWith('/empresa/permiso-ia');
+  });
+});
+
 describe('your WhatsApp', () => {
   const space: Space = { id: 'p1', slug: 'personal', name: 'Personal', kind: 'personal', role: 'owner', displayName: 'Ana' };
 

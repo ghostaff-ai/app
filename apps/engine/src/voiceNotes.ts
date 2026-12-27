@@ -20,9 +20,10 @@ import { messageFromRow } from '@ghostaff/shared/services';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { type ChatDeps, replyInThread } from './chat';
 import { Refusal } from './connections';
+import { refusedMessage } from './files';
 import { log } from './log';
 import { audioType, type NoteLimiter, readAudio, type Transcriber } from './transcribe';
-import { openOrg, ORG_IS_OPEN } from './openOrgs';
+import { AGENTS_MAY_WORK, workingOrg } from './openOrgs';
 
 export const BUCKET = 'voice-notes';
 
@@ -354,7 +355,7 @@ export function supabaseVoiceNoteStore(admin: SupabaseClient): VoiceNoteStore {
         })
         .select(MESSAGE_COLUMNS)
         .single();
-      if (error) throw error;
+      if (error) throw refusedMessage(error);
       return messageFromRow(data);
     },
     async message(id) {
@@ -387,8 +388,8 @@ export function supabaseVoiceNoteStore(admin: SupabaseClient): VoiceNoteStore {
     async leftBehind(since, until, limit) {
       const { data, error } = await admin
         .from('messages')
-        .select(`id, author_user, ${openOrg('messages')}`)
-        .is(...ORG_IS_OPEN)
+        .select(`id, author_user, ${workingOrg('messages')}`)
+        .is(...AGENTS_MAY_WORK)
         .eq('author_kind', 'person')
         .not('author_user', 'is', null)
         // An imported note is its importer's to retry; one from WhatsApp or Instagram is its channel's (channels/inbox.ts).
