@@ -1,7 +1,9 @@
 import type { AgentPhoto, Block } from '@ghostaff/shared';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { EngineError } from '@ghostaff/shared/services';
+import { useState } from 'react';
 import { Widgets } from '@/components/photo/Widgets';
+import { finger } from '@/test/touches';
 
 const mockMove = jest.fn(async (..._: unknown[]) => {});
 const mockChange = jest.fn(async (..._: unknown[]) => {});
@@ -182,5 +184,63 @@ describe('an agent’s widgets', () => {
   it('pinned ones come first, with the title people gave them', async () => {
     await draw({ photo: photo({ blocks: [figure('Saldo'), figure('Caja')], settings: { order: [], widgets: [{ title: 'Caja', kind: 'figure', pinned: true, name: 'Lo de caja' }] } }) });
     expect(screen.getAllByTestId('widget').map((w) => w.props.accessibilityLabel)).toEqual(['Lo de caja', 'Saldo']);
+  });
+
+  describe('several moved before the first is saved', () => {
+    const at = (order: string) => photo({ blocks: ['A', 'B', 'C', 'D'].map(figure), settings: { order: [...order].map((title) => ({ title, kind: 'figure' as const })), widgets: [] } });
+    const shown = () => screen.getAllByTestId('widget').map((w) => w.props.accessibilityLabel).join('');
+    const sent = () => mockChange.mock.calls.map((c) => (c[2] as { order: Array<{ title: string }> }).order.map((r) => r.title).join(''));
+    /** 352 wide, two columns: the next small one starts 182 further. */
+    const drag = async (index: number, x: number, y: number) => {
+      const grid = screen.getByTestId('widget-grid');
+      await act(async () => {
+        grid.props.onStartShouldSetResponderCapture({ nativeEvent: { touches: [{}] }, touchHistory: { numberActiveTouches: 1, touchBank: [], mostRecentTimeStamp: 0, indexOfSingleActiveTouch: 0 } });
+        screen.getAllByTestId('widget-slot')[index]!.props.onStartShouldSetResponderCapture();
+      });
+      const f = await finger(grid);
+      await f.to(x, y);
+      await f.up();
+    };
+    let saves: Array<{ ok: () => void; refuse: (e: Error) => void }>;
+    beforeEach(async () => {
+      saves = [];
+      mockChange.mockImplementation(() => new Promise<void>((ok, refuse) => saves.push({ ok, refuse })));
+      // The photo read again has what was saved so far.
+      const Page = () => {
+        const [order, setOrder] = useState('ABCD');
+        const read = async () => setOrder(sent().at(-1)!);
+        return <Widgets photo={at(order)} agentId="a" agentName="Cuentas" canEdit asks={[]} onAsk={onAsk} onAnswer={onAnswer} answering={false} answerError={null} onChanged={read} />;
+      };
+      await render(<Page />);
+      await fireEvent.press(screen.getByTestId('widgets-edit'));
+      await act(async () => screen.getByTestId('widget-grid').props.onLayout({ nativeEvent: { layout: { x: 0, y: 0, width: 352, height: 352 } } }));
+    });
+    afterEach(() => void mockChange.mockImplementation(async () => {}));
+
+    it('keeps every move, and writes them one after another', async () => {
+      await drag(0, 182, 182);
+      await drag(0, 182, 0);
+      expect(shown()).toBe('CBDA');
+      expect(sent()).toEqual(['BCDA']);
+      await act(async () => saves[0]!.ok());
+      expect(shown()).toBe('CBDA');
+      await drag(2, 182, 0);
+      expect(shown()).toBe('CBAD');
+      await act(async () => saves[1]!.ok());
+      await act(async () => saves[2]!.ok());
+      expect(sent()).toEqual(['BCDA', 'CBDA', 'CBAD']);
+      expect(shown()).toBe('CBAD');
+    });
+
+    it('one refused says why and doesn’t undo the next', async () => {
+      await drag(0, 182, 182);
+      await drag(0, 182, 0);
+      await act(async () => saves[0]!.refuse(new EngineError('photo_changed', 409, 'El registro ha cambiado')));
+      expect(screen.getByText('El registro ha cambiado')).toBeOnTheScreen();
+      expect(shown()).toBe('CBDA');
+      await act(async () => saves[1]!.ok());
+      expect(sent()).toEqual(['BCDA', 'CBDA']);
+      expect(shown()).toBe('CBDA');
+    });
   });
 });

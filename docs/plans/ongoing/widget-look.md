@@ -2,7 +2,7 @@
 
 **Priority:** medium — Jaime finds the widgets flat and ugly, and with many of them can't find what matters
 **Gate:** none
-**Next:** try the drag in edit mode on a phone; once the agents have filled their `aspecto` and the team has used it, move this plan to done.
+**Next:** once the agents have filled their `aspecto` and the team has used it, move this plan to done.
 
 Jaime, 2026-12-19: «necesito que los widget tengan más profundidad, cópiate de los widget de iOS y hazlo más molones, más editables, más movibles… tienen que tener más estilo y ser más guapos». Asked what fails today: «me parecen planos y feos, me cuesta encontrar lo importante con tantos, me gustaría poder cambiar de gráficos sabiendo los datos y de colores y de títulos». It builds on [agent-photo.md](agent-photo.md): the blocks, the file, the proposal and PR 5's «Widgets» side stay as they are.
 
@@ -102,7 +102,7 @@ The app keeps orange for «te espera», green for earned autonomy and red for er
 
 ## How it is edited
 
-- **«Editar»** on the widgets' header (and «Editar widgets» on a held widget) starts edit mode, as iOS's: the widgets wobble, a drag reorders them, «–» archives. «Listo» ends it and saves the order once.
+- **«Editar»** on the widgets' header (and «Editar widgets» on a held widget) starts edit mode, as iOS's: the widgets wobble, a drag reorders them, «–» archives. The drag starts at once, with no hold first (Jaime, 2026-12-25: with the hold it seemed not to work), and the others make room as it goes; a finger on a widget no longer scrolls the page, which scrolls from beside them and by itself when one is carried to its edge. Each drop saves the order; «Listo» ends it.
 - **A tap on a widget in edit mode** opens its sheet: a live preview, then Título, Estilo (three swatches showing the widget itself), Color, Gráfico, Tamaño, Fijar, and «Restablecer». At the top, «Pedir a <agente>…» opens today's change in words. Closing the sheet saves once.
 - **A tap outside edit mode opens the widget whole** (my recommendation, as on iOS): a tile shows what fits its size (a list its first items, a table its first rows, a series its last stretch), and the tap opens a sheet with all of its data, drawn as today's full card, with «Editar widget» at its foot. Nothing a person sees today is lost.
 - **Outside edit mode** a held widget keeps today's menu (Pedir un cambio, Archivar), with «Editar widget» added.
@@ -154,4 +154,4 @@ Two deliveries, both landed with `pnpm pr:land`: PR 1 (shared, engine, database)
 - [x] `components/photo/widget/`: `WidgetTile` (the style frame: Claro, Tinte, Color with its gradient and glow), the compact charts (`Ring`, `Progress`, `Area`, `Horizontal`, `Heatmap`, a figure, a sparkline), and `WidgetGrid` (two columns; small 1×1, medium 2×1, large 2×2).
 - [x] `Widgets.tsx`: the grid instead of the list; a tap opens `WidgetDetail` (the block whole, as today's card, with «Editar widget»); «Editar» on the header: wobble, drag to reorder, «–» to archive, «Listo» saves the order once; `WidgetEditSheet` (preview, Título, Estilo, Color, Gráfico, Tamaño, Fijar, Restablecer, «Pedir a <agente>…»), saved on close, shown at once and put back with why on a failure; the held menu gains «Editar widget». Jest.
 - [x] Equipo's card (`lib/team/card.ts`) and «Cómo va cada área» take the first goal of `arrangeWidgets`, with its `name`.
-- [x] Tried on the web, light and dark, phone and wide (four columns), every kind and style, edit mode and the edit sheet. Not yet on the simulator: the drag in edit mode (PanResponder) wants a try on a phone.
+- [x] Tried on the web, light and dark, phone and wide (four columns), every kind and style, edit mode and the edit sheet. The drag, on the iOS simulator too (2026-12-25), with React Native's own responder.

@@ -1,22 +1,30 @@
 import type { Widget } from '@ghostaff/shared';
-import { type ComponentRef, useEffect, useMemo, useRef, useState } from 'react';
-import { Animated, LayoutAnimation, useWindowDimensions, type LayoutChangeEvent, PanResponder, Platform, Pressable, Text, View } from 'react-native';
+import { type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { Animated, type LayoutChangeEvent, PanResponder, Platform, Pressable, Text, useWindowDimensions, View } from 'react-native';
 import { Icon, Minus } from '@/components/icons';
-import { cellRect, columnsFor, moved, packWidgets, rectAt } from '@/components/photo/widget/grid';
+import { cellRect, columnsFor, edgeSpeed, landing, moved, packWidgets } from '@/components/photo/widget/grid';
+import type { PageScroll } from '@/components/photo/widget/pageScroll';
 import { WidgetTile } from '@/components/photo/widget/WidgetTile';
-import { tap } from '@/lib/haptics';
+import { selection, tap } from '@/lib/haptics';
 import { useReducedMotion } from '@/lib/motion';
 
 // The widgets on their grid (widget-look.md): a tap opens one whole, held it offers what to do with it. In edit mode
-// they wobble as iOS's do: a tap edits one, «–» puts it away, and one held a moment follows the finger to its new
-// place. Until then a swipe still scrolls the page; while one is carried the page holds still (`onDragging`).
+// they wobble as iOS's do: a tap edits one, «–» puts it away, and one dragged follows the finger at once while the
+// others make room. A finger on a widget is the widget's from the start, so the page holds still under it
+// (`onDragging`); one beside them still scrolls the page, which also moves by itself under a widget at its edge.
 
 const GAP = 12;
-/** How long a finger rests on a wobbling widget before it is picked up, and how far it may move meanwhile. */
-const PICK_MS = 220;
+/** How far a finger moves before it is a drag and not a tap. */
 const SLOP = 8;
+const native = Platform.OS !== 'web';
+/** On the web the browser would scroll, or select the words, before the drag is ours. */
+const HELD = native ? null : ({ touchAction: 'none', userSelect: 'none', cursor: 'grab' } as object);
 
-function Wobble({ on, phase, children }: { on: boolean; phase: number; children: React.ReactNode }) {
+const keyOf = (w: Widget) => `${w.ref.kind}:${w.ref.title}`;
+
+type Rect = ReturnType<typeof cellRect>;
+
+function Wobble({ on, phase, children }: { on: boolean; phase: number; children: ReactNode }) {
   const turn = useRef(new Animated.Value(0)).current;
   const still = useReducedMotion();
   useEffect(() => {
@@ -24,7 +32,6 @@ function Wobble({ on, phase, children }: { on: boolean; phase: number; children:
       turn.setValue(0);
       return;
     }
-    const native = Platform.OS !== 'web';
     const loop = Animated.loop(
       Animated.sequence([
         Animated.timing(turn, { toValue: 1, duration: 130, delay: phase, useNativeDriver: native }),
@@ -39,6 +46,34 @@ function Wobble({ on, phase, children }: { on: boolean; phase: number; children:
   return <Animated.View style={{ transform: [{ rotate }] }}>{children}</Animated.View>;
 }
 
+/** A widget's place in edit mode: it goes to its new one when the others make room, unless the finger has it. */
+function Slot({ rect, at, carried, busy, onTouch, children }: { rect: Rect; at: Animated.ValueXY; carried: boolean; busy: boolean; onTouch: () => void; children: ReactNode }) {
+  const still = useReducedMotion();
+  const { left: x, top: y } = rect;
+  useLayoutEffect(() => {
+    if (carried) return;
+    if (still) {
+      at.setValue({ x, y });
+      return;
+    }
+    const go = Animated.spring(at, { toValue: { x, y }, speed: 20, bounciness: 4, useNativeDriver: native });
+    go.start();
+    return () => go.stop();
+  }, [at, x, y, carried, still]);
+  return (
+    <Animated.View
+      testID="widget-slot"
+      onStartShouldSetResponderCapture={() => {
+        onTouch();
+        return false;
+      }}
+      style={[{ position: 'absolute', left: 0, top: 0, zIndex: carried ? 10 : 1, opacity: busy ? 0.5 : 1, transform: [...at.getTranslateTransform(), { scale: carried ? 1.05 : 1 }] }, HELD]}
+    >
+      {children}
+    </Animated.View>
+  );
+}
+
 export function WidgetGrid({
   widgets,
   editing,
@@ -49,6 +84,7 @@ export function WidgetGrid({
   onRemove,
   onReorder,
   onDragging,
+  page,
 }: {
   widgets: Widget[];
   editing: boolean;
@@ -61,109 +97,152 @@ export function WidgetGrid({
   onRemove: (w: Widget) => void;
   onReorder: (order: Widget[]) => void;
   onDragging?: (dragging: boolean) => void;
+  /** The page it is on, to move it under a widget carried to its edge. */
+  page?: PageScroll;
 }) {
   // Until it is laid out, the window's width less the page's margins: the tiles are there from the first frame.
   const window = useWindowDimensions();
   const [laid, setWidth] = useState(0);
   const width = laid || Math.min(window.width, 720) - 40;
   const cols = columnsFor(width);
-  const { cells, rows } = useMemo(() => packWidgets(widgets.map((w) => w.size), cols), [widgets, cols]);
-  const rects = useMemo(() => cells.map((c) => cellRect(c, width, cols, GAP)), [cells, width, cols]);
-  const unit = (width - GAP * (cols - 1)) / cols;
-  const height = rows > 0 ? rows * unit + (rows - 1) * GAP : 0;
 
-  const [drag, setDrag] = useState<{ index: number; dx: number; dy: number; over: number | null } | null>(null);
-  const grid = useRef<ComponentRef<typeof View>>(null);
+  // The one carried and where it would land. By its key: the photo may be read again meanwhile.
+  const [drag, setDrag] = useState<{ key: string; to: number } | null>(null);
+  const from = drag ? widgets.findIndex((w) => keyOf(w) === drag.key) : -1;
+  const shown = useMemo(() => (drag && from >= 0 ? moved(widgets, from, drag.to) : widgets), [widgets, drag, from]);
+  const { rects, height } = useMemo(() => {
+    const { cells, rows } = packWidgets(shown.map((w) => w.size), cols);
+    const unit = (width - GAP * (cols - 1)) / cols;
+    return { rects: cells.map((c) => cellRect(c, width, cols, GAP)), height: rows > 0 ? rows * unit + (rows - 1) * GAP : 0 };
+  }, [shown, width, cols]);
+
+  const places = useRef(new Map<string, Animated.ValueXY>()).current;
+  const placeOf = (key: string, r: Rect) => {
+    let at = places.get(key);
+    if (!at) places.set(key, (at = new Animated.ValueXY({ x: r.left, y: r.top })));
+    return at;
+  };
+  // Out of edit mode each is laid out where it goes, so coming back starts from there.
+  useEffect(() => {
+    if (!editing) places.clear();
+  }, [editing, places]);
+
   // The responder is made once: what it reads changes, so it reads it from here.
-  const live = useRef({ editing, widgets, rects, onEdit, onReorder, onDragging });
-  live.current = { editing, widgets, rects, onEdit, onReorder, onDragging };
-  const touch = useRef<{ index: number | null; x: number; y: number; picked: boolean; timer: ReturnType<typeof setTimeout> | null }>({ index: null, x: 0, y: 0, picked: false, timer: null });
+  const live = useRef({ widgets, shown, rects, width, cols, onEdit, onReorder, onDragging, page });
+  live.current = { widgets, shown, rects, width, cols, onEdit, onReorder, onDragging, page };
+  /** The widget the finger went down on, told by its slot before the grid is asked. */
+  const pressed = useRef<string | null>(null);
 
-  const pan = useMemo(() => {
+  const { pan, stop } = useMemo(() => {
+    let lifted: { key: string; to: number; rect: Rect; offset: number; dx: number; dy: number; y: number; view: { top: number; bottom: number } | null } | null = null;
+    let frame: number | null = null;
+    let last = 0;
+
+    /** The carried one under the finger, and the others where they would be if it were dropped here. */
+    const follow = () => {
+      if (!lifted) return;
+      const { widgets: ws, width: w, cols: c, page: p } = live.current;
+      const index = ws.findIndex((x) => keyOf(x) === lifted!.key);
+      if (index < 0) return;
+      const x = lifted.rect.left + lifted.dx;
+      const y = lifted.rect.top + lifted.dy + (p ? p.offset() - lifted.offset : 0);
+      places.get(lifted.key)?.setValue({ x, y });
+      const to = landing(ws, index, { x: x + lifted.rect.width / 2, y: y + lifted.rect.height / 2 }, { width: w, cols: c, gap: GAP });
+      if (to === lifted.to) return;
+      lifted.to = to;
+      selection();
+      setDrag({ key: lifted.key, to });
+    };
+    const roll = (now: number) => {
+      if (!lifted) return;
+      const speed = lifted.view ? edgeSpeed(lifted.y, lifted.view) : 0;
+      if (speed) {
+        live.current.page?.scrollBy((speed * Math.min(now - last, 50)) / 1000);
+        follow();
+      }
+      last = now;
+      frame = requestAnimationFrame(roll);
+    };
+    const lift = (key: string) => {
+      const { widgets: ws, shown: now, rects: rs, page: p } = live.current;
+      const at = now.findIndex((w) => keyOf(w) === key);
+      if (at < 0) return;
+      const mine = { key, to: ws.findIndex((w) => keyOf(w) === key), rect: rs[at]!, offset: p?.offset() ?? 0, dx: 0, dy: 0, y: 0, view: null };
+      lifted = mine;
+      tap();
+      setDrag({ key, to: mine.to });
+      if (!p) return;
+      p.view((view) => {
+        if (lifted === mine) lifted.view = view;
+      });
+      last = performance.now();
+      frame = requestAnimationFrame(roll);
+    };
     const end = () => {
-      const t = touch.current;
-      if (t.timer) clearTimeout(t.timer);
-      if (t.picked) live.current.onDragging?.(false);
-      touch.current = { index: null, x: 0, y: 0, picked: false, timer: null };
+      if (frame !== null) cancelAnimationFrame(frame);
+      frame = null;
+      lifted = null;
+      if (pressed.current !== null) live.current.onDragging?.(false);
+      pressed.current = null;
       setDrag(null);
     };
-    return PanResponder.create({
-      onStartShouldSetPanResponder: () => live.current.editing,
-      onPanResponderGrant: (e) => {
-        const { pageX, pageY } = e.nativeEvent;
-        grid.current?.measureInWindow((gx, gy) => {
-          const x = pageX - gx;
-          const y = pageY - gy;
-          const index = rectAt(live.current.rects, x, y);
-          touch.current = { ...touch.current, index, x, y };
-          if (index === null) return;
-          touch.current.timer = setTimeout(() => {
-            touch.current.picked = true;
-            tap();
-            live.current.onDragging?.(true);
-            setDrag({ index, dx: 0, dy: 0, over: null });
-          }, PICK_MS);
-        });
-      },
-      onPanResponderMove: (_e, g) => {
-        const t = touch.current;
-        if (!t.picked) {
-          if (Math.abs(g.dx) > SLOP || Math.abs(g.dy) > SLOP) {
-            if (t.timer) clearTimeout(t.timer);
-            t.timer = null;
-          }
-          return;
-        }
-        const over = rectAt(live.current.rects, t.x + g.dx, t.y + g.dy);
-        setDrag((d) => (d ? { ...d, dx: g.dx, dy: g.dy, over } : d));
-      },
-      onPanResponderRelease: (_e, g) => {
-        const t = touch.current;
-        const { widgets: ws, onEdit: edit, onReorder: reorder } = live.current;
-        if (t.picked && t.index !== null) {
-          const over = rectAt(live.current.rects, t.x + g.dx, t.y + g.dy);
-          if (over !== null && over !== t.index) {
-            LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
-            reorder(moved(ws, t.index, over));
-          }
-        } else if (t.index !== null && Math.abs(g.dx) <= SLOP && Math.abs(g.dy) <= SLOP) {
-          edit(ws[t.index]!);
-        }
-        end();
-      },
-      // Until one is picked up, a swipe is the page's to scroll; once it is, it is the finger's.
-      onPanResponderTerminationRequest: () => !touch.current.picked,
-      onPanResponderTerminate: end,
-    });
-  }, []);
+    return {
+      stop: end,
+      pan: PanResponder.create({
+        // Asked before the slots: a new touch, on none of them yet.
+        onStartShouldSetPanResponderCapture: () => {
+          pressed.current = null;
+          return false;
+        },
+        onStartShouldSetPanResponder: () => pressed.current !== null,
+        // At once, not when it is lifted: by then iOS would have given the swipe to the page.
+        onPanResponderGrant: () => live.current.onDragging?.(true),
+        onPanResponderMove: (_e, g) => {
+          if (!lifted && pressed.current !== null && Math.hypot(g.dx, g.dy) > SLOP) lift(pressed.current);
+          if (!lifted) return;
+          lifted.dx = g.dx;
+          lifted.dy = g.dy;
+          lifted.y = g.moveY;
+          follow();
+        },
+        onPanResponderRelease: () => {
+          const { widgets: ws, onEdit: edit, onReorder: reorder } = live.current;
+          const index = ws.findIndex((w) => keyOf(w) === pressed.current);
+          if (index >= 0 && !lifted) edit(ws[index]!);
+          if (index >= 0 && lifted && lifted.to !== index) reorder(moved(ws, index, lifted.to));
+          end();
+        },
+        onPanResponderTerminationRequest: () => false,
+        onPanResponderTerminate: end,
+      }),
+    };
+  }, [places]);
+  // Leaving, or «Listo» with another finger, mid-drag lets the page go.
+  useEffect(() => (editing ? stop : undefined), [editing, stop]);
 
   const onLayout = (e: LayoutChangeEvent) => setWidth(Math.round(e.nativeEvent.layout.width));
+  const busyLine = (
+    <Text className="absolute bottom-2 right-3 text-caption font-semibold text-ink" style={{ opacity: 0.8 }}>
+      Cambiándolo…
+    </Text>
+  );
 
   return (
-    <View testID="widget-grid" ref={grid} onLayout={onLayout} style={{ height }} {...(editing ? pan.panHandlers : {})}>
+    <View testID="widget-grid" onLayout={onLayout} style={{ height }} {...(editing ? pan.panHandlers : {})}>
       {width > 0
-        ? widgets.map((w, i) => {
-            const r = rects[i]!;
-            const carried = drag?.index === i;
+        ? // In the widgets' own order, whatever the drag shows: a view moved among its siblings would lose the touch.
+          widgets.map((w, i) => {
+            const key = keyOf(w);
+            const r = rects[shown.indexOf(w)]!;
             const tile = <WidgetTile widget={w} width={r.width} height={r.height} />;
             const busy = changing(w);
-            return (
-              <View
-                key={`${w.ref.kind}:${w.ref.title}`}
-                style={{
-                  position: 'absolute',
-                  left: r.left,
-                  top: r.top,
-                  zIndex: carried ? 10 : 1,
-                  opacity: busy ? 0.5 : 1,
-                  transform: carried ? [{ translateX: drag.dx }, { translateY: drag.dy }, { scale: 1.05 }] : [],
-                }}
-              >
-                {editing ? (
+            if (editing) {
+              const carried = drag?.key === key;
+              return (
+                <Slot key={`edit:${key}`} rect={r} at={placeOf(key, r)} carried={carried} busy={busy} onTouch={() => (pressed.current = key)}>
                   <Wobble on={!carried} phase={(i % 3) * 60}>
-                    <View testID="widget" accessible accessibilityRole="button" accessibilityLabel={w.name} accessibilityHint="Toca para editarlo, mantén para moverlo" onAccessibilityTap={() => onEdit(w)}>
+                    <View testID="widget" accessible accessibilityRole="button" accessibilityLabel={w.name} accessibilityHint="Toca para editarlo, arrástralo para moverlo" onAccessibilityTap={() => onEdit(w)}>
                       {tile}
-                      {drag && drag.over === i && !carried ? <View pointerEvents="none" className="absolute inset-0 rounded-[22px] border-2 border-ink/40" /> : null}
                     </View>
                     <Pressable
                       testID="widget-remove"
@@ -176,33 +255,33 @@ export function WidgetGrid({
                       <Icon icon={Minus} size={14} color="#FFFFFF" weight="bold" />
                     </Pressable>
                   </Wobble>
-                ) : (
-                  <Pressable
-                    testID="widget"
-                    accessibilityRole="button"
-                    accessibilityLabel={w.name}
-                    accessibilityHint={onHold ? 'Mantén pulsado para cambiarlo o archivarlo' : undefined}
-                    accessibilityActions={onHold ? [{ name: 'longpress', label: 'Opciones del widget' }] : undefined}
-                    onAccessibilityAction={onHold ? () => onHold(w) : undefined}
-                    onPress={() => onOpen(w)}
-                    onLongPress={
-                      onHold
-                        ? () => {
-                            tap();
-                            onHold(w);
-                          }
-                        : undefined
-                    }
-                    delayLongPress={350}
-                  >
-                    {({ pressed }) => <View style={{ transform: [{ scale: pressed ? 0.97 : 1 }] }}>{tile}</View>}
-                  </Pressable>
-                )}
-                {busy ? (
-                  <Text className="absolute bottom-2 right-3 text-caption font-semibold text-ink" style={{ opacity: 0.8 }}>
-                    Cambiándolo…
-                  </Text>
-                ) : null}
+                  {busy ? busyLine : null}
+                </Slot>
+              );
+            }
+            return (
+              <View key={key} style={{ position: 'absolute', left: r.left, top: r.top, opacity: busy ? 0.5 : 1 }}>
+                <Pressable
+                  testID="widget"
+                  accessibilityRole="button"
+                  accessibilityLabel={w.name}
+                  accessibilityHint={onHold ? 'Mantén pulsado para cambiarlo o archivarlo' : undefined}
+                  accessibilityActions={onHold ? [{ name: 'longpress', label: 'Opciones del widget' }] : undefined}
+                  onAccessibilityAction={onHold ? () => onHold(w) : undefined}
+                  onPress={() => onOpen(w)}
+                  onLongPress={
+                    onHold
+                      ? () => {
+                          tap();
+                          onHold(w);
+                        }
+                      : undefined
+                  }
+                  delayLongPress={350}
+                >
+                  {({ pressed: down }) => <View style={{ transform: [{ scale: down ? 0.97 : 1 }] }}>{tile}</View>}
+                </Pressable>
+                {busy ? busyLine : null}
               </View>
             );
           })

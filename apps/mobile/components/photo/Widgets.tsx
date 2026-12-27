@@ -1,7 +1,7 @@
 import { type AgentPhoto, arrangeWidgets, type Block, blockTitle, describeError, PHOTO_LIMITS, sameRef, type Widget, type WidgetSettings } from '@ghostaff/shared';
 import type { WidgetChange, WidgetPatch } from '@ghostaff/shared/record';
 import { changeWidgets, movePhotoBlock } from '@ghostaff/shared/services';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { CaretDown, CaretRight, Icon, Plus } from '@/components/icons';
 import { ProposalView } from '@/components/photo/ProposalView';
@@ -9,6 +9,7 @@ import { withChange } from '@/components/photo/widget/grid';
 import { WidgetDetail } from '@/components/photo/widget/WidgetDetail';
 import { WidgetEditSheet } from '@/components/photo/widget/WidgetEditSheet';
 import { WidgetGrid } from '@/components/photo/widget/WidgetGrid';
+import type { PageScroll } from '@/components/photo/widget/pageScroll';
 import { WidgetBeingMade } from '@/components/photo/WidgetBeingMade';
 import { WidgetSheet, type WidgetSheetFor } from '@/components/photo/WidgetSheet';
 import { Button, ErrorText } from '@/components/ui';
@@ -35,6 +36,7 @@ export function Widgets({
   onMoved,
   onEdited,
   onDragging,
+  page,
 }: {
   photo: AgentPhoto | null;
   agentId: string;
@@ -53,8 +55,10 @@ export function Widgets({
   onMoved?: (move: 'archive' | 'restore') => void;
   /** A change by hand, once written, to count it. */
   onEdited?: (what: WidgetChange['op']) => void;
-  /** One is carried in edit mode: the page around should hold still. */
+  /** A finger is on one in edit mode: the page around should hold still. */
   onDragging?: (dragging: boolean) => void;
+  /** The page around, which moves under one carried to its edge. */
+  page?: PageScroll;
 }) {
   const engine = useEngine();
   const [sheet, setSheet] = useState<WidgetSheetFor | null>(null);
@@ -64,17 +68,21 @@ export function Widgets({
   const [editing, setEditing] = useState(false);
   const [detail, setDetail] = useState<Widget | null>(null);
   const [editingOne, setEditingOne] = useState<Widget | null>(null);
-  // What a change by hand leaves, shown until the photo read again says it (or the engine refuses it).
-  const [pending, setPending] = useState<WidgetSettings | null>(null);
+  // The changes by hand still being written, shown over the photo until it is read again with each (or the engine
+  // refuses it). They are written one at a time, so that several made quickly are saved in the order they were made.
+  const [pending, setPending] = useState<Array<{ agentId: string; change: WidgetChange }>>([]);
+  const writing = useRef<Promise<void>>(Promise.resolve());
   const blocks = photo?.blocks ?? [];
   const archived = photo?.archived ?? [];
   const proposal = photo?.proposal ?? null;
   const making = asks.filter((a) => a.title === null);
   const full = blocks.length >= PHOTO_LIMITS.blocks;
-  const settings = pending ?? photo?.settings;
-  const widgets = useMemo(() => arrangeWidgets(blocks, settings), [blocks, settings]);
+  const saved = photo?.settings;
+  const widgets = useMemo(() => {
+    const settings = pending.filter((p) => p.agentId === agentId).reduce<WidgetSettings>((s, p) => withChange(s, p.change), saved ?? { order: [], widgets: [] });
+    return arrangeWidgets(blocks, settings);
+  }, [blocks, saved, pending, agentId]);
   const pinned = widgets.filter((w) => w.pinned).length;
-  useEffect(() => setPending(null), [photo]);
   useEffect(() => {
     if (!blocks.length) setEditing(false);
   }, [blocks.length]);
@@ -99,17 +107,24 @@ export function Widgets({
   /** A change by hand: shown at once, written by the engine, put back with why if it refuses. */
   const change = async (c: WidgetChange) => {
     if (!engine) throw new Error('No hay conexión con Ghostaff.');
-    setPending(withChange(settings ?? { order: [], widgets: [] }, c));
-    try {
-      await changeWidgets(engine, agentId, c);
-    } catch (e) {
-      setPending(null);
-      throw new Error(describeError(e).text);
-    }
-    onEdited?.(c.op);
-    await onChanged();
-    // Read again: what the photo says is what shows, even when it says the same as before the change.
-    setPending(null);
+    const mine = { agentId, change: c };
+    setPending((all) => [...all, mine]);
+    const write = async () => {
+      try {
+        await changeWidgets(engine, agentId, c).catch((e: unknown) => {
+          throw new Error(describeError(e).text);
+        });
+        onEdited?.(c.op);
+        await onChanged();
+      } finally {
+        // Read again, or refused: what the photo says is what shows, even when it says the same as before the change.
+        setPending((all) => all.filter((p) => p !== mine));
+      }
+    };
+    const written = writing.current.then(write);
+    // One refused is told to who made it, and doesn't stop the next.
+    writing.current = written.catch(() => undefined);
+    await written;
   };
   const quietly = (c: WidgetChange) =>
     void change(c).catch((e: unknown) => setError(e instanceof Error ? e.message : String(e)));
@@ -162,7 +177,7 @@ export function Widgets({
       {making.map((a) => (
         <WidgetBeingMade key={a.id} agentName={agentName} words={a.words} />
       ))}
-      {editing ? <Text className="mb-3 ml-1 text-footnote text-muted">Toca uno para cambiar cómo se ve. Mantén y arrastra para moverlo.</Text> : null}
+      {editing ? <Text className="mb-3 ml-1 text-footnote text-muted">Toca uno para cambiar cómo se ve. Arrástralo para moverlo.</Text> : null}
       {widgets.length ? (
         <WidgetGrid
           widgets={widgets}
@@ -174,6 +189,7 @@ export function Widgets({
           onRemove={archive}
           onReorder={(order) => quietly({ op: 'order', order: order.map((w) => w.ref) })}
           onDragging={onDragging}
+          page={page}
         />
       ) : !proposal && !making.length && !photo?.error ? (
         <View className="items-center rounded-2xl bg-card px-5 py-6">
