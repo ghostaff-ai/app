@@ -273,7 +273,7 @@ export function readSpec(body: unknown): RunSpec {
  * a subscription. Both take the same arguments (claudeArgs) and write the same stream-json.
  */
 export const programOf = (spec: Pick<RunSpec, 'ai'>): [string, ...string[]] =>
-  spec.ai ? ['/opt/runner/apps/runner/node_modules/.bin/tsx', '/opt/runner/apps/runner/src/harness/main.ts'] : ['claude'];
+  spec.ai ? [process.execPath, '--enable-source-maps', '/opt/runner/apps/runner/dist/harness.mjs'] : ['claude'];
 
 /**
  * `claude -p`'s arguments: the agent's model, tools and turns, never asking, every event as JSON. With

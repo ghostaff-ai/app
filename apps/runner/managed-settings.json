@@ -9,7 +9,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "/opt/runner/apps/runner/node_modules/.bin/tsx /opt/runner/apps/runner/src/guard.ts"
+            "command": "/usr/local/bin/node /opt/runner/apps/runner/dist/guard.mjs"
           }
         ]
       }

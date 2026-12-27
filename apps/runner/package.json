@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "start": "tsx src/main.ts",
+    "build": "esbuild main=src/main.ts harness=src/harness/main.ts guard=src/guardHook.ts cli=src/cli.ts --bundle --platform=node --target=node22 --format=esm --keep-names --sourcemap --sources-content=false --banner:js=\"import { createRequire as requireFrom } from 'node:module'; const require = requireFrom(import.meta.url);\" --out-extension:.js=.mjs --outdir=dist",
     "typecheck": "tsc --noEmit",
     "test": "vitest run"
   },
@@ -14,6 +15,7 @@
     "@ghostaff/shared": "workspace:*",
     "@modelcontextprotocol/sdk": "^1.32.2",
     "@supabase/realtime-js": "2.119.0",
+    "esbuild": "0.28.2",
     "html-to-text": "^10.0.1",
     "openai": "^7.67.0",
     "tsx": "4.23.15",

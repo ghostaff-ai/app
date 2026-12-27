@@ -1,7 +1,7 @@
 # The engine's HTTP service, built from the repo root:
 #   docker build -f apps/engine/Dockerfile .
-# Runs the TypeScript directly with tsx, like apps/sync: @ghostaff/shared and
-# @ghostaff/harness are source, not built packages.
+# The TypeScript, @ghostaff/shared and @ghostaff/harness included, is compiled into one file here, once: with tsx
+# every new instance compiled it again before it could answer.
 FROM node:22-slim
 # The unmodified Claude Code, pinned: the engine runs its own sign-in for an
 # owner connecting a Claude subscription, and `claude -p` for agents answering
@@ -21,7 +21,8 @@ RUN pnpm install --frozen-lockfile --ignore-scripts --filter @ghostaff/engine...
 COPY packages/shared packages/shared
 COPY packages/harness packages/harness
 COPY apps/engine apps/engine
+RUN pnpm --filter @ghostaff/engine build
 WORKDIR /repo/apps/engine
 ENV NODE_ENV=production PORT=8080
 USER node
-CMD ["node_modules/.bin/tsx", "src/server.ts"]
+CMD ["node", "--enable-source-maps", "dist/server.mjs"]
