@@ -27,6 +27,8 @@ export interface RelayChannel {
 /** The part of realtime-js's RealtimeClient used here, so a test can stand in for it. */
 export interface RelayClient {
   channel(topic: string, opts: { config: { private: boolean; broadcast: { self: boolean } } }): RelayChannel;
+  /** Asks the `accessToken` callback for the token and puts it in the payload of the joins that follow. */
+  setAuth(): Promise<void>;
   disconnect(): void;
 }
 
@@ -46,6 +48,9 @@ export async function joinRelay(
   createClient: CreateRelayClient = createRealtimeClient,
 ): Promise<RelayLink> {
   const client = createClient(`${relay.url.replace(/\/$/, '')}/realtime/v1`, { params: { apikey: relay.apikey }, accessToken: async () => relay.token });
+  // Before subscribing: realtime-js fixes the first join's payload at `subscribe()`, and asks for the token only after.
+  // Without this the join goes out as the apikey's `anon`, which a private channel refuses.
+  await client.setAuth();
   const channel = client.channel(relay.topic, { config: { private: true, broadcast: { self: false } } });
   const handlers = new Map<string, Array<(payload: never) => void>>();
 
@@ -56,9 +61,11 @@ export async function joinRelay(
     });
   }
 
+  let closing = false;
   await new Promise<void>((resolve, reject) => {
     let joined = false;
     channel.subscribe((status, err) => {
+      if (closing) return;
       if (status === 'SUBSCRIBED') {
         joined = true;
         resolve();
@@ -82,6 +89,7 @@ export async function joinRelay(
       handlers.set(event, [...(handlers.get(event) ?? []), cb as (payload: never) => void]);
     },
     async close() {
+      closing = true;
       await channel.unsubscribe();
       client.disconnect();
     },
