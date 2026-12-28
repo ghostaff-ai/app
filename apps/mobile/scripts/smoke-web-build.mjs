@@ -45,11 +45,13 @@ server = createServer((request, response) => {
   const url = decodeURIComponent(new URL(request.url, 'http://build').pathname);
   const file = join(out, normalize(url.startsWith(`${base}/`) ? url.slice(base.length) : url));
   const isFile = existsSync(file) && statSync(file).isFile();
-  if (!isFile && /\/(_expo|assets)\//.test(url)) {
+  const isTheApps = /\/(_expo|assets)\//.test(url);
+  if (!isFile && isTheApps) {
     problems.push(`${url} is not in the build`);
     return response.writeHead(404).end();
   }
-  if (isFile) asked.set(url, (asked.get(url) ?? 0) + 1);
+  // Only what the app's code asks for: the browser asks for the tab's icon on its own, again each time the page sets it.
+  if (isFile && isTheApps) asked.set(url, (asked.get(url) ?? 0) + 1);
   const served = isFile ? file : join(out, 'index.html');
   // Nothing is kept, or the browser's cache would hide a file that is downloaded twice.
   response.writeHead(200, { 'content-type': TYPES[extname(served)] ?? 'application/octet-stream', 'cache-control': 'no-store' }).end(readFileSync(served));
