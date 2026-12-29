@@ -240,7 +240,7 @@ export function ConnectionsList() {
           <ListSection header="Datos">
             <ListRow
               testID="open-google-cloud"
-              leading={<ConnectorLogo id="google-cloud" name="Google Cloud" size={36} />}
+              leading={<ConnectorLogo id="google" name="Google Cloud" size={36} />}
               title="Google Cloud"
               subtitle="Lo que tus agentes leen y escriben en él"
               chevron={!desktop}

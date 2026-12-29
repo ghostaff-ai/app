@@ -132,7 +132,7 @@ export default function AddConnection() {
               <ListRow
                 key="google-cloud"
                 testID="add-google-cloud"
-                leading={<ConnectorLogo id="google-cloud" name="Google Cloud" size={36} />}
+                leading={<ConnectorLogo id="google" name="Google Cloud" size={36} />}
                 title="Google Cloud"
                 subtitle="Tu BigQuery y tus buckets"
                 chevron

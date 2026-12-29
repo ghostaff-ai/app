@@ -67,10 +67,14 @@ export default function GoogleCloudPage() {
 
       {owner ? (
         <>
-          {account.email ? <CopyValueBlock label="La cuenta de tus agentes" value={account.email} /> : null}
-          <Text className="mt-2 text-footnote text-muted">
-            Es solo de {active.name}. No ve nada hasta que le das permiso en tu Google Cloud, y se lo quitas allí. Si Google dice que tu organización solo admite cuentas de su dominio, quien la administra tiene que permitir antes esta.
-          </Text>
+          {account.email ? (
+            <>
+              <CopyValueBlock label="La cuenta de tus agentes" value={account.email} code />
+              <Text className="mt-2 text-footnote text-muted">
+                Es solo de {active.name}. No ve nada hasta que le das permiso en tu Google Cloud, y se lo quitas allí. Si Google dice que tu organización solo admite cuentas de su dominio, quien la administra tiene que permitir antes esta.
+              </Text>
+            </>
+          ) : null}
           <ErrorText>{account.error}</ErrorText>
         </>
       ) : null}
@@ -157,17 +161,16 @@ function Resource({
   onRemove: () => void;
 }) {
   const c = usePalette();
-  const kind = parseGoogleResource(row.resource)?.kind;
   const enough = !off && googleAccessEnough(row.needs, row.access);
   const found = off ? 'Sin Google Cloud' : googleAccessWords(row.needs, row.access);
-  const what = [kind ? GOOGLE_KIND_NAMES[kind] : null, `para ${GOOGLE_NEED_WORDS[row.needs]}`].filter(Boolean).join(', ');
   return (
     <View>
       <ListRow
         testID={`google-${row.resource}`}
         leading={<Icon icon={enough ? CheckCircle : WarningCircle} size={22} color={enough ? c.ok : row.access === null || off ? c.muted : c.waiting} />}
         title={row.resource}
-        subtitle={`${found} · ${what}${row.why ? `\n${row.why}` : ''}`}
+        subtitle={enough || row.access === 'read' ? found : `${found} · lo necesita para ${GOOGLE_NEED_WORDS[row.needs]}`}
+        below={row.why ? <Text className="mt-0.5 text-footnote text-muted">{row.why}</Text> : null}
         accessibilityHint={onToggle ? 'Enseña cómo darle el permiso' : undefined}
         onPress={onToggle}
       />
@@ -183,8 +186,12 @@ function Grant({ orgId, row, ownAgent, shared, onRemove }: { orgId: string; row:
   const command = account ? googleGrantCommand(row.resource, row.needs, account) : null;
   return (
     <View testID="google-grant" className="px-4 pb-4">
-      {command ? <CopyValueBlock label="La orden que lo concede" value={command} /> : null}
-      <Text className="mt-2 text-footnote text-muted">Pégala en Cloud Shell (shell.cloud.google.com), con tu cuenta de Google. Después, pulsa «Comprobar».</Text>
+      {command ? (
+        <>
+          <CopyValueBlock label="La orden que lo concede" value={command} code />
+          <Text className="mt-2 text-footnote text-muted">Pégala en Cloud Shell (shell.cloud.google.com), con tu cuenta de Google. Después, pulsa «Comprobar».</Text>
+        </>
+      ) : null}
       <ErrorText>{own.error}</ErrorText>
       <View className="mt-3 flex-row">
         <Button label="Quitar de la lista" variant="secondary" size="small" onPress={onRemove} />

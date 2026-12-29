@@ -46,7 +46,8 @@ beforeEach(() => {
 it('says what each agent needs and what Google said, and gives the command for the account that agent works as', async () => {
   mockGet.mockResolvedValue({ project: null, resources: [row({ access: 'none' }), row({ id: 'r2', agentId: 'fin', resource: 'gs://nominas', needs: 'write', access: 'read' }), row({ id: 'r3', agentId: 'cor', resource: 'ordago-prod.x', access: 'read' })] });
   await render(<GoogleCloudPage />);
-  expect(await screen.findByText(/^Sin acceso · Conjunto de datos de BigQuery, para leer/)).toBeOnTheScreen();
+  expect(await screen.findByText('Sin acceso · lo necesita para leer')).toBeOnTheScreen();
+  expect(screen.getAllByText('Las visitas')).toHaveLength(3);
   expect(screen.getByText(/^Puede leer, le falta escribir/)).toBeOnTheScreen();
   // One without Google Cloud reaches nothing, whatever was granted.
   expect(screen.getByText(/^Sin Google Cloud ·/)).toBeOnTheScreen();
@@ -65,7 +66,7 @@ it('checks, reads what Google said, and launches queries in the first project it
   mockCheck.mockResolvedValue({ projects: ['ordago-agents', 'ordago-prod'], unsure: 1 });
   mockGet.mockResolvedValue({ project: 'ordago-agents', resources: [row({ access: 'read' })] });
   await fireEvent.press(screen.getByTestId('google-check'));
-  expect(await screen.findByText(/^Puede leer ·/)).toBeOnTheScreen();
+  expect(await screen.findByText('Puede leer')).toBeOnTheScreen();
   expect(mockProject.mock.calls).toEqual([['ordago-agents']]);
   expect(screen.getByText(/Google no ha contestado sobre uno/)).toBeOnTheScreen();
   await fireEvent.press(screen.getByTestId('google-project-ordago-prod'));
@@ -88,8 +89,18 @@ it('shows a member what is needed, with nothing to change and no account made', 
   mockActive = { ...mockActive, role: 'member' };
   mockGet.mockResolvedValue({ project: null, resources: [row({ access: 'read' })] });
   await render(<GoogleCloudPage />);
-  expect(await screen.findByText(/^Puede leer ·/)).toBeOnTheScreen();
+  expect(await screen.findByText('Puede leer')).toBeOnTheScreen();
   expect(screen.queryByTestId('google-check')).toBeNull();
   expect(screen.queryByTestId('google-add')).toBeNull();
   expect(mockAccount).not.toHaveBeenCalled();
+});
+
+it('says it could not make the account, with no command that would name none', async () => {
+  mockAccount.mockRejectedValue(new Error('boom'));
+  mockGet.mockResolvedValue({ project: null, resources: [row({ access: 'none' })] });
+  await render(<GoogleCloudPage />);
+  expect(await screen.findByText(/No hemos podido preparar la cuenta/)).toBeOnTheScreen();
+  await fireEvent.press(screen.getByTestId('google-ordago-prod.bi'));
+  expect(screen.queryByText(/Cloud Shell/)).toBeNull();
+  expect(screen.queryByText(/^Es solo de/)).toBeNull();
 });
