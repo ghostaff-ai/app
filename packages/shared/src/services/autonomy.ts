@@ -2,7 +2,7 @@
 // owners only. The database checks both (list_agent_autonomy, set_agent_autonomy), and
 // the same for the standing rules an owner signed for an agent (agent_rules_in_force, end_agent_rule).
 
-import { type Db } from '../db';
+import type { Db } from '../db';
 import { type AgentAutonomy, autonomyLevel, type AutonomyLevel } from '../autonomy';
 
 /** Every kind of thing the organisation's visible agents leave to a person, with its level. */

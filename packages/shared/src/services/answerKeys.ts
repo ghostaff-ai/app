@@ -4,7 +4,7 @@
 // The database keeps only its sha-256 and checks the owner (create_answer_key, revoke_answer_key,
 // list_answer_keys); the plain key is shown once, when it is made.
 
-import { type Db } from '../db';
+import type { Db } from '../db';
 
 /** What a key may do: read an organisation's decisions, or one tray of one of its agents; fire one aviso of an agent; or put an agent to work on what it sends. */
 export type AnswerKeyScope = { kind: 'decisions' } | { kind: 'tray'; agentId: string; tray: string } | { kind: 'aviso'; agentId: string; aviso: string } | { kind: 'wake'; agentId: string };

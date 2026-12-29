@@ -159,6 +159,8 @@ const SCREEN_RULES: [RegExp, UsageScreen][] = [
   // Bringing another app's chat into General is part of it.
   [/^\/(general|importar-chat)$/, 'general'],
   [/^\/agente\/[^/]+\/ajustes$/, 'agente_ajustes'],
+  // Its instructions are part of its sheet.
+  [/^\/agente\/[^/]+\/instrucciones$/, 'agente_ajustes'],
   [/^\/agente\/[^/]+\/aspecto$/, 'agente_aspecto'],
   [/^\/agente\/[^/]+\/memoria(\/|$)/, 'agente_memoria'],
   [/^\/agente\/[^/]+\/notificaciones$/, 'notificaciones'],
@@ -207,8 +209,8 @@ const ERROR_KINDS: Record<string, CrashError> = {
   Error: 'error',
 };
 
-/** 32-bit FNV-1a: short, stable, enough to tell a handful of crashes apart. */
-function fnv1a(text: string): number {
+/** 32-bit FNV-1a: short, stable, enough to tell a handful of crashes, or two versions of a text, apart. */
+export function fnv1a(text: string): number {
   let h = 0x811c9dc5;
   for (let i = 0; i < text.length; i++) {
     h ^= text.charCodeAt(i);

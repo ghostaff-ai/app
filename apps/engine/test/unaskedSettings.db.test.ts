@@ -78,6 +78,13 @@ describe.skipIf(!url || !key)('the main agent proposing on its own, on Postgres'
     await expect(tools.describe!('settings_agent_reports_to', { agent_id: redes, user_id: users[1] })).resolves.toMatchObject({ label: 'Redes responde ante Bea' });
   });
 
+  it('reads no instructions of an agent some member may not see', async () => {
+    const tools = unaskedSettingsTools(admin, orgId, main, true);
+    expect(await tools.run('settings_read_agent', { agent_id: cuentas })).toMatchObject({ isError: true, content: expect.stringContaining('ningún agente con ese id') });
+    await expect(tools.describe!('settings_update_agent', { agent_id: cuentas, name: 'Otra' })).rejects.toThrow(/ningún agente con ese id/);
+    expect(JSON.parse((await tools.run('settings_read_agent', { agent_id: redes })).content as string)).toMatchObject({ name: 'Redes', instructions: null, instructions_version: 'none' });
+  });
+
   it('proposes an agent as the boss of another, never both a person and an agent, nor itself (agents-under-agents.md)', async () => {
     const tools = unaskedSettingsTools(admin, orgId, main, true);
     await expect(tools.describe!('settings_agent_reports_to', { agent_id: redes, boss_agent_id: main })).resolves.toMatchObject({ label: 'Redes responde ante Dirección' });

@@ -119,6 +119,7 @@ function store(rows: DecisionRow[] = [], agents: InstructedAgent[] = [], externa
     instructedAgents: async () => agents,
     setInstructions: async (id, change) => {
       instructions.push([id, change]);
+      return true;
     },
     externalParties: async () => externals,
     applyExternal: async (_o, p) => {
@@ -323,7 +324,7 @@ describe('syncOrg', () => {
     const r = await syncOrg({ store: db.s, tokens: async () => 'tok', forgejo: null, fetch: gh.f }, ORG);
     expect(r.ok).toBe(true);
     expect(db.instructions).toEqual([
-      ['a-legal', { task: '# Legal\nRevisa la ley.\n', inRecord: true }],
+      ['a-legal', { task: '# Legal\nRevisa la ley.\n', was: 'del YAML', inRecord: true }],
       ['a-correo', { inRecord: false }],
     ]);
     expect(r.summary).toContain('legal: instructions from the record');
@@ -347,7 +348,7 @@ describe('syncOrg', () => {
         expect(r.summary).not.toContain('instructions written');
       } else {
         expect(gh.commits).toEqual([
-          { message: 'agentes: instrucciones de facturas, que no llegaron al empezar', files: { 'agentes/facturas/AGENTS.md': 'Cada mañana lees las facturas.' } },
+          { message: 'agentes: instrucciones de facturas', files: { 'agentes/facturas/AGENTS.md': 'Cada mañana lees las facturas.' } },
         ]);
         expect(r.summary).toContain('instructions written to the record: facturas');
       }
@@ -360,7 +361,7 @@ describe('syncOrg', () => {
     const r = await syncOrg({ store: db.s, tokens: async () => 'tok', forgejo: null, fetch: gh.f }, ORG);
     expect(db.instructions).toEqual([]);
     expect(gh.commits).toEqual([
-      { message: 'agentes: instrucciones de facturas, que no llegaron al empezar', files: { 'agentes/facturas/AGENTS.md': 'Cada mañana lees las facturas.' } },
+      { message: 'agentes: instrucciones de facturas', files: { 'agentes/facturas/AGENTS.md': 'Cada mañana lees las facturas.' } },
     ]);
     expect(r.summary).toContain('instructions written to the record: facturas');
   });
@@ -369,9 +370,17 @@ describe('syncOrg', () => {
     const gh = fakeGithub({ 'agentes/facturas/AGENTS.md': 'Cada mañana lees las facturas.' });
     const db = store([], [{ id: 'a-fact', slug: 'facturas', task: 'Cada mañana lees las facturas.', taskInRecord: false, taskUnwritten: true }]);
     const r = await syncOrg({ store: db.s, tokens: async () => 'tok', forgejo: null, fetch: gh.f }, ORG);
-    expect(db.instructions).toEqual([['a-fact', { task: 'Cada mañana lees las facturas.', inRecord: true }]]);
+    expect(db.instructions).toEqual([['a-fact', { task: 'Cada mañana lees las facturas.', was: 'Cada mañana lees las facturas.', inRecord: true }]]);
     expect(gh.commits).toEqual([]);
     expect(r.summary).toContain('facturas: instructions from the record');
+  });
+
+  it('settles an adjusted agent too, whose file was already in the record, so its next edit there wins', async () => {
+    const gh = fakeGithub({ 'agentes/facturas/AGENTS.md': 'Las nuevas.' });
+    const db = store([], [{ id: 'a-fact', slug: 'facturas', task: 'Las nuevas.', taskInRecord: true, taskUnwritten: true }]);
+    await syncOrg({ store: db.s, tokens: async () => 'tok', forgejo: null, fetch: gh.f }, ORG);
+    expect(db.instructions).toEqual([['a-fact', { task: 'Las nuevas.', was: 'Las nuevas.', inRecord: true }]]);
+    expect(gh.commits).toEqual([]);
   });
 
   it('leaves out instructions too long for the row, and says so', async () => {
@@ -425,7 +434,7 @@ describe('the sync reads several files at once', () => {
     expect(r.ok).toBe(true);
     expect(host.most).toEqual({ all: 8, blobs: 8 });
     expect(db.applied[0]!.upserts.map((u) => [u.record_id, u.question])).toEqual(ids.map((id) => [`seo-${id}`, `¿Cambio el título de ${id}?`]));
-    expect(db.instructions).toEqual(instructed(20).map((a) => [a.id, { task: `# ${a.slug}\n`, inRecord: true }]));
+    expect(db.instructions).toEqual(instructed(20).map((a) => [a.id, { task: `# ${a.slug}\n`, was: a.task, inRecord: true }]));
   });
 
   it('writes an answer back on the head it read, reading nothing while it writes, and externos/ on a fresh one', async () => {

@@ -29,6 +29,7 @@ export * from './orgSecrets';
 export * from './errors';
 export * from './appErrors';
 export * from './agentDrafts';
+export * from './agentChange';
 export * from './usage';
 export * from './pushSettings';
 export * from './chatMarks';

@@ -5,14 +5,23 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database as Generated, Json } from './database.types';
 
-type Mutable<T> = T extends (infer E)[] ? readonly E[] : T;
+/** Whether a column or argument is json: the generator's Json, or it without its null. */
+type IsJson<G> = [NonNullable<Json>] extends [G] ? true : false;
+
+/** What an argument or a written column takes: any object where it is json (an interface is no `Json` to TypeScript), a list it won't change. */
+type Given<A> = IsJson<A> extends true ? Json | object : A extends (infer E)[] ? readonly E[] : A;
 
 /** The generator says no argument of a function is ever null; Postgres takes null in any, and many of ours mean something by it. */
-type NullableArgs<F> = F extends { Args: infer A } ? (A extends Record<PropertyKey, never> ? F : Omit<F, 'Args'> & { Args: { [K in keyof A]: Mutable<A[K]> | null } }) : F;
+type Callable<F> = F extends { Args: infer A } ? (A extends Record<PropertyKey, never> ? F : Omit<F, 'Args'> & { Args: { [K in keyof A]: Given<A[K]> | null } }) : F;
+
+type Writable<T> = T extends { Insert: infer I; Update: infer U } ? Omit<T, 'Insert' | 'Update'> & { Insert: { [K in keyof I]: Given<I[K]> }; Update: { [K in keyof U]: Given<U[K]> } } : T;
+
+type Public = Generated['public'];
 
 export type Database = Omit<Generated, 'public'> & {
-  public: Omit<Generated['public'], 'Functions'> & {
-    Functions: { [K in keyof Generated['public']['Functions']]: NullableArgs<Generated['public']['Functions'][K]> };
+  public: Omit<Public, 'Functions' | 'Tables'> & {
+    Functions: { [K in keyof Public['Functions']]: Callable<Public['Functions'][K]> };
+    Tables: { [K in keyof Public['Tables']]: Writable<Public['Tables'][K]> };
   };
 };
 
@@ -24,7 +33,7 @@ export type Db = SupabaseClient<Database>;
  * texts a column holds (a check constraint the generator can't see). A json column is taken as T says, null or not:
  * nothing in the schema says what is inside.
  */
-type Mismatch<G, T, At extends string> = [Json] extends [G]
+type Mismatch<G, T, At extends string> = IsJson<G> extends true
   ? never
   : [NonNullable<G>] extends [{ error: true }]
     ? `${At}: no such column or table`
@@ -42,7 +51,9 @@ type NotNull<G, T, At extends string> = [G] extends [readonly (infer GE)[]]
     ? { [K in keyof T & string]-?: K extends keyof G ? Mismatch<G[K], T[K], `${At}.${K}`> : undefined extends T[K] ? never : `${At}.${K} is not read` }[keyof T & string]
     : [T] extends [G]
       ? never
-      : `${At} is of another type`;
+      : [G] extends [T]
+        ? never
+        : `${At} is of another type`;
 
 type Checked<G, T> = [Mismatch<G, T, 'row'>] extends [never] ? unknown : Mismatch<G, T, 'row'>;
 

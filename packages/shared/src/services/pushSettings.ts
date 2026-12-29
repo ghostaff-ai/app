@@ -1,7 +1,7 @@
 // A person's push switches (../pushSettings.ts): read through row-level security, which shows each person
 // only their own, and changed only through the database's functions, which check who is calling.
 
-import { type Db } from '../db';
+import type { Db } from '../db';
 import { type ChatMuteLength, muteHolds } from '../chatMarks';
 import { type AgentAviso, DEFAULT_DAILY_PUSH_HOUR, type PushKind, type PushSettings, type PushSwitch } from '../pushSettings';
 

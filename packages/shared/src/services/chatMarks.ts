@@ -1,7 +1,7 @@
 // A person's marks on their chats in one organisation (../chatMarks.ts): read through row-level security, which
 // shows each person only their own, and changed only through the database's functions, which check who calls.
 
-import { type Db } from '../db';
+import type { Db } from '../db';
 import { type ChatMark, muteHolds } from '../chatMarks';
 
 /** The signed-in person's pins, unread marks and silences on this organisation's chats; unmarked chats are left out. */

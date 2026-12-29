@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { describe, expect, it } from 'vitest';
-import { AGENT_OR_SKILL } from '@ghostaff/shared';
+import { AGENT_OR_SKILL, instructionsVersion } from '@ghostaff/shared';
 import { DATABASE_FUNCTIONS, SETTING_TOOLS, SettingError, type SettingsContext } from '@ghostaff/shared/services';
 
 const MIGRATIONS = fileURLToPath(new URL('../../../supabase/migrations', import.meta.url));
@@ -66,7 +66,7 @@ describe('what the main agent may change (agent-settings.md)', () => {
   });
 
   it('only reads without an approval', () => {
-    expect(SETTING_TOOLS.filter((t) => !t.writes).map((t) => t.name)).toEqual(['settings_read', 'settings_read_routines', 'settings_read_external_parties', 'settings_read_notifications', 'settings_read_avisos']);
+    expect(SETTING_TOOLS.filter((t) => !t.writes).map((t) => t.name)).toEqual(['settings_read', 'settings_read_agent', 'settings_read_routines', 'settings_read_external_parties', 'settings_read_notifications', 'settings_read_avisos']);
   });
 
   it('never lets an agent change its own accounts', async () => {
@@ -1553,5 +1553,87 @@ describe('settings_end_agent_rule (company-runs-between-answers.md, slice 2)', (
 
   it('refuses one that is not in force', async () => {
     await expect(tool.describe!(harness().ctx, { rule_id: '50000000-0000-0000-0000-000000000009' })).rejects.toThrow(/no está en vigor/);
+  });
+});
+
+describe('changing what an agent is, by asking (agent-builder.md, slice 4)', () => {
+  const main = '20000000-0000-0000-0000-000000000001';
+  const cobros = '20000000-0000-0000-0000-000000000002';
+  const job = '20000000-0000-0000-0000-000000000003';
+  const BEFORE = 'Lees las facturas.\nAvisas a Ana.';
+  const row = (over: Record<string, unknown>) => ({ org_id: 'o', ghost: 'base', is_main: false, department: 'finanzas', member_default: 'talk', runner: 'chat', accounts: null, description: 'Lleva los cobros', created_at: '', ...over });
+
+  /** The team, with the instructions as they are when read: `tasks` may change between proposing and approving. */
+  function setup(tasks: Record<string, string | null> = { [cobros]: BEFORE, [main]: null }) {
+    const calls: Array<[string, unknown]> = [];
+    const rows = [row({ id: main, name: 'Dirección', is_main: true, department: 'direccion' }), row({ id: cobros, name: 'Cobros' }), row({ id: job, name: 'Antiguo', runner: 'ordago_job' })];
+    const query = (id?: string) => ({
+      select: () => query(id),
+      eq: (col: string, v: string) => query(col === 'id' ? v : id),
+      order: () => query(id),
+      returns: async () => ({ data: rows, error: null }),
+      maybeSingle: async () => ({ data: { task: tasks[id!] ?? null }, error: null }),
+    });
+    const client = { from: () => query(), rpc: async (fn: string, args: unknown) => (calls.push([fn, args]), { error: null }) } as unknown as SupabaseClient;
+    return { calls, tasks, asMain: { client, orgId: 'o', agentId: main } as SettingsContext, asCobros: { client, orgId: 'o', agentId: cobros, onlySelf: true } as SettingsContext };
+  }
+  const read = SETTING_TOOLS.find((t) => t.name === 'settings_read_agent')!;
+  const update = SETTING_TOOLS.find((t) => t.name === 'settings_update_agent')!;
+  const rewrite = { agent_id: cobros, instructions: 'Lees las facturas.\nAvisas a Bea.', instructions_version: instructionsVersion(BEFORE) };
+
+  it('reads the instructions in full, with the version a change is written against', async () => {
+    const { asMain, asCobros } = setup();
+    const seen = JSON.parse(await read.run(asMain, { agent_id: cobros }));
+    expect(seen).toMatchObject({ id: cobros, name: 'Cobros', instructions: BEFORE, instructions_version: instructionsVersion(BEFORE) });
+    expect(JSON.parse(await read.run(asCobros, {}))).toEqual(seen);
+  });
+
+  it('shows the owner the lines that change, and the whole new text when opened', async () => {
+    const { asMain, calls } = setup();
+    const card = await update.describe!(asMain, rewrite);
+    expect(card.label).toBe('Cambiar las instrucciones de Cobros');
+    expect(card.preview).toBe('Instrucciones:\n− Avisas a Ana.\n+ Avisas a Bea.');
+    expect(card.full).toContain(rewrite.instructions);
+    expect(calls).toEqual([]);
+    await update.run(asMain, rewrite);
+    expect(calls).toEqual([['update_agent', { target_agent: cobros, patch: { task: rewrite.instructions } }]]);
+  });
+
+  it('refuses to write over instructions that changed after it was proposed', async () => {
+    const { asMain, calls, tasks } = setup();
+    await update.describe!(asMain, rewrite);
+    tasks[cobros] = `${BEFORE}\nNunca pagas nada.`;
+    await expect(update.run(asMain, rewrite)).rejects.toThrow('han cambiado desde esta propuesta');
+    expect(calls).toEqual([]);
+  });
+
+  it('needs the instructions read before it proposes others', async () => {
+    const { asMain } = setup();
+    await expect(update.describe!(asMain, { agent_id: cobros, instructions: 'Otra cosa' })).rejects.toBeInstanceOf(SettingError);
+  });
+
+  it('lets an agent propose changing itself, and no other', async () => {
+    const { asCobros } = setup();
+    expect((await update.describe!(asCobros, { name: 'Facturas' })).preview).toBe('Nombre: Cobros → Facturas');
+    await expect(update.describe!(asCobros, { agent_id: main, instructions: 'x', instructions_version: 'none' })).rejects.toBeInstanceOf(SettingError);
+    await expect(read.run(asCobros, { agent_id: main })).rejects.toBeInstanceOf(SettingError);
+  });
+
+  it('keeps the main agent’s name and an old job’s definition out of reach, and proposes nothing that changes nothing', async () => {
+    const { asMain } = setup();
+    await expect(update.describe!(asMain, { name: 'Jefa' })).rejects.toBeInstanceOf(SettingError);
+    await expect(update.describe!(asMain, { agent_id: job, name: 'Nuevo' })).rejects.toBeInstanceOf(SettingError);
+    await expect(update.describe!(asMain, { agent_id: cobros })).rejects.toBeInstanceOf(SettingError);
+    await expect(update.describe!(asMain, { agent_id: cobros, name: 'Cobros' })).rejects.toThrow('no cambia nada');
+  });
+
+  it('keeps what was there for «Deshacer», which runs without a version', async () => {
+    const { asMain, calls } = setup();
+    const before = await update.current!(asMain, { ...rewrite, description: null });
+    expect(before).toEqual({ agent_id: cobros, description: 'Lleva los cobros', instructions: BEFORE });
+    await update.run(asMain, before!);
+    expect(calls).toEqual([['update_agent', { target_agent: cobros, patch: { description: 'Lleva los cobros', task: BEFORE } }]]);
+    // An agent's first instructions have nothing to go back to.
+    expect(await update.current!(asMain, { instructions: 'Contestas corto.' })).toBeNull();
   });
 });

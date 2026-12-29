@@ -80,9 +80,15 @@ export function supabaseChatStore(admin: SupabaseClient, opts: { afterAgentWrite
     async thread(id) {
       const r = check(await admin.from('threads').select('id, org_id, agent_id, title, kind').eq('id', id).maybeSingle());
       if (!r) return null;
-      // A draft's conversation (agentDrafts.ts): the draft the main agent writes there.
-      const draft = r.kind === 'draft' ? check(await admin.from('agent_drafts').select('id').eq('thread_id', r.id).maybeSingle()) : null;
-      return { id: r.id, orgId: r.org_id, agentId: r.agent_id, title: r.title, ...(draft ? { draftId: draft.id as string } : {}) };
+      // A draft's conversation (agentDrafts.ts): the draft the main agent writes there, and the agent it became.
+      const draft = r.kind === 'draft' ? check(await admin.from('agent_drafts').select('id, status, agent_id').eq('thread_id', r.id).maybeSingle()) : null;
+      return {
+        id: r.id,
+        orgId: r.org_id,
+        agentId: r.agent_id,
+        title: r.title,
+        ...(draft ? { draftId: draft.id as string, draftOpen: draft.status === 'open', adjusts: (draft.agent_id as string | null) ?? null } : {}),
+      };
     },
     async agent(id) {
       const r = check(await admin.from('agents').select(CHAT_AGENT_COLUMNS).eq('id', id).maybeSingle());

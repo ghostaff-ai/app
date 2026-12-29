@@ -1,7 +1,7 @@
 // Bringing a chat's export into General (docs/decisions/chat-import.md). Owners only: the database checks it
 // (import_chat_messages, imported_messages). Its voice notes go through the engine (importVoiceNote).
 
-import { type Db } from '../db';
+import type { Db } from '../db';
 import type { ImportedMessage, ImportPlan } from '../chatImport';
 
 /** The most PostgREST returns in one read (supabase/config.toml, `max_rows`). */

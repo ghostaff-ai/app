@@ -76,7 +76,7 @@ jest.mock('@/lib/layout', () => ({ ...jest.requireActual('@/lib/layout'), useIsD
 jest.mock('@/lib/avatars', () => ({ useAvatars: () => ({ pathOf: () => null }), usePhoto: () => ({ url: null, failed: () => {} }) }));
 jest.mock('@/lib/supabase', () => ({ supabase: {} }));
 jest.mock('@/lib/auth/AuthContext', () => ({ useAuth: () => ({ session: { user: { id: mockMe } } }) }));
-// agentJob lives in settings.ts, which loads after the fake is asked for: given here.
+// agentJob and isMainAgent live in settings.ts, which loads after the fake is asked for: given here.
 jest.mock('@ghostaff/shared/services', () => ({
   ...require('@/test/fakeServices').fakeServices({
     getAgent: jest.fn(async () => ({ ...agent, isMain: mockMain, ...mockAgentChange })),
@@ -97,12 +97,14 @@ jest.mock('@ghostaff/shared/services', () => ({
       return mockAutonomy;
     },
     deleteAgent: jest.fn(),
+    adjustAgent: jest.fn(async () => ({ id: 'd1' })),
     getPushSettings: async () => ({ paused: false, dailyHour: 9, mutes: [], follows: [] }),
     setAgentFollow: async (_c: unknown, agentId: string, on: boolean) => {
       mockFollow.push([agentId, on]);
     },
   }),
   agentJob: () => 'Lleva las cuentas',
+  isMainAgent: (a: { isMain: boolean }) => a.isMain,
 }));
 
 // What is read is kept per person: each test starts with nothing kept.
@@ -132,6 +134,46 @@ describe('an agent’s sheet', () => {
     await render(<AjustesDelAgente />);
     fireEvent.press(await screen.findByText('Cambiar su aspecto'));
     expect(jest.requireMock('expo-router').router.push).toHaveBeenCalledWith('/agente/a1/aspecto');
+  });
+
+  it('opens its instructions, and an owner’s conversation to adjust it (agent-builder.md)', async () => {
+    mockRole = 'owner';
+    await render(<AjustesDelAgente />);
+    const row = await screen.findByTestId('agent-instructions');
+    await act(async () => {
+      fireEvent.press(row);
+    });
+    expect(jest.requireMock('expo-router').router.push).toHaveBeenCalledWith('/agente/a1/instrucciones');
+    await act(async () => {
+      fireEvent.press(screen.getByTestId('agent-adjust'));
+    });
+    expect(jest.requireMock('expo-router').router.push).toHaveBeenCalledWith('/nuevo-agente?draft=d1');
+  });
+
+  it('offers to adjust neither the main agent, nor a job defined where it runs, nor to a member', async () => {
+    mockRole = 'owner';
+    mockMain = true;
+    try {
+      const main = await render(<AjustesDelAgente />);
+      expect(await screen.findByTestId('agent-instructions')).toBeOnTheScreen();
+      expect(screen.queryByTestId('agent-adjust')).toBeNull();
+      await main.unmount();
+    } finally {
+      mockMain = false;
+    }
+    mockAgentChange = { runner: 'ordago_job' };
+    try {
+      const job = await render(<AjustesDelAgente />);
+      expect(await screen.findByTestId('agent-instructions')).toBeOnTheScreen();
+      expect(screen.queryByTestId('agent-adjust')).toBeNull();
+      await job.unmount();
+    } finally {
+      mockAgentChange = {};
+    }
+    mockRole = 'member';
+    await render(<AjustesDelAgente />);
+    expect(await screen.findByTestId('agent-instructions')).toBeOnTheScreen();
+    expect(screen.queryByTestId('agent-adjust')).toBeNull();
   });
 
   it('gives a member no way to change how it looks', async () => {

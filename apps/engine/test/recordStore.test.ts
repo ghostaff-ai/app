@@ -119,7 +119,7 @@ describe('which records this engine reaches', () => {
         markWrittenBack: async () => {},
         syncState: async () => {},
         instructedAgents: async () => [],
-        setInstructions: async () => {},
+        setInstructions: async () => true,
         externalParties: async () => [],
         applyExternal: async () => {},
         markExternalWritten: async () => {},
@@ -209,14 +209,14 @@ describe('the sync on a record in our record store', () => {
         planFiles: async () => ({ milestones: [], tasks: [] }),
         planMembers: async () => [],
         applyPlan: async () => {},
-          setInstructions: async (id, change) => void instructed.push([id, change]),
+          setInstructions: async (id, change) => instructed.push([id, change]) > 0,
         },
       },
       OWN,
     );
     expect(r.ok).toBe(true);
     expect((applied[0] as { upserts: { record_id: string }[] }).upserts.map((u) => u.record_id)).toEqual(['seo-a']);
-    expect(instructed).toEqual([['a-seo', { task: '# SEO\n', inRecord: true }]]);
+    expect(instructed).toEqual([['a-seo', { task: '# SEO\n', was: null, inRecord: true }]]);
     expect(seen.every((x) => x.startsWith('GET http://10.0.0.5:3000/api/v1/') && x.endsWith('token adm'))).toBe(true);
   });
 });

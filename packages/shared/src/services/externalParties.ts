@@ -51,7 +51,7 @@ export function externalPartyFromRow(r: ExternalPartyRow): ExternalParty {
 }
 
 /** The input as it will be saved: trimmed, the website with its scheme, empty optional fields as null. */
-export function cleanExternalParty(input: ExternalPartyInput): ExternalPartyInput {
+export function cleanExternalParty(input: ExternalPartyInput): Required<ExternalPartyInput> {
   const opt = (v: string | null | undefined) => (v?.trim() ? v.trim() : null);
   return {
     kind: input.kind,

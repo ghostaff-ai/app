@@ -13,7 +13,7 @@ import { readDecisionMedia } from './media';
 import type { Block } from '../blocks';
 import { type Answer, UNDO_SECONDS } from '../models';
 import type { CardMedia } from '../media';
-import { type Db } from '../db';
+import type { Db } from '../db';
 import type { DecisionRow } from '../services';
 
 // What one sync of an organisation's `por-decidir/` has to do, worked out

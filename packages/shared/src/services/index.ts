@@ -295,7 +295,7 @@ export type MemoryEntry = Omit<MemoryNote, 'content' | 'sha'>;
  * decision 7): its Markdown files with text, `memoria/empresa/` or `memoria/agentes/<slug>/`, by their
  * path inside it. Row-level security decides who reads them.
  */
-const memoryFiles = (client: Db, orgId: string, folder: string, columns: string) =>
+const memoryFiles = <const C extends string>(client: Db, orgId: string, folder: string, columns: C) =>
   client
     .from('record_files')
     .select(columns)
@@ -404,9 +404,8 @@ export async function recentLearning(client: Db, orgId: string, max = 8): Promis
   const [files, agents] = await Promise.all([
     memoryFiles(client, orgId, 'memoria/', 'path, updated_at, updated_by')
       .order('updated_at', { ascending: false })
-      .limit(Math.max(max, 1) * 4)
-      .returns<Array<{ path: string; updated_at: string; updated_by: string | null }>>(),
-    client.from('agents').select('id, name, slug').eq('org_id', orgId).returns<Array<{ id: string; name: string; slug: string | null }>>(),
+      .limit(Math.max(max, 1) * 4),
+    client.from('agents').select('id, name, slug').eq('org_id', orgId),
   ]);
   if (files.error) throw files.error;
   if (agents.error) throw agents.error;
@@ -446,13 +445,13 @@ async function allPages<T>(page: (from: number, to: number) => PromiseLike<{ dat
 
 /** A folder of the record ('' for its root, else ending in '/'): its direct files and subfolders, folders first. */
 export async function listRecordFolder(client: Db, orgId: string, folder: string): Promise<RecordEntry[]> {
-  const under = (columns: string) => {
+  const under = <const C extends string>(columns: C) => {
     const q = client.from('record_files').select(columns).eq('org_id', orgId);
     return folder ? q.like('path', `${folder.replace(/[\\%_]/g, '\\$&')}%`) : q;
   };
   const [rows, binaries] = await Promise.all([
-    allPages((from, to) => under('path, size, updated_at').order('path').range(from, to).returns<Array<{ path: string; size: number; updated_at: string }>>()),
-    allPages((from, to) => under('path').is('content', null).order('path').range(from, to).returns<Array<{ path: string }>>()),
+    allPages((from, to) => under('path, size, updated_at').order('path').range(from, to)),
+    allPages((from, to) => under('path').is('content', null).order('path').range(from, to)),
   ]);
   const files: RecordRow[] = rows.map((r) => ({ path: r.path, size: Number(r.size), updatedAt: r.updated_at }));
   return groupRecordFolder(folder, files, new Set(binaries.map((b) => b.path)));
@@ -528,7 +527,7 @@ export async function countWaiting(client: Db, orgIds: string[]): Promise<Record
   const counts: Record<string, number> = Object.fromEntries(orgIds.map((id) => [id, 0]));
   if (orgIds.length === 0) return counts;
   const [{ data, error }, held] = await Promise.all([
-    client.from('decisions').select('id, org_id').in('org_id', orgIds).is('answer', null).is('closed_at', null).returns<{ id: string; org_id: string }[]>(),
+    client.from('decisions').select('id, org_id').in('org_id', orgIds).is('answer', null).is('closed_at', null),
     listHeldQuestions(client, orgIds),
   ]);
   if (error) throw error;
@@ -1960,6 +1959,29 @@ export async function getAgent(client: Db, id: string): Promise<Agent | null> {
   return data ? agentFromRow(rowAs<AgentRow>()(data)) : null;
 }
 
+/** An agent's instructions in full (agents.task, its agentes/<slug>/AGENTS.md): for whoever may see it. Null when it has none, or isn't there. */
+export async function getAgentInstructions(client: Db, agentId: string): Promise<string | null> {
+  const { data, error } = await client.from('agents').select('task').eq('id', agentId).maybeSingle();
+  if (error) throw error;
+  return data?.task ?? null;
+}
+
+/** What an owner changes of an agent itself: only the fields given. A null description clears its line. */
+export interface AgentPatch {
+  name?: string;
+  ghost?: AgentGhost;
+  department?: Department;
+  description?: string | null;
+  /** Its instructions; the engine writes them to the record on its next tick. */
+  task?: string;
+}
+
+/** Changes an agent's own fields. Owners only (update_agent). */
+export async function updateAgent(client: Db, agentId: string, patch: AgentPatch): Promise<void> {
+  const { error } = await client.rpc('update_agent', { target_agent: agentId, patch });
+  if (error) throw error;
+}
+
 /** Adds an agent to the organisation's team. Owners only. */
 export async function createAgent(client: Db, a: NewAgent): Promise<Agent> {
   const { data, error } = await client
@@ -2698,6 +2720,13 @@ export async function listOpenAgentDrafts(client: Db, orgId: string): Promise<Ag
   return rowsAs<AgentDraftRow>()(data).map(agentDraftFromRow);
 }
 
+/** «Ajustar con …»: the conversation with the main agent this agent was made in, or a new one if it has none. Owners only. */
+export async function adjustAgent(client: Db, agentId: string): Promise<AgentDraft> {
+  const { data, error } = await client.rpc('adjust_agent', { target_agent: agentId }).single();
+  if (error) throw error;
+  return agentDraftFromRow(rowAs<AgentDraftRow>()(data));
+}
+
 /** Discards a draft left half made; its conversation stays. */
 export async function abandonAgentDraft(client: Db, draftId: string): Promise<void> {
   const { error } = await client.rpc('abandon_agent_draft', { target_draft: draftId });
@@ -2896,12 +2925,11 @@ export async function listPhotoProposals(client: Db, orgId: string): Promise<Dec
       .from('agent_photos')
       .select('agent_id, proposal:drawn_proposal, updated_at, proposal_origin_message, proposal_origin_title, agents(name, ghost, appearance)')
       .eq('org_id', orgId)
-      .not('drawn_proposal', 'is', null)
-      .returns<Array<Omit<PhotoProposalRow, 'proposal'> & { proposal: unknown }>>(),
+      .not('drawn_proposal', 'is', null),
     myAgentLevels(client, orgId),
   ]);
   if (error) throw error;
-  return (data ?? []).flatMap((r) => {
+  return rowsAs<Omit<PhotoProposalRow, 'proposal'> & { proposal: unknown }>()(data).flatMap((r) => {
     const proposal = drawableProposal(r.proposal);
     return proposal && levels[r.agent_id] === 'talk' ? [proposalCardFromRow({ ...r, proposal }, orgId)] : [];
   });
@@ -3001,13 +3029,12 @@ export async function listTrays(client: Db, orgId: string): Promise<Tray[]> {
     client
       .from('trays')
       .select('id, org_id, agent_id, name, title, explanation, actions, updated_at, agents(name, ghost, appearance)')
-      .eq('org_id', orgId)
-      .returns<Array<Omit<TrayRow, 'tray_items'>>>(),
+      .eq('org_id', orgId),
     waitingTrayItems(client, orgId),
     myAgentLevels(client, orgId),
   ]);
   if (error) throw error;
-  return (data ?? [])
+  return rowsAs<Omit<TrayRow, 'tray_items'>>()(data)
     .filter((r) => levels[r.agent_id] === 'talk')
     .map((r) => trayFromRow({ ...r, tray_items: items.get(r.id) ?? [] }))
     .filter((t) => t.items.length > 0 && t.actions.length >= 2)
@@ -3077,19 +3104,18 @@ export async function listPrograms(client: Db, orgId: string): Promise<Program[]
     client
       .from('programs')
       .select('id, org_id, agent_id, name, description, cover, agents(name, ghost, appearance), episodes(id, program_id, number, title, published_on, summary, audios, script_path, decision_record_id)')
-      .eq('org_id', orgId)
-      .returns<ProgramRow[]>(),
+      .eq('org_id', orgId),
     client.from('episode_progress').select('episode_id, position_ms, heard, lang, duration_ms').eq('org_id', orgId),
   ]);
   if (error) throw error;
   if (mine.error) throw mine.error;
   const progress = new Map<string, EpisodeProgress>(
-    ((mine.data ?? []) as { episode_id: string; position_ms: number; heard: boolean; lang: string | null; duration_ms: number | null }[]).map((r) => [
+    (mine.data ?? []).map((r) => [
       r.episode_id,
       { positionMs: r.position_ms, heard: r.heard, lang: r.lang, durationMs: r.duration_ms },
     ]),
   );
-  return (data ?? [])
+  return rowsAs<ProgramRow>()(data)
     .map((r): Program => ({
       id: r.id,
       orgId: r.org_id,
@@ -3516,21 +3542,21 @@ export function planTaskFromRow(r: PlanTaskRow): PlanTask | null {
  * the same plan.
  */
 export async function listPlan(client: Db, orgId: string): Promise<Plan> {
-  const all = async <T>(table: 'plan_milestones' | 'plan_tasks', columns: string): Promise<T[]> => {
+  const all = async <T>(page: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: unknown }>): Promise<T[]> => {
     const out: T[] = [];
     for (;;) {
-      let query = client.from(table).select(columns).eq('org_id', orgId);
-      if (table === 'plan_tasks') query = query.eq('mirror_shown', true);
-      const { data: read, error } = await query
-        .order('record_id')
-        .range(out.length, out.length + PLAN_PAGE - 1);
+      const { data, error } = await page(out.length, out.length + PLAN_PAGE - 1);
       if (error) throw error;
-  const data = rowsAs<T>()(read);
       out.push(...(data ?? []));
       if ((data ?? []).length < PLAN_PAGE) return out;
     }
   };
-  const [milestones, tasks] = await Promise.all([all<PlanMilestoneRow>('plan_milestones', PLAN_MILESTONE_COLUMNS), all<PlanTaskRow>('plan_tasks', PLAN_TASK_COLUMNS)]);
+  const [milestoneRows, taskRows] = await Promise.all([
+    all((from, to) => client.from('plan_milestones').select(PLAN_MILESTONE_COLUMNS).eq('org_id', orgId).order('record_id').range(from, to)),
+    all((from, to) => client.from('plan_tasks').select(PLAN_TASK_COLUMNS).eq('org_id', orgId).eq('mirror_shown', true).order('record_id').range(from, to)),
+  ]);
+  const milestones = rowsAs<PlanMilestoneRow>()(milestoneRows);
+  const tasks = rowsAs<PlanTaskRow>()(taskRows);
   return { milestones: milestones.map(planMilestoneFromRow), tasks: tasks.flatMap((t) => planTaskFromRow(t) ?? []) };
 }
 
@@ -3551,8 +3577,7 @@ export async function listTaskEvidence(sb: Db, orgId: string, repo: string, plan
       .eq('repo', repo)
       .contains('plans', [plan])
       .order('seq', { ascending: false })
-      .limit(TASK_COMMITS)
-      .returns<Array<{ sha: string; message: string; pr: number | null; committed_at: string; reached_at: string | null }>>(),
+      .limit(TASK_COMMITS),
     sb
       .from('code_pulls')
       .select('number, title, open')
@@ -3561,9 +3586,8 @@ export async function listTaskEvidence(sb: Db, orgId: string, repo: string, plan
       .contains('plans', [plan])
       .order('open', { ascending: false })
       .order('number', { ascending: false })
-      .limit(TASK_PULLS)
-      .returns<CodePullEvidence[]>(),
-    sb.from('plan_sources').select('head_branch, done_env').eq('org_id', orgId).eq('repo', repo).maybeSingle<{ head_branch: string | null; done_env: string }>(),
+      .limit(TASK_PULLS),
+    sb.from('plan_sources').select('head_branch, done_env').eq('org_id', orgId).eq('repo', repo).maybeSingle(),
   ]);
   const error = commits.error ?? pulls.error ?? source.error;
   if (error) throw error;
@@ -3670,15 +3694,14 @@ export const WORKING_FRESH_MS = 3 * 60 * 60 * 1000;
 export async function listWorkingAgents(client: Db, orgId: string, now = new Date()): Promise<Set<string>> {
   const since = new Date(now.getTime() - WORKING_FRESH_MS).toISOString();
   const [runs, replies] = await Promise.all([
-    client.from('agent_runs').select('agent_id').eq('org_id', orgId).eq('state', 'running').gte('started_at', since).returns<{ agent_id: string }[]>(),
+    client.from('agent_runs').select('agent_id').eq('org_id', orgId).eq('state', 'running').gte('started_at', since),
     client
       .from('messages')
       .select('author_agent')
       .eq('org_id', orgId)
       .eq('author_kind', 'agent')
       .eq('state', 'working')
-      .gte('created_at', since)
-      .returns<{ author_agent: string | null }[]>(),
+      .gte('created_at', since),
   ]);
   if (runs.error) throw runs.error;
   if (replies.error) throw replies.error;
@@ -3867,6 +3890,7 @@ export * from './chatImport';
 export * from './handoffs';
 export * from './leaving';
 export * from './settings';
+export type { Database, Db } from '../db';
 export * from './storeRequirements';
 export * from './externalParties';
 export * from './links';
