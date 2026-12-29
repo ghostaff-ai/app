@@ -130,9 +130,10 @@ starts empty and reads everything again, on every visit.
      waits for the server once per launch and person, and no longer on every return (#506).
 
    **To read on beta, from 2026-12-28:**
-   - `screen_waited` over `screen_viewed` for Decisiones, General and a chat, and `app_opened`. On 2026-12-22, over a second:
-     15 of 67 waits in Decisiones, 7 of 127 in General and 13 of 132 in a chat. The people of «Quién lo ve»
-     and «Responde ante» still count as waits.
+   - ~~`screen_waited` over `screen_viewed` for Decisiones, General and a chat, and `app_opened`.~~ Read on 2026-12-29 with
+     `pnpm smooth:where --days 4` ([tabs.md](../../ops/smoothness/tabs.md), «On people's phones»). Waits of a second or
+     more in those four days: none of 1 in Decisiones, none of 11 in General, 5 of 28 in a chat, and 1 of 50 launches.
+     On 2026-12-22: 15 of 67, 7 of 127 and 13 of 132. The people of «Quién lo ve» and «Responde ante» still count as waits.
    - `push_outbox`, created to sent, for people's messages in General (134 s median, 264 s p90 before).
    - An answered decision to its agent woken (161 s and 298 s before; about 45 s expected).
    - A person's message stored to the reply's row (1,185 ms median before).

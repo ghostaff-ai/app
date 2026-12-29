@@ -1,9 +1,12 @@
 {
   "_doc": "What `pnpm smooth:measure` plays. Format: .agents/_shared/README.md, «Smoothness passes».",
   "package": "ai.ghostaff.app.dev",
-  "commands": { "device": "bash scripts/e2e/android.sh smooth", "build": "pnpm e2e:build", "measure": "bash scripts/lib/stack-lock.sh smooth pnpm smooth:measure run" },
+  "commands": { "device": "bash scripts/e2e/android.sh smooth", "build": "pnpm e2e:build", "server": "bash scripts/lib/stack-lock.sh smooth" },
   "pages": "docs/ops/smoothness",
   "reversePorts": [54321],
+  "network": { "roundTripMs": 300, "kbps": 1600 },
+  "ready": { "match": "showed after" },
+  "where": { "command": "node scripts/smooth-where.mjs", "minPeople": 1, "slow": "a second or more" },
   "login": {
     "flow": ".maestro/flows/subflows/sign-in-email.yaml",
     "signedOut": "signin-email",

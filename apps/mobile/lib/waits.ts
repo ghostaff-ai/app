@@ -1,11 +1,13 @@
 import { type LaunchStep, type UsagePlatform, type UsageScreen, waitOf } from '@ghostaff/shared';
 import { useEffect, useRef } from 'react';
 import { Platform } from 'react-native';
+import { isE2E } from './env';
 import { count } from './usage';
 
 // How long people wait (app-speed.md, step 3): each spinner a screen shows, timed from when it appears to when it
 // goes, and how long the app takes to open. Recorded as usage data (usage-data.md), in steps rather than
-// milliseconds; in development the exact time is logged too.
+// milliseconds; in development the exact time is logged too, and in the end-to-end tests' build, where
+// `pnpm smooth:measure` reads «showed after» as the moment a screen had its content (.agents/smooth.config.json, `ready`).
 
 /** When this code started running: the start of an app launch. */
 let startedAt = Date.now();
@@ -33,7 +35,7 @@ export function useWaitTiming(): void {
       if (!at.orgId || !at.screen) return;
       const ms = Date.now() - since.current;
       const wait = where.screen === at.screen ? waitOf(ms) : 'left';
-      if (__DEV__) console.log(`[waits] ${at.screen}: ${wait === 'left' ? 'left after' : 'showed after'} ${ms} ms`);
+      if (__DEV__ || isE2E) console.log(`[waits] ${at.screen}: ${wait === 'left' ? 'left after' : 'showed after'} ${ms} ms`);
       count(at.orgId, 'screen_waited', { screen: at.screen, wait });
     };
   }, []);

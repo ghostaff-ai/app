@@ -8,6 +8,9 @@ import { noteWhere, resetWaits, useLaunchAside, useLaunchStep, useLaunchTiming }
 
 const mockCount = jest.fn();
 jest.mock('@/lib/usage', () => ({ count: (...a: unknown[]) => mockCount(...a) }));
+let mockE2E = false;
+// Read on every use, so one test can be the end-to-end build. (A getter in the literal would be read once, by the spread.)
+jest.mock('@/lib/env', () => Object.defineProperty({ ...jest.requireActual('@/lib/env') }, 'isE2E', { get: () => mockE2E }));
 
 let now = Date.now();
 beforeEach(() => {
@@ -33,6 +36,27 @@ describe('a screen that waits', () => {
     noteWhere('o1', 'equipo');
     await shown.unmount();
     expect(mockCount).toHaveBeenCalledWith('o1', 'screen_waited', { screen: 'chat', wait: 'left' });
+  });
+
+  it('writes the exact time to the log in the end-to-end build, where the smoothness tools read it, and not in a released one', async () => {
+    const globals = globalThis as unknown as { __DEV__: boolean };
+    const log = jest.spyOn(console, 'log').mockImplementation(() => {});
+    globals.__DEV__ = false;
+    try {
+      noteWhere('o1', 'chat');
+      const released = await render(<Loading />);
+      now += 1500;
+      await released.unmount();
+      expect(log).not.toHaveBeenCalled();
+      mockE2E = true;
+      const tested = await render(<Loading />);
+      now += 1500;
+      await tested.unmount();
+      expect(log).toHaveBeenCalledWith('[waits] chat: showed after 1500 ms');
+    } finally {
+      globals.__DEV__ = true;
+      mockE2E = false;
+    }
   });
 
   it('records nothing on the way in, before an organisation is open', async () => {

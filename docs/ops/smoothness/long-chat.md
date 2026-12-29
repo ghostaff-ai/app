@@ -3,8 +3,9 @@
 Last pass: 2026-12-23. General and Dirección's chat with 830 messages each (markdown with tables, a photo in ten, a
 voice note in five), the 300 newest loaded. **Measured on the web build** (`expo export`, minified, in Chrome at 390 × 844
 against the local Supabase), counting in React's commits how many messages drew again. There is no Android emulator
-on the Mac it ran on, so late frames on a phone aren't measured, and `pnpm smooth:measure` has no flow for
-this yet. The company it signs in to has a long chat since 2026-12-24; what is missing is a step that scrolls up.
+on the Mac it ran on, so late frames on a phone aren't measured there. Since 2026-12-29 `pnpm smooth:measure` has
+the flow `long-chat` (`.agents/smooth/long-chat.json`): it opens Dirección's chat of 700 messages in the busy company
+and scrolls up twice, on the fast phone, the slow one and the slow network, with the requests each step made.
 
 Some 19 messages are mounted at a time. How many message draws each step cost, in General:
 
