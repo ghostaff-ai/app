@@ -1,0 +1,12 @@
+{
+  "what": "Abrir el chat de Dirección y subir por sus mensajes",
+  "data": "scripts/e2e/smooth-company.mjs: el chat de Dirección con 700 mensajes y una foto distinta cada diez; se leen los 300 más nuevos y subir pide más",
+  "code": ["apps/mobile/app/(app)/chat/[agent].tsx", "apps/mobile/lib/hooks/useChat.ts"],
+  "as": { "EMAIL": "e2e-smooth@ghostaff.test" },
+  "open": [{ "waitFor": "agent-secretaria" }],
+  "steps": [
+    { "name": "to-chat", "do": { "tap": "agent-secretaria" }, "seconds": 5 },
+    { "name": "scroll-up", "do": { "scroll": -4 }, "seconds": 4 },
+    { "name": "scroll-up-more", "do": { "scroll": -8 }, "seconds": 6 }
+  ]
+}

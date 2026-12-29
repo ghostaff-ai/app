@@ -30,3 +30,33 @@ the same in the three plays. The other tabs hardly notice the bigger company.
 Opening a long chat. Not looked into: which part of that second is reading the 300
 newest messages and which is drawing them ([long-chat.md](long-chat.md) has what
 drawing one costs).
+
+## On people's phones
+
+`pnpm smooth:where` (since 2026-12-29) reads the beta's usage events, read-only: how many openings of each screen
+showed a spinner or its grey shapes (`screen_waited` over `screen_viewed`), how many of those waits lasted a second
+or more, and `app_opened` as a row of its own. The beta has two people, the founders, so these are their phones and
+browsers. The events carry no app version; the second column is the days since the 26 speed pieces of
+[app-speed.md](../../plans/ongoing/app-speed.md) reached the beta.
+
+| Screen | 21 days to 2026-12-29: openings, waited, a second or more | Last 4 days |
+|---|---|---|
+| An agent's chat | 319, 260 (82%), 65 (20%) | 52, 28 (54%), 5 (10%) |
+| Opening the app | 174, 107 (61%), 32 (18%) | 50, 9 (18%), 1 (2%) |
+| Decisiones | 283, 82 (29%), 18 (6%) | 26, 1 (4%), 0 |
+| General | 317, 192 (61%), 8 (3%) | 19, 11 (58%), 0 |
+| Equipo | 764, 164 (21%), 3 (0%); left before it showed, 34 | 97, 53 (55%), 1 (1%); left, 14 |
+
+An agent's chat is where people wait most, before and after. A visit is counted once a minute per person and screen
+and a wait every time, so a screen opened again and again can show more waits than openings.
+
+## How it is measured since 2026-12-29
+
+The test server is on the same computer as the emulator and answers at once, which is why the first measurement
+above saw nothing of the round trips that made the app slow. `network` in `.agents/smooth.config.json` now puts a
+proxy between the app and the local Supabase: every step has its **requests** and **net KB**, and the flow is played
+a third time, «(slow network)», with each answer held 300 ms (about twice the slow end of the 75–170 ms a round
+trip to the beta took from a fast connection) and at most 1,600 kbit/s, what browsers' tools call a slow 4G.
+
+«wait ms» is read from the line the app writes when a spinner or its shapes go (`[waits] … showed after`, written in
+development and in the end-to-end build only). A step with «–» showed what it had kept and made nobody wait.

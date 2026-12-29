@@ -43,7 +43,8 @@ booted() { adb -s "$SERIAL" get-state 2>/dev/null | grep -q device; }
 
 cmd_avd() {
   if ! emulator -list-avds | grep -qx "$AVD"; then
-    # google_apis carries Google Play services, which Google sign-in needs.
+    # google_apis carries Google Play services, which Google sign-in needs, and not the Play Store: an image
+    # with the store has no `su`, which `pnpm smooth:measure` needs to slow the phone and clean its memory.
     echo "no" | avdmanager create avd -n "$AVD" -k "$IMAGE" -d pixel_6
   fi
   if booted; then echo "$AVD already up as $SERIAL"; return; fi
