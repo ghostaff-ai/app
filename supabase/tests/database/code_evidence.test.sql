@@ -1,5 +1,5 @@
 -- What the engine reads of a source's GitHub repo (20261225200000_code_evidence.sql and
--- 20261226100000_plan_sources_settle.sql, docs/plans/ongoing/plan-sees-the-work.md, slices 1 and 2): the commits,
+-- 20261227100001_plan_sources_settle.sql, docs/plans/ongoing/plan-sees-the-work.md, slices 1 and 2): the commits,
 -- pull requests and road runs, which every member reads of their organisation and another organisation never does;
 -- nobody but the engine writes them, and they go with their source. A mirrored task's phase (code_phase) is none
 -- without linked code, the branch's name while any linked commit hasn't arrived, and the environment's once all have.
