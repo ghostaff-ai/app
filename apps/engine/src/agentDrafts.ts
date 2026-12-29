@@ -87,6 +87,17 @@ export function builderLines(): string[] {
   ];
 }
 
+/** What the main agent is told in the conversation of an agent that already works («Ajustar con …»). */
+export function adjustLines(agent: { id: string; name: string }): string[] {
+  return [
+    `En esta conversación ajustas a ${agent.name} (id ${agent.id}), un agente que ya trabaja, con quien es propietario. Solo la ven las personas propietarias. Si arriba está cómo se creó, te dice por qué es como es.`,
+    'Mira cómo es ahora con settings_read_agent (y settings_read para sus cuentas, horario y tareas) antes de proponer nada.',
+    `Nada de ${agent.name} cambia sin aprobación: propón los cambios de su nombre, su línea, su departamento o sus instrucciones con settings_update_agent, y los de sus cuentas, horario, acceso o tareas programadas con su herramienta. La tarjeta enseña qué cambia; tú di en una frase por qué.`,
+    'Al cambiar las instrucciones, conserva lo que nadie ha pedido cambiar, palabra por palabra. Junta lo que te pidan en una sola propuesta, no una por frase.',
+    'Pregunta solo si lo que piden admite dos lecturas que harían trabajar distinto al agente.',
+  ];
+}
+
 const fail = (content: string): ToolOutcome => ({ content, isError: true });
 const ok = (content: string): ToolOutcome => ({ content, isError: false });
 

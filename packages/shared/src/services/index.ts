@@ -1967,6 +1967,29 @@ export async function getAgent(client: SupabaseClient, id: string): Promise<Agen
   return data ? agentFromRow(data) : null;
 }
 
+/** An agent's instructions in full (agents.task, its agentes/<slug>/AGENTS.md): for whoever may see it. Null when it has none, or isn't there. */
+export async function getAgentInstructions(client: SupabaseClient, agentId: string): Promise<string | null> {
+  const { data, error } = await client.from('agents').select('task').eq('id', agentId).maybeSingle<{ task: string | null }>();
+  if (error) throw error;
+  return data?.task ?? null;
+}
+
+/** What an owner changes of an agent itself: only the fields given. A null description clears its line. */
+export interface AgentPatch {
+  name?: string;
+  ghost?: AgentGhost;
+  department?: Department;
+  description?: string | null;
+  /** Its instructions; the engine writes them to the record on its next tick. */
+  task?: string;
+}
+
+/** Changes an agent's own fields. Owners only (update_agent). */
+export async function updateAgent(client: SupabaseClient, agentId: string, patch: AgentPatch): Promise<void> {
+  const { error } = await client.rpc('update_agent', { target_agent: agentId, patch });
+  if (error) throw error;
+}
+
 /** Adds an agent to the organisation's team. Owners only. */
 export async function createAgent(client: SupabaseClient, a: NewAgent): Promise<Agent> {
   const { data, error } = await client
@@ -2708,6 +2731,13 @@ export async function listOpenAgentDrafts(client: SupabaseClient, orgId: string)
     .returns<AgentDraftRow[]>();
   if (error) throw error;
   return (data ?? []).map(agentDraftFromRow);
+}
+
+/** «Ajustar con …»: the conversation with the main agent this agent was made in, or a new one if it has none. Owners only. */
+export async function adjustAgent(client: SupabaseClient, agentId: string): Promise<AgentDraft> {
+  const { data, error } = await client.rpc('adjust_agent', { target_agent: agentId }).single<AgentDraftRow>();
+  if (error) throw error;
+  return agentDraftFromRow(data);
 }
 
 /** Discards a draft left half made; its conversation stays. */

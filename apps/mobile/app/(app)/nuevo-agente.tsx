@@ -1,14 +1,16 @@
-import { AGENT_EXAMPLES, canStartDraft, describeError } from '@ghostaff/shared';
-import { agentHello, createAgentDraft, decideAction, isMainAgent, startAgentDraft, tryAgentDraft } from '@ghostaff/shared/services';
+import { type Agent, AGENT_EXAMPLES, canStartDraft, describeError, isActionPart } from '@ghostaff/shared';
+import { agentHello, agentJob, createAgentDraft, decideAction, isMainAgent, startAgentDraft, tryAgentDraft } from '@ghostaff/shared/services';
 import { router, Stack, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useHeaderHeight } from 'expo-router/react-navigation';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { ScrollView, Text, View } from 'react-native';
+import { Pressable, ScrollView, Text, View } from 'react-native';
 import { ChatError } from '@/components/chat/ChatError';
 import { ChatList, type RenderMessage } from '@/components/chat/ChatList';
 import { Composer } from '@/components/chat/Composer';
 import { cardControls, MessageView } from '@/components/chat/Message';
 import { Wallpaper } from '@/components/chat/Wallpaper';
+import { AgentFace } from '@/components/ghost/AgentFace';
+import { CaretRight, Icon } from '@/components/icons';
 import { DraftCard } from '@/components/team/DraftCard';
 import { Button, Chip, ErrorText, Loading, Notice } from '@/components/ui';
 import { useAuth } from '@/lib/auth/AuthContext';
@@ -30,6 +32,7 @@ import { useActiveOrg } from '@/lib/org/ActiveOrgContext';
 import { usePush } from '@/lib/push/PushProvider';
 import { supabase } from '@/lib/supabase';
 import { lookOf } from '@/lib/team';
+import { usePalette } from '@/lib/theme';
 
 // «Nuevo agente» (agent-builder.md, slice 2): an owner creates an agent by telling the main agent
 // what they want, in their own words. First «¿Qué quieres que haga?»: the box with its mic, and the
@@ -37,6 +40,8 @@ import { lookOf } from '@/lib/team';
 // draft, and the conversation with it below, which only the organisation's owners see; on a desktop
 // side by side. «Probar» runs it once without touching anything; «Que empiece» makes the agent and opens its chat, where it introduces itself.
 // Leaving keeps the draft: Equipo shows it as «Agente a medio crear».
+// Once the agent works, the same conversation adjusts it (slice 4, «Ajustar con …» on its sheet): the agent on top,
+// which opens its sheet, and every change a card the owner approves.
 
 /** The first message when the owner starts with a voice note: the note follows it at once. */
 const VOICE_START = 'Te lo cuento en una nota de voz.';
@@ -116,7 +121,33 @@ function FirstStep({ orgId }: { orgId: string }) {
   );
 }
 
-/** The card on top, the conversation with the main agent below, and «Que empiece». */
+/** The agent being adjusted, above its conversation: as it is now, and the way to its sheet. */
+function AdjustedAgent({ agent }: { agent: Agent }) {
+  const c = usePalette();
+  return (
+    <Pressable
+      testID="adjusted-agent"
+      accessibilityRole="button"
+      accessibilityLabel={`${agent.name}. ${agentJob(agent)}`}
+      accessibilityHint="Abre su ficha"
+      onPress={() => router.push(`/agente/${agent.id}/ajustes`)}
+      className="min-h-11 flex-row items-center rounded-3xl bg-card px-4 py-3 active:opacity-80"
+    >
+      <AgentFace ghost={agent.ghost} appearance={agent.appearance} size={44} />
+      <View className="ml-3 flex-1">
+        <Text className="font-display-medium text-title3 text-ink" numberOfLines={1}>
+          {agent.name}
+        </Text>
+        <Text className="mt-0.5 text-footnote text-muted" numberOfLines={2}>
+          {agentJob(agent)}
+        </Text>
+      </View>
+      <Icon icon={CaretRight} size={18} color={c.muted} />
+    </Pressable>
+  );
+}
+
+/** The card on top, the conversation with the main agent below, and «Que empiece» until the agent works. */
 function Drafting({ draftId }: { draftId: string }) {
   const { session } = useAuth();
   const me = session?.user.id;
@@ -126,7 +157,7 @@ function Drafting({ draftId }: { draftId: string }) {
   const headerHeight = useHeaderHeight();
   const engine = useEngine();
   const { draft, error: draftError, reload: reloadDraft } = useAgentDraft(draftId);
-  const { items: agents, reload: reloadAgents } = useAgents(orgId);
+  const { items: agents, reload: reloadAgents, loading: agentsLoading } = useAgents(orgId);
   const { members } = useMembers(orgId);
   const chat = useDraftChat(draft?.threadId ?? null);
   const [actionError, setActionError] = useActionError();
@@ -149,6 +180,11 @@ function Drafting({ draftId }: { draftId: string }) {
   useEffect(() => {
     if (repliesDone > 0) reloadDraft();
   }, [repliesDone, reloadDraft]);
+  // Approving a change here, or putting it back, changes the agent on top: read it again each time.
+  const decided = chat.messages.reduce((n, m) => n + m.parts.filter(isActionPart).reduce((k, p) => k + (p.status === 'done' ? 1 : 0) + (p.undoneBy ? 1 : 0), 0), 0);
+  useEffect(() => {
+    if (decided > 0) void reloadAgents();
+  }, [decided, reloadAgents]);
 
   // The person's first words were sent before this screen opened, so the main agent's first answer can land
   // before the conversation's subscription is live: read the conversation again while it is awaited.
@@ -247,17 +283,25 @@ function Drafting({ draftId }: { draftId: string }) {
   if (draft === undefined) return <Loading />;
   if (draft === null) return <Notice title="No encontramos este agente a medio crear" body={draftError ?? 'Puede que alguien lo haya descartado.'} />;
   if (draft.status === 'abandoned') return <Notice title="Este agente a medio crear se descartó" body="Puedes empezar otro desde Equipo." />;
-  if (draft.status === 'started' && draft.agentId) {
-    const agentId = draft.agentId;
-    return <Notice title="Este agente ya trabaja en el equipo" action={<Button label="Abrir su chat" onPress={() => router.replace(`/chat/${agentId}`)} />} />;
+  // Once it works, this conversation adjusts it.
+  const adjusted = draft.status === 'started' ? (agents.find((a) => a.id === draft.agentId) ?? null) : null;
+  if (draft.status === 'started' && !adjusted) {
+    return agentsLoading ? <Loading /> : <Notice title="Este agente ya no está en el equipo" body="Puedes crear otro desde Equipo." />;
   }
 
   const ready = canStartDraft(draft);
-  const card = <DraftCard draft={draft} startOpen={desktop} />;
+  const mainName = main?.name ?? 'Dirección';
+  const card = adjusted ? <AdjustedAgent agent={adjusted} /> : <DraftCard draft={draft} startOpen={desktop} />;
   const conversation = (
     <KeyboardColumn offset={headerHeight} padsSafeArea>
       {chat.loading ? (
         <Loading />
+      ) : adjusted && !chat.messages.length ? (
+        <View className="flex-1 justify-center px-8">
+          <Text className="text-center text-base text-muted">
+            Cuéntale a {mainName} qué quieres que cambie en cómo trabaja {adjusted.name}. Te propondrá el cambio y no se hace hasta que lo apruebes.
+          </Text>
+        </View>
       ) : (
         <ChatList
           messages={chat.messages}
@@ -272,23 +316,25 @@ function Drafting({ draftId }: { draftId: string }) {
         />
       )}
       <ChatError texts={[chat.error, actionError]} />
-      <View className="px-4 pb-1 pt-2">
-        <View className="flex-row gap-3">
-          <View className="flex-1">
-            <Button testID="draft-try" variant="secondary" label="Probar" disabled={!ready || !engine || starting} busy={trying} onPress={() => void tryIt()} />
+      {adjusted ? null : (
+        <View className="px-4 pb-1 pt-2">
+          <View className="flex-row gap-3">
+            <View className="flex-1">
+              <Button testID="draft-try" variant="secondary" label="Probar" disabled={!ready || !engine || starting} busy={trying} onPress={() => void tryIt()} />
+            </View>
+            <View className="flex-[2]">
+              <Button testID="draft-start" label="Que empiece" disabled={!ready || !engine || trying} busy={starting} onPress={() => void start()} />
+            </View>
           </View>
-          <View className="flex-[2]">
-            <Button testID="draft-start" label="Que empiece" disabled={!ready || !engine || trying} busy={starting} onPress={() => void start()} />
-          </View>
+          {!ready ? (
+            <View className="mt-1 self-center rounded-lg bg-chip px-3 py-1">
+              <Text className="text-center text-footnote text-muted">Cuando tenga nombre e instrucciones</Text>
+            </View>
+          ) : null}
         </View>
-        {!ready ? (
-          <View className="mt-1 self-center rounded-lg bg-chip px-3 py-1">
-            <Text className="text-center text-footnote text-muted">Cuando tenga nombre e instrucciones</Text>
-          </View>
-        ) : null}
-      </View>
+      )}
       <Composer
-        placeholder={`Escribe a ${main?.name ?? 'Dirección'}`}
+        placeholder={`Escribe a ${mainName}`}
         names={[]}
         onSend={ma.send}
         onVoiceNote={ma.sendVoice}
@@ -304,7 +350,7 @@ function Drafting({ draftId }: { draftId: string }) {
   return (
     <View className="flex-1 bg-surface">
       <Wallpaper />
-      <Stack.Screen options={{ title: draft.name?.trim() || 'Nuevo agente' }} />
+      <Stack.Screen options={{ title: adjusted ? `Ajustar a ${adjusted.name}` : draft.name?.trim() || 'Nuevo agente' }} />
       {ma.pinnedBar}
       {desktop ? (
         <View className="flex-1 flex-row">

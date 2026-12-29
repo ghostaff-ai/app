@@ -7,6 +7,7 @@
 
 1. **Configuration only.** Code changes go through the developer agent, as pull requests.
 2. **Only the main agent**, Secretaría (`isMainAgent`: the role, `agents.is_main`). Other agents ask it.
+   **Changed 2026-12-29 ([agent-builder.md](../plans/ongoing/agent-builder.md) decision 4):** any agent also proposes changing what it is itself: its name, line, look, department and instructions (`settings_update_agent` without `agent_id`). Never its accounts, who sees it or how much it decides alone.
 3. **Every change waits for an owner's «Aprobar».** Reading the settings needs no OK. Later, each kind of change can earn autonomy like any other kind of decision (the product plan's autonomy ladder).
 4. **The OK is asked where the person already is:** a card in the conversation when someone asked there; a decision in Hoy when the agent proposes on its own (decision 8).
 5. **Hard limits, never allowed even with an OK:**
@@ -27,6 +28,7 @@
 - **No back door.** The engine never changes a setting with the service role. Reads run as the person who asked, so the agent sees what that person sees in the app. A change runs only after an owner approves it, with that owner's own session (`apps/engine/src/settings.ts`, `asPerson`). The database then checks it exactly as if the owner had made it on the screen. That the person's token takes precedence over the service key was checked against local Supabase on 2026-11-23: the same query returned rows with the service key and none with the person's token.
 - **The card says what changes.** Each tool's `describe` writes the label and a «Ahora: … / Después: …» preview. Bad input never becomes a card: the agent hears why instead.
 - **Its own reach.** `settings_agent_accounts` refuses the proposing agent itself. `settings_agent_autonomy` too: how much it decides alone is a person's choice.
+- **An agent's instructions:** `settings_update_agent` carries the version of the text it was written against (`instructionsVersion`), and approving it is refused if they changed since, so an old card never undoes a newer text. The card shows the lines that go and come, and opened, the whole new text. `update_agent` leaves them owed to the record (`agents.task_unwritten`); the engine's sync writes `agentes/<slug>/AGENTS.md`.
 - **Per-agent accounts:** `agents.accounts` (`20261123000000_agent_accounts.sql`, `set_agent_accounts`). null means every connected account, including later ones. In chat, `restrictTo` gives each agent only its own accounts. Screen: Equipo → agent → Herramientas. (`agents.tools` is something else: the Claude Code tools of a run on our own runner.)
 
 **A routine's turn proposes too** (decision 8): it reads a members-only view, gets no tool that needs a person, and its card has no requester (`requested_by` null), so it goes to the owners' Decisiones.

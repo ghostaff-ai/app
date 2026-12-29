@@ -94,7 +94,7 @@ export interface InstructedAgent {
   task: string | null;
   /** Whether `task` is the projection of its file in the record. */
   taskInRecord: boolean;
-  /** Whether `task` is owed to the record: an agent just started whose file the engine has not written yet. */
+  /** Whether `task` is owed to the record: an agent just started, or new instructions an owner approved, whose file the engine has not written yet. */
   taskUnwritten: boolean;
 }
 
@@ -118,7 +118,8 @@ export interface RecordSyncStore extends TrayStore, CollectionStore, PlanStore {
   /** The organisation's agents that have a slug, so a file of their own. */
   instructedAgents(orgId: string): Promise<InstructedAgent[]>;
   /** The agent's instructions from its file (`task` set, settling what was owed to the record), or its file gone (`task` kept as it was). */
-  setInstructions(agentId: string, change: { task: string; inRecord: true } | { inRecord: false }): Promise<void>;
+  /** `was` is the text the row had when read: if an owner approved another since, nothing is written, and it answers false. */
+  setInstructions(agentId: string, change: { task: string; was: string | null; inRecord: true } | { inRecord: false }): Promise<boolean>;
   /** The blob each agent's photo was last read from, by agent id (agent-photo.md). */
   photoShas(orgId: string): Promise<Map<string, string>>;
   /** An agent's photo read from its file, replacing the last. */
@@ -330,8 +331,8 @@ export interface OrgSyncResult {
 /**
  * Each agent's `agentes/<slug>/AGENTS.md` read into `agents.task`, the record winning: what the
  * chat and the app read without a clone. A file too long for the row is left out and named. An
- * agent whose instructions are owed to the record (`taskUnwritten`, a start whose first write
- * failed) gets its file written from the row instead, over any file of a deleted agent of the same
+ * agent whose instructions are owed to the record (`taskUnwritten`: a change an owner approved, or a start whose first
+ * write failed) gets its file written from the row instead, over any file of a deleted agent of the same
  * slug, in the sync's write-back commit; reading it back on the next tick clears the debt. Returns what changed, for the tick's summary, and the files to write.
  */
 export async function projectInstructions(
@@ -359,9 +360,9 @@ export async function projectInstructions(
       }
     } else if (file.length > MAX_INSTRUCTIONS) {
       notes.push(`${a.slug}: instructions over ${MAX_INSTRUCTIONS} characters, not read`);
-    } else if (file !== a.task || !a.taskInRecord) {
-      await store.setInstructions(a.id, { task: file, inRecord: true });
-      notes.push(`${a.slug}: instructions from the record`);
+    } else if (file !== a.task || !a.taskInRecord || a.taskUnwritten) {
+      // Also when only the debt is left to clear: kept, it would write the row over the record's next edit.
+      if (await store.setInstructions(a.id, { task: file, was: a.task, inRecord: true })) notes.push(`${a.slug}: instructions from the record`);
     }
   }
   return { notes, changes, agents };
@@ -531,7 +532,7 @@ export async function syncOrg(deps: RecordSyncDeps, org: RecordOrg): Promise<Org
     if (changed.length || trays.changes.length || collections.changes.length || owed.changes.length) {
       const message = [
         ids.length ? `por-decidir: respuestas desde Ghostaff (${ids.join(', ')})` : null,
-        owed.changes.length ? `agentes: instrucciones de ${owed.agents.join(', ')}, que no llegaron al empezar` : null,
+        owed.changes.length ? `agentes: instrucciones de ${owed.agents.join(', ')}` : null,
         trays.changes.length ? `bandejas: respuestas desde Ghostaff (${trays.trays.join(', ')})` : null,
         collections.changes.length ? `colecciones: movimientos desde Ghostaff (${collections.collections.join(', ')})` : null,
       ]
