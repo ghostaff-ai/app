@@ -2,7 +2,7 @@
 
 **Priority:** medium — on 2026-12-17 every PR landing that afternoon (#328 and three others) needed a rerun, so `pr:land` took hours, not minutes
 **Gate:** none
-**Next:** a founder opens the `pr:land` half of option 1 (§ Chosen, 2026-12-23) in ghostaff-ai/agent-skills for Álvaro's review, then bumps `.agents/_shared` here and adds `afterRebase` to `.agents/land.config.json`; agents may not push either
+**Next:** Álvaro reviews [agent-skills#35](https://github.com/ghostaff-ai/agent-skills/pull/35), the `pr:land` half of option 1 (§ Chosen, 2026-12-23; opened 2026-12-29); once merged, a founder bumps `.agents/_shared` here and adds `afterRebase` to `.agents/land.config.json`; agents may not push either
 
 Seen on 2026-12-17:
 
@@ -61,7 +61,7 @@ desarrollo-choques-de-numero-en-la-ci). It has two halves:
   migration the check reports to the version it already named, and commits only those renames. Its tests are in
   `scripts/check-migration-order.test.sh`. Anyone whose CI went red on a number now runs one command, not a rename by
   hand. It also fixes a bug: a migration reported as out of order was reported again as a duplicate.
-- **Left for a founder, in agent-skills:** `pr:land` calling it by itself. `pr:land` already rebases a PR when
+- **In review, in agent-skills** ([#35](https://github.com/ghostaff-ai/agent-skills/pull/35), built as below, with tests): `pr:land` calling it by itself. `pr:land` already rebases a PR when
   `develop` moved a migration (`rebaseRadius`), which is exactly when a collision appears; the missing step is a
   repo command after that rebase. A generic key keeps the shared code repo-agnostic:
 
