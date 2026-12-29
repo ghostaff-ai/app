@@ -2398,7 +2398,7 @@ export async function listMessagesBackTo(client: Db, threadId: string, messageId
       .order('id', { ascending: true })
       .range(rows.length, rows.length + PAGE - 1);
     if (pageError) throw pageError;
-  const data = rowsAs<MessageRow>()(read);
+    const data = rowsAs<MessageRow>()(read);
     rows.push(...(data ?? []));
     if ((data ?? []).length < PAGE) return rows.map(messageFromRow);
   }
@@ -3052,7 +3052,7 @@ async function waitingTrayItems(client: Db, orgId: string): Promise<Map<string, 
       .order('id')
       .range(from, from + PAGE - 1);
     if (error) throw error;
-  const data = rowsAs<TrayItemRow & { tray_id: string }>()(read);
+    const data = rowsAs<TrayItemRow & { tray_id: string }>()(read);
     for (const { tray_id, ...item } of data ?? []) byTray.set(tray_id, [...(byTray.get(tray_id) ?? []), item]);
     if ((data ?? []).length < PAGE) return byTray;
   }
@@ -3231,7 +3231,7 @@ export async function listEpisodeComments(client: Db, episodeId: string): Promis
       .order('id')
       .range(from, from + PAGE - 1);
     if (error) throw error;
-  const data = rowsAs<EpisodeCommentRow>()(read);
+    const data = rowsAs<EpisodeCommentRow>()(read);
     rows.push(...(data ?? []).map(commentFromRow));
     if ((data ?? []).length < PAGE) return rows;
   }
@@ -3915,7 +3915,7 @@ export async function cardOrigin(client: Db, origin: CardOrigin, n = 6): Promise
   if ('messageId' in origin) {
     const { data: read, error } = await client.from('messages').select('thread_id, created_at').eq('id', origin.messageId).maybeSingle();
     if (error) throw error;
-  const data = rowAs<{ thread_id: string; created_at: string }>()(read);
+    const data = rowAs<{ thread_id: string; created_at: string }>()(read);
     if (!data) return null;
     threadId = data.thread_id;
     upTo = data.created_at;
