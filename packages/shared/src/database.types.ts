@@ -6210,6 +6210,95 @@ export type Database = {
                 };
                 Returns: Json;
             };
+            "adjust_agent": {
+                Args: {
+                    "target_agent": string;
+                };
+                Returns: {
+                    "accounts": (string)[] | null;
+                    "agent_id": string | null;
+                    "created_at": string;
+                    "created_by": string | null;
+                    "department": string | null;
+                    "description": string | null;
+                    "ghost": string;
+                    "id": string;
+                    "name": string | null;
+                    "org_id": string;
+                    "routines": NonNullable<Json>;
+                    "status": string;
+                    "task": string | null;
+                    "thread_id": string;
+                    "trial": Json | null;
+                    "updated_at": string;
+                };
+                SetofOptions: {
+                    from: "*";
+                    to: "agent_drafts";
+                    isOneToOne: true;
+                    isSetofReturn: false;
+                };
+            };
+            "adjustable_agent": {
+                Args: {
+                    "target_agent": string;
+                };
+                Returns: {
+                    "accounts": (string)[] | null;
+                    "appearance": Json | null;
+                    "browser": boolean;
+                    "ci_repo": string | null;
+                    "company_paths": (string)[];
+                    "created_at": string;
+                    "created_by": string | null;
+                    "department": string;
+                    "description": string | null;
+                    "emulator": boolean;
+                    "fills_spare": boolean;
+                    "ghost": string;
+                    "google_access": string;
+                    "id": string;
+                    "is_main": boolean;
+                    "job_identity": string | null;
+                    "job_name": string | null;
+                    "job_project": string | null;
+                    "job_region": string | null;
+                    "last_scheduled_at": string | null;
+                    "max_ci_queued": number | null;
+                    "max_runs_per_day": number | null;
+                    "max_turns": number | null;
+                    "member_default": string;
+                    "model": string | null;
+                    "name": string;
+                    "org_id": string;
+                    "reads_org_runs": boolean;
+                    "record_paths": (string)[] | null;
+                    "reports_to": string | null;
+                    "reports_to_agent": string | null;
+                    "reports_to_agent_since": string | null;
+                    "repos": NonNullable<Json>;
+                    "runner": string;
+                    "schedule": string | null;
+                    "secrets": NonNullable<Json>;
+                    "size": string;
+                    "slug": string | null;
+                    "task": string | null;
+                    "task_in_record": boolean;
+                    "task_unwritten": boolean;
+                    "timeout_seconds": number;
+                    "tools": (string)[] | null;
+                    "wake_at": string | null;
+                    "wake_note": string | null;
+                    "wake_repo": string | null;
+                    "wake_run": number | null;
+                };
+                SetofOptions: {
+                    from: "*";
+                    to: "agents";
+                    isOneToOne: true;
+                    isSetofReturn: false;
+                };
+            };
             "agent_chat": {
                 Args: {
                     "target_agent": string;
@@ -8984,6 +9073,14 @@ export type Database = {
                     isSetofReturn: false;
                 };
             };
+            "settle_agent_instructions": {
+                Args: {
+                    "from_record": string;
+                    "target_agent": string;
+                    "was": string;
+                };
+                Returns: boolean;
+            };
             "share_an_organisation": {
                 Args: {
                     "a": string;
@@ -9355,6 +9452,13 @@ export type Database = {
             "unsnooze_decision": {
                 Args: {
                     "target_decision": string;
+                };
+                Returns: undefined;
+            };
+            "update_agent": {
+                Args: {
+                    "patch": Json;
+                    "target_agent": string;
                 };
                 Returns: undefined;
             };

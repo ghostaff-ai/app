@@ -1,5 +1,5 @@
 // The database's types, generated from the local Supabase into packages/shared/src/database.types.ts
-// (docs/plans/ready/harvest-generated-db-types.md), so a column renamed or dropped in a migration fails the
+// (docs/plans/ongoing/harvest-generated-db-types.md), so a column renamed or dropped in a migration fails the
 // typecheck of what reads it.
 //
 //   pnpm db:types            write them (after `pnpm db:reset`: the local schema must be this branch's)

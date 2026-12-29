@@ -1,6 +1,7 @@
 import './urlPolyfill';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createClient, type Session } from '@supabase/supabase-js';
+import type { Database } from '@ghostaff/shared/services';
 import Constants, { ExecutionEnvironment } from 'expo-constants';
 import * as SecureStore from 'expo-secure-store';
 import { Platform } from 'react-native';
@@ -54,7 +55,8 @@ export async function storedSession(): Promise<Session | null> {
 
 const anonKey = supabaseAnonKey || 'not-configured';
 
-export const supabase = createClient(url, anonKey, {
+// Typed by the schema: a column a screen or a service names and no migration has fails the typecheck (packages/shared/src/db.ts).
+export const supabase = createClient<Database>(url, anonKey, {
   auth: {
     storage: store,
     storageKey,
