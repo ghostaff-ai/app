@@ -2,6 +2,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { describe, expect, it } from 'vitest';
 import type { MyOrganization } from '../src/models';
 import { accountSpaces, keepMyAccount, needsFreshSignIn } from '../src/services';
+import { answers } from './answers';
 
 const space = (id: string): MyOrganization => ({ id, slug: id, name: id, kind: 'company', role: 'owner', displayName: 'Ana' });
 
@@ -11,7 +12,7 @@ function client(rows: { org_id: string; user_id: string; role: string }[]) {
   const query = {
     select: () => query,
     in: (_: string, ids: string[]) => ((found = found.filter((r) => ids.includes(r.org_id))), query),
-    returns: () => Promise.resolve({ data: found, error: null }),
+    then: answers(() => ({ data: found, error: null })),
   };
   return { from: () => query } as unknown as SupabaseClient;
 }
