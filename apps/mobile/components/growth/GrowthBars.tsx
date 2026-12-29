@@ -31,7 +31,7 @@ function Bar({ measure, counts, growth }: { measure: GrowthMeasure; counts: Grow
 export function GrowthBars({ name, counts }: { name: string; counts: GrowthCounts }) {
   const growth = growthOf(counts);
   return (
-    <View testID="growth" className="mt-4 rounded-3xl bg-card px-4 pb-4 pt-3">
+    <View testID="growth" className="mb-4 mt-4 rounded-3xl bg-card px-4 pb-4 pt-3">
       <Text accessibilityRole="header" className="font-display text-title3 text-ink">
         {name} · Nivel {growth.level}
       </Text>
