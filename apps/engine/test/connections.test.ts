@@ -21,7 +21,7 @@ const tenants = {
   agentGoogleAccess: async (orgId: string, agentId: string) => (orgId !== ORG ? null : agentId === OWN ? ('own' as const) : agentId === SHARED ? ('shared' as const) : null),
 };
 
-function setup(checks: Partial<Checks> = {}, cloud: Partial<typeof tenants> & Pick<AppDeps, 'claudeLimits'> = tenants) {
+function setup(checks: Partial<Checks> = {}, cloud: Partial<typeof tenants> & Pick<AppDeps, 'claudeLimits' | 'checkGoogle'> = tenants) {
   const members: Record<string, Membership> = {
     [`${ORG}/${ANA}`]: { role: 'owner', displayName: 'Ana' },
     [`${ORG}/${BEA}`]: { role: 'member', displayName: 'Bea' },
@@ -236,6 +236,16 @@ describe('connecting a Google Cloud project', () => {
     for (const agentId of ['', null, 'nope', 7]) expect((await call(ANA, 'POST', '/cloud-account', { orgId: ORG, agentId })).status).toBe(404);
     expect((await call(BEA, 'POST', '/cloud-account', { orgId: ORG, agentId: OWN })).status).toBe(403);
     expect(made).toEqual([]);
+  });
+
+  it('only an owner has Google asked what the agents reach', async () => {
+    const checked: string[] = [];
+    const { call } = setup({}, { ...tenants, checkGoogle: async (org) => (checked.push(org), { projects: ['panaderia-datos'], unsure: 0 }) });
+    const res = await call(ANA, 'POST', '/google-cloud/check', { orgId: ORG });
+    expect(await res.json()).toEqual({ projects: ['panaderia-datos'], unsure: 0 });
+    for (const who of [BEA, CARLA]) expect((await call(who, 'POST', '/google-cloud/check', { orgId: ORG })).status).toBe(403);
+    expect(checked).toEqual([ORG]);
+    expect((await setup({}, {}).call(ANA, 'POST', '/google-cloud/check', { orgId: ORG })).status).toBe(503);
   });
 
   it('without a tenants project the engine says it cannot', async () => {

@@ -126,6 +126,22 @@ export default function AddConnection() {
           </Group>
         ) : null}
 
+        {(search ? 'google cloud bigquery datos buckets'.includes(search.trim().toLowerCase()) : filter === 'all') ? (
+          <Group desktop={desktop} header="Datos">
+            {[
+              <ListRow
+                key="google-cloud"
+                testID="add-google-cloud"
+                leading={<ConnectorLogo id="google-cloud" name="Google Cloud" size={36} />}
+                title="Google Cloud"
+                subtitle="Tu BigQuery y tus buckets"
+                chevron
+                href="/empresa/conexiones/google-cloud"
+              />,
+            ]}
+          </Group>
+        ) : null}
+
         {sections.length === 0 ? <AskForConnector searched={search} asked={asked} onAsk={ask} /> : null}
         {filter !== 'ai' || search
           ? shown.map((section) => (

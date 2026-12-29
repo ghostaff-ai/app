@@ -3540,6 +3540,102 @@ export type Database = {
                 Relationships: [
                 ];
             };
+            "google_resources": {
+                Row: {
+                    "access": string | null;
+                    "added_by": string | null;
+                    "agent_id": string | null;
+                    "checked_at": string | null;
+                    "created_at": string;
+                    "id": string;
+                    "needs": string;
+                    "org_id": string;
+                    "resource": string;
+                    "why": string | null;
+                };
+                ComputedFields: never;
+                Insert: {
+                    "access"?: string | null;
+                    "added_by"?: string | null;
+                    "agent_id"?: string | null;
+                    "checked_at"?: string | null;
+                    "created_at"?: string;
+                    "id"?: string;
+                    "needs": string;
+                    "org_id": string;
+                    "resource": string;
+                    "why"?: string | null;
+                };
+                Update: {
+                    "access"?: string | null;
+                    "added_by"?: string | null;
+                    "agent_id"?: string | null;
+                    "checked_at"?: string | null;
+                    "created_at"?: string;
+                    "id"?: string;
+                    "needs"?: string;
+                    "org_id"?: string;
+                    "resource"?: string;
+                    "why"?: string | null;
+                };
+                Relationships: [
+                    {
+                        foreignKeyName: "google_resources_agent_id_org_id_fkey";
+                        columns: [
+                            "agent_id",
+                            "org_id"
+                        ];
+                        isOneToOne: false;
+                        referencedRelation: "agents";
+                        referencedColumns: [
+                            "id",
+                            "org_id"
+                        ];
+                    },
+                    {
+                        foreignKeyName: "google_resources_org_id_fkey";
+                        columns: [
+                            "org_id"
+                        ];
+                        isOneToOne: false;
+                        referencedRelation: "organizations";
+                        referencedColumns: [
+                            "id"
+                        ];
+                    }
+                ];
+            };
+            "google_settings": {
+                Row: {
+                    "org_id": string;
+                    "project": string | null;
+                    "updated_at": string;
+                };
+                ComputedFields: never;
+                Insert: {
+                    "org_id": string;
+                    "project"?: string | null;
+                    "updated_at"?: string;
+                };
+                Update: {
+                    "org_id"?: string;
+                    "project"?: string | null;
+                    "updated_at"?: string;
+                };
+                Relationships: [
+                    {
+                        foreignKeyName: "google_settings_org_id_fkey";
+                        columns: [
+                            "org_id"
+                        ];
+                        isOneToOne: true;
+                        referencedRelation: "organizations";
+                        referencedColumns: [
+                            "id"
+                        ];
+                    }
+                ];
+            };
             "guided_secret_orphans": {
                 Row: {
                     "guide_id": string;
@@ -6200,6 +6296,16 @@ export type Database = {
                     isSetofReturn: true;
                 };
             };
+            "add_google_resource": {
+                Args: {
+                    "needs": string;
+                    "resource": string;
+                    "target_agent"?: string;
+                    "target_org": string;
+                    "why"?: string;
+                };
+                Returns: string;
+            };
             "add_team_review": {
                 Args: {
                     "target_agent": string;
@@ -7269,6 +7375,15 @@ export type Database = {
                     "waiting": number;
                 }[];
             };
+            "declare_google_resource": {
+                Args: {
+                    "needs": string;
+                    "resource": string;
+                    "target_agent": string;
+                    "why": string;
+                };
+                Returns: string;
+            };
             "delay_account_closings_after_restore": {
                 Args: {
                     "begun": (string)[];
@@ -7797,6 +7912,17 @@ export type Database = {
                     "target_decision": string;
                 };
                 Returns: boolean;
+            };
+            "keep_google_resource": {
+                Args: {
+                    "by_person": string;
+                    "needs": string;
+                    "resource": string;
+                    "target_agent": string;
+                    "target_org": string;
+                    "why": string;
+                };
+                Returns: string;
             };
             "keep_my_account": {
                 Args: Record<PropertyKey, never>;
@@ -8481,6 +8607,12 @@ export type Database = {
                 };
                 Returns: undefined;
             };
+            "remove_google_resource": {
+                Args: {
+                    "target_resource": string;
+                };
+                Returns: undefined;
+            };
             "remove_member": {
                 Args: {
                     "target_org": string;
@@ -8973,6 +9105,13 @@ export type Database = {
             "set_daily_push_hour": {
                 Args: {
                     "hour": number;
+                };
+                Returns: undefined;
+            };
+            "set_google_project": {
+                Args: {
+                    "google_project": string;
+                    "target_org": string;
                 };
                 Returns: undefined;
             };

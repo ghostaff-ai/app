@@ -19,10 +19,13 @@
 // And the CI its agent may start (ci.ts, agents.repos `ci`): the one thing a run changes outside, allowed by the
 // agent's row instead of an approval each time.
 //
+// And, for an agent with Google Cloud, saying what Google refused it (googleResources.ts): it gives it nothing.
+//
 // And the plan's (planTools.ts, roadmap.md PR 3): proposals a person accepts, and its own tasks moved. They change
 // nothing outside Ghostaff; every run of an agent with a folder has them while the organisation's record is reached.
 
 import { ciTools, mayStartCi } from './ci';
+import { googleNeedTools } from './googleResources';
 import { healthTools } from './healthTools';
 import { coverLines, coverTools } from './covers';
 import { imageLines, runImageTools } from './images';
@@ -106,20 +109,22 @@ async function toolsOfRun(chat: ChatDeps, deps: JobDeps, run: RunRecord, agent: 
   // reads them. Failing to read them leaves a wait on time alone and no CI, and they are read again next call.
   const runner = deps.runner;
   let reposRead = true;
-  const repos =
-    runner && (waits || runner.actions)
-      ? ((
+  const row =
+    runner && (waits || runner.actions || runner.googleResources)
+      ? 
           await runner.store.runnerAgent(agent.id).catch((e: unknown) => {
             log.error('engine.run.tools.repos.failed', { run: run.id, error: nameOnly(e) });
             reposRead = false;
             return null;
           })
-        )?.repos ?? [])
-      : [];
+      : null;
+  const repos = row?.repos ?? [];
   const ci =
     runner?.actions && mayStartCi(repos)
       ? ciTools(runner.actions, repos, async () => (await runner.record(run.orgId))?.installation ?? null, { run: run.id, org: run.orgId })
       : NO_TOOLS;
+  // What Google refuses it, for an agent that has Google Cloud at all.
+  const google = runner?.googleResources && row && row.googleAccess !== 'off' ? googleNeedTools(runner.googleResources, agent.id) : NO_TOOLS;
   // Images (agent-images.md): a generated one is handed over as a file, so only to a runner that takes files.
   const images = chat.images && files ? runImageTools(chat.images, agent, run.id) : NO_TOOLS;
   // Its programmes' covers (covers.ts): a run publishes episodes through its outbox, and sets a cover here.
@@ -131,8 +136,8 @@ async function toolsOfRun(chat: ChatDeps, deps: JobDeps, run: RunRecord, agent: 
     planRead = false;
     return NO_TOOLS;
   });
-  const tools = mergeAll(accounts, waits ? waitTools(waits, agent.id, repos.map((r) => r.repo), nowOf, madridDayStart) : NO_TOOLS, ci, images, covers, plan);
-  if (!accountsRead && !waits && !ci.specs.length && !images.specs.length && !covers.specs.length && !plan.specs.length) throw new Error('the run’s tools could not be read');
+  const tools = mergeAll(accounts, waits ? waitTools(waits, agent.id, repos.map((r) => r.repo), nowOf, madridDayStart) : NO_TOOLS, ci, google, images, covers, plan);
+  if (!accountsRead && !waits && !ci.specs.length && !google.specs.length && !images.specs.length && !covers.specs.length && !plan.specs.length) throw new Error('the run’s tools could not be read');
   if (accountsRead && reposRead && planRead) kept.set(key, { tools, at: now });
   return tools;
 }

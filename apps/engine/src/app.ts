@@ -8,6 +8,7 @@
 import { createNodeWebSocket } from '@hono/node-ws';
 import { type Context, Hono } from 'hono';
 import type { CloudIdentity, GoogleAccess } from './cloudAccounts';
+import type { GoogleCheck } from './googleResources';
 import { log } from './log';
 import { bodyLimit } from 'hono/body-limit';
 import { cors } from 'hono/cors';
@@ -112,6 +113,8 @@ export interface AppDeps extends Deps {
   cloudAccount?(who: CloudIdentity): Promise<string>;
   /** Which Google Cloud account this agent of this organisation gets; null when it is not one of its agents. */
   agentGoogleAccess?(orgId: string, agentId: string): Promise<GoogleAccess | null>;
+  /** Asks Google what the organisation's agents can really reach (googleResources.ts). Off without a tenants project. */
+  checkGoogle?(orgId: string): Promise<GoogleCheck>;
   /** The team chat: agents answering in threads. */
   chat: ChatDeps;
   /** The comments on episodes that tag agents (episodeComments.ts). */
@@ -793,6 +796,14 @@ export function createApp(deps: AppDeps) {
     if (!access) throw new Refusal(404, 'no_agent', 'not an agent of this organisation');
     if (access !== 'own') throw new Refusal(409, 'not_own', 'this agent has no Google Cloud account of its own');
     return c.json({ email: await deps.cloudAccount({ orgId: orgId as string, agentId: agentId as string }) });
+  });
+
+  // «Comprobar» in Conexiones › Google Cloud: each resource asked as the account its agent uses (googleResources.ts).
+  app.post('/google-cloud/check', async (c) => {
+    const { orgId } = ((await c.req.json().catch(() => null)) ?? {}) as { orgId?: unknown };
+    await requireOwner(deps.store, orgId, c.get('userId'));
+    if (!deps.checkGoogle) throw new Refusal(503, 'not_configured', 'no tenants project for Google Cloud accounts');
+    return c.json(await deps.checkGoogle(orgId as string));
   });
 
   app.post('/connections/ai', async (c) => {

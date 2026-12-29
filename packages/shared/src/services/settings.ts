@@ -38,6 +38,7 @@ import {
   MAIN_AGENT_JOB,
   MAIN_AGENT_NAME,
 } from '../models';
+import { GOOGLE_NEED_WORDS, GOOGLE_NEEDS, GOOGLE_PROJECT, type GoogleNeed, googleAccessWords, parseGoogleResource } from '../googleResources';
 import { ALL_WEEKDAYS, DEFAULT_TIMEZONE, describeWhen, invalidWhen, MAX_ROUTINES_PER_PERSON, type Routine, type Weekday } from '../routines';
 import { CHECK_IN_KEYS, CHECK_INS, checkInOf } from '../checkIns';
 import { describeSchedule, describeScheduleWhen, invalidSchedule, SCHEDULE_KINDS, type ScheduleKind, type ScheduleWhen, scheduleWhen, startsPerWeek } from '../schedule';
@@ -51,6 +52,10 @@ import {
   agentsEveryMemberSees,
   getAgentInstructions,
   getSpaceGrowth,
+  addGoogleResource,
+  getGoogleCloud,
+  removeGoogleResource,
+  setGoogleProject,
   showGrowth,
   updateAgent,
   createAgent,
@@ -605,6 +610,84 @@ export const SETTING_TOOLS: SettingTool[] = [
     async current(ctx, input) {
       const agent = await agentOf(ctx, uuid(input, 'agent_id'));
       return { agent_id: agent.id, access: agent.googleAccess };
+    },
+  },
+  {
+    name: 'settings_read_google',
+    description:
+      "Read the organisation's Google Cloud: the project its agents' queries are launched in, and each resource an agent needs (a project, a BigQuery dataset or table, a bucket), what for, and what Google said when an owner last pressed «Comprobar» in Conexiones › Google Cloud. A resource with no agent_id is one an owner added for none in particular.",
+    input_schema: { type: 'object', properties: {} },
+    writes: false,
+    step: 'Mirando el Google Cloud',
+    async run(ctx) {
+      const { project, resources } = await getGoogleCloud(ctx.client, ctx.orgId);
+      return JSON.stringify({
+        project,
+        resources: resources.map((r) => ({ resource: r.resource, needs: r.needs, agent_id: r.agentId, why: r.why, found: googleAccessWords(r.needs, r.access), checked_at: r.checkedAt })),
+      });
+    },
+  },
+  {
+    name: 'settings_google_resource',
+    description:
+      "Propose noting (or with needed: false, no longer noting) a Google Cloud resource an agent needs, so an owner sees in Conexiones › Google Cloud the exact command that grants it and «Comprobar» checks it. It grants nothing: only a person does, in their Google Cloud. " +
+      'Propose it when you hire or change an agent whose work reads or writes there. The least that does the job: a table before its dataset, read before write. ' +
+      "resource: `project`, `project.dataset`, `project.dataset.table` or `gs://bucket`. needs: 'query' (launch queries; for a project, and only that), 'read' or 'write'. The agent must have Google Cloud: settings_agent_google.",
+    input_schema: {
+      type: 'object',
+      properties: {
+        resource: { type: 'string' },
+        needs: { type: 'string', enum: [...GOOGLE_NEEDS] },
+        agent_id: { type: ['string', 'null'], description: 'From settings_read; null for no agent in particular.' },
+        why: { type: ['string', 'null'], description: 'What for, in one plain sentence, up to 300 characters.' },
+        needed: { type: 'boolean', description: 'false to take it off the list; true by default.' },
+      },
+      required: ['resource', 'needs'],
+    },
+    writes: true,
+    step: 'Preparando un acceso de Google Cloud',
+    async describe(ctx, input) {
+      const { resource, needs, agent, needed, now } = await googleResourceChange(ctx, input);
+      const who = agent ? `${agent.name}: ` : '';
+      const words = (n: GoogleNeed | null) => (n ? `${who}${GOOGLE_NEED_WORDS[n]} en ${resource}` : `${who}nada en ${resource}`);
+      return {
+        label: needed ? `Apuntar un acceso de Google Cloud${agent ? ` de ${agent.name}` : ''}` : `Quitar un acceso de Google Cloud${agent ? ` de ${agent.name}` : ''} de la lista`,
+        preview: `Ahora: ${words(now?.needs ?? null)}\nDespués: ${words(needed ? needs : null)}`,
+      };
+    },
+    async run(ctx, input) {
+      const { resource, needs, agent, needed, now, why } = await googleResourceChange(ctx, input);
+      if (needed) {
+        await addGoogleResource(ctx.client, ctx.orgId, { resource, needs, agentId: agent?.id ?? null, why });
+        return `Apuntado en Google Cloud: ${GOOGLE_NEED_WORDS[needs]} en ${resource}. Falta concederlo: la orden está en Conexiones › Google Cloud.`;
+      }
+      if (now) await removeGoogleResource(ctx.client, now.id);
+      return `${resource} ya no está en la lista de Google Cloud. Lo que se concedió allí se quita allí.`;
+    },
+    async current(ctx, input) {
+      const { resource, needs, agent, now } = await googleResourceChange(ctx, input);
+      return { resource, needs: now?.needs ?? needs, agent_id: agent?.id ?? null, why: now?.why ?? null, needed: !!now };
+    },
+  },
+  {
+    name: 'settings_google_project',
+    description:
+      "Propose the Google Cloud project the agents' queries are launched in and billed to, or null for none (each agent then names it, or the Claude on Vertex project is used). Its account needs to launch queries there: settings_google_resource with needs 'query'.",
+    input_schema: { type: 'object', properties: { project: { type: ['string', 'null'] } }, required: ['project'] },
+    writes: true,
+    step: 'Preparando el proyecto de Google Cloud',
+    async describe(ctx, input) {
+      const next = googleProjectFrom(input);
+      const { project } = await getGoogleCloud(ctx.client, ctx.orgId);
+      return { label: 'Cambiar el proyecto de Google Cloud', preview: `Ahora: ${project ?? 'ninguno'}\nDespués: ${next ?? 'ninguno'}` };
+    },
+    async run(ctx, input) {
+      const next = googleProjectFrom(input);
+      await setGoogleProject(ctx.client, ctx.orgId, next);
+      return next ? `Las consultas se lanzan en ${next}.` : 'Sin proyecto de Google Cloud por defecto.';
+    },
+    async current(ctx) {
+      return { project: (await getGoogleCloud(ctx.client, ctx.orgId)).project };
     },
   },
   {
@@ -2044,6 +2127,29 @@ function imageSettingsFrom(input: Record<string, unknown>): ImageSettings {
   return { project, dailyCap: cap };
 }
 
+function googleProjectFrom(input: Record<string, unknown>): string | null {
+  const project = input.project === '' ? null : input.project;
+  if (project !== null && (typeof project !== 'string' || !GOOGLE_PROJECT.test(project))) {
+    throw new SettingError('project es el id de un proyecto de Google Cloud: de 6 a 30 minúsculas, cifras y guiones.');
+  }
+  return project;
+}
+
+/** settings_google_resource's input, checked, beside the row there is now for that agent and resource. */
+async function googleResourceChange(ctx: SettingsContext, input: Record<string, unknown>) {
+  const parsed = typeof input.resource === 'string' ? parseGoogleResource(input.resource) : null;
+  if (!parsed) throw new SettingError('resource es `proyecto`, `proyecto.conjunto`, `proyecto.conjunto.tabla` o `gs://bucket`.');
+  const needs = oneOf(input, 'needs', GOOGLE_NEEDS);
+  if ((needs === 'query') !== (parsed.kind === 'project')) throw new SettingError("needs es 'query' en un proyecto entero, y 'read' o 'write' en lo demás.");
+  const agent = input.agent_id === undefined || input.agent_id === null ? null : await agentOf(ctx, uuid(input, 'agent_id'));
+  const needed = input.needed !== false;
+  if (needed && agent?.googleAccess === 'off') throw new SettingError(`${agent.name} no tiene Google Cloud: propón antes settings_agent_google.`);
+  const why = typeof input.why === 'string' && input.why.trim() ? input.why.trim().slice(0, 300) : null;
+  const { resources } = await getGoogleCloud(ctx.client, ctx.orgId);
+  const now = resources.find((r) => r.resource === parsed.resource && r.agentId === (agent?.id ?? null)) ?? null;
+  return { resource: parsed.resource, needs, agent, needed, why, now };
+}
+
 async function agentGoogle(ctx: SettingsContext, input: Record<string, unknown>) {
   const agent = await agentOf(ctx, uuid(input, 'agent_id'));
   if (agent.id === ctx.agentId) throw new SettingError('No puedes cambiar tus propias herramientas: eso lo decide una persona en la app.');
@@ -2347,6 +2453,11 @@ export const DATABASE_FUNCTIONS: Record<string, FunctionReach> = {
   follows_agent: { reach: 'not_a_setting' },
   mentions_member: { reach: 'not_a_setting' },
   set_agent_keys: { reach: 'agent', tool: 'settings_agent_keys' },
+  set_google_project: { reach: 'agent', tool: 'settings_google_project' },
+  add_google_resource: { reach: 'agent', tool: 'settings_google_resource' },
+  remove_google_resource: { reach: 'agent', tool: 'settings_google_resource' },
+  keep_google_resource: { reach: 'not_a_setting' },
+  declare_google_resource: { reach: 'not_a_setting' },
   set_agent_google: { reach: 'agent', tool: 'settings_agent_google' },
   set_image_settings: { reach: 'agent', tool: 'settings_images' },
   claim_image_generation: { reach: 'never', why: 'The engine claims a place for each image an agent generates, under the daily cap; nobody sets it.' },

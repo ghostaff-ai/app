@@ -45,6 +45,7 @@ import { appClient } from './apps';
 import { microsoftOAuth, microsoftTools } from './microsoft';
 import { type CheckResult, checkAnthropicKey, checkOpenAiKey, checkVertexProject } from './providers';
 import { CloudAccountNotReady, type CloudAccountDeps, type CloudIdentity, cloudTokens, ensureCloudAccount, type GoogleAccess, type GoogleCall, mintCloudToken, supabaseCloudAccountStore, removeCloudAccounts } from './cloudAccounts';
+import { type AskGoogle, checkGoogle, supabaseGoogleResourceStore } from './googleResources';
 import { MemoryVault, readAiSecret, SecretManagerVault, type Vault, type VaultListing } from './vault';
 import { supabaseAvatarStore } from './avatars';
 import { supabaseLogoStore } from './orgLogos';
@@ -164,6 +165,21 @@ if (!tenantsProject || !engineAccount) log.warn('engine.config.cloudAccounts.off
 const cloud: CloudAccountDeps | null =
   tenantsProject && engineAccount ? { store: supabaseCloudAccountStore(admin), call: googleCall, tenantsProject, engineAccount } : null;
 const cloudToken = cloud ? cloudTokens(cloud) : async () => null;
+const googleResources = supabaseGoogleResourceStore(admin);
+/** Google's APIs as an organisation's or an agent's account, with a token of its own; null when nobody has made the account. */
+async function askGoogleAs(accounts: CloudAccountDeps, who: CloudIdentity): Promise<AskGoogle | null> {
+  const minted = await mintCloudToken(accounts, who);
+  if (!minted) return null;
+  return async (method, url, body) => {
+    const res = await fetch(url, {
+      method,
+      headers: { Authorization: `Bearer ${minted.token}`, ...(body ? { 'Content-Type': 'application/json' } : {}) },
+      ...(body ? { body: JSON.stringify(body) } : {}),
+      signal: AbortSignal.timeout(15_000),
+    });
+    return { status: res.status, data: await res.json().catch(() => null) };
+  };
+}
 /** Whether the organisation's account may call Claude on Vertex AI in the project: asked as that account, never as the engine. */
 async function checkVertexAs(orgId: string, project: string): Promise<CheckResult> {
   if (!cloud) return { ok: false, reason: 'unavailable', detail: 'Google Cloud accounts are off' };
@@ -314,7 +330,7 @@ const runner: RunnerDeps | undefined = runnerIdentity
       webAgents: new Set((process.env.HARNESS_WEB_AGENTS ?? '').split(' ').filter(Boolean)),
       trialRuns: new Set((process.env.HARNESS_TRIAL_RUNS ?? '').split(' ').filter(Boolean)),
       // A run gets its own token as the organisation's account, never the chat's cached one.
-      ...(cloud ? { cloudToken: (who: CloudIdentity) => mintCloudToken(cloud, who) } : {}),
+      ...(cloud ? { cloudToken: (who: CloudIdentity) => mintCloudToken(cloud, who), googleResources } : {}),
     }
   : undefined;
 const handoffStore = supabaseHandoffStore(admin, afterAgentWrite);
@@ -788,6 +804,7 @@ const app = createApp({
     return (await signedInUser(admin.auth, token))?.id ?? null;
   },
   ...(cloud ? { cloudAccount: (who: CloudIdentity) => ensureCloudAccount(cloud, who) } : {}),
+  ...(cloud ? { checkGoogle: (orgId: string) => checkGoogle({ store: googleResources, as: (who) => askGoogleAs(cloud, who) }, orgId) } : {}),
   async agentGoogleAccess(orgId, agentId) {
     const { data, error } = await admin.from('agents').select('google_access').eq('org_id', orgId).eq('id', agentId).maybeSingle<{ google_access: GoogleAccess }>();
     if (error) throw error;

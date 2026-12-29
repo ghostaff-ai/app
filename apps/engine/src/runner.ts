@@ -54,6 +54,7 @@ import { ASKS_LINE } from './questionsADay';
 import type { AnsweredInRecord, RunWakeStore } from './decisionWakes';
 import { EVENT_RUNS_PER_DAY, type EventWakeStore, eventsBrief, type WaitingEvent } from './outsideEvents';
 import type { CloudIdentity, GoogleAccess } from './cloudAccounts';
+import { type GoogleResourceStore, NEED_GOOGLE_TOOL } from './googleResources';
 import { type DueWait, WAIT, type WaitStore, wakeBrief } from './waits';
 import { type UnreadFiles, unreadLines } from './unreadFiles';
 import { givenIn, linksIn } from './links';
@@ -220,6 +221,8 @@ export interface RunnerDeps {
    * never cached; null when it has none. Absent in an environment without a tenants project.
    */
   cloudToken?: (who: CloudIdentity) => Promise<{ account: string; token: string; expiresAt: string } | null>;
+  /** What the agents need in Google Cloud and the project an owner chose (googleResources.ts). */
+  googleResources?: Pick<GoogleResourceStore, 'project' | 'declare'>;
   /** Where runs' transcripts are kept (transcripts.ts); absent where none are. */
   transcripts?: TranscriptStore;
   /** The agents' waits (waits.ts): with them, a run has the `esperar` tool and the tick starts the ones due. */
@@ -425,8 +428,10 @@ async function googleToken(runner: RunnerDeps, agent: Pick<RunnerAgent, 'id' | '
   }
 }
 
-/** The project the organisation named for Google Cloud: its Vertex connection's, the first in its order. */
-async function googleProject(chat: ChatDeps, orgId: string): Promise<string | null> {
+/** The project runs' queries are launched in: the one an owner chose, or its Vertex connection's, the first in its order. */
+async function googleProject(chat: ChatDeps, runner: RunnerDeps, orgId: string): Promise<string | null> {
+  const chosen = await runner.googleResources?.project(orgId);
+  if (chosen) return chosen;
   for (const a of await chat.chat.aiAccounts(orgId)) if (a.provider === 'vertex') return a.project;
   return null;
 }
@@ -1297,7 +1302,7 @@ export function composePrompt(p: {
   /** The plan as it reads it (planTools.ts planBlock), or empty. */
   plan?: string;
   /** The organisation's Google Cloud account, when the run has a token for it. */
-  google?: { account: string; project: string | null; own?: boolean } | null;
+  google?: { account: string; project: string | null; own?: boolean; asks?: boolean } | null;
   /** The other repos it has, and the ones it should have and could not get. */
   repos?: { reached: { repo: string; dir: string; write: boolean; main: boolean; prs?: boolean }[]; missed: string[] };
   /** The variables it has from the organisation's secrets, and the ones its row names that the vault lacks or that it cannot be given. Never a value. */
@@ -1416,7 +1421,8 @@ export function composePrompt(p: {
         `con lo que ${orgName} le ha concedido y nada más. ` +
         (p.google.project
           ? `Su proyecto por defecto es \`${p.google.project}\`; si tus instrucciones nombran otro para lanzar consultas, usa ese.`
-          : 'No hay proyecto por defecto: nómbralo en cada orden (`--project=…`, `bq --project_id=…`), el que digan tus instrucciones.'),
+          : 'No hay proyecto por defecto: nómbralo en cada orden (`--project=…`, `bq --project_id=…`), el que digan tus instrucciones.') +
+        (p.google.asks ? ` Si Google te niega algo que tu trabajo necesita, apúntalo con \`mcp__ghostaff__${NEED_GOOGLE_TOOL}\` y sigue con lo demás.` : ''),
     );
   }
   if (p.toolsLine) parts.push(p.toolsLine);
@@ -1734,7 +1740,7 @@ export async function runSpec(chat: ChatDeps, deps: JobDeps, caller: string | nu
   // The main agent reads every repo its team uses (direccion-main-agent.md).
   const repos = await reposAccess(runner, record, agent.isMain ? withTeamRepos(agent.repos, await runner.store.teamRepos(run.orgId, agent.id)) : agent.repos);
   const cloud = trialRun ? null : await googleToken(runner, agent);
-  const google: RunGoogleAccess | null = cloud ? { ...cloud, project: await googleProject(chat, run.orgId) } : null;
+  const google: RunGoogleAccess | null = cloud ? { ...cloud, project: await googleProject(chat, runner, run.orgId) } : null;
   const secrets = await secretsAccess(runner, run.orgId, agent.secrets);
   // Every runner since keyProxy.ts says it keeps them from the agent; an older one would hand them over.
   if ((body as { holdsKeys?: unknown }).holdsKeys !== true && secrets.given.length) throw new Refusal(409, 'old_runner', 'this runner cannot hold the agent’s keys');
@@ -1763,7 +1769,7 @@ export async function runSpec(chat: ChatDeps, deps: JobDeps, caller: string | nu
       files,
       routine,
       brief,
-      google: google && { ...google, own: agent.googleAccess === 'own' },
+      google: google && { ...google, own: agent.googleAccess === 'own', asks: !trialRun && !!runner.googleResources },
       repos,
       secrets,
       heard,
