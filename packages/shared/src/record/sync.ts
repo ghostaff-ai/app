@@ -13,7 +13,7 @@ import { readDecisionMedia } from './media';
 import type { Block } from '../blocks';
 import { type Answer, UNDO_SECONDS } from '../models';
 import type { CardMedia } from '../media';
-import type { SupabaseClient } from '@supabase/supabase-js';
+import type { Db } from '../db';
 import type { DecisionRow } from '../services';
 
 // What one sync of an organisation's `por-decidir/` has to do, worked out
@@ -287,7 +287,7 @@ export function planSync(args: {
  * gone closed. Write-backs are the caller's (into a checkout, or a commit
  * through GitHub's API); `markWrittenBack` records one once it is in the record.
  */
-export async function applySync(db: SupabaseClient, plan: SyncPlan, now: Date = new Date()): Promise<void> {
+export async function applySync(db: Db, plan: SyncPlan, now: Date = new Date()): Promise<void> {
   // Two batches, each with the same columns: in a mixed batch PostgREST would
   // write NULL into the answer columns of the rows that do not carry one, and
   // wipe an app answer that has not been written back yet.
@@ -305,7 +305,7 @@ export async function applySync(db: SupabaseClient, plan: SyncPlan, now: Date = 
 }
 
 /** What each agent has to fix in its decisions, replacing what the last sync said (`decision_problems`). */
-export async function setDecisionProblems(db: SupabaseClient, orgId: string, problems: DecisionProblem[]): Promise<void> {
+export async function setDecisionProblems(db: Db, orgId: string, problems: DecisionProblem[]): Promise<void> {
   if (problems.length) {
     const rows = problems.map((p) => ({ org_id: orgId, record_id: p.recordId, agent_id: p.agentId, reason: p.reason }));
     const { error } = await db.from('decision_problems').upsert(rows, { onConflict: 'org_id,record_id' });
@@ -318,7 +318,7 @@ export async function setDecisionProblems(db: SupabaseClient, orgId: string, pro
   if (error) throw error;
 }
 
-export async function markWrittenBack(db: SupabaseClient, rowIds: string[], now: Date = new Date()): Promise<void> {
+export async function markWrittenBack(db: Db, rowIds: string[], now: Date = new Date()): Promise<void> {
   if (!rowIds.length) return;
   const { error } = await db.from('decisions').update({ written_back_at: now.toISOString() }).in('id', rowIds);
   if (error) throw error;

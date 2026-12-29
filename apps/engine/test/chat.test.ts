@@ -116,6 +116,8 @@ function setup(
     waysIn?: WaysInStore;
     /** The thread is a draft's conversation with the main agent (agentDrafts.ts). */
     draftId?: string;
+    /** The agent that draft became: the conversation now adjusts it. */
+    adjusts?: string | null;
     /** The record's copy, read from chat (recordTools.ts). */
     recordReader?: RecordReader;
     /** The other agent of the organisation, Redes (a chat agent) unless given. */
@@ -129,7 +131,7 @@ function setup(
   const messages: ChatMessage[] = opts.messages ?? [msg({ text: '¿Cómo vamos este mes?' })];
   if (opts.expose) opts.expose.messages = messages;
   const threads: ChatThreadHead[] = [
-    { id: THREAD, orgId: ORG, agentId: opts.general ? null : AGENT, title: opts.general ? 'General' : 'Cierre', ...(opts.draftId ? { draftId: opts.draftId } : {}) },
+    { id: THREAD, orgId: ORG, agentId: opts.general ? null : AGENT, title: opts.general ? 'General' : 'Cierre', ...(opts.draftId ? { draftId: opts.draftId, draftOpen: opts.adjusts === undefined, adjusts: opts.adjusts ?? null } : {}) },
   ];
   const updates: Array<{ id: string; text?: string; steps?: StepItem[]; state?: string; cards?: unknown[] }> = [];
   const proposed: Array<{ tool: string; input: unknown; label: string; full?: string; requestedBy: string | null; messageId: string }> = [];
@@ -1396,11 +1398,13 @@ describe("the main agent changing the organisation's settings (agent-settings.md
       'settings_create_routine',
       'settings_delete_aviso',
       'settings_pause_routine',
+      'settings_read_agent',
       'settings_read_avisos',
       'settings_read_external_parties',
       'settings_read_routines',
       'settings_remove_external_party',
       'settings_save_external_party',
+      'settings_update_agent',
       'settings_update_routine',
     ]);
     expect(asked[0]?.system).not.toContain('agente principal');
@@ -1427,11 +1431,13 @@ describe("the main agent changing the organisation's settings (agent-settings.md
       'settings_create_routine',
       'settings_delete_aviso',
       'settings_pause_routine',
+      'settings_read_agent',
       'settings_read_avisos',
       'settings_read_external_parties',
       'settings_read_routines',
       'settings_remove_external_party',
       'settings_save_external_party',
+      'settings_update_agent',
       'settings_update_routine',
     ]);
     expect(asked[0]?.system).not.toContain('agente principal');
@@ -2530,6 +2536,30 @@ describe('creating an agent with the main agent, in a draft’s conversation (ag
     expect(await ran).toMatchObject({ isError: false });
     // Only the draft's own fields reach the database, written as the person.
     expect(db.rpcs).toEqual([{ name: 'update_agent_draft', args: { target_draft: DRAFT, patch: { name: 'Facturas', ghost: 'finanzas' } } }]);
+  });
+
+  it('adjusts the agent once it works, in the same conversation: no draft to write, every change a proposal', async () => {
+    const redes = '20000000-0000-0000-0000-0000000000aa';
+    const { call, asked } = setup({
+      agent: direccion,
+      draftId: DRAFT,
+      adjusts: redes,
+      other: { id: redes, orgId: ORG, name: 'Redes', ghost: 'redes', department: 'marketing', runner: 'chat' },
+      asPerson: () => fakeSupabase({}).client,
+      jobs: {} as JobDeps,
+    });
+    await call('ana', `/threads/${THREAD}/reply`);
+    expect(toolNames(asked[0])).not.toContain(AGENT_DRAFT_TOOL);
+    expect(toolNames(asked[0])).toEqual(expect.arrayContaining(['settings_read_agent', 'settings_update_agent']));
+    expect(asked[0]!.system).toContain(`ajustas a Redes (id ${redes})`);
+    expect(asked[0]!.system).not.toContain('estás creando un agente nuevo');
+  });
+
+  it('neither builds nor adjusts in the conversation of an agent that was removed', async () => {
+    const { call, asked } = setup({ agent: direccion, draftId: DRAFT, adjusts: null, asPerson: () => fakeSupabase({}).client });
+    await call('ana', `/threads/${THREAD}/reply`);
+    expect(toolNames(asked[0])).not.toContain(AGENT_DRAFT_TOOL);
+    expect(asked[0]!.system).not.toContain('En esta conversación ajustas');
   });
 
   it('has no draft tool in the main agent’s own chat', async () => {

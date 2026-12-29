@@ -12,7 +12,9 @@ const mockCreate = jest.fn();
 const mockStart = jest.fn();
 const mockHello = jest.fn();
 const mockReload = jest.fn();
-let mockMessages: Array<{ id: string; authorKind: string; state: string }> = [];
+let mockMessages: Array<{ id: string; authorKind: string; state: string; parts: unknown[] }> = [];
+let mockTeam: unknown[] = [];
+const mockReloadTeam = jest.fn();
 const mockTry = jest.fn();
 const mockExpectReply = jest.fn();
 const mockEngine = { url: 'https://mockEngine', token: async () => 't' };
@@ -29,7 +31,7 @@ jest.mock('@/lib/org/ActiveOrgContext', () => ({ useActiveOrg: () => ({ active: 
 jest.mock('@/lib/auth/AuthContext', () => ({ useAuth: () => ({ session: { user: { id: 'u' } } }) }));
 jest.mock('@/lib/push/PushProvider', () => ({ usePush: () => ({ setOnScreen: () => {} }) }));
 jest.mock('@/lib/hooks/useConnections', () => ({ useEngine: () => mockEngine }));
-jest.mock('@/lib/hooks/useAgents', () => ({ useAgents: () => ({ items: [{ id: 'm', name: 'Dirección', ghost: 'secretaria', isMain: true }], reload: jest.fn() }) }));
+jest.mock('@/lib/hooks/useAgents', () => ({ useAgents: () => ({ items: [{ id: 'm', name: 'Dirección', ghost: 'secretaria', isMain: true }, ...mockTeam], loading: false, reload: mockReloadTeam }) }));
 jest.mock('@/lib/hooks/useAgentDraft', () => ({ useAgentDraft: () => ({ draft: mockDraft, error: null, reload: mockReload }) }));
 jest.mock('@/lib/hooks/useAccountAsks', () => ({ useAccountAsks: () => ({}) }));
 jest.mock('@/lib/hooks/useGuideCards', () => ({ useGuideCards: () => ({}) }));
@@ -86,6 +88,7 @@ const draft = (over: Partial<AgentDraft> = {}): AgentDraft => ({
 beforeEach(() => {
   jest.clearAllMocks();
   mockMessages = [];
+  mockTeam = [];
   mockCreate.mockResolvedValue(draft());
   mockStart.mockResolvedValue({ agentId: 'a9' });
   mockHello.mockResolvedValue({ threadId: 't9' });
@@ -157,25 +160,59 @@ it('starts the agent, lets it say hello and opens its chat', async () => {
   expect(router.replace).toHaveBeenCalledWith('/chat/a9');
 });
 
-it('says when the agent was already started', async () => {
+it('adjusts an agent that already works: itself on top, and nothing to start', async () => {
+  mockParams = { draft: 'd1' };
+  mockDraft = draft({ status: 'started', agentId: 'a9', name: 'Facturas' });
+  mockTeam = [{ id: 'a9', orgId: 'o', name: 'Cobros', ghost: 'finanzas', description: 'Lleva los cobros', isMain: false }];
+  await render(<NuevoAgente />);
+  // As it is now, not as it was drafted.
+  expect(screen.getByText('Cobros')).toBeOnTheScreen();
+  expect(screen.getByText(/no se hace hasta que lo apruebes/)).toBeOnTheScreen();
+  expect(screen.queryByTestId('draft-start')).toBeNull();
+  expect(screen.queryByTestId('draft-try')).toBeNull();
+  fireEvent.press(screen.getByTestId('adjusted-agent'));
+  expect(router.push).toHaveBeenCalledWith('/agente/a9/ajustes');
+});
+
+it('reads the agent again when a change of it is approved, and when it is put back', async () => {
   mockParams = { draft: 'd1' };
   mockDraft = draft({ status: 'started', agentId: 'a9' });
+  mockTeam = [{ id: 'a9', orgId: 'o', name: 'Cobros', ghost: 'finanzas', isMain: false }];
+  const card = (status: string, undoneBy?: string) => [{ id: 'm2', authorKind: 'agent', state: 'done', parts: [{ type: 'action', actionId: 'x', label: 'Cambiar a Cobros', preview: '', status, undoneBy }] }];
+  mockMessages = card('pending');
+  const view = await render(<NuevoAgente />);
+  expect(mockReloadTeam).not.toHaveBeenCalled();
+  mockMessages = card('done');
+  await act(async () => {
+    view.rerender(<NuevoAgente />);
+  });
+  expect(mockReloadTeam).toHaveBeenCalledTimes(1);
+  mockMessages = card('done', 'Ana');
+  await act(async () => {
+    view.rerender(<NuevoAgente />);
+  });
+  expect(mockReloadTeam).toHaveBeenCalledTimes(2);
+});
+
+it('says when the agent it became is no longer in the team', async () => {
+  mockParams = { draft: 'd1' };
+  mockDraft = draft({ status: 'started', agentId: null });
   await render(<NuevoAgente />);
-  expect(screen.getByText('Este agente ya trabaja en el equipo')).toBeOnTheScreen();
+  expect(screen.getByText('Este agente ya no está en el equipo')).toBeOnTheScreen();
 });
 
 it('reads the draft again each time the main agent finishes a reply', async () => {
   mockParams = { draft: 'd1' };
   mockDraft = draft();
-  mockMessages = [{ id: 'm1', authorKind: 'person', state: 'done' }];
+  mockMessages = [{ id: 'm1', authorKind: 'person', state: 'done', parts: [] }];
   const view = await render(<NuevoAgente />);
   expect(mockReload).not.toHaveBeenCalled();
-  mockMessages = [...mockMessages, { id: 'm2', authorKind: 'agent', state: 'working' }];
+  mockMessages = [...mockMessages, { id: 'm2', authorKind: 'agent', state: 'working', parts: [] }];
   await act(async () => {
     view.rerender(<NuevoAgente />);
   });
   expect(mockReload).not.toHaveBeenCalled();
-  mockMessages = [mockMessages[0]!, { id: 'm2', authorKind: 'agent', state: 'done' }];
+  mockMessages = [mockMessages[0]!, { id: 'm2', authorKind: 'agent', state: 'done', parts: [] }];
   await act(async () => {
     view.rerender(<NuevoAgente />);
   });
@@ -185,7 +222,7 @@ it('reads the draft again each time the main agent finishes a reply', async () =
 it('reads the conversation again while the main agent’s first answer is awaited', async () => {
   mockParams = { draft: 'd1' };
   mockDraft = draft();
-  mockMessages = [{ id: 'm1', authorKind: 'person', state: 'done' }];
+  mockMessages = [{ id: 'm1', authorKind: 'person', state: 'done', parts: [] }];
   const view = await render(<NuevoAgente />);
   expect(mockExpectReply).toHaveBeenCalledTimes(1);
   await act(async () => {

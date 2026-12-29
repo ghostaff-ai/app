@@ -180,6 +180,7 @@ export default function AppLayout() {
         <Stack.Screen name="cerebro/archivo/[...path]" options={{ title: '' }} />
         <Stack.Screen name="agente/[id]" options={{ title: '' }} />
         <Stack.Screen name="agente/[id]/ajustes" options={{ title: '' }} />
+        <Stack.Screen name="agente/[id]/instrucciones" options={{ title: 'Instrucciones' }} />
         <Stack.Screen name="agente/[id]/memoria" options={{ title: '' }} />
         <Stack.Screen name="agente/[id]/notificaciones" options={{ title: 'Notificaciones' }} />
         <Stack.Screen name="agente/[id]/aspecto" options={{ title: 'Su aspecto' }} />

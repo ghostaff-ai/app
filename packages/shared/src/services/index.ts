@@ -1,4 +1,4 @@
-import type { SupabaseClient } from '@supabase/supabase-js';
+import { type Db, rowAs, rowsAs } from '../db';
 import { listHeldQuestions } from './questionsADay';
 import { normalizeLink } from './links';
 import { type AgentAppearance, appearanceFrom, GHOST_PARTS_BUCKET, type GhostPart, ghostPartsFrom } from '../appearance';
@@ -203,14 +203,13 @@ export function sortSpaces(list: MyOrganization[]): MyOrganization[] {
 }
 
 /** The organisations the signed-in person belongs to: personal first, then by name. */
-export async function listMyOrganizations(client: SupabaseClient, userId: string): Promise<MyOrganization[]> {
+export async function listMyOrganizations(client: Db, userId: string): Promise<MyOrganization[]> {
   const { data, error } = await client
     .from('memberships')
     .select('role, display_name, organizations ( id, slug, name, kind, logo_path, preview_connectors )')
-    .eq('user_id', userId)
-    .returns<MembershipWithOrg[]>();
+    .eq('user_id', userId);
   if (error) throw error;
-  const spaces = (data ?? []).flatMap((m) =>
+  const spaces = rowsAs<MembershipWithOrg>()(data).flatMap((m) =>
     m.organizations
       ? [{ id: m.organizations.id, slug: m.organizations.slug, name: m.organizations.name, kind: m.organizations.kind, logoPath: m.organizations.logo_path, previewConnectors: m.organizations.preview_connectors ?? [], role: m.role, displayName: m.display_name }]
       : [],
@@ -231,7 +230,7 @@ export interface ShareTarget {
  * The spaces the person can share to, in the switcher's order (personal
  * first): each with its main agent, when they may talk to it.
  */
-export async function listShareTargets(client: SupabaseClient, userId: string): Promise<ShareTarget[]> {
+export async function listShareTargets(client: Db, userId: string): Promise<ShareTarget[]> {
   const spaces = await listMyOrganizations(client, userId);
   if (!spaces.length) return [];
   const { data, error } = await client
@@ -241,10 +240,9 @@ export async function listShareTargets(client: SupabaseClient, userId: string): 
     .in(
       'org_id',
       spaces.map((s) => s.id),
-    )
-    .returns<{ id: string; org_id: string; name: string }[]>();
+    );
   if (error) throw error;
-  const mains = new Map((data ?? []).map((a) => [a.org_id, a]));
+  const mains = new Map(rowsAs<{ id: string; org_id: string; name: string }>()(data).map((a) => [a.org_id, a]));
   const levels = await Promise.all(spaces.map((s) => (mains.has(s.id) ? myAgentLevels(client, s.id) : Promise.resolve({} as Record<string, AgentLevel>))));
   return spaces.flatMap((s, i) => {
     const main = mains.get(s.id);
@@ -253,30 +251,28 @@ export async function listShareTargets(client: SupabaseClient, userId: string): 
 }
 
 /** The organisation's open decisions: unanswered first, then newest first. */
-export async function listOpenDecisions(client: SupabaseClient, orgId: string): Promise<Decision[]> {
+export async function listOpenDecisions(client: Db, orgId: string): Promise<Decision[]> {
   const { data, error } = await client
     .from('decisions')
     .select(DECISION_COLUMNS)
     .eq('org_id', orgId)
     .is('closed_at', null)
-    .order('created_on', { ascending: false })
-    .returns<DecisionRow[]>();
+    .order('created_on', { ascending: false });
   if (error) throw error;
-  return sortInbox((data ?? []).map(decisionFromRow));
+  return sortInbox(rowsAs<DecisionRow>()(data).map(decisionFromRow));
 }
 
 /** What the organisation has answered, newest answer first: the app's Registro. */
-export async function listDecidedDecisions(client: SupabaseClient, orgId: string, limit = 100): Promise<Decision[]> {
+export async function listDecidedDecisions(client: Db, orgId: string, limit = 100): Promise<Decision[]> {
   const { data, error } = await client
     .from('decisions')
     .select(DECISION_COLUMNS)
     .eq('org_id', orgId)
     .not('answer', 'is', null)
     .order('answered_at', { ascending: false })
-    .limit(limit)
-    .returns<DecisionRow[]>();
+    .limit(limit);
   if (error) throw error;
-  return (data ?? []).map(decisionFromRow);
+  return rowsAs<DecisionRow>()(data).map(decisionFromRow);
 }
 
 /** A file of the organisation's memory, as the app shows it (business-brain.md); the record is its master. */
@@ -299,7 +295,7 @@ export type MemoryEntry = Omit<MemoryNote, 'content' | 'sha'>;
  * decision 7): its Markdown files with text, `memoria/empresa/` or `memoria/agentes/<slug>/`, by their
  * path inside it. Row-level security decides who reads them.
  */
-const memoryFiles = (client: SupabaseClient, orgId: string, folder: string, columns: string) =>
+const memoryFiles = <const C extends string>(client: Db, orgId: string, folder: string, columns: C) =>
   client
     .from('record_files')
     .select(columns)
@@ -311,56 +307,57 @@ const memoryFiles = (client: SupabaseClient, orgId: string, folder: string, colu
 type MemoryRow = { path: string; content: string; sha: string; updated_at: string; updated_by: string | null };
 
 /** A store's files, the latest changed first, without each file's text. */
-async function listStore(client: SupabaseClient, orgId: string, folder: string): Promise<MemoryEntry[]> {
+async function listStore(client: Db, orgId: string, folder: string): Promise<MemoryEntry[]> {
   const { data, error } = await memoryFiles(client, orgId, folder, 'path, updated_at, updated_by')
     .order('updated_at', { ascending: false })
-    .limit(1000)
-    .returns<Array<Omit<MemoryRow, 'content' | 'sha'>>>();
+    .limit(1000);
   if (error) throw error;
-  return (data ?? []).flatMap((r) => {
+  return rowsAs<Omit<MemoryRow, 'content' | 'sha'>>()(data).flatMap((r) => {
     const path = r.path.slice(folder.length);
     return memoryPath(path) === path ? [{ path, updatedAt: r.updated_at, updatedBy: r.updated_by }] : [];
   });
 }
 
 /** One file of a store, or null when it isn't there (or no longer, or the person may not read it). */
-async function readStore(client: SupabaseClient, orgId: string, folder: string, path: string): Promise<MemoryNote | null> {
-  const { data, error } = await client
+async function readStore(client: Db, orgId: string, folder: string, path: string): Promise<MemoryNote | null> {
+  const { data: read, error } = await client
     .from('record_files')
     .select('path, content, sha, updated_at, updated_by')
     .eq('org_id', orgId)
     .eq('path', `${folder}${path}`)
     .not('content', 'is', null)
-    .maybeSingle<MemoryRow>();
+    .maybeSingle();
   if (error) throw error;
+  const data = rowAs<MemoryRow>()(read);
   return data ? { path, content: data.content, sha: data.sha, updatedAt: data.updated_at, updatedBy: data.updated_by } : null;
 }
 
 /** Where an agent's memory is, by its slug; null when the person may not see the agent (or it has no slug). */
-async function agentStore(client: SupabaseClient, agentId: string): Promise<{ orgId: string; folder: string } | null> {
-  const { data, error } = await client.from('agents').select('org_id, slug').eq('id', agentId).maybeSingle<{ org_id: string; slug: string | null }>();
+async function agentStore(client: Db, agentId: string): Promise<{ orgId: string; folder: string } | null> {
+  const { data: read, error } = await client.from('agents').select('org_id, slug').eq('id', agentId).maybeSingle();
   if (error) throw error;
+  const data = rowAs<{ org_id: string; slug: string | null }>()(read);
   return data?.slug ? { orgId: data.org_id, folder: `${agentMemoryDir(data.slug)}/` } : null;
 }
 
 /** The organisation's memory, the latest changed first, without each file's text. */
-export async function listMemories(client: SupabaseClient, orgId: string): Promise<MemoryEntry[]> {
+export async function listMemories(client: Db, orgId: string): Promise<MemoryEntry[]> {
   return listStore(client, orgId, `${COMPANY_MEMORY_DIR}/`);
 }
 
 /** One file of the organisation's memory, or null when it isn't there (or no longer). */
-export async function readMemory(client: SupabaseClient, orgId: string, path: string): Promise<MemoryNote | null> {
+export async function readMemory(client: Db, orgId: string, path: string): Promise<MemoryNote | null> {
   return readStore(client, orgId, `${COMPANY_MEMORY_DIR}/`, path);
 }
 
 /** One agent's own memory (agent-context.md PR 2), the latest changed first, without each file's text. Row-level security: whoever may see the agent. */
-export async function listAgentMemories(client: SupabaseClient, agentId: string): Promise<MemoryEntry[]> {
+export async function listAgentMemories(client: Db, agentId: string): Promise<MemoryEntry[]> {
   const store = await agentStore(client, agentId);
   return store ? listStore(client, store.orgId, store.folder) : [];
 }
 
 /** One file of an agent's own memory, or null when it isn't there (or the person may not see the agent). */
-export async function readAgentMemory(client: SupabaseClient, agentId: string, path: string): Promise<MemoryNote | null> {
+export async function readAgentMemory(client: Db, agentId: string, path: string): Promise<MemoryNote | null> {
   const store = await agentStore(client, agentId);
   return store ? readStore(client, store.orgId, store.folder, path) : null;
 }
@@ -378,7 +375,7 @@ export interface RecordSummary {
 const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
 
 /** How many files of the record the person may read, and how many of them changed this week. */
-export async function recordSummary(client: SupabaseClient, orgId: string, now: Date = new Date()): Promise<RecordSummary> {
+export async function recordSummary(client: Db, orgId: string, now: Date = new Date()): Promise<RecordSummary> {
   const counted = () => client.from('record_files').select('path', { count: 'exact', head: true }).eq('org_id', orgId);
   const [all, week] = await Promise.all([counted(), counted().gte('updated_at', new Date(now.getTime() - WEEK_MS).toISOString())]);
   if (all.error) throw all.error;
@@ -403,13 +400,12 @@ const AGENT_NOTE = new RegExp(`^${AGENT_MEMORY_DIR}/([^/]+)/(.+)$`);
  * the latest first, `max` at most. An agent's file whose agent the person can't see, or whose agent
  * is gone, is left out.
  */
-export async function recentLearning(client: SupabaseClient, orgId: string, max = 8): Promise<LearnedEntry[]> {
+export async function recentLearning(client: Db, orgId: string, max = 8): Promise<LearnedEntry[]> {
   const [files, agents] = await Promise.all([
     memoryFiles(client, orgId, 'memoria/', 'path, updated_at, updated_by')
       .order('updated_at', { ascending: false })
-      .limit(Math.max(max, 1) * 4)
-      .returns<Array<{ path: string; updated_at: string; updated_by: string | null }>>(),
-    client.from('agents').select('id, name, slug').eq('org_id', orgId).returns<Array<{ id: string; name: string; slug: string | null }>>(),
+      .limit(Math.max(max, 1) * 4),
+    client.from('agents').select('id, name, slug').eq('org_id', orgId),
   ]);
   if (files.error) throw files.error;
   if (agents.error) throw agents.error;
@@ -448,14 +444,14 @@ async function allPages<T>(page: (from: number, to: number) => PromiseLike<{ dat
 }
 
 /** A folder of the record ('' for its root, else ending in '/'): its direct files and subfolders, folders first. */
-export async function listRecordFolder(client: SupabaseClient, orgId: string, folder: string): Promise<RecordEntry[]> {
-  const under = (columns: string) => {
+export async function listRecordFolder(client: Db, orgId: string, folder: string): Promise<RecordEntry[]> {
+  const under = <const C extends string>(columns: C) => {
     const q = client.from('record_files').select(columns).eq('org_id', orgId);
     return folder ? q.like('path', `${folder.replace(/[\\%_]/g, '\\$&')}%`) : q;
   };
   const [rows, binaries] = await Promise.all([
-    allPages((from, to) => under('path, size, updated_at').order('path').range(from, to).returns<Array<{ path: string; size: number; updated_at: string }>>()),
-    allPages((from, to) => under('path').is('content', null).order('path').range(from, to).returns<Array<{ path: string }>>()),
+    allPages((from, to) => under('path, size, updated_at').order('path').range(from, to)),
+    allPages((from, to) => under('path').is('content', null).order('path').range(from, to)),
   ]);
   const files: RecordRow[] = rows.map((r) => ({ path: r.path, size: Number(r.size), updatedAt: r.updated_at }));
   return groupRecordFolder(folder, files, new Set(binaries.map((b) => b.path)));
@@ -471,14 +467,15 @@ export interface RecordFile {
 }
 
 /** One file of the record's copy, or null when it isn't there or the person may not read it. */
-export async function readRecordFile(client: SupabaseClient, orgId: string, path: string): Promise<RecordFile | null> {
-  const { data, error } = await client
+export async function readRecordFile(client: Db, orgId: string, path: string): Promise<RecordFile | null> {
+  const { data: read, error } = await client
     .from('record_files')
     .select('path, content, size, updated_at, updated_by')
     .eq('org_id', orgId)
     .eq('path', path)
-    .maybeSingle<{ path: string; content: string | null; size: number; updated_at: string; updated_by: string | null }>();
+    .maybeSingle();
   if (error) throw error;
+  const data = rowAs<{ path: string; content: string | null; size: number; updated_at: string; updated_by: string | null }>()(read);
   return data ? { path: data.path, content: data.content, size: Number(data.size), updatedAt: data.updated_at, updatedBy: data.updated_by } : null;
 }
 
@@ -486,7 +483,7 @@ export async function readRecordFile(client: SupabaseClient, orgId: string, path
  * «Lo que aún no sabe» (agent-memory.md decision 18): the list of the key things the team should know, as the main
  * agent keeps it in the organisation's memory; null when it hasn't made it yet. Read like any file of the record.
  */
-export async function keyKnowledge(client: SupabaseClient, orgId: string): Promise<KeyKnowledge | null> {
+export async function keyKnowledge(client: Db, orgId: string): Promise<KeyKnowledge | null> {
   const file = await readRecordFile(client, orgId, KEY_KNOWLEDGE_PATH);
   return file?.content ? parseKeyKnowledge(file.content) : null;
 }
@@ -526,11 +523,11 @@ export async function memoryVersion(engine: EngineAccess, source: MemorySource, 
 }
 
 /** How many decisions wait for a person in each of these organisations (none listed: 0), without those held for their next morning. */
-export async function countWaiting(client: SupabaseClient, orgIds: string[]): Promise<Record<string, number>> {
+export async function countWaiting(client: Db, orgIds: string[]): Promise<Record<string, number>> {
   const counts: Record<string, number> = Object.fromEntries(orgIds.map((id) => [id, 0]));
   if (orgIds.length === 0) return counts;
   const [{ data, error }, held] = await Promise.all([
-    client.from('decisions').select('id, org_id').in('org_id', orgIds).is('answer', null).is('closed_at', null).returns<{ id: string; org_id: string }[]>(),
+    client.from('decisions').select('id, org_id').in('org_id', orgIds).is('answer', null).is('closed_at', null),
     listHeldQuestions(client, orgIds),
   ]);
   if (error) throw error;
@@ -552,10 +549,10 @@ export function sortInbox(ds: Decision[]): Decision[] {
   });
 }
 
-export async function getDecision(client: SupabaseClient, id: string): Promise<Decision | null> {
-  const { data, error } = await client.from('decisions').select(DECISION_COLUMNS).eq('id', id).maybeSingle<DecisionRow>();
+export async function getDecision(client: Db, id: string): Promise<Decision | null> {
+  const { data, error } = await client.from('decisions').select(DECISION_COLUMNS).eq('id', id).maybeSingle();
   if (error) throw error;
-  return data ? decisionFromRow(data) : null;
+  return data ? decisionFromRow(rowAs<DecisionRow>()(data)) : null;
 }
 
 export interface AnswerInput {
@@ -570,7 +567,7 @@ export interface AnswerInput {
 }
 
 /** OK or no, one of the options, or `nota` with the words as `note`. The database checks membership and signs with the person's display name. */
-export async function answerDecision(client: SupabaseClient, input: AnswerInput): Promise<Decision> {
+export async function answerDecision(client: Db, input: AnswerInput): Promise<Decision> {
   const { data, error } = await client
     .rpc('answer_decision', {
       decision_id: input.decisionId,
@@ -580,9 +577,9 @@ export async function answerDecision(client: SupabaseClient, input: AnswerInput)
       ...(input.option ? { option_id: input.option } : {}),
     })
     .select(DECISION_COLUMNS)
-    .single<DecisionRow>();
+    .single();
   if (error) throw error;
-  return decisionFromRow(data);
+  return decisionFromRow(rowAs<DecisionRow>()(data));
 }
 
 /**
@@ -594,34 +591,33 @@ export async function decisionAnswered(engine: EngineAccess, decisionId: string)
 }
 
 /** Takes back an answer given in the app, in the seconds the database allows it (UNDO_SECONDS). */
-export async function unanswerDecision(client: SupabaseClient, decisionId: string): Promise<Decision> {
-  const { data, error } = await client.rpc('unanswer_decision', { decision_id: decisionId }).select(DECISION_COLUMNS).single<DecisionRow>();
+export async function unanswerDecision(client: Db, decisionId: string): Promise<Decision> {
+  const { data, error } = await client.rpc('unanswer_decision', { decision_id: decisionId }).select(DECISION_COLUMNS).single();
   if (error) throw error;
-  return decisionFromRow(data);
+  return decisionFromRow(rowAs<DecisionRow>()(data));
 }
 
 /** «Más tarde»: puts a decision aside for the signed-in person until `until`. */
-export async function snoozeDecision(client: SupabaseClient, decisionId: string, until: Date): Promise<void> {
+export async function snoozeDecision(client: Db, decisionId: string, until: Date): Promise<void> {
   const { error } = await client.rpc('snooze_decision', { target_decision: decisionId, until: until.toISOString() });
   if (error) throw error;
 }
 
 /** Brings back a decision the person put aside. */
-export async function unsnoozeDecision(client: SupabaseClient, decisionId: string): Promise<void> {
+export async function unsnoozeDecision(client: Db, decisionId: string): Promise<void> {
   const { error } = await client.rpc('unsnooze_decision', { target_decision: decisionId });
   if (error) throw error;
 }
 
 /** The decisions the person has put aside in this organisation and until when, by id: only those still aside. */
-export async function listMySnoozes(client: SupabaseClient, orgId: string, now = new Date()): Promise<Record<string, string>> {
+export async function listMySnoozes(client: Db, orgId: string, now = new Date()): Promise<Record<string, string>> {
   const { data, error } = await client
     .from('decision_snoozes')
     .select('decision_id, until')
     .eq('org_id', orgId)
-    .gt('until', now.toISOString())
-    .returns<{ decision_id: string; until: string }[]>();
+    .gt('until', now.toISOString());
   if (error) throw error;
-  return Object.fromEntries((data ?? []).map((r) => [r.decision_id, r.until]));
+  return Object.fromEntries(rowsAs<{ decision_id: string; until: string }>()(data).map((r) => [r.decision_id, r.until]));
 }
 
 // The OK cards in Decisiones (supabase/migrations/20261126630000_action_cards.sql):
@@ -671,38 +667,37 @@ export function actionCardFromRow(r: PendingActionRow, orgId: string): Decision 
 }
 
 /** The actions waiting for the signed-in person's OK in this organisation, newest first. */
-export async function listPendingActions(client: SupabaseClient, orgId: string): Promise<Decision[]> {
+export async function listPendingActions(client: Db, orgId: string): Promise<Decision[]> {
   const { data, error } = await client.rpc('my_pending_actions', { target_org: orgId });
   if (error) throw error;
   return ((data ?? []) as PendingActionRow[]).map((r) => actionCardFromRow(r, orgId));
 }
 
 /** «Más tarde» on an OK card: puts the action aside for the signed-in person until `until`. */
-export async function snoozeAction(client: SupabaseClient, actionId: string, until: Date): Promise<void> {
+export async function snoozeAction(client: Db, actionId: string, until: Date): Promise<void> {
   const { error } = await client.rpc('snooze_action', { target_action: actionId, until: until.toISOString() });
   if (error) throw error;
 }
 
 /** Brings back an OK card the person put aside. */
-export async function unsnoozeAction(client: SupabaseClient, actionId: string): Promise<void> {
+export async function unsnoozeAction(client: Db, actionId: string): Promise<void> {
   const { error } = await client.rpc('unsnooze_action', { target_action: actionId });
   if (error) throw error;
 }
 
 /** The OK cards the person has put aside in this organisation and until when, by action id. */
-export async function listMyActionSnoozes(client: SupabaseClient, orgId: string, now = new Date()): Promise<Record<string, string>> {
+export async function listMyActionSnoozes(client: Db, orgId: string, now = new Date()): Promise<Record<string, string>> {
   const { data, error } = await client
     .from('action_snoozes')
     .select('action_id, until')
     .eq('org_id', orgId)
-    .gt('until', now.toISOString())
-    .returns<{ action_id: string; until: string }[]>();
+    .gt('until', now.toISOString());
   if (error) throw error;
-  return Object.fromEntries((data ?? []).map((r) => [r.action_id, r.until]));
+  return Object.fromEntries(rowsAs<{ action_id: string; until: string }>()(data).map((r) => [r.action_id, r.until]));
 }
 
 /** How many OKs in a row, without a note correcting them, this agent has for this kind of decision. */
-export async function okStreak(client: SupabaseClient, d: Pick<Decision, 'orgId' | 'proposedBy' | 'kind'>): Promise<number> {
+export async function okStreak(client: Db, d: Pick<Decision, 'orgId' | 'proposedBy' | 'kind'>): Promise<number> {
   const { data, error } = await client
     .from('decisions')
     .select('answer, answer_note')
@@ -711,10 +706,9 @@ export async function okStreak(client: SupabaseClient, d: Pick<Decision, 'orgId'
     .eq('kind', d.kind)
     .not('answer', 'is', null)
     .order('answered_at', { ascending: false })
-    .limit(AUTONOMY_STREAK)
-    .returns<{ answer: Answer; answer_note: string | null }[]>();
+    .limit(AUTONOMY_STREAK);
   if (error) throw error;
-  return countStreak(data ?? []);
+  return countStreak(rowsAs<{ answer: Answer; answer_note: string | null }>()(data));
 }
 
 /** The streak a kind of decision needs before its agent may propose doing it alone (autonomia-por-tipo.md). */
@@ -762,7 +756,7 @@ export async function offeredChannels(engine: EngineAccess): Promise<{ whatsapp:
 }
 
 /** Renames a company; only its owner (rename_organization). */
-export async function renameOrganization(client: SupabaseClient, orgId: string, name: string): Promise<void> {
+export async function renameOrganization(client: Db, orgId: string, name: string): Promise<void> {
   const { error } = await client.rpc('rename_organization', { target: orgId, new_name: name });
   if (error) throw error;
 }
@@ -779,56 +773,58 @@ export async function removeOrganizationLogo(engine: EngineAccess, orgId: string
 }
 
 /** The photos of an organisation's members who have one, by person. */
-export async function memberAvatars(client: SupabaseClient, orgId: string): Promise<Record<string, string>> {
+export async function memberAvatars(client: Db, orgId: string): Promise<Record<string, string>> {
   const { data, error } = await client.rpc('member_avatars', { target_org: orgId });
   if (error) throw error;
   return Object.fromEntries(((data ?? []) as Array<{ user_id: string; avatar_path: string }>).map((r) => [r.user_id, r.avatar_path]));
 }
 
 /** A link to a profile photo for an hour; the bucket lets through whoever shares an organisation with its person. */
-export async function avatarUrl(client: SupabaseClient, path: string): Promise<string> {
+export async function avatarUrl(client: Db, path: string): Promise<string> {
   const { data, error } = await client.storage.from('avatars').createSignedUrl(path, 3600);
   if (error) throw error;
   return data.signedUrl;
 }
 
 /** The signed-in person's profile, or null before they have said who they are. */
-export async function getMyProfile(client: SupabaseClient, userId: string): Promise<Profile | null> {
+export async function getMyProfile(client: Db, userId: string): Promise<Profile | null> {
   const { data, error } = await client
     .from('profiles')
     .select('full_name, occupation, heard_from, avatar_path')
     .eq('user_id', userId)
-    .maybeSingle<ProfileRow>();
+    .maybeSingle();
   if (error) throw error;
-  return data ? profileFromRow(data) : null;
+  return data ? profileFromRow(rowAs<ProfileRow>()(data)) : null;
 }
 
-export async function saveProfile(client: SupabaseClient, p: Profile): Promise<Profile> {
+export async function saveProfile(client: Db, p: Profile): Promise<Profile> {
   const { data, error } = await client
     .rpc('save_profile', { full_name: p.fullName, occupation: p.occupation, heard_from: p.heardFrom })
-    .single<ProfileRow>();
+    .single();
   if (error) throw error;
-  return profileFromRow(data);
+  return profileFromRow(rowAs<ProfileRow>()(data));
 }
 
 /** Creates the organisation with the caller as its owner. */
-export async function createOrganization(client: SupabaseClient, o: NewOrganization): Promise<Organization> {
-  const { data, error } = await client
+export async function createOrganization(client: Db, o: NewOrganization): Promise<Organization> {
+  const { data: read, error } = await client
     .rpc('create_organization', {
       name: o.name,
       website: o.website?.trim() || null,
       about: o.about?.trim() || null,
       links: (o.links ?? []).map((l) => l.trim()).filter(Boolean),
     })
-    .single<Organization>();
+    .single();
   if (error) throw error;
+  const data = rowAs<Organization>()(read);
   return { id: data.id, slug: data.slug, name: data.name, kind: data.kind };
 }
 
 /** Your personal space: created the first time, the same one after that. Secretaría comes hired. */
-export async function createPersonalSpace(client: SupabaseClient): Promise<Organization> {
-  const { data, error } = await client.rpc('create_personal_space').single<Organization>();
+export async function createPersonalSpace(client: Db): Promise<Organization> {
+  const { data: read, error } = await client.rpc('create_personal_space').single();
   if (error) throw error;
+  const data = rowAs<Organization>()(read);
   return { id: data.id, slug: data.slug, name: data.name, kind: data.kind };
 }
 
@@ -842,7 +838,7 @@ interface MyInvitationRow {
 }
 
 /** Open invitations addressed to the signed-in person's email. */
-export async function listMyInvitations(client: SupabaseClient): Promise<MyInvitation[]> {
+export async function listMyInvitations(client: Db): Promise<MyInvitation[]> {
   const { data, error } = await client.rpc('my_invitations');
   if (error) throw error;
   return ((data ?? []) as MyInvitationRow[]).map((r) => ({
@@ -855,9 +851,10 @@ export async function listMyInvitations(client: SupabaseClient): Promise<MyInvit
   }));
 }
 
-export async function acceptInvitation(client: SupabaseClient, invitationId: string): Promise<Organization> {
-  const { data, error } = await client.rpc('accept_invitation', { invitation_id: invitationId }).single<Organization>();
+export async function acceptInvitation(client: Db, invitationId: string): Promise<Organization> {
+  const { data: read, error } = await client.rpc('accept_invitation', { invitation_id: invitationId }).single();
   if (error) throw error;
+  const data = rowAs<Organization>()(read);
   return { id: data.id, slug: data.slug, name: data.name, kind: data.kind };
 }
 
@@ -870,16 +867,15 @@ interface PendingInvitationRow {
 }
 
 /** An organisation's open invitations. Only its owners get rows back. */
-export async function listPendingInvitations(client: SupabaseClient, orgId: string): Promise<PendingInvitation[]> {
+export async function listPendingInvitations(client: Db, orgId: string): Promise<PendingInvitation[]> {
   const { data, error } = await client
     .from('invitations')
     .select('id, email, role, invited_by_name, created_at')
     .eq('org_id', orgId)
     .is('accepted_at', null)
-    .order('created_at', { ascending: false })
-    .returns<PendingInvitationRow[]>();
+    .order('created_at', { ascending: false });
   if (error) throw error;
-  return (data ?? []).map((r) => ({
+  return rowsAs<PendingInvitationRow>()(data).map((r) => ({
     id: r.id,
     email: r.email,
     role: r.role,
@@ -890,7 +886,7 @@ export async function listPendingInvitations(client: SupabaseClient, orgId: stri
 
 /** Invites someone by email; `agentLevels` (agent id → level) applies when they accept. */
 export async function inviteMember(
-  client: SupabaseClient,
+  client: Db,
   orgId: string,
   email: string,
   role: MembershipRole = 'member',
@@ -905,7 +901,7 @@ export async function inviteMember(
   if (error) throw error;
 }
 
-export async function revokeInvitation(client: SupabaseClient, invitationId: string): Promise<void> {
+export async function revokeInvitation(client: Db, invitationId: string): Promise<void> {
   const { error } = await client.rpc('revoke_invitation', { invitation_id: invitationId });
   if (error) throw error;
 }
@@ -974,65 +970,63 @@ export const CONNECTION_COLUMNS =
   'id, org_id, kind, provider, method, hint, settings, status, status_reason, checked_at, connected_by_name, updated_at, position, label, limits, last_used_at, agent_id, for_agents, credit_usd, credit_renews_at';
 
 /** The accounts someone connected, which are disconnected when they leave (end_membership): none kept for one agent. */
-export async function connectionsOfMember(client: SupabaseClient, orgId: string, userId: string): Promise<Connection[]> {
+export async function connectionsOfMember(client: Db, orgId: string, userId: string): Promise<Connection[]> {
   const { data, error } = await client
     .from('connections')
     .select(CONNECTION_COLUMNS)
     .eq('org_id', orgId)
     .eq('connected_by', userId)
     .in('kind', ['ai', 'account'])
-    .order('position')
-    .returns<ConnectionRow[]>();
+    .order('position');
   if (error) throw error;
-  return (data ?? []).map(connectionFromRow);
+  return rowsAs<ConnectionRow>()(data).map(connectionFromRow);
 }
 
 /** The organisation's connections. Every member sees them; only owners change them. */
-export async function listConnections(client: SupabaseClient, orgId: string): Promise<Connection[]> {
+export async function listConnections(client: Db, orgId: string): Promise<Connection[]> {
   const { data, error } = await client
     .from('connections')
     .select(CONNECTION_COLUMNS)
     .eq('org_id', orgId)
     .order('position')
-    .order('created_at')
-    .returns<ConnectionRow[]>();
+    .order('created_at');
   if (error) throw error;
-  return (data ?? []).map(connectionFromRow);
+  return rowsAs<ConnectionRow>()(data).map(connectionFromRow);
 }
 
 /** The organisation's AI accounts in the order the engine tries them. Owners only (`set_ai_order` checks). */
-export async function setAiOrder(client: SupabaseClient, orgId: string, ordered: readonly string[]): Promise<void> {
+export async function setAiOrder(client: Db, orgId: string, ordered: readonly string[]): Promise<void> {
   const { error } = await client.rpc('set_ai_order', { target_org: orgId, ordered });
   if (error) throw error;
 }
 
 /** How the organisation picks its AI accounts (AiPick); every member reads it. */
-export async function getAiPick(client: SupabaseClient, orgId: string): Promise<AiPick> {
+export async function getAiPick(client: Db, orgId: string): Promise<AiPick> {
   const { data, error } = await client.from('organizations').select('ai_pick').eq('id', orgId).single();
   if (error) throw error;
   return aiPickFrom((data as { ai_pick?: unknown }).ai_pick);
 }
 
 /** Sets how the organisation picks its AI accounts. Owners only (`set_ai_pick` checks). */
-export async function setAiPick(client: SupabaseClient, orgId: string, pick: AiPick): Promise<void> {
+export async function setAiPick(client: Db, orgId: string, pick: AiPick): Promise<void> {
   const { error } = await client.rpc('set_ai_pick', { target_org: orgId, pick });
   if (error) throw error;
 }
 
 /** Whether the agents use an AI account; off, it is only kept. Owners only. */
-export async function setAiConnectionForAgents(client: SupabaseClient, connectionId: string, enabled: boolean): Promise<void> {
+export async function setAiConnectionForAgents(client: Db, connectionId: string, enabled: boolean): Promise<void> {
   const { error } = await client.rpc('set_ai_connection_for_agents', { target: connectionId, enabled });
   if (error) throw error;
 }
 
 /** The monthly credit an Anthropic key carries, or none (null). Owners only. */
-export async function setAiCredit(client: SupabaseClient, connectionId: string, credit: { usd: number; renewsAt: string } | null): Promise<void> {
+export async function setAiCredit(client: Db, connectionId: string, credit: { usd: number; renewsAt: string } | null): Promise<void> {
   const { error } = await client.rpc('set_ai_credit', { target: connectionId, usd: credit?.usd ?? null, renews_at: credit?.renewsAt ?? null });
   if (error) throw error;
 }
 
 /** Names an AI account; an empty name goes back to the provider's. Owners only. */
-export async function renameAiConnection(client: SupabaseClient, connectionId: string, label: string): Promise<void> {
+export async function renameAiConnection(client: Db, connectionId: string, label: string): Promise<void> {
   const { error } = await client.rpc('rename_ai_connection', { target: connectionId, new_label: label });
   if (error) throw error;
 }
@@ -1053,7 +1047,7 @@ interface AiUsageDayRow {
 }
 
 /** What each AI account did in the last `days` days (Madrid), per agent, day and model. Members read their own organisation's. */
-export async function listAiUsage(client: SupabaseClient, orgId: string, days = 30, now: Date = new Date()): Promise<AiUsageDay[]> {
+export async function listAiUsage(client: Db, orgId: string, days = 30, now: Date = new Date()): Promise<AiUsageDay[]> {
   const since = new Date(now.getTime() - (days - 1) * 86_400_000).toLocaleDateString('en-CA', { timeZone: 'Europe/Madrid' });
   const { data, error } = await client.rpc('ai_usage_by_model', { target_org: orgId, since });
   if (error) throw error;
@@ -1297,10 +1291,10 @@ export function orgSecretFromRow(r: OrgSecretRow): OrgSecret {
 }
 
 /** The organisation's keys, without their values. Every member reads them. */
-export async function listOrgSecrets(client: SupabaseClient, orgId: string): Promise<OrgSecret[]> {
-  const { data, error } = await client.from('org_secrets').select(ORG_SECRET_COLUMNS).eq('org_id', orgId).order('label').returns<OrgSecretRow[]>();
+export async function listOrgSecrets(client: Db, orgId: string): Promise<OrgSecret[]> {
+  const { data, error } = await client.from('org_secrets').select(ORG_SECRET_COLUMNS).eq('org_id', orgId).order('label');
   if (error) throw error;
-  return (data ?? []).map(orgSecretFromRow);
+  return rowsAs<OrgSecretRow>()(data).map(orgSecretFromRow);
 }
 
 /**
@@ -1698,7 +1692,7 @@ async function postFile(engine: EngineAccess, path: string, file: OutgoingFile):
 }
 
 /** A short-lived link to open a file of a chat; the bucket's policy lets through only people who may read it. */
-export async function fileUrl(client: SupabaseClient, path: string, download?: string): Promise<string> {
+export async function fileUrl(client: Db, path: string, download?: string): Promise<string> {
   const { data, error } = await client.storage.from('documents').createSignedUrl(path, 3600, download ? { download } : undefined);
   if (error) throw error;
   return data.signedUrl;
@@ -1716,7 +1710,7 @@ export interface ChatFile {
 }
 
 /** The files of the chats the person may read, newest first; one chat's with `threadId`. */
-export async function listFiles(client: SupabaseClient, orgId: string, threadId?: string): Promise<ChatFile[]> {
+export async function listFiles(client: Db, orgId: string, threadId?: string): Promise<ChatFile[]> {
   const { data, error } = await client.rpc('list_files', { target_org: orgId, target_thread: threadId ?? null });
   if (error) throw error;
   return ((data ?? []) as Array<{ message_id: string; thread_id: string; thread_title: string; thread_kind: 'agent' | 'general' | 'draft'; author_name: string; created_at: string; part: DocumentPart }>).map((r) => ({
@@ -1773,7 +1767,7 @@ export interface Typing {
  * s after their last word; `say` tells the others what you are doing.
  */
 export function joinTyping(
-  client: SupabaseClient,
+  client: Db,
   threadId: string,
   me: { userId: string; name: string },
   onChange: (others: Typing[]) => void,
@@ -1843,7 +1837,7 @@ export async function transcribeVoiceNote(engine: EngineAccess, messageId: strin
 }
 
 /** A short-lived link to play a voice note; the bucket's policy lets through only people who may read its thread. */
-export async function voiceNoteUrl(client: SupabaseClient, path: string): Promise<string> {
+export async function voiceNoteUrl(client: Db, path: string): Promise<string> {
   const { data, error } = await client.storage.from('voice-notes').createSignedUrl(path, 3600);
   if (error) throw error;
   return data.signedUrl;
@@ -1908,22 +1902,21 @@ export function agentFromRow(r: AgentRow): Agent {
 const AGENT_COLUMNS = 'id, org_id, name, ghost, appearance, is_main, department, member_default, runner, description, schedule, accounts, secrets, fills_spare, google_access, reports_to, reports_to_agent, created_at';
 
 /** The organisation's agents, oldest first. */
-export async function listAgents(client: SupabaseClient, orgId: string): Promise<Agent[]> {
+export async function listAgents(client: Db, orgId: string): Promise<Agent[]> {
   const { data, error } = await client
     .from('agents')
     .select(AGENT_COLUMNS)
     .eq('org_id', orgId)
-    .order('created_at')
-    .returns<AgentRow[]>();
+    .order('created_at');
   if (error) throw error;
-  return (data ?? []).map(agentFromRow);
+  return rowsAs<AgentRow>()(data).map(agentFromRow);
 }
 
 /**
  * The agents every member of the organisation may see (agents_every_member_sees): what a turn nobody asked
  * for reads (settings.ts, membersOnly). The engine's alone: a person is refused.
  */
-export async function agentsEveryMemberSees(client: SupabaseClient, orgId: string): Promise<Set<string>> {
+export async function agentsEveryMemberSees(client: Db, orgId: string): Promise<Set<string>> {
   const { data, error } = await client.rpc('agents_every_member_sees', { target_org: orgId });
   if (error) throw error;
   return new Set(((data ?? []) as unknown[]).map(String));
@@ -1941,15 +1934,14 @@ export interface AgentRunnerSetup {
   keys: string[];
 }
 
-export async function listAgentRunnerSetup(client: SupabaseClient, orgId: string): Promise<AgentRunnerSetup[]> {
+export async function listAgentRunnerSetup(client: Db, orgId: string): Promise<AgentRunnerSetup[]> {
   const { data, error } = await client
     .from('agents')
     .select('id, repos, secrets')
     .eq('org_id', orgId)
-    .order('created_at')
-    .returns<Array<{ id: string; repos: Array<{ repo: string; write?: boolean; ci?: { start?: Record<string, unknown> }; workflows?: boolean }> | null; secrets: Record<string, string> | null }>>();
+    .order('created_at');
   if (error) throw error;
-  return (data ?? []).map((r) => ({
+  return rowsAs<{ id: string; repos: Array<{ repo: string; write?: boolean; ci?: { start?: Record<string, unknown> }; workflows?: boolean }> | null; secrets: Record<string, string> | null }>()(data).map((r) => ({
     agentId: r.id,
     repos: (r.repos ?? []).map((x) => ({
       repo: x.repo,
@@ -1961,14 +1953,37 @@ export async function listAgentRunnerSetup(client: SupabaseClient, orgId: string
   }));
 }
 
-export async function getAgent(client: SupabaseClient, id: string): Promise<Agent | null> {
-  const { data, error } = await client.from('agents').select(AGENT_COLUMNS).eq('id', id).maybeSingle<AgentRow>();
+export async function getAgent(client: Db, id: string): Promise<Agent | null> {
+  const { data, error } = await client.from('agents').select(AGENT_COLUMNS).eq('id', id).maybeSingle();
   if (error) throw error;
-  return data ? agentFromRow(data) : null;
+  return data ? agentFromRow(rowAs<AgentRow>()(data)) : null;
+}
+
+/** An agent's instructions in full (agents.task, its agentes/<slug>/AGENTS.md): for whoever may see it. Null when it has none, or isn't there. */
+export async function getAgentInstructions(client: Db, agentId: string): Promise<string | null> {
+  const { data, error } = await client.from('agents').select('task').eq('id', agentId).maybeSingle();
+  if (error) throw error;
+  return data?.task ?? null;
+}
+
+/** What an owner changes of an agent itself: only the fields given. A null description clears its line. */
+export interface AgentPatch {
+  name?: string;
+  ghost?: AgentGhost;
+  department?: Department;
+  description?: string | null;
+  /** Its instructions; the engine writes them to the record on its next tick. */
+  task?: string;
+}
+
+/** Changes an agent's own fields. Owners only (update_agent). */
+export async function updateAgent(client: Db, agentId: string, patch: AgentPatch): Promise<void> {
+  const { error } = await client.rpc('update_agent', { target_agent: agentId, patch });
+  if (error) throw error;
 }
 
 /** Adds an agent to the organisation's team. Owners only. */
-export async function createAgent(client: SupabaseClient, a: NewAgent): Promise<Agent> {
+export async function createAgent(client: Db, a: NewAgent): Promise<Agent> {
   const { data, error } = await client
     .rpc('create_agent', {
       target_org: a.orgId,
@@ -1977,13 +1992,13 @@ export async function createAgent(client: SupabaseClient, a: NewAgent): Promise<
       department: a.department,
       description: a.description?.trim() || null,
     })
-    .single<AgentRow>();
+    .single();
   if (error) throw error;
-  return agentFromRow(data);
+  return agentFromRow(rowAs<AgentRow>()(data));
 }
 
 /** Whether an agent has ever had a thread you can see: Secretaría's first hello happens only once (welcome-and-spaces.md). */
-export async function agentHasThreads(client: SupabaseClient, agentId: string): Promise<boolean> {
+export async function agentHasThreads(client: Db, agentId: string): Promise<boolean> {
   // Its own chat: a draft's conversation is with the main agent too, and is not a hello.
   const { data, error } = await client.from('threads').select('id').eq('agent_id', agentId).eq('kind', 'agent').limit(1);
   if (error) throw error;
@@ -1991,7 +2006,7 @@ export async function agentHasThreads(client: SupabaseClient, agentId: string): 
 }
 
 /** Dirección's interview of a space (direccion-goes-after-you.md): where it stands, or null when it never had one. */
-export async function getInterview(client: SupabaseClient, orgId: string): Promise<SpaceInterview | null> {
+export async function getInterview(client: Db, orgId: string): Promise<SpaceInterview | null> {
   const { data, error } = await client.from('space_interviews').select('org_id, status, covered').eq('org_id', orgId).maybeSingle();
   if (error) throw error;
   if (!data) return null;
@@ -2007,7 +2022,7 @@ export async function offerInterview(engine: EngineAccess, agentId: string): Pro
 }
 
 /** Dirección's proposals of ways in for a space (direccion-goes-after-you.md): how each was answered. Unknown ways are left out. */
-export async function listWaysIn(client: SupabaseClient, orgId: string): Promise<WayInRow[]> {
+export async function listWaysIn(client: Db, orgId: string): Promise<WayInRow[]> {
   const { data, error } = await client.from('ways_in').select('way, offered_at, answer').eq('org_id', orgId);
   if (error) throw error;
   return ((data ?? []) as Array<{ way: string; offered_at: string; answer: string | null }>)
@@ -2020,19 +2035,19 @@ export async function listWaysIn(client: SupabaseClient, orgId: string): Promise
 }
 
 /** A member answers Dirección's proposal from its card: a no is never proposed again. */
-export async function answerWayIn(client: SupabaseClient, orgId: string, way: WayKey, answer: WayAnswer): Promise<void> {
+export async function answerWayIn(client: Db, orgId: string, way: WayKey, answer: WayAnswer): Promise<void> {
   const { error } = await client.rpc('answer_way_in', { target_org: orgId, target_way: way, answer });
   if (error) throw error;
 }
 
 /** Removes an agent from its team. Owners only. */
-export async function deleteAgent(client: SupabaseClient, id: string): Promise<void> {
+export async function deleteAgent(client: Db, id: string): Promise<void> {
   const { error } = await client.rpc('delete_agent', { agent_id: id });
   if (error) throw error;
 }
 
 /** Which connected accounts the agent may use: the providers, or null for every one. Owners only. */
-export async function setAgentAccounts(client: SupabaseClient, agentId: string, providers: readonly string[] | null): Promise<void> {
+export async function setAgentAccounts(client: Db, agentId: string, providers: readonly string[] | null): Promise<void> {
   const { error } = await client.rpc('set_agent_accounts', { target_agent: agentId, providers });
   if (error) throw error;
 }
@@ -2041,13 +2056,13 @@ export async function setAgentAccounts(client: SupabaseClient, agentId: string, 
  * The organisation's keys an agent gets, by name (set_agent_keys; secrets-from-the-app.md, slice 2): every one it
  * should keep. A kept key keeps its variable; a new one gets its name in capitals. Owners only.
  */
-export async function setAgentKeys(client: SupabaseClient, agentId: string, names: readonly string[]): Promise<void> {
+export async function setAgentKeys(client: Db, agentId: string, names: readonly string[]): Promise<void> {
   const { error } = await client.rpc('set_agent_keys', { target_agent: agentId, names });
   if (error) throw error;
 }
 
 /** Which Google Cloud account an agent on our runner gets: none, the organisation's, or one of its own (set_agent_google). Owners only. */
-export async function setAgentGoogle(client: SupabaseClient, agentId: string, access: AgentGoogleAccess): Promise<void> {
+export async function setAgentGoogle(client: Db, agentId: string, access: AgentGoogleAccess): Promise<void> {
   const { error } = await client.rpc('set_agent_google', { target_agent: agentId, access });
   if (error) throw error;
 }
@@ -2056,7 +2071,7 @@ export async function setAgentGoogle(client: SupabaseClient, agentId: string, ac
  * Whether an agent on our runner gets extra runs while the organisation's Claude subscription has spare weekly use
  * (set_agent_fills_spare; the engine's spareCredit.ts). Owners only.
  */
-export async function setAgentFillsSpare(client: SupabaseClient, agentId: string, fills: boolean): Promise<void> {
+export async function setAgentFillsSpare(client: Db, agentId: string, fills: boolean): Promise<void> {
   const { error } = await client.rpc('set_agent_fills_spare', { target_agent: agentId, fills });
   if (error) throw error;
 }
@@ -2065,30 +2080,30 @@ export async function setAgentFillsSpare(client: SupabaseClient, agentId: string
  * How an agent's ghost is dressed (set_agent_appearance, ghost-creator.md): the part in each slot, or null for its own
  * ghost again. Owners only; the database refuses a part it doesn't know or one in the wrong slot.
  */
-export async function setAgentAppearance(client: SupabaseClient, agentId: string, appearance: AgentAppearance | null): Promise<void> {
+export async function setAgentAppearance(client: Db, agentId: string, appearance: AgentAppearance | null): Promise<void> {
   const { error } = await client.rpc('set_agent_appearance', { target_agent: agentId, appearance });
   if (error) throw error;
 }
 
 /** The parts a ghost can wear (public.ghost_parts), in the screen's order: the one list, read by anyone signed in. */
-export async function listGhostParts(client: SupabaseClient): Promise<GhostPart[]> {
+export async function listGhostParts(client: Db): Promise<GhostPart[]> {
   const { data, error } = await client.from('ghost_parts').select('part, slot, name, model, model_bytes, picture, picture_box').order('position');
   if (error) throw error;
   return ghostPartsFrom(data);
 }
 
 /** Where a part's model is downloaded from: the public bucket, no sign-in needed. */
-export function ghostPartUrl(client: SupabaseClient, part: GhostPart): string {
+export function ghostPartUrl(client: Db, part: GhostPart): string {
   return client.storage.from(GHOST_PARTS_BUCKET).getPublicUrl(part.model).data.publicUrl;
 }
 
 /** Where a part's picture is read from (GhostPart.picture's file): the public bucket, no sign-in needed. */
-export function ghostPictureUrl(client: SupabaseClient, file: string): string {
+export function ghostPictureUrl(client: Db, file: string): string {
   return client.storage.from(GHOST_PARTS_BUCKET).getPublicUrl(file).data.publicUrl;
 }
 
 /** Who an agent answers to: one member who may see it, who then gets everything it says in its chat. Owners only. */
-export async function setAgentReportsTo(client: SupabaseClient, agentId: string, userId: string): Promise<void> {
+export async function setAgentReportsTo(client: Db, agentId: string, userId: string): Promise<void> {
   const { error } = await client.rpc('set_agent_reports_to', { target_agent: agentId, person: userId });
   if (error) throw error;
 }
@@ -2097,7 +2112,7 @@ export async function setAgentReportsTo(client: SupabaseClient, agentId: string,
  * An agent answers to another agent of its organisation, as its helper: what it needs reaches that agent first, and
  * its person is that agent's. Owners only; never itself or a loop (set_agent_reports_to_agent).
  */
-export async function setAgentReportsToAgent(client: SupabaseClient, agentId: string, bossId: string): Promise<void> {
+export async function setAgentReportsToAgent(client: Db, agentId: string, bossId: string): Promise<void> {
   const { error } = await client.rpc('set_agent_reports_to_agent', { target_agent: agentId, boss: bossId });
   if (error) throw error;
 }
@@ -2107,7 +2122,7 @@ export async function setAgentReportsToAgent(client: SupabaseClient, agentId: st
  * the cron line; agent-sheet.md, slice 2). Owners only, for an agent on our runner or the main agent.
  * Returns the line stored, which counts from now.
  */
-export async function setAgentSchedule(client: SupabaseClient, agentId: string, when: ScheduleWhen | null): Promise<string | null> {
+export async function setAgentSchedule(client: Db, agentId: string, when: ScheduleWhen | null): Promise<string | null> {
   const { data, error } = await client.rpc('set_agent_schedule', {
     target_agent: agentId,
     kind: when?.kind ?? null,
@@ -2134,7 +2149,7 @@ interface AgentAccessRow {
 }
 
 /** Every member's level on this agent, owners first. Owners only. */
-export async function listAgentAccess(client: SupabaseClient, agentId: string): Promise<AgentAccess[]> {
+export async function listAgentAccess(client: Db, agentId: string): Promise<AgentAccess[]> {
   const { data, error } = await client.rpc('list_agent_access', { target_agent: agentId });
   if (error) throw error;
   return ((data ?? []) as AgentAccessRow[]).map((r) => ({
@@ -2147,13 +2162,13 @@ export async function listAgentAccess(client: SupabaseClient, agentId: string): 
 }
 
 /** Sets one member's level on one agent. Owners only; an owner's own level never changes. */
-export async function setAgentAccess(client: SupabaseClient, agentId: string, userId: string, level: AgentLevel): Promise<void> {
+export async function setAgentAccess(client: Db, agentId: string, userId: string, level: AgentLevel): Promise<void> {
   const { error } = await client.rpc('set_agent_access', { target_agent: agentId, member: userId, new_level: level });
   if (error) throw error;
 }
 
 /** Who is in an agent's chat, owners first: everyone who may see it, with whether they write. For anyone in that chat. */
-export async function listChatMembers(client: SupabaseClient, agentId: string): Promise<ChatMember[]> {
+export async function listChatMembers(client: Db, agentId: string): Promise<ChatMember[]> {
   const { data, error } = await client.rpc('agent_chat_members', { target_agent: agentId });
   if (error) throw error;
   return ((data ?? []) as { user_id: string; display_name: string; role: MembershipRole; level: ChatMember['level'] }[]).map((r) => ({
@@ -2165,7 +2180,7 @@ export async function listChatMembers(client: SupabaseClient, agentId: string): 
 }
 
 /** The signed-in person's level on each agent of the organisation they may see, by agent id. */
-export async function myAgentLevels(client: SupabaseClient, orgId: string): Promise<Record<string, AgentLevel>> {
+export async function myAgentLevels(client: Db, orgId: string): Promise<Record<string, AgentLevel>> {
   const { data, error } = await client.rpc('my_agent_levels', { target_org: orgId });
   if (error) throw error;
   return Object.fromEntries(((data ?? []) as { agent_id: string; level: AgentLevel }[]).map((r) => [r.agent_id, r.level]));
@@ -2177,15 +2192,14 @@ export async function myAgentLevels(client: SupabaseClient, orgId: string): Prom
 // new messages arrive through Realtime under the same rule.
 
 /** The organisation's members, by name: for «pide acceso a …» and @mentions. */
-export async function listMembers(client: SupabaseClient, orgId: string): Promise<OrgMember[]> {
+export async function listMembers(client: Db, orgId: string): Promise<OrgMember[]> {
   const { data, error } = await client
     .from('memberships')
     .select('user_id, display_name, role')
     .eq('org_id', orgId)
-    .order('display_name')
-    .returns<{ user_id: string; display_name: string; role: MembershipRole }[]>();
+    .order('display_name');
   if (error) throw error;
-  return (data ?? []).map((m) => ({ userId: m.user_id, displayName: m.display_name, role: m.role }));
+  return rowsAs<{ user_id: string; display_name: string; role: MembershipRole }>()(data).map((m) => ({ userId: m.user_id, displayName: m.display_name, role: m.role }));
 }
 
 interface ThreadListRow {
@@ -2202,7 +2216,7 @@ interface ThreadListRow {
 }
 
 /** The chats the person may see, newest first, General among them; with `agentId`, only that agent's. */
-export async function listThreads(client: SupabaseClient, orgId: string, agentId?: string): Promise<ChatThread[]> {
+export async function listThreads(client: Db, orgId: string, agentId?: string): Promise<ChatThread[]> {
   const { data, error } = await client.rpc('my_threads', { target_org: orgId, target_agent: agentId ?? null });
   if (error) throw error;
   return ((data ?? []) as ThreadListRow[]).map((r) => ({
@@ -2251,10 +2265,10 @@ const threadHead = (r: ThreadHeadRow): ThreadHead => ({
 
 const THREAD_HEAD_COLUMNS = 'id, org_id, kind, agent_id, title, pinned_message';
 
-export async function getThread(client: SupabaseClient, id: string): Promise<ThreadHead | null> {
-  const { data, error } = await client.from('threads').select(THREAD_HEAD_COLUMNS).eq('id', id).maybeSingle<ThreadHeadRow>();
+export async function getThread(client: Db, id: string): Promise<ThreadHead | null> {
+  const { data, error } = await client.from('threads').select(THREAD_HEAD_COLUMNS).eq('id', id).maybeSingle();
   if (error) throw error;
-  return data ? threadHead(data) : null;
+  return data ? threadHead(rowAs<ThreadHeadRow>()(data)) : null;
 }
 
 interface MessageRow {
@@ -2316,15 +2330,14 @@ export const CHAT_PAGE = 300;
  * A thread's latest messages, oldest first; with `before`, the latest up to that moment. Those of that very moment
  * come again: a page may have ended between two of them.
  */
-export async function listMessages(client: SupabaseClient, threadId: string, limit = CHAT_PAGE, before: string | null = null): Promise<ChatMessage[]> {
+export async function listMessages(client: Db, threadId: string, limit = CHAT_PAGE, before: string | null = null): Promise<ChatMessage[]> {
   let q = client.from('messages').select(MESSAGE_COLUMNS).eq('thread_id', threadId);
   if (before) q = q.lte('created_at', before);
   const { data, error } = await q
     .order('created_at', { ascending: false })
-    .limit(limit)
-    .returns<MessageRow[]>();
+    .limit(limit);
   if (error) throw error;
-  return (data ?? []).map(messageFromRow).reverse();
+  return rowsAs<MessageRow>()(data).map(messageFromRow).reverse();
 }
 
 /** The most PostgREST returns in one read (supabase/config.toml, `max_rows`). */
@@ -2344,22 +2357,21 @@ export interface SearchFrom {
  * accents and case aside, a voice note by its transcript, never a deleted one. `next` asks for the following page;
  * null when there is none. Read through the messages' own policy: whoever may not read the thread finds nothing.
  */
-export async function searchMessages(client: SupabaseClient, threadId: string, query: string, from: SearchFrom | null = null): Promise<{ found: ChatMessage[]; next: SearchFrom | null }> {
+export async function searchMessages(client: Db, threadId: string, query: string, from: SearchFrom | null = null): Promise<{ found: ChatMessage[]; next: SearchFrom | null }> {
   const { data, error } = await client
     .rpc('search_messages', { target_thread: threadId, query, before_at: from?.createdAt ?? null, before_id: from?.id ?? null, max_found: SEARCH_PAGE })
-    .select(MESSAGE_COLUMNS)
-    .returns<MessageRow[]>();
+    .select(MESSAGE_COLUMNS);
   if (error) throw error;
-  const found = ((data ?? []) as MessageRow[]).map(messageFromRow);
+  const found = (rowsAs<MessageRow>()(data) as MessageRow[]).map(messageFromRow);
   const last = found[found.length - 1];
   return { found, next: last && found.length === SEARCH_PAGE ? { createdAt: last.createdAt, id: last.id } : null };
 }
 
 /** One message of a thread, whatever its age (the pinned one). Null when it isn't in this thread, or the person doesn't see it. */
-export async function getMessage(client: SupabaseClient, threadId: string, messageId: string): Promise<ChatMessage | null> {
-  const { data, error } = await client.from('messages').select(MESSAGE_COLUMNS).eq('id', messageId).eq('thread_id', threadId).maybeSingle<MessageRow>();
+export async function getMessage(client: Db, threadId: string, messageId: string): Promise<ChatMessage | null> {
+  const { data, error } = await client.from('messages').select(MESSAGE_COLUMNS).eq('id', messageId).eq('thread_id', threadId).maybeSingle();
   if (error) throw error;
-  return data ? messageFromRow(data) : null;
+  return data ? messageFromRow(rowAs<MessageRow>()(data)) : null;
 }
 
 /**
@@ -2368,25 +2380,25 @@ export async function getMessage(client: SupabaseClient, threadId: string, messa
  * `before` come again, as in listMessages: the window may have ended between two of them.
  * Read through the messages' own policy: null when the message isn't in this thread, or the person doesn't see it.
  */
-export async function listMessagesBackTo(client: SupabaseClient, threadId: string, messageId: string, before: string | null): Promise<ChatMessage[] | null> {
+export async function listMessagesBackTo(client: Db, threadId: string, messageId: string, before: string | null): Promise<ChatMessage[] | null> {
   const { data: target, error } = await client
     .from('messages')
     .select('created_at')
     .eq('id', messageId)
     .eq('thread_id', threadId)
-    .maybeSingle<{ created_at: string }>();
+    .maybeSingle();
   if (error) throw error;
   if (!target) return null;
   const rows: MessageRow[] = [];
   for (;;) {
-    let q = client.from('messages').select(MESSAGE_COLUMNS).eq('thread_id', threadId).gte('created_at', target.created_at);
+    let q = client.from('messages').select(MESSAGE_COLUMNS).eq('thread_id', threadId).gte('created_at', rowAs<{ created_at: string }>()(target).created_at);
     if (before) q = q.lte('created_at', before);
-    const { data, error: pageError } = await q
+    const { data: read, error: pageError } = await q
       .order('created_at', { ascending: true })
       .order('id', { ascending: true })
-      .range(rows.length, rows.length + PAGE - 1)
-      .returns<MessageRow[]>();
+      .range(rows.length, rows.length + PAGE - 1);
     if (pageError) throw pageError;
+  const data = rowsAs<MessageRow>()(read);
     rows.push(...(data ?? []));
     if ((data ?? []).length < PAGE) return rows.map(messageFromRow);
   }
@@ -2421,7 +2433,7 @@ export class DatabaseCallError extends Error {
 }
 
 /** Writes a message once, however many times it is sent (send_message). The agent's reply is asked for apart (askAgent). */
-export async function sendWords(client: SupabaseClient, words: OutgoingWords): Promise<ChatMessage> {
+export async function sendWords(client: Db, words: OutgoingWords): Promise<ChatMessage> {
   const { data, error, status } = await client
     .rpc('send_message', {
       message_id: words.id,
@@ -2434,13 +2446,13 @@ export async function sendWords(client: SupabaseClient, words: OutgoingWords): P
       about_proposal: words.proposal ?? null,
       about_action: words.actionId ?? null,
     })
-    .single<MessageRow>();
+    .single();
   if (error) throw new DatabaseCallError(error.code ?? '', status, error.message);
-  return messageFromRow(data);
+  return messageFromRow(rowAs<MessageRow>()(data));
 }
 
 /** The decisions of the organisation the signed-in person has asked an agent about: «Preguntaste» in the deck. */
-export async function listAskedDecisions(client: SupabaseClient, orgId: string, userId: string): Promise<Set<string>> {
+export async function listAskedDecisions(client: Db, orgId: string, userId: string): Promise<Set<string>> {
   const { data, error } = await client
     .from('messages')
     .select('parts')
@@ -2449,29 +2461,28 @@ export async function listAskedDecisions(client: SupabaseClient, orgId: string, 
     // `parts` is jsonb: PostgREST wants JSON here. Given an array, supabase-js writes a Postgres array literal (`cs.{…}`), which is a 400.
     .contains('parts', JSON.stringify([{ type: 'decision_quote' }]))
     .order('created_at', { ascending: false })
-    .limit(200)
-    .returns<{ parts: MessagePart[] }[]>();
+    .limit(200);
   if (error) throw error;
   const ids = new Set<string>();
-  for (const m of data ?? []) for (const p of m.parts) if (isDecisionQuotePart(p)) ids.add(p.decisionId);
+  for (const m of rowsAs<{ parts: MessagePart[] }>()(data)) for (const p of m.parts) if (isDecisionQuotePart(p)) ids.add(p.decisionId);
   return ids;
 }
 
 /** Changes the words of your own text message, within 15 minutes. */
-export async function editMessage(client: SupabaseClient, messageId: string, body: string): Promise<ChatMessage> {
-  const { data, error } = await client.rpc('edit_message', { target_message: messageId, body }).single<MessageRow>();
+export async function editMessage(client: Db, messageId: string, body: string): Promise<ChatMessage> {
+  const { data, error } = await client.rpc('edit_message', { target_message: messageId, body }).single();
   if (error) throw error;
-  return messageFromRow(data);
+  return messageFromRow(rowAs<MessageRow>()(data));
 }
 
 /**
  * Stops an agent's reply while it is being written («Detener la respuesta»): it ends at once with the
  * words it had, and the engine writing it stops the model. Returns the message as it is now.
  */
-export async function stopReply(client: SupabaseClient, messageId: string): Promise<ChatMessage> {
-  const { data, error } = await client.rpc('stop_reply', { target_message: messageId }).single<MessageRow>();
+export async function stopReply(client: Db, messageId: string): Promise<ChatMessage> {
+  const { data, error } = await client.rpc('stop_reply', { target_message: messageId }).single();
   if (error) throw error;
-  return messageFromRow(data);
+  return messageFromRow(rowAs<MessageRow>()(data));
 }
 
 /** Deletes your own message for everyone, its audio too (the engine removes it). */
@@ -2480,20 +2491,20 @@ export async function deleteMessage(engine: EngineAccess, messageId: string): Pr
 }
 
 /** Pins a message at the top of its chat; null unpins. */
-export async function pinMessage(client: SupabaseClient, threadId: string, messageId: string | null): Promise<void> {
+export async function pinMessage(client: Db, threadId: string, messageId: string | null): Promise<void> {
   const { error } = await client.rpc('pin_message', { target_thread: threadId, target_message: messageId });
   if (error) throw error;
 }
 
 /** Forwards a message to an agent, into its chat; the agent answers it once asked (askAgent). Returns the new message. */
-export async function forwardToAgent(client: SupabaseClient, messageId: string, agentId: string): Promise<ChatMessage> {
-  const { data, error } = await client.rpc('forward_to_agent', { target_message: messageId, target_agent: agentId }).single<MessageRow>();
+export async function forwardToAgent(client: Db, messageId: string, agentId: string): Promise<ChatMessage> {
+  const { data, error } = await client.rpc('forward_to_agent', { target_message: messageId, target_agent: agentId }).single();
   if (error) throw error;
-  return messageFromRow(data);
+  return messageFromRow(rowAs<MessageRow>()(data));
 }
 
 /** Reacts with an emoji, replacing yours; null takes it away. */
-export async function reactTo(client: SupabaseClient, messageId: string, emoji: string | null): Promise<void> {
+export async function reactTo(client: Db, messageId: string, emoji: string | null): Promise<void> {
   const { error } = await client.rpc('react', { target_message: messageId, emoji: emoji ?? '' });
   if (error) throw error;
 }
@@ -2507,7 +2518,7 @@ interface ReactionRow {
 const reactionFromRow = (r: ReactionRow): Reaction => ({ messageId: r.message_id, userId: r.user_id, emoji: r.emoji });
 
 /** Every reaction in a chat. */
-export async function listReactions(client: SupabaseClient, threadId: string): Promise<Reaction[]> {
+export async function listReactions(client: Db, threadId: string): Promise<Reaction[]> {
   const { data, error } = await client.from('message_reactions').select('message_id, user_id, emoji').eq('thread_id', threadId).limit(5000);
   if (error) throw error;
   return ((data ?? []) as ReactionRow[]).map(reactionFromRow);
@@ -2519,7 +2530,7 @@ export async function listReactions(client: SupabaseClient, threadId: string): P
  * the caller reloads then.
  */
 export function subscribeToReactions(
-  client: SupabaseClient,
+  client: Db,
   threadId: string,
   onChange: (r: Reaction, removed: boolean) => void,
   onLive?: () => void,
@@ -2547,7 +2558,7 @@ export function subscribeToReactions(
  * Marks the chat read up to now. True when a push of it may be on another phone of the person's: `sendPushes` then
  * takes it away at once. `device` is this phone's own token, null on the web.
  */
-export async function markThreadRead(client: SupabaseClient, threadId: string, device: string | null): Promise<boolean> {
+export async function markThreadRead(client: Db, threadId: string, device: string | null): Promise<boolean> {
   const { data, error } = await client.rpc('mark_thread_read', { target_thread: threadId, on_device: device });
   if (error) throw error;
   return data === true;
@@ -2559,10 +2570,10 @@ export async function sendPushes(engine: EngineAccess): Promise<void> {
 }
 
 /** When the signed-in person last read the chat; null if never. Read before marking it, it is where «sin leer» begins. */
-export async function myReadMark(client: SupabaseClient, threadId: string): Promise<string | null> {
-  const { data, error } = await client.from('thread_reads').select('read_at').eq('thread_id', threadId).maybeSingle<{ read_at: string }>();
+export async function myReadMark(client: Db, threadId: string): Promise<string | null> {
+  const { data, error } = await client.from('thread_reads').select('read_at').eq('thread_id', threadId).maybeSingle();
   if (error) throw error;
-  return data?.read_at ?? null;
+  return rowAs<{ read_at: string }>()(data)?.read_at ?? null;
 }
 
 /**
@@ -2570,7 +2581,7 @@ export async function myReadMark(client: SupabaseClient, threadId: string): Prom
  * chat-like-whatsapp.md): an instant, '-infinity' while someone hasn't opened
  * it, null when nobody else reads it. Never who.
  */
-export async function readByAllUntil(client: SupabaseClient, threadId: string): Promise<string | null> {
+export async function readByAllUntil(client: Db, threadId: string): Promise<string | null> {
   const { data, error } = await client.rpc('thread_read_by_all', { target_thread: threadId });
   if (error) throw error;
   return (data as string | null) ?? null;
@@ -2584,7 +2595,7 @@ export async function readByAllUntil(client: SupabaseClient, threadId: string): 
  * connection has a problem (RealtimeTrouble); it recovers on its own.
  */
 export function subscribeToThread(
-  client: SupabaseClient,
+  client: Db,
   threadId: string,
   onMessage: (m: ChatMessage) => void,
   onLive?: () => void,
@@ -2678,46 +2689,52 @@ export function agentDraftFromRow(r: AgentDraftRow): AgentDraft {
 }
 
 /** «Seguir» on «Nuevo agente»: the conversation with the main agent opens with the owner's words, and its draft beside it. */
-export async function createAgentDraft(client: SupabaseClient, orgId: string, firstMessage: string): Promise<AgentDraft> {
-  const { data, error } = await client.rpc('create_agent_draft', { target_org: orgId, body: firstMessage.trim() }).single<AgentDraftRow>();
+export async function createAgentDraft(client: Db, orgId: string, firstMessage: string): Promise<AgentDraft> {
+  const { data, error } = await client.rpc('create_agent_draft', { target_org: orgId, body: firstMessage.trim() }).single();
   if (error) throw error;
-  return agentDraftFromRow(data);
+  return agentDraftFromRow(rowAs<AgentDraftRow>()(data));
 }
 
-export async function getAgentDraft(client: SupabaseClient, draftId: string): Promise<AgentDraft | null> {
-  const { data, error } = await client.from('agent_drafts').select(AGENT_DRAFT_COLUMNS).eq('id', draftId).maybeSingle<AgentDraftRow>();
+export async function getAgentDraft(client: Db, draftId: string): Promise<AgentDraft | null> {
+  const { data, error } = await client.from('agent_drafts').select(AGENT_DRAFT_COLUMNS).eq('id', draftId).maybeSingle();
   if (error) throw error;
-  return data ? agentDraftFromRow(data) : null;
+  return data ? agentDraftFromRow(rowAs<AgentDraftRow>()(data)) : null;
 }
 
 /** The draft a draft's conversation belongs to: where a link to that conversation opens. */
-export async function getAgentDraftByThread(client: SupabaseClient, threadId: string): Promise<AgentDraft | null> {
-  const { data, error } = await client.from('agent_drafts').select(AGENT_DRAFT_COLUMNS).eq('thread_id', threadId).maybeSingle<AgentDraftRow>();
+export async function getAgentDraftByThread(client: Db, threadId: string): Promise<AgentDraft | null> {
+  const { data, error } = await client.from('agent_drafts').select(AGENT_DRAFT_COLUMNS).eq('thread_id', threadId).maybeSingle();
   if (error) throw error;
-  return data ? agentDraftFromRow(data) : null;
+  return data ? agentDraftFromRow(rowAs<AgentDraftRow>()(data)) : null;
 }
 
 /** The drafts left half made, newest first: Equipo shows each as «Agente a medio crear». Owners only (row-level security). */
-export async function listOpenAgentDrafts(client: SupabaseClient, orgId: string): Promise<AgentDraft[]> {
+export async function listOpenAgentDrafts(client: Db, orgId: string): Promise<AgentDraft[]> {
   const { data, error } = await client
     .from('agent_drafts')
     .select(AGENT_DRAFT_COLUMNS)
     .eq('org_id', orgId)
     .eq('status', 'open')
-    .order('updated_at', { ascending: false })
-    .returns<AgentDraftRow[]>();
+    .order('updated_at', { ascending: false });
   if (error) throw error;
-  return (data ?? []).map(agentDraftFromRow);
+  return rowsAs<AgentDraftRow>()(data).map(agentDraftFromRow);
+}
+
+/** «Ajustar con …»: the conversation with the main agent this agent was made in, or a new one if it has none. Owners only. */
+export async function adjustAgent(client: Db, agentId: string): Promise<AgentDraft> {
+  const { data, error } = await client.rpc('adjust_agent', { target_agent: agentId }).single();
+  if (error) throw error;
+  return agentDraftFromRow(rowAs<AgentDraftRow>()(data));
 }
 
 /** Discards a draft left half made; its conversation stays. */
-export async function abandonAgentDraft(client: SupabaseClient, draftId: string): Promise<void> {
+export async function abandonAgentDraft(client: Db, draftId: string): Promise<void> {
   const { error } = await client.rpc('abandon_agent_draft', { target_draft: draftId });
   if (error) throw error;
 }
 
 /** The draft as the main agent writes it: the card above the conversation follows it live. */
-export function subscribeToAgentDraft(client: SupabaseClient, draftId: string, onDraft: (d: AgentDraft) => void, onLive?: () => void): () => void {
+export function subscribeToAgentDraft(client: Db, draftId: string, onDraft: (d: AgentDraft) => void, onLive?: () => void): () => void {
   const channel = keepSubscribed(
     client,
     `agent-draft:${draftId}`,
@@ -2758,13 +2775,13 @@ export interface ConnectorRequest {
 }
 
 /** Asks for a connector Conexiones does not list. Any member may; asking twice for the same app changes nothing. */
-export async function requestConnector(client: SupabaseClient, orgId: string, name: string): Promise<void> {
+export async function requestConnector(client: Db, orgId: string, name: string): Promise<void> {
   const { error } = await client.rpc('request_connector', { target_org: orgId, wanted: name });
   if (error) throw error;
 }
 
 /** What the organisation has asked for, newest first. */
-export async function listConnectorRequests(client: SupabaseClient, orgId: string): Promise<ConnectorRequest[]> {
+export async function listConnectorRequests(client: Db, orgId: string): Promise<ConnectorRequest[]> {
   const { data, error } = await client
     .from('connector_requests')
     .select('name, requested_by_name, created_at')
@@ -2846,17 +2863,17 @@ function agentPhotoFromRow(r: AgentPhotoRow): AgentPhoto {
 }
 
 /** Every photo of the organisation's agents the person may see: Empresa's «Cómo va cada área» (agent-photo.md PR 4). */
-export async function listAgentPhotos(client: SupabaseClient, orgId: string): Promise<AgentPhoto[]> {
-  const { data, error } = await client.from('agent_photos').select(AGENT_PHOTO_COLUMNS).eq('org_id', orgId).returns<AgentPhotoRow[]>();
+export async function listAgentPhotos(client: Db, orgId: string): Promise<AgentPhoto[]> {
+  const { data, error } = await client.from('agent_photos').select(AGENT_PHOTO_COLUMNS).eq('org_id', orgId);
   if (error) throw error;
-  return (data ?? []).map(agentPhotoFromRow);
+  return rowsAs<AgentPhotoRow>()(data).map(agentPhotoFromRow);
 }
 
 /** An agent's photo, the blocks it keeps on its page (agent-photo.md); null when it has none. */
-export async function getAgentPhoto(client: SupabaseClient, agentId: string): Promise<AgentPhoto | null> {
-  const { data, error } = await client.from('agent_photos').select(AGENT_PHOTO_COLUMNS).eq('agent_id', agentId).maybeSingle<AgentPhotoRow>();
+export async function getAgentPhoto(client: Db, agentId: string): Promise<AgentPhoto | null> {
+  const { data, error } = await client.from('agent_photos').select(AGENT_PHOTO_COLUMNS).eq('agent_id', agentId).maybeSingle();
   if (error) throw error;
-  return data ? agentPhotoFromRow(data) : null;
+  return data ? agentPhotoFromRow(rowAs<AgentPhotoRow>()(data)) : null;
 }
 
 export interface PhotoProposalRow {
@@ -2902,18 +2919,17 @@ export function proposalCardFromRow(r: PhotoProposalRow, orgId: string): Decisio
 }
 
 /** The blocks this organisation's agents propose for their photos, for whoever may talk to each, as cards. */
-export async function listPhotoProposals(client: SupabaseClient, orgId: string): Promise<Decision[]> {
+export async function listPhotoProposals(client: Db, orgId: string): Promise<Decision[]> {
   const [{ data, error }, levels] = await Promise.all([
     client
       .from('agent_photos')
       .select('agent_id, proposal:drawn_proposal, updated_at, proposal_origin_message, proposal_origin_title, agents(name, ghost, appearance)')
       .eq('org_id', orgId)
-      .not('drawn_proposal', 'is', null)
-      .returns<Array<Omit<PhotoProposalRow, 'proposal'> & { proposal: unknown }>>(),
+      .not('drawn_proposal', 'is', null),
     myAgentLevels(client, orgId),
   ]);
   if (error) throw error;
-  return (data ?? []).flatMap((r) => {
+  return rowsAs<Omit<PhotoProposalRow, 'proposal'> & { proposal: unknown }>()(data).flatMap((r) => {
     const proposal = drawableProposal(r.proposal);
     return proposal && levels[r.agent_id] === 'talk' ? [proposalCardFromRow({ ...r, proposal }, orgId)] : [];
   });
@@ -3006,20 +3022,19 @@ export function trayFromRow(r: TrayRow): Tray {
  * The organisation's trays with items waiting, of the agents this person may talk to (who answers
  * them), each with its waiting items in the file's order: by agent, then by title.
  */
-export async function listTrays(client: SupabaseClient, orgId: string): Promise<Tray[]> {
+export async function listTrays(client: Db, orgId: string): Promise<Tray[]> {
   // The items come from my_waiting_tray_items, which knows whose answer each tray asks for (the team's, or each
   // person's own), so a view isn't embedded under trays: they are read apart, a page at a time, and grouped here.
   const [{ data, error }, items, levels] = await Promise.all([
     client
       .from('trays')
       .select('id, org_id, agent_id, name, title, explanation, actions, updated_at, agents(name, ghost, appearance)')
-      .eq('org_id', orgId)
-      .returns<Array<Omit<TrayRow, 'tray_items'>>>(),
+      .eq('org_id', orgId),
     waitingTrayItems(client, orgId),
     myAgentLevels(client, orgId),
   ]);
   if (error) throw error;
-  return (data ?? [])
+  return rowsAs<Omit<TrayRow, 'tray_items'>>()(data)
     .filter((r) => levels[r.agent_id] === 'talk')
     .map((r) => trayFromRow({ ...r, tray_items: items.get(r.id) ?? [] }))
     .filter((t) => t.items.length > 0 && t.actions.length >= 2)
@@ -3027,17 +3042,17 @@ export async function listTrays(client: SupabaseClient, orgId: string): Promise<
 }
 
 /** What waits for this person in the organisation's trays, by tray: all of it, past the rows one request gives. */
-async function waitingTrayItems(client: SupabaseClient, orgId: string): Promise<Map<string, TrayItemRow[]>> {
+async function waitingTrayItems(client: Db, orgId: string): Promise<Map<string, TrayItemRow[]>> {
   const byTray = new Map<string, TrayItemRow[]>();
   for (let from = 0; ; from += PAGE) {
-    const { data, error } = await client
+    const { data: read, error } = await client
       .from('my_waiting_tray_items')
       .select(`tray_id, ${TRAY_ITEM_COLUMNS}`)
       .eq('org_id', orgId)
       .order('id')
-      .range(from, from + PAGE - 1)
-      .returns<Array<TrayItemRow & { tray_id: string }>>();
+      .range(from, from + PAGE - 1);
     if (error) throw error;
+  const data = rowsAs<TrayItemRow & { tray_id: string }>()(read);
     for (const { tray_id, ...item } of data ?? []) byTray.set(tray_id, [...(byTray.get(tray_id) ?? []), item]);
     if ((data ?? []).length < PAGE) return byTray;
   }
@@ -3084,24 +3099,23 @@ const sectionsFrom = (raw: unknown): EpisodeSection[] =>
  * The programmes of the agents this person may see, each with its episodes newest first and where the person is in
  * each. A programme with no episode it can play is left out, as the section shows none.
  */
-export async function listPrograms(client: SupabaseClient, orgId: string): Promise<Program[]> {
+export async function listPrograms(client: Db, orgId: string): Promise<Program[]> {
   const [{ data, error }, mine] = await Promise.all([
     client
       .from('programs')
       .select('id, org_id, agent_id, name, description, cover, agents(name, ghost, appearance), episodes(id, program_id, number, title, published_on, summary, audios, script_path, decision_record_id)')
-      .eq('org_id', orgId)
-      .returns<ProgramRow[]>(),
+      .eq('org_id', orgId),
     client.from('episode_progress').select('episode_id, position_ms, heard, lang, duration_ms').eq('org_id', orgId),
   ]);
   if (error) throw error;
   if (mine.error) throw mine.error;
   const progress = new Map<string, EpisodeProgress>(
-    ((mine.data ?? []) as { episode_id: string; position_ms: number; heard: boolean; lang: string | null; duration_ms: number | null }[]).map((r) => [
+    (mine.data ?? []).map((r) => [
       r.episode_id,
       { positionMs: r.position_ms, heard: r.heard, lang: r.lang, durationMs: r.duration_ms },
     ]),
   );
-  return (data ?? [])
+  return rowsAs<ProgramRow>()(data)
     .map((r): Program => ({
       id: r.id,
       orgId: r.org_id,
@@ -3135,7 +3149,7 @@ export async function listPrograms(client: SupabaseClient, orgId: string): Promi
  * one kept); heard stays heard. The database checks who may.
  */
 export async function saveEpisodeProgress(
-  client: SupabaseClient,
+  client: Db,
   episodeId: string,
   positionMs: number,
   heard: boolean,
@@ -3143,28 +3157,29 @@ export async function saveEpisodeProgress(
   durationMs: number | null,
 ): Promise<EpisodeProgress> {
   const length = durationMs && durationMs > 0 ? Math.round(durationMs) : null;
-  const { data, error } = await client
+  const { data: read, error } = await client
     .rpc('save_episode_progress', { episode: episodeId, position_ms: Math.max(0, Math.round(positionMs)), heard, lang, duration_ms: length })
     .select('position_ms, heard, lang, duration_ms')
-    .single<{ position_ms: number; heard: boolean; lang: string | null; duration_ms: number | null }>();
+    .single();
   if (error) throw error;
+  const data = rowAs<{ position_ms: number; heard: boolean; lang: string | null; duration_ms: number | null }>()(read);
   return { positionMs: data.position_ms, heard: data.heard, lang: data.lang, durationMs: data.duration_ms };
 }
 
 /** Renames a programme; who may talk to its agent. */
-export async function renameProgram(client: SupabaseClient, programId: string, name: string): Promise<void> {
+export async function renameProgram(client: Db, programId: string, name: string): Promise<void> {
   const { error } = await client.rpc('rename_program', { program: programId, new_name: name });
   if (error) throw error;
 }
 
 /** Gives a programme another of its agent's images (a message of the agent's) as cover; who may talk to its agent. */
-export async function setProgramCover(client: SupabaseClient, programId: string, imageMessageId: string): Promise<void> {
+export async function setProgramCover(client: Db, programId: string, imageMessageId: string): Promise<void> {
   const { error } = await client.rpc('set_program_cover', { program: programId, image_message: imageMessageId });
   if (error) throw error;
 }
 
 /** Deletes an episode; who may talk to its agent. */
-export async function deleteEpisode(client: SupabaseClient, episodeId: string): Promise<void> {
+export async function deleteEpisode(client: Db, episodeId: string): Promise<void> {
   const { error } = await client.rpc('delete_episode', { episode: episodeId });
   if (error) throw error;
 }
@@ -3205,18 +3220,18 @@ const commentFromRow = (r: EpisodeCommentRow): EpisodeComment => ({
 });
 
 /** An episode's comments, its agents' answers and the deleted ones included (commentThreads puts them in order). */
-export async function listEpisodeComments(client: SupabaseClient, episodeId: string): Promise<EpisodeComment[]> {
+export async function listEpisodeComments(client: Db, episodeId: string): Promise<EpisodeComment[]> {
   const rows: EpisodeComment[] = [];
   for (let from = 0; ; from += PAGE) {
-    const { data, error } = await client
+    const { data: read, error } = await client
       .from('episode_comments')
       .select(COMMENT_COLUMNS)
       .eq('episode_id', episodeId)
       .order('created_at')
       .order('id')
-      .range(from, from + PAGE - 1)
-      .returns<EpisodeCommentRow[]>();
+      .range(from, from + PAGE - 1);
     if (error) throw error;
+  const data = rowsAs<EpisodeCommentRow>()(read);
     rows.push(...(data ?? []).map(commentFromRow));
     if ((data ?? []).length < PAGE) return rows;
   }
@@ -3227,25 +3242,24 @@ export async function listEpisodeComments(client: SupabaseClient, episodeId: str
  * agents it tags: with any, call askTaggedAgents.
  */
 export async function addEpisodeComment(
-  client: SupabaseClient,
+  client: Db,
   c: { id: string; episodeId: string; body: string; atMs: number | null; lang: string | null; parentId: string | null },
 ): Promise<EpisodeComment[]> {
   const { data, error } = await client
     .rpc('add_episode_comment', { comment_id: c.id, episode: c.episodeId, body: c.body, at_ms: c.atMs === null ? null : Math.max(0, Math.round(c.atMs)), lang: c.lang, parent: c.parentId })
-    .select(COMMENT_COLUMNS)
-    .returns<EpisodeCommentRow[]>();
+    .select(COMMENT_COLUMNS);
   if (error) throw error;
-  return ((data ?? []) as EpisodeCommentRow[]).map(commentFromRow);
+  return (rowsAs<EpisodeCommentRow>()(data) as EpisodeCommentRow[]).map(commentFromRow);
 }
 
 /** Takes back the signed-in person's own comment. */
-export async function deleteEpisodeComment(client: SupabaseClient, commentId: string): Promise<void> {
+export async function deleteEpisodeComment(client: Db, commentId: string): Promise<void> {
   const { error } = await client.rpc('delete_episode_comment', { comment: commentId });
   if (error) throw error;
 }
 
 /** Each new or changed comment of an episode, live, as subscribeToThread: `onLive` runs when it (re)starts, to reload. */
-export function subscribeToEpisodeComments(client: SupabaseClient, episodeId: string, onComment: (c: EpisodeComment) => void, onLive?: () => void): () => void {
+export function subscribeToEpisodeComments(client: Db, episodeId: string, onComment: (c: EpisodeComment) => void, onLive?: () => void): () => void {
   return keepSubscribed(
     client,
     `episode-comments:${episodeId}`,
@@ -3268,14 +3282,14 @@ export async function askTaggedAgents(engine: EngineAccess, commentId: string): 
 }
 
 /** The decision an episode ends with, by its file name, if the person may see it: its question, and its id to open it. */
-export async function episodeDecision(client: SupabaseClient, orgId: string, recordId: string): Promise<{ id: string; question: string } | null> {
-  const { data, error } = await client.from('decisions').select('id, question').eq('org_id', orgId).eq('record_id', recordId).maybeSingle<{ id: string; question: string }>();
+export async function episodeDecision(client: Db, orgId: string, recordId: string): Promise<{ id: string; question: string } | null> {
+  const { data, error } = await client.from('decisions').select('id, question').eq('org_id', orgId).eq('record_id', recordId).maybeSingle();
   if (error) throw error;
-  return data ?? null;
+  return rowAs<{ id: string; question: string }>()(data) ?? null;
 }
 
 /** How many items wait in the trays of the agents this person may talk to: the badges' count, without the items. */
-export async function countTrayItems(client: SupabaseClient, orgId: string): Promise<number> {
+export async function countTrayItems(client: Db, orgId: string): Promise<number> {
   const levels = await myAgentLevels(client, orgId);
   const agents = Object.keys(levels).filter((id) => levels[id] === 'talk');
   if (!agents.length) return 0;
@@ -3289,20 +3303,20 @@ export async function countTrayItems(client: SupabaseClient, orgId: string): Pro
 }
 
 /** A person's answer to one item: one of its tray's actions, and a note for the agent. The database checks who may. */
-export async function answerTrayItem(client: SupabaseClient, itemId: string, action: string, note?: string): Promise<TrayItem> {
+export async function answerTrayItem(client: Db, itemId: string, action: string, note?: string): Promise<TrayItem> {
   const { data, error } = await client
     .rpc('answer_tray_item', { item: itemId, action, note: note?.trim() || null })
     .select(TRAY_ITEM_COLUMNS)
-    .single<TrayItemRow>();
+    .single();
   if (error) throw error;
-  return trayItemFromRow(data);
+  return trayItemFromRow(rowAs<TrayItemRow>()(data));
 }
 
 /** Takes back an answer to an item, while the agent does not have it yet. */
-export async function unanswerTrayItem(client: SupabaseClient, itemId: string): Promise<TrayItem> {
-  const { data, error } = await client.rpc('unanswer_tray_item', { item: itemId }).select(TRAY_ITEM_COLUMNS).single<TrayItemRow>();
+export async function unanswerTrayItem(client: Db, itemId: string): Promise<TrayItem> {
+  const { data, error } = await client.rpc('unanswer_tray_item', { item: itemId }).select(TRAY_ITEM_COLUMNS).single();
   if (error) throw error;
-  return trayItemFromRow(data);
+  return trayItemFromRow(rowAs<TrayItemRow>()(data));
 }
 
 type CollectionItemRow = {
@@ -3359,18 +3373,18 @@ export function collectionItemFromRow(r: CollectionItemRow): CollectionItem {
  * One agent's collections, each with every item in the file's order: what its desk draws as a board
  * by stage. By title. Empty when the person may not see the agent.
  */
-export async function listCollections(client: SupabaseClient, agentId: string): Promise<Collection[]> {
-  const { data, error } = await client
+export async function listCollections(client: Db, agentId: string): Promise<Collection[]> {
+  const { data: read, error } = await client
     .from('collections')
     .select('id, org_id, agent_id, name, title, explanation, stages, filters, updated_at')
-    .eq('agent_id', agentId)
-    .returns<CollectionRow[]>();
+    .eq('agent_id', agentId);
   if (error) throw error;
+  const data = rowsAs<CollectionRow>()(read);
   const rows = (data ?? []).filter((c) => Array.isArray(c.stages) && c.stages.length >= 2);
   if (!rows.length) return [];
   const items: CollectionItemRow[] = [];
   for (let from = 0; ; from += COLLECTION_PAGE) {
-    const { data: page, error: e } = await client
+    const { data: read, error: e } = await client
       .from('collection_items')
       .select(COLLECTION_ITEM_COLUMNS)
       .eq('agent_id', agentId)
@@ -3378,8 +3392,8 @@ export async function listCollections(client: SupabaseClient, agentId: string): 
       .order('position')
       // A tie-break: positions repeat while the sync writes a collection, and pages must not skip or repeat a row.
       .order('id')
-      .range(from, from + COLLECTION_PAGE - 1)
-      .returns<CollectionItemRow[]>();
+      .range(from, from + COLLECTION_PAGE - 1);
+  const page = rowsAs<CollectionItemRow>()(read);
     if (e) throw e;
     items.push(...(page ?? []));
     if ((page ?? []).length < COLLECTION_PAGE) break;
@@ -3406,10 +3420,10 @@ export async function listCollections(client: SupabaseClient, agentId: string): 
 }
 
 /** A person moves an item to another of its collection's stages; back to the file's stage, the move is gone (the undo). */
-export async function moveCollectionItem(client: SupabaseClient, itemId: string, toStage: string): Promise<CollectionItem> {
-  const { data, error } = await client.rpc('move_collection_item', { item: itemId, to_stage: toStage }).select(COLLECTION_ITEM_COLUMNS).single<CollectionItemRow>();
+export async function moveCollectionItem(client: Db, itemId: string, toStage: string): Promise<CollectionItem> {
+  const { data, error } = await client.rpc('move_collection_item', { item: itemId, to_stage: toStage }).select(COLLECTION_ITEM_COLUMNS).single();
   if (error) throw error;
-  return collectionItemFromRow(data);
+  return collectionItemFromRow(rowAs<CollectionItemRow>()(data));
 }
 
 // The organisation's plan (roadmap.md): every member reads it; every change goes through the engine, which
@@ -3527,22 +3541,22 @@ export function planTaskFromRow(r: PlanTaskRow): PlanTask | null {
  * member is held to it by row-level security, the engine's service role by this filter, so people and agents read
  * the same plan.
  */
-export async function listPlan(client: SupabaseClient, orgId: string): Promise<Plan> {
-  const all = async <T>(table: 'plan_milestones' | 'plan_tasks', columns: string): Promise<T[]> => {
+export async function listPlan(client: Db, orgId: string): Promise<Plan> {
+  const all = async <T>(page: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: unknown }>): Promise<T[]> => {
     const out: T[] = [];
     for (;;) {
-      let query = client.from(table).select(columns).eq('org_id', orgId);
-      if (table === 'plan_tasks') query = query.eq('mirror_shown', true);
-      const { data, error } = await query
-        .order('record_id')
-        .range(out.length, out.length + PLAN_PAGE - 1)
-        .returns<T[]>();
+      const { data, error } = await page(out.length, out.length + PLAN_PAGE - 1);
       if (error) throw error;
       out.push(...(data ?? []));
       if ((data ?? []).length < PLAN_PAGE) return out;
     }
   };
-  const [milestones, tasks] = await Promise.all([all<PlanMilestoneRow>('plan_milestones', PLAN_MILESTONE_COLUMNS), all<PlanTaskRow>('plan_tasks', PLAN_TASK_COLUMNS)]);
+  const [milestoneRows, taskRows] = await Promise.all([
+    all((from, to) => client.from('plan_milestones').select(PLAN_MILESTONE_COLUMNS).eq('org_id', orgId).order('record_id').range(from, to)),
+    all((from, to) => client.from('plan_tasks').select(PLAN_TASK_COLUMNS).eq('org_id', orgId).eq('mirror_shown', true).order('record_id').range(from, to)),
+  ]);
+  const milestones = rowsAs<PlanMilestoneRow>()(milestoneRows);
+  const tasks = rowsAs<PlanTaskRow>()(taskRows);
   return { milestones: milestones.map(planMilestoneFromRow), tasks: tasks.flatMap((t) => planTaskFromRow(t) ?? []) };
 }
 
@@ -3554,7 +3568,7 @@ const TASK_PULLS = 50;
  * The code linked to one plan of a repo, as the engine stored it (20261225200000_code_evidence.sql): its commits,
  * newest on the branch first, its pull requests, open ones first, and what the source reads and arrives at.
  */
-export async function listTaskEvidence(sb: SupabaseClient, orgId: string, repo: string, plan: string): Promise<CodeEvidence> {
+export async function listTaskEvidence(sb: Db, orgId: string, repo: string, plan: string): Promise<CodeEvidence> {
   const [commits, pulls, source] = await Promise.all([
     sb
       .from('code_commits')
@@ -3563,8 +3577,7 @@ export async function listTaskEvidence(sb: SupabaseClient, orgId: string, repo: 
       .eq('repo', repo)
       .contains('plans', [plan])
       .order('seq', { ascending: false })
-      .limit(TASK_COMMITS)
-      .returns<Array<{ sha: string; message: string; pr: number | null; committed_at: string; reached_at: string | null }>>(),
+      .limit(TASK_COMMITS),
     sb
       .from('code_pulls')
       .select('number, title, open')
@@ -3573,9 +3586,8 @@ export async function listTaskEvidence(sb: SupabaseClient, orgId: string, repo: 
       .contains('plans', [plan])
       .order('open', { ascending: false })
       .order('number', { ascending: false })
-      .limit(TASK_PULLS)
-      .returns<CodePullEvidence[]>(),
-    sb.from('plan_sources').select('head_branch, done_env').eq('org_id', orgId).eq('repo', repo).maybeSingle<{ head_branch: string | null; done_env: string }>(),
+      .limit(TASK_PULLS),
+    sb.from('plan_sources').select('head_branch, done_env').eq('org_id', orgId).eq('repo', repo).maybeSingle(),
   ]);
   const error = commits.error ?? pulls.error ?? source.error;
   if (error) throw error;
@@ -3624,7 +3636,7 @@ export async function importTrelloToPlan(engine: EngineAccess, orgId: string, ex
 }
 
 /** One agent's finished runs since `since`, newest first, those that say what they did: its page's «Últimamente» (team-board.md). */
-export async function listAgentRuns(client: SupabaseClient, agentId: string, since: Date, limit = 5): Promise<AgentRun[]> {
+export async function listAgentRuns(client: Db, agentId: string, since: Date, limit = 5): Promise<AgentRun[]> {
   const { data, error } = await client
     .from('agent_runs')
     .select(RUN_COLUMNS)
@@ -3633,10 +3645,9 @@ export async function listAgentRuns(client: SupabaseClient, agentId: string, sin
     .not('summary', 'is', null)
     .gte('started_at', since.toISOString())
     .order('started_at', { ascending: false })
-    .limit(limit)
-    .returns<AgentRunRow[]>();
+    .limit(limit);
   if (error) throw error;
-  return (data ?? []).map(agentRunFromRow);
+  return rowsAs<AgentRunRow>()(data).map(agentRunFromRow);
 }
 
 /** How many of the organisation's newest runs `listLatestRuns` reads to find each agent's last. */
@@ -3650,7 +3661,7 @@ export const tellsNothing = (text: string): boolean => /(^|\n)[`*\s]*SIN NOVEDAD
  * Equipo's cards (empresa-equipo-decision.md, decision 12). One query for the whole organisation, not one
  * per agent; an agent whose last run is older than the `LATEST_RUNS_SCAN` newest has none.
  */
-export async function listLatestRuns(client: SupabaseClient, orgId: string, since: Date): Promise<AgentRun[]> {
+export async function listLatestRuns(client: Db, orgId: string, since: Date): Promise<AgentRun[]> {
   const { data, error } = await client
     .from('agent_runs')
     .select(RUN_COLUMNS)
@@ -3660,12 +3671,11 @@ export async function listLatestRuns(client: SupabaseClient, orgId: string, sinc
     .not('summary', 'is', null)
     .gte('started_at', since.toISOString())
     .order('started_at', { ascending: false })
-    .limit(LATEST_RUNS_SCAN)
-    .returns<AgentRunRow[]>();
+    .limit(LATEST_RUNS_SCAN);
   if (error) throw error;
   const seen = new Set<string>();
   const latest: AgentRun[] = [];
-  for (const row of data ?? []) {
+  for (const row of rowsAs<AgentRunRow>()(data)) {
     if (seen.has(row.agent_id) || tellsNothing(row.summary ?? '')) continue;
     seen.add(row.agent_id);
     latest.push(agentRunFromRow(row));
@@ -3681,18 +3691,17 @@ export const WORKING_FRESH_MS = 3 * 60 * 60 * 1000;
  * still being written (team-board.md, decision 3). Each list is only what the
  * person may see (row-level security).
  */
-export async function listWorkingAgents(client: SupabaseClient, orgId: string, now = new Date()): Promise<Set<string>> {
+export async function listWorkingAgents(client: Db, orgId: string, now = new Date()): Promise<Set<string>> {
   const since = new Date(now.getTime() - WORKING_FRESH_MS).toISOString();
   const [runs, replies] = await Promise.all([
-    client.from('agent_runs').select('agent_id').eq('org_id', orgId).eq('state', 'running').gte('started_at', since).returns<{ agent_id: string }[]>(),
+    client.from('agent_runs').select('agent_id').eq('org_id', orgId).eq('state', 'running').gte('started_at', since),
     client
       .from('messages')
       .select('author_agent')
       .eq('org_id', orgId)
       .eq('author_kind', 'agent')
       .eq('state', 'working')
-      .gte('created_at', since)
-      .returns<{ author_agent: string | null }[]>(),
+      .gte('created_at', since),
   ]);
   if (runs.error) throw runs.error;
   if (replies.error) throw replies.error;
@@ -3703,7 +3712,7 @@ export async function listWorkingAgents(client: SupabaseClient, orgId: string, n
 }
 
 /** What the agents finished on their own since `since`, newest first: «Hecho sin ti» (app-design.md #11). */
-export async function listDoneWithoutYou(client: SupabaseClient, orgId: string, since: Date): Promise<AgentRun[]> {
+export async function listDoneWithoutYou(client: Db, orgId: string, since: Date): Promise<AgentRun[]> {
   const { data, error } = await client
     .from('agent_runs')
     .select(RUN_COLUMNS)
@@ -3712,10 +3721,9 @@ export async function listDoneWithoutYou(client: SupabaseClient, orgId: string, 
     .eq('state', 'done')
     .gte('started_at', since.toISOString())
     .order('started_at', { ascending: false })
-    .limit(50)
-    .returns<AgentRunRow[]>();
+    .limit(50);
   if (error) throw error;
-  return (data ?? []).map(agentRunFromRow);
+  return rowsAs<AgentRunRow>()(data).map(agentRunFromRow);
 }
 // Routines: what a person asks an agent to do on its own at an hour
 // (docs/plans/ongoing/agent-routines.md, supabase/migrations/20261126000000_agent_routines.sql).
@@ -3771,12 +3779,12 @@ export const ROUTINE_COLUMNS =
   'id, org_id, agent_id, created_by, title, instruction, kind, weekdays, month_day, hour, minute, timezone, paused, paused_reason, check_in, duty, last_fired_at, created_at';
 
 /** The routines the person sees in an organisation (or with one agent), oldest first. */
-export async function listRoutines(client: SupabaseClient, orgId: string, agentId?: string): Promise<Routine[]> {
+export async function listRoutines(client: Db, orgId: string, agentId?: string): Promise<Routine[]> {
   let q = client.from('agent_routines').select(ROUTINE_COLUMNS).eq('org_id', orgId);
   if (agentId) q = q.eq('agent_id', agentId);
-  const { data, error } = await q.order('created_at').returns<RoutineRow[]>();
+  const { data, error } = await q.order('created_at');
   if (error) throw error;
-  return (data ?? []).map(routineFromRow);
+  return rowsAs<RoutineRow>()(data).map(routineFromRow);
 }
 
 export interface RoutineInput extends RoutineWhen {
@@ -3795,43 +3803,43 @@ const whenArgs = (w: RoutineInput) => ({
 });
 
 /** A new routine with an agent the person may talk to: the team's, as every routine (group-chat-per-agent.md, decision 6). */
-export async function createRoutine(client: SupabaseClient, agentId: string, r: RoutineInput): Promise<Routine> {
+export async function createRoutine(client: Db, agentId: string, r: RoutineInput): Promise<Routine> {
   const { data, error } = await client
     .rpc('create_routine', { target_agent: agentId, ...whenArgs(r) })
-    .single<RoutineRow>();
+    .single();
   if (error) throw error;
-  return routineFromRow(data);
+  return routineFromRow(rowAs<RoutineRow>()(data));
 }
 
 /**
  * Turns on one of Dirección's questions (checkIns.ts) in a personal space: a routine of the main
  * agent's with the catalogue's words, at the hour given or the catalogue's.
  */
-export async function createCheckIn(client: SupabaseClient, mainAgentId: string, key: CheckInKey, when?: RoutineWhen): Promise<Routine> {
+export async function createCheckIn(client: Db, mainAgentId: string, key: CheckInKey, when?: RoutineWhen): Promise<Routine> {
   const c = checkInOf(key);
   const { data, error } = await client
     .rpc('create_routine', { target_agent: mainAgentId, ...whenArgs({ ...(when ?? c.when), title: c.question, instruction: c.instruction }), check_in: key })
-    .single<RoutineRow>();
+    .single();
   if (error) throw error;
-  return routineFromRow(data);
+  return routineFromRow(rowAs<RoutineRow>()(data));
 }
 
 /** What it does and when; it starts again from now. Its creator or an owner. */
-export async function updateRoutine(client: SupabaseClient, routineId: string, r: RoutineInput): Promise<Routine> {
+export async function updateRoutine(client: Db, routineId: string, r: RoutineInput): Promise<Routine> {
   const { data, error } = await client
     .rpc('update_routine', { target_routine: routineId, ...whenArgs(r) })
-    .single<RoutineRow>();
+    .single();
   if (error) throw error;
-  return routineFromRow(data);
+  return routineFromRow(rowAs<RoutineRow>()(data));
 }
 
-export async function setRoutinePaused(client: SupabaseClient, routineId: string, paused: boolean): Promise<Routine> {
-  const { data, error } = await client.rpc('set_routine_paused', { target_routine: routineId, paused }).single<RoutineRow>();
+export async function setRoutinePaused(client: Db, routineId: string, paused: boolean): Promise<Routine> {
+  const { data, error } = await client.rpc('set_routine_paused', { target_routine: routineId, paused }).single();
   if (error) throw error;
-  return routineFromRow(data);
+  return routineFromRow(rowAs<RoutineRow>()(data));
 }
 
-export async function deleteRoutine(client: SupabaseClient, routineId: string): Promise<void> {
+export async function deleteRoutine(client: Db, routineId: string): Promise<void> {
   const { error } = await client.rpc('delete_routine', { target_routine: routineId });
   if (error) throw error;
 }
@@ -3852,7 +3860,7 @@ export interface DeviceRegistration {
 }
 
 /** This phone receives the signed-in person's pushes (a token another person held moves to them). */
-export async function registerDevice(client: SupabaseClient, d: DeviceRegistration): Promise<void> {
+export async function registerDevice(client: Db, d: DeviceRegistration): Promise<void> {
   const { error } = await client.rpc('register_device', {
     token: d.token,
     platform: d.platform,
@@ -3865,7 +3873,7 @@ export async function registerDevice(client: SupabaseClient, d: DeviceRegistrati
 }
 
 /** This phone stops receiving the signed-in person's pushes: on signing out. */
-export async function forgetDevice(client: SupabaseClient, token: string): Promise<void> {
+export async function forgetDevice(client: Db, token: string): Promise<void> {
   const { error } = await client.rpc('forget_device', { token });
   if (error) throw error;
 }
@@ -3882,6 +3890,7 @@ export * from './chatImport';
 export * from './handoffs';
 export * from './leaving';
 export * from './settings';
+export type { Database, Db } from '../db';
 export * from './storeRequirements';
 export * from './externalParties';
 export * from './links';
@@ -3899,13 +3908,14 @@ export interface CardOriginView {
  * The last `n` messages of the conversation a card started in, up to the message that asked it. Read through the
  * messages' own policy: null when the person doesn't see that conversation, or the message is gone.
  */
-export async function cardOrigin(client: SupabaseClient, origin: CardOrigin, n = 6): Promise<CardOriginView | null> {
+export async function cardOrigin(client: Db, origin: CardOrigin, n = 6): Promise<CardOriginView | null> {
   let threadId: string;
   let upTo: string;
   let messageId: string | null = null;
   if ('messageId' in origin) {
-    const { data, error } = await client.from('messages').select('thread_id, created_at').eq('id', origin.messageId).maybeSingle<{ thread_id: string; created_at: string }>();
+    const { data: read, error } = await client.from('messages').select('thread_id, created_at').eq('id', origin.messageId).maybeSingle();
     if (error) throw error;
+  const data = rowAs<{ thread_id: string; created_at: string }>()(read);
     if (!data) return null;
     threadId = data.thread_id;
     upTo = data.created_at;
@@ -3914,15 +3924,15 @@ export async function cardOrigin(client: SupabaseClient, origin: CardOrigin, n =
     threadId = origin.threadId;
     upTo = origin.before;
   }
-  const { data, error } = await client
+  const { data: read, error } = await client
     .from('messages')
     .select(MESSAGE_COLUMNS)
     .eq('thread_id', threadId)
     .lte('created_at', upTo)
     .order('created_at', { ascending: false })
-    .limit(n)
-    .returns<MessageRow[]>();
+    .limit(n);
   if (error) throw error;
+  const data = rowsAs<MessageRow>()(read);
   if (!data?.length) return null;
   const messages = data.map(messageFromRow).reverse();
   return { threadId, messageId: messageId ?? messages[messages.length - 1]!.id, messages };
@@ -3932,7 +3942,7 @@ export async function cardOrigin(client: SupabaseClient, origin: CardOrigin, n =
  * The message that carries a decision's card, for one opened by a work run: it points at no message (that would wake
  * the agent in the chat instead of starting a run), but the run's message holds it. Null when the person sees none.
  */
-export async function decisionMessage(client: SupabaseClient, orgId: string, decisionId: string): Promise<CardOrigin | null> {
+export async function decisionMessage(client: Db, orgId: string, decisionId: string): Promise<CardOrigin | null> {
   const { data, error } = await client
     .from('messages')
     .select('id')
@@ -3943,9 +3953,9 @@ export async function decisionMessage(client: SupabaseClient, orgId: string, dec
     .contains('parts', JSON.stringify([{ type: 'decision', decisionId }]))
     .order('created_at', { ascending: true })
     .limit(1)
-    .maybeSingle<{ id: string }>();
+    .maybeSingle();
   if (error) throw error;
-  return data ? { messageId: data.id } : null;
+  return data ? { messageId: rowAs<{ id: string }>()(data).id } : null;
 }
 
 /**
@@ -3953,13 +3963,13 @@ export async function decisionMessage(client: SupabaseClient, orgId: string, dec
  * Throws on failure: the caller decides that something not counted must not stop the screen.
  */
 /** Where to install the newest build of the app, when the one with this `runtime` is older; null when it isn't. */
-export async function newerAppBuild(client: SupabaseClient, platform: 'ios' | 'android', runtime: string): Promise<string | null> {
+export async function newerAppBuild(client: Db, platform: 'ios' | 'android', runtime: string): Promise<string | null> {
   const { data, error } = await client.rpc('newer_app_build', { on_platform: platform, my_runtime: runtime });
   if (error) throw error;
   return (data as string | null) ?? null;
 }
 
-export async function trackEvent<E extends UsageEvent>(client: SupabaseClient, orgId: string, event: E, attrs: UsageAttrs<E>): Promise<void> {
+export async function trackEvent<E extends UsageEvent>(client: Db, orgId: string, event: E, attrs: UsageAttrs<E>): Promise<void> {
   const { error } = await client.rpc('track_event', { target_org: orgId, event_name: event, event_attrs: attrs });
   if (error) throw error;
 }
@@ -3975,7 +3985,7 @@ export interface ImageSettings {
 export const DEFAULT_IMAGE_SETTINGS: ImageSettings = { project: null, dailyCap: 20 };
 
 /** The organisation's image settings, or the default. */
-export async function getImageSettings(client: SupabaseClient, orgId: string): Promise<ImageSettings> {
+export async function getImageSettings(client: Db, orgId: string): Promise<ImageSettings> {
   const { data, error } = await client.from('image_settings').select('project, daily_cap').eq('org_id', orgId).maybeSingle();
   if (error) throw error;
   if (!data) return DEFAULT_IMAGE_SETTINGS;
@@ -3984,7 +3994,7 @@ export async function getImageSettings(client: SupabaseClient, orgId: string): P
 }
 
 /** Names the project and the daily cap (set_image_settings). Owners only. */
-export async function setImageSettings(client: SupabaseClient, orgId: string, settings: ImageSettings): Promise<void> {
+export async function setImageSettings(client: Db, orgId: string, settings: ImageSettings): Promise<void> {
   const { error } = await client.rpc('set_image_settings', { target_org: orgId, image_project: settings.project, cap: settings.dailyCap });
   if (error) throw error;
 }

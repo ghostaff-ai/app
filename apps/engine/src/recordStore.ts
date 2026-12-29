@@ -177,11 +177,15 @@ export function supabaseRecordStore(db: SupabaseClient): RecordSyncStore & Recor
       return (data ?? []).map((r) => ({ id: r.id, slug: r.slug, task: r.task, taskInRecord: r.task_in_record, taskUnwritten: r.task_unwritten }));
     },
     async setInstructions(agentId, change) {
-      const { error } = await db
-        .from('agents')
-        .update(change.inRecord ? { task: change.task, task_in_record: true, task_unwritten: false } : { task_in_record: false })
-        .eq('id', agentId);
+      if (!change.inRecord) {
+        const { error } = await db.from('agents').update({ task_in_record: false }).eq('id', agentId);
+        if (error) throw error;
+        return true;
+      }
+      // Compared in the database: the text is too long for a filter in the address.
+      const { data, error } = await db.rpc('settle_agent_instructions', { target_agent: agentId, was: change.was, from_record: change.task });
       if (error) throw error;
+      return data === true;
     },
     async photoShas(orgId) {
       const { data, error } = await db.from('agent_photos').select('agent_id, sha').eq('org_id', orgId).returns<Array<{ agent_id: string; sha: string }>>();
