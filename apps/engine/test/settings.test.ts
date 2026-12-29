@@ -1516,6 +1516,36 @@ describe('settings_questions_a_day (company-runs-between-answers.md, slice 3)', 
   });
 });
 
+describe('settings_show_growth (direccion-goes-after-you.md, decision 8)', () => {
+  const tool = SETTING_TOOLS.find((t) => t.name === 'settings_show_growth')!;
+  function contextOf(shown: boolean, calls: Array<[string, unknown]> = []): SettingsContext {
+    const client = {
+      rpc: (fn: string, args: unknown) => {
+        if (fn === 'space_growth') return { single: async () => ({ data: { notes: 0, accounts: 0, ways: 0, agents: 0, routines: 0, rules: 0, shown }, error: null }) };
+        calls.push([fn, args]);
+        return Promise.resolve({ data: null, error: null });
+      },
+    } as unknown as SettingsContext['client'];
+    return { client, orgId: 'o', agentId: '20000000-0000-0000-0000-000000000001', userId: 'u' };
+  }
+
+  it('is approved by who asked, changed as them, and undone to what it was', async () => {
+    const calls: Array<[string, unknown]> = [];
+    const ctx = contextOf(true, calls);
+    expect(await tool.describe!(ctx, { shown: false })).toEqual({ label: 'Dejar de mostrarte mi nivel', preview: 'Ahora: se ve\nDespués: no se ve', decider: 'requester' });
+    expect(await tool.current!(ctx, { shown: false })).toEqual({ shown: true });
+    expect(calls).toEqual([]);
+    await tool.run(ctx, { shown: false });
+    expect(calls).toEqual([['show_growth', { shown: false }]]);
+  });
+
+  it('refuses anything but yes or no, a turn nobody asked for, and another agent', async () => {
+    await expect(tool.describe!(contextOf(true), { shown: 'no' })).rejects.toThrow(/true o false/);
+    await expect(tool.describe!({ ...contextOf(true), userId: undefined }, { shown: false })).rejects.toThrow(/cada persona/);
+    await expect(tool.run({ ...contextOf(true), onlySelf: true }, { shown: false })).rejects.toBeInstanceOf(SettingError);
+  });
+});
+
 describe('settings_end_agent_rule (company-runs-between-answers.md, slice 2)', () => {
   const main = '20000000-0000-0000-0000-000000000001';
   const dev = '20000000-0000-0000-0000-000000000002';

@@ -15,6 +15,7 @@ const mockLearning = jest.fn();
 const mockFolder = jest.fn();
 const mockFile = jest.fn();
 const mockKeys = jest.fn();
+const mockGrowth = jest.fn();
 const mockEnqueue = jest.fn();
 let mockAgents: Array<{ id: string; name: string; isMain?: boolean }> = [];
 const ENGINE = { url: 'https://engine.test' };
@@ -33,6 +34,7 @@ jest.mock('@ghostaff/shared/services', () => ({
     listRecordFolder: (...a: unknown[]) => mockFolder(...a),
     readRecordFile: (...a: unknown[]) => mockFile(...a),
     keyKnowledge: (...a: unknown[]) => mockKeys(...a),
+    getSpaceGrowth: (...a: unknown[]) => mockGrowth(...a),
   }),
   isMainAgent: (a: { isMain?: boolean }) => !!a.isMain,
 }));
@@ -41,7 +43,8 @@ jest.mock('@/lib/hooks/useConnections', () => ({ useEngine: () => ENGINE }));
 jest.mock('@/lib/sendQueue', () => ({ enqueueWords: (...a: unknown[]) => mockEnqueue(...a) }));
 
 beforeEach(() => {
-  for (const m of [mockSummary, mockLearning, mockFolder, mockFile, mockEnqueue, mockKeys]) m.mockReset();
+  for (const m of [mockSummary, mockLearning, mockFolder, mockFile, mockEnqueue, mockKeys, mockGrowth]) m.mockReset();
+  mockGrowth.mockRejectedValue(new Error('unread'));
   mockKeys.mockResolvedValue(null);
   mockAgents = [];
   (router.push as jest.Mock).mockReset();
@@ -49,6 +52,36 @@ beforeEach(() => {
 });
 
 describe('Cerebro', () => {
+  it('shows Dirección’s level and the two bars it comes from (direccion-goes-after-you.md, decision 8)', async () => {
+    mockSummary.mockResolvedValue({ files: 1, changedThisWeek: 0 });
+    mockLearning.mockResolvedValue([]);
+    mockGrowth.mockResolvedValue({ counts: { notes: 3, accounts: 1, ways: 0, agents: 0, routines: 0, rules: 0 }, shown: true });
+    await render(<Cerebro />);
+    expect(await screen.findByText('Dirección · Nivel 3')).toBeOnTheScreen();
+    expect(screen.getByText('3 notas y 1 cuenta conectada')).toBeOnTheScreen();
+    expect(screen.getByText('2 más para subir')).toBeOnTheScreen();
+    expect(screen.getByTestId('growth-knows-fill')).toHaveStyle({ width: '33%' });
+    // A bar with nothing yet says what starts it.
+    expect(screen.getByText(/^Crece con los agentes/)).toBeOnTheScreen();
+  });
+
+  it('shows no bars to someone who hid them', async () => {
+    mockSummary.mockResolvedValue({ files: 741, changedThisWeek: 12 });
+    mockLearning.mockResolvedValue([]);
+    mockGrowth.mockResolvedValue({ counts: { notes: 3, accounts: 1, ways: 0, agents: 0, routines: 0, rules: 0 }, shown: false });
+    await render(<Cerebro />);
+    expect(await screen.findByText('741 archivos')).toBeOnTheScreen();
+    expect(screen.queryByTestId('growth')).toBeNull();
+  });
+
+  it('opens without the bars when they could not be read', async () => {
+    mockSummary.mockResolvedValue({ files: 741, changedThisWeek: 12 });
+    mockLearning.mockResolvedValue([]);
+    await render(<Cerebro />);
+    expect(await screen.findByText('741 archivos')).toBeOnTheScreen();
+    expect(screen.queryByTestId('growth')).toBeNull();
+  });
+
   it('says how much the record holds and what changed this week', async () => {
     mockSummary.mockResolvedValue({ files: 741, changedThisWeek: 12 });
     mockLearning.mockResolvedValue([]);

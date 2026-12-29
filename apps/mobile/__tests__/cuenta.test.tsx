@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react-native';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import Cuenta from '@/app/(app)/(tabs)/empresa/cuenta';
 
 type Space = { id: string; slug: string; name: string; kind: 'personal' | 'company'; role: 'owner' | 'member'; displayName: string };
@@ -14,6 +14,12 @@ jest.mock('@/lib/auth/AuthContext', () => ({ useAuth: () => ({ session: { user: 
 jest.mock('@/lib/hooks/useConnections', () => ({ useEngine: () => null }));
 jest.mock('@/lib/avatars', () => ({ useAvatars: () => ({ reload: jest.fn() }) }));
 jest.mock('@/lib/profile/ProfileContext', () => ({ useProfile: () => ({ profile: { fullName: 'Ana', occupation: null, heardFrom: null, avatarPath: null }, reload: jest.fn() }) }));
+const mockGrowth = jest.fn();
+const mockShow = jest.fn();
+jest.mock('@/lib/supabase', () => ({ supabase: {} }));
+jest.mock('@ghostaff/shared/services', () =>
+  require('@/test/fakeServices').fakeServices({ getSpaceGrowth: () => mockGrowth(), showGrowth: (_c: unknown, on: boolean) => mockShow(on) }),
+);
 jest.mock('@/lib/myPhoto', () => ({ changeMyPhoto: jest.fn(), removeMyPhoto: jest.fn() }));
 jest.mock('@/components/chat/Avatar', () => ({ Avatar: () => null }));
 type ChannelState = { address: string | null; link: { externalId: string } | null; busy: boolean; error: string | null; copied: string | null; connect: jest.Mock; disconnect: jest.Mock };
@@ -23,6 +29,8 @@ const off = (): ChannelState => ({ address: null, link: null, busy: false, error
 let mockWhatsapp: ChannelState;
 let mockInstagram: ChannelState;
 beforeEach(() => {
+  mockGrowth.mockReset().mockRejectedValue(new Error('unread'));
+  mockShow.mockReset().mockResolvedValue(undefined);
   mockWhatsapp = mockChannels.whatsapp = off();
   mockInstagram = mockChannels.instagram = off();
 });
@@ -55,6 +63,38 @@ describe('your notifications', () => {
     await render(<Cuenta />);
     fireEvent.press(screen.getByText('Notificaciones'));
     expect(jest.requireMock('expo-router').router.push).toHaveBeenCalledWith('/empresa/notificaciones');
+  });
+});
+
+describe('Dirección’s level (direccion-goes-after-you.md, decision 8)', () => {
+  const counts = { notes: 1, accounts: 0, ways: 0, agents: 0, routines: 0, rules: 0 };
+  // One space per test: what one kept is not the other's.
+  const space = (id: string): Space => ({ id, slug: id, name: 'Panadería', kind: 'company', role: 'member', displayName: 'Ana' });
+
+  it('hides it at once and stores it', async () => {
+    mockActive = space('g1');
+    mockGrowth.mockResolvedValue({ counts, shown: true });
+    let stored = () => {};
+    mockShow.mockReturnValue(new Promise<void>((done) => (stored = done)));
+    await render(<Cuenta />);
+    const toggle = await screen.findByTestId('growth-shown');
+    expect(toggle.props.value).toBe(true);
+    await fireEvent(toggle, 'valueChange', false);
+    expect(screen.getByTestId('growth-shown').props.value).toBe(false);
+    mockGrowth.mockResolvedValue({ counts, shown: false });
+    await act(async () => stored());
+    expect(mockShow).toHaveBeenCalledWith(false);
+    expect(screen.getByTestId('growth-shown').props.value).toBe(false);
+  });
+
+  it('goes back to what it was, and says so, when it can’t be stored', async () => {
+    mockActive = space('g2');
+    mockGrowth.mockResolvedValue({ counts, shown: true });
+    mockShow.mockRejectedValue(new Error('boom'));
+    await render(<Cuenta />);
+    await fireEvent(await screen.findByTestId('growth-shown'), 'valueChange', false);
+    await waitFor(() => expect(screen.getByTestId('growth-shown').props.value).toBe(true));
+    expect(screen.queryByText('Lo que sabe y lo que hace solo, en su chat y en Cerebro')).toBeNull();
   });
 });
 

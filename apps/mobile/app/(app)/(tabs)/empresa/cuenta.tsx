@@ -1,13 +1,14 @@
 import { MAIN_AGENT_NAME } from '@ghostaff/shared';
 import { useState } from 'react';
-import { ScrollView } from 'react-native';
+import { ScrollView, Switch } from 'react-native';
 import { Avatar } from '@/components/chat/Avatar';
-import { Bell, Camera, FileText, ImageSquare, InstagramLogo, LockSimple, PaintBrush, SignOut, Trash, WhatsappLogo } from '@/components/icons';
+import { Bell, Camera, ChartLineUp, FileText, ImageSquare, InstagramLogo, LockSimple, PaintBrush, SignOut, Trash, WhatsappLogo } from '@/components/icons';
 import { ListRow, ListSection, RowIcon, ScreenTitle } from '@/components/ui';
 import { useAuth } from '@/lib/auth/AuthContext';
 import { useAvatars } from '@/lib/avatars';
 import { LEGAL } from '@/lib/env';
 import { useChannel } from '@/lib/hooks/useChannel';
+import { useGrowth } from '@/lib/hooks/useGrowth';
 import { useEngine } from '@/lib/hooks/useConnections';
 import { DESKTOP_CONTENT_MAX_WIDTH, useIsDesktop } from '@/lib/layout';
 import { changeMyPhoto, removeMyPhoto } from '@/lib/myPhoto';
@@ -20,7 +21,7 @@ import { useWallpaper } from '@/lib/wallpaperStore';
 
 // «Tu cuenta», from the space's logo (empresa-sections.md, decision 3): what is
 // yours in every space rather than the company's. Your name, email and photo, your notifications, your chats'
-// background, your WhatsApp and Instagram linked to Ghostaff's (whatsapp-instagram-channels.md), the privacy
+// background, whether you see Dirección's level, your WhatsApp and Instagram linked to Ghostaff's (whatsapp-instagram-channels.md), the privacy
 // policy and the terms, signing out and, last, deleting it.
 
 export default function Cuenta() {
@@ -34,6 +35,7 @@ export default function Cuenta() {
   const { wallpaper } = useWallpaper();
   const whatsapp = useChannel('whatsapp');
   const instagram = useChannel('instagram');
+  const growth = useGrowth(active?.id ?? null);
   const [photoBusy, setPhotoBusy] = useState(false);
   const [photoError, setPhotoError] = useState<string | null>(null);
   const changePhoto = async (source: 'library' | 'camera') => {
@@ -109,6 +111,16 @@ export default function Cuenta() {
           href="/empresa/notificaciones"
         />
         <ListRow testID="open-wallpaper" leading={<RowIcon icon={PaintBrush} />} title="Fondo de los chats" subtitle={wallpaperName(wallpaper)} chevron href="/fondo" />
+        {growth.shown === null ? null : (
+          <ListRow
+            leading={<RowIcon icon={ChartLineUp} />}
+            title={`Nivel de ${MAIN_AGENT_NAME}`}
+            subtitle={growth.error ?? 'Lo que sabe y lo que hace solo, en su chat y en Cerebro'}
+            trailing={
+              <Switch testID="growth-shown" accessibilityLabel={`Ver el nivel de ${MAIN_AGENT_NAME}`} value={growth.shown} onValueChange={(on) => void growth.setShown(on)} />
+            }
+          />
+        )}
       </ListSection>
 
       {/* Ghostaff's WhatsApp number and Instagram account: what you forward there reaches Dirección. Each only when the engine has it. */}

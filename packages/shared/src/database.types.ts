@@ -5071,6 +5071,7 @@ export type Database = {
                     "avatar_path": string | null;
                     "created_at": string;
                     "full_name": string;
+                    "growth_shown": boolean;
                     "heard_from": string | null;
                     "occupation": string | null;
                     "updated_at": string;
@@ -5081,6 +5082,7 @@ export type Database = {
                     "avatar_path"?: string | null;
                     "created_at"?: string;
                     "full_name": string;
+                    "growth_shown"?: boolean;
                     "heard_from"?: string | null;
                     "occupation"?: string | null;
                     "updated_at"?: string;
@@ -5090,6 +5092,7 @@ export type Database = {
                     "avatar_path"?: string | null;
                     "created_at"?: string;
                     "full_name"?: string;
+                    "growth_shown"?: boolean;
                     "heard_from"?: string | null;
                     "occupation"?: string | null;
                     "updated_at"?: string;
@@ -8638,6 +8641,7 @@ export type Database = {
                     "avatar_path": string | null;
                     "created_at": string;
                     "full_name": string;
+                    "growth_shown": boolean;
                     "heard_from": string | null;
                     "occupation": string | null;
                     "updated_at": string;
@@ -9094,6 +9098,12 @@ export type Database = {
                 };
                 Returns: string;
             };
+            "show_growth": {
+                Args: {
+                    "shown": boolean;
+                };
+                Returns: undefined;
+            };
             "slug_for": {
                 Args: {
                     "name": string;
@@ -9138,6 +9148,20 @@ export type Database = {
                     isOneToOne: true;
                     isSetofReturn: false;
                 };
+            };
+            "space_growth": {
+                Args: {
+                    "target_org": string;
+                };
+                Returns: {
+                    "accounts": number;
+                    "agents": number;
+                    "notes": number;
+                    "routines": number;
+                    "rules": number;
+                    "shown": boolean;
+                    "ways": number;
+                }[];
             };
             "start_account_closing": {
                 Args: {

@@ -50,6 +50,7 @@ import { isTeamDuty, type Routine, type RoutineWhen, type Weekday } from '../rou
 import type { AgentDraft, RoutineDraft } from '../agentDrafts';
 import { INTERVIEW_STATUSES, type InterviewStatus, type SpaceInterview } from '../interview';
 import { checkInOf, isCheckInKey, type CheckInKey } from '../checkIns';
+import type { SpaceGrowth } from '../growth';
 import { isWayKey, WAY_ANSWERS, type WayAnswer, type WayInRow, type WayKey } from '../waysIn';
 import { type Block, blockTitle, drawableBlock, drawableBlocks } from '../blocks';
 import { playableMedia } from '../media';
@@ -2019,6 +2020,20 @@ export async function getInterview(client: Db, orgId: string): Promise<SpaceInte
 /** Dirección offers its interview, once, to a space that never had one; false when it had one or was busy. */
 export async function offerInterview(engine: EngineAccess, agentId: string): Promise<{ offered: boolean }> {
   return callEngine(engine, 'POST', `/agents/${agentId}/interview`, undefined, ENGINE_TIMEOUT_MS.agentRun);
+}
+
+/** What the space has that Dirección grows by, as this person may see it (space_growth), and whether they want it shown. */
+export async function getSpaceGrowth(client: Db, orgId: string): Promise<SpaceGrowth> {
+  const { data, error } = await client.rpc('space_growth', { target_org: orgId }).single();
+  if (error) throw error;
+  const { shown, ...counts } = data;
+  return { counts, shown };
+}
+
+/** The signed-in person sees Dirección's level and its bars, or not, in every space of theirs. */
+export async function showGrowth(client: Db, shown: boolean): Promise<void> {
+  const { error } = await client.rpc('show_growth', { shown });
+  if (error) throw error;
 }
 
 /** Dirección's proposals of ways in for a space (direccion-goes-after-you.md): how each was answered. Unknown ways are left out. */
