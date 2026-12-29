@@ -11,6 +11,7 @@ import {
   updatePlanMilestone,
   updatePlanTask,
 } from '../src/services';
+import { answers } from './answers';
 
 // The plan's services (docs/decisions/roadmap.md, PR 1): read from the two tables, every change through the engine.
 
@@ -71,7 +72,7 @@ function client(tables: Record<string, unknown[]>) {
         range: (from: number, to: number) => {
           asked.push({ table, columns: q.columns, where: q.where, range: [from, to] });
           const rows = (tables[table] ?? []).slice(from, to + 1);
-          return { returns: async () => ({ data: rows, error: null }) };
+          return { then: answers(() => ({ data: rows, error: null })) };
         },
       };
       return q;
@@ -152,7 +153,6 @@ describe('listTaskEvidence', () => {
         const calls: unknown[][] = (asked[table] = []);
         const answer = () => (table === failing ? { data: null, error: new Error(`no ${table}`) } : { data: tables[table] ?? null, error: null });
         const q: Record<string, unknown> = {
-          returns: () => q,
           maybeSingle: async () => answer(),
           then: (ok: (v: unknown) => unknown, no: (e: unknown) => unknown) => Promise.resolve(answer()).then(ok, no),
         };

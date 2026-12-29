@@ -5,6 +5,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { describe, expect, it } from 'vitest';
 import { AGENT_OR_SKILL, instructionsVersion } from '@ghostaff/shared';
 import { DATABASE_FUNCTIONS, SETTING_TOOLS, SettingError, type SettingsContext } from '@ghostaff/shared/services';
+import { answers } from './answers';
 
 const MIGRATIONS = fileURLToPath(new URL('../../../supabase/migrations', import.meta.url));
 
@@ -72,7 +73,7 @@ describe('what the main agent may change (agent-settings.md)', () => {
   it('never lets an agent change its own accounts', async () => {
     const self = '20000000-0000-0000-0000-000000000001';
     const rows = [{ id: self, org_id: 'o', name: 'Secretaría', ghost: 'secretaria', is_main: true, department: 'direccion', member_default: 'talk', runner: 'chat', accounts: null, created_at: '' }];
-    const query = { select: () => query, eq: () => query, order: () => query, returns: async () => ({ data: rows, error: null }) };
+    const query = { select: () => query, eq: () => query, order: () => query, then: answers(() => ({ data: rows, error: null })) };
     const client = { from: () => query } as unknown as SupabaseClient;
     const ctx: SettingsContext = { client, orgId: 'o', agentId: self };
     const tool = SETTING_TOOLS.find((t) => t.name === 'settings_agent_accounts')!;
@@ -87,7 +88,7 @@ describe('what the main agent may change (agent-settings.md)', () => {
       { id: seo, org_id: 'o', name: 'SEO', ghost: 'base', is_main: false, department: 'marketing', member_default: 'read', runner: 'ghostaff', accounts: null, created_at: '' },
     ];
     const removed: unknown[] = [];
-    const query = { select: () => query, eq: () => query, order: () => query, returns: async () => ({ data: rows, error: null }) };
+    const query = { select: () => query, eq: () => query, order: () => query, then: answers(() => ({ data: rows, error: null })) };
     const client = {
       from: () => query,
       rpc: async (fn: string, args: unknown) => {
@@ -130,7 +131,7 @@ describe('what settings_read tells the main agent about each agent', () => {
   ];
   function client() {
     const query = (data: unknown[]) => {
-      const q = { select: () => q, eq: () => q, order: () => q, returns: async () => ({ data, error: null }), maybeSingle: async () => ({ data: data[0] ?? null, error: null }) };
+      const q = { select: () => q, eq: () => q, order: () => q, then: answers(() => ({ data, error: null })), maybeSingle: async () => ({ data: data[0] ?? null, error: null }) };
       return q;
     };
     return {
@@ -154,7 +155,7 @@ describe('what settings_read tells the main agent about each agent', () => {
           ? Promise.resolve({ data: [{ agent_id: correo, kind: 'tray:avisos', title: 'Avisos', level: null, current: true }, { agent_id: correo, kind: 'tray:vieja', title: 'vieja', level: 'asks', current: false }], error: null })
           : fn === 'agent_rules_in_force'
             ? Promise.resolve({ data: [{ decision_id: 'd1', agent_id: correo, rule: 'tests', signed_text: 'Añade pruebas.', signed_by_name: 'Ana', signed_at: '2026-12-29T10:00:00Z' }], error: null })
-          : { returns: async () => ({ data: [], error: null }) },
+          : { then: answers(() => ({ data: [], error: null })) },
     } as unknown as SupabaseClient;
   }
   const read = async () => {
@@ -244,10 +245,10 @@ describe('«every account» and the banks (personal-finance.md)', () => {
       connections: [connection('correo', 'ana@example.test'), connection('banco', 'CaixaBank'), connection('traderepublic', 'Trade Republic')],
     };
     const query = (data: unknown[]) => {
-      const q = { select: () => q, eq: () => q, order: () => q, returns: async () => ({ data, error: null }), maybeSingle: async () => ({ data: data[0] ?? null, error: null }) };
+      const q = { select: () => q, eq: () => q, order: () => q, then: answers(() => ({ data, error: null })), maybeSingle: async () => ({ data: data[0] ?? null, error: null }) };
       return q;
     };
-    return { from: (t: string) => query(tables[t] ?? []), rpc: () => ({ returns: async () => ({ data: [], error: null }) }) } as unknown as SupabaseClient;
+    return { from: (t: string) => query(tables[t] ?? []), rpc: () => ({ then: answers(() => ({ data: [], error: null })) }) } as unknown as SupabaseClient;
   }
   const tool = (name: string) => SETTING_TOOLS.find((t) => t.name === name)!;
 
@@ -296,7 +297,7 @@ describe('routines as settings (agent-routines.md)', () => {
       agent_routines: [routineRow],
     };
     const query = (rows: unknown[]) => {
-      const q = { select: () => q, eq: () => q, order: () => q, returns: async () => ({ data: rows, error: null }) };
+      const q = { select: () => q, eq: () => q, order: () => q, then: answers(() => ({ data: rows, error: null })) };
       return q;
     };
     return {
@@ -370,7 +371,7 @@ describe('Dirección\'s questions as a setting (direccion-goes-after-you.md, che
         select: () => q,
         eq: () => q,
         order: () => q,
-        returns: async () => ({ data: rows, error: null }),
+        then: answers(() => ({ data: rows, error: null })),
         maybeSingle: async () => ({ data: t === 'organizations' ? { name: 'Personal', kind, logo_path: null } : null, error: null }),
       };
       return q;
@@ -430,8 +431,8 @@ describe('Dirección\'s questions as a setting (direccion-goes-after-you.md, che
       ...Array.from({ length: 6 }, (_, i) => ({ ...sleepRow, id: `q${i}`, check_in: ['dia', 'semana', 'preocupa', 'gastos', 'sueno', 'entreno'][i] })),
       ...Array.from({ length: 9 }, (_, i) => ({ ...sleepRow, id: `r${i}`, check_in: null })),
     ];
-    const query = { select: () => query, eq: () => query, order: () => query, returns: async () => ({ data: sixQuestionsAndNine, error: null }) };
-    const agents = { select: () => agents, eq: () => agents, order: () => agents, returns: async () => ({ data: [agentRow], error: null }) };
+    const query = { select: () => query, eq: () => query, order: () => query, then: answers(() => ({ data: sixQuestionsAndNine, error: null })) };
+    const agents = { select: () => agents, eq: () => agents, order: () => agents, then: answers(() => ({ data: [agentRow], error: null })) };
     const c = { from: (t: string) => (t === 'agents' ? agents : query) } as unknown as SupabaseClient;
     const ctx: SettingsContext = { client: c, orgId: 'o', agentId: main, userId: 'u' };
     const create = SETTING_TOOLS.find((t) => t.name === 'settings_create_routine')!;
@@ -457,7 +458,7 @@ describe('who the organisation works with outside (external-parties.md)', () => 
       select: () => query,
       eq: (col: string, v: string) => (col === 'id' && v !== gestoria ? { ...query, maybeSingle: async () => ({ data: null, error: null }) } : query),
       order: () => query,
-      returns: async () => ({ data: [row], error: null }),
+      then: answers(() => ({ data: [row], error: null })),
       maybeSingle: async () => ({ data: row, error: null }),
     };
     return {
@@ -617,7 +618,7 @@ describe('whether the agents use an AI account', () => {
   const id = '20000000-0000-4000-8000-000000000001';
   const calls: unknown[] = [];
   const rows = [{ id, org_id: 'o', kind: 'ai', provider: 'openai', method: 'api_key', hint: '1234', status: 'ok', position: 1, label: 'Pruebas', for_agents: true }];
-  const q = { select: () => q, eq: () => q, order: () => q, returns: async () => ({ data: rows, error: null }) };
+  const q = { select: () => q, eq: () => q, order: () => q, then: answers(() => ({ data: rows, error: null })) };
   const client = { from: () => q, rpc: async (...a: unknown[]) => (calls.push(a), { data: null, error: null }) } as unknown as SupabaseClient;
   const ctx = { client, orgId: 'o', agentId: 'a' } as SettingsContext;
 
@@ -642,7 +643,7 @@ describe('the monthly credit a key carries (own-harness.md)', () => {
     { id: key, org_id: 'o', kind: 'ai', provider: 'anthropic', method: 'api_key', hint: '1234', status: 'ok', position: 1, label: 'Team', for_agents: true, credit_usd: null, credit_renews_at: null },
     { id: sub, org_id: 'o', kind: 'ai', provider: 'claude', method: 'subscription', hint: 'x', status: 'ok', position: 2, label: 'Plan', for_agents: true },
   ];
-  const q = { select: () => q, eq: () => q, order: () => q, returns: async () => ({ data: rows, error: null }) };
+  const q = { select: () => q, eq: () => q, order: () => q, then: answers(() => ({ data: rows, error: null })) };
   const client = { from: () => q, rpc: async (...a: unknown[]) => (calls.push(a), { data: null, error: null }) } as unknown as SupabaseClient;
   const ctx = { client, orgId: 'o', agentId: 'a' } as SettingsContext;
 
@@ -717,7 +718,7 @@ describe('extra runs from spare weekly use (spareCredit.ts)', () => {
     { id: comercial, org_id: 'o', name: 'Comercial', ghost: 'base', is_main: false, department: 'marketing', member_default: 'read', runner: 'chat', accounts: null, created_at: '' },
   ];
   const ctxWith = () => {
-    const query = { select: () => query, eq: () => query, order: () => query, returns: async () => ({ data: rows, error: null }) };
+    const query = { select: () => query, eq: () => query, order: () => query, then: answers(() => ({ data: rows, error: null })) };
     const calls: unknown[] = [];
     const client = { from: () => query, rpc: async (...a: unknown[]) => (calls.push(a), { data: null, error: null }) } as unknown as SupabaseClient;
     return { ctx: { client, orgId: 'o', agentId: main } as SettingsContext, calls };
@@ -756,7 +757,7 @@ describe('how an agent looks (ghost-creator.md)', () => {
     { id: redes, org_id: 'o', name: 'Redes', ghost: 'redes', appearance: { parts: { head: 'bun', body: 'scarf' } }, department: 'marketing', member_default: 'read', runner: 'chat', accounts: null, created_at: '' },
   ];
   const ctxWith = () => {
-    const query = { select: () => query, eq: () => query, order: () => query, returns: async () => ({ data: rows, error: null }) };
+    const query = { select: () => query, eq: () => query, order: () => query, then: answers(() => ({ data: rows, error: null })) };
     const calls: unknown[] = [];
     const client = {
       from: (t: string) => (t === 'ghost_parts' ? ghostPartsQuery() : query),
@@ -888,7 +889,7 @@ describe('who an agent answers to (agent-sheet.md)', () => {
   ];
   const ctxWith = () => {
     const query = (rows: unknown[]) => {
-      const q = { select: () => q, eq: () => q, order: () => q, returns: async () => ({ data: rows, error: null }) };
+      const q = { select: () => q, eq: () => q, order: () => q, then: answers(() => ({ data: rows, error: null })) };
       return q;
     };
     const calls: unknown[] = [];
@@ -939,7 +940,7 @@ describe('keys an agent gets (secrets-from-the-app.md, slice 2)', () => {
   ];
   const ctxWith = (agentId = main) => {
     const query = (data: unknown[]) => {
-      const q = { select: () => q, eq: () => q, order: () => q, returns: async () => ({ data, error: null }) };
+      const q = { select: () => q, eq: () => q, order: () => q, then: answers(() => ({ data, error: null })) };
       return q;
     };
     const calls: unknown[] = [];
@@ -1003,7 +1004,7 @@ describe('which Google Cloud account an agent gets (architecture.md, «A custome
   });
   const rows = [agent(main, 'Dirección', 'chat', 'off', true), agent(finanzas, 'Finanzas', 'ghostaff', 'shared'), agent(comercial, 'Comercial', 'chat', 'off')];
   const ctxWith = (agentId = main) => {
-    const q = { select: () => q, eq: () => q, order: () => q, returns: async () => ({ data: rows, error: null }) };
+    const q = { select: () => q, eq: () => q, order: () => q, then: answers(() => ({ data: rows, error: null })) };
     const calls: unknown[] = [];
     const client = { from: () => q, rpc: async (...a: unknown[]) => (calls.push(a), { data: null, error: null }) } as unknown as SupabaseClient;
     return { ctx: { client, orgId: 'o', agentId } as SettingsContext, calls };
@@ -1061,7 +1062,7 @@ describe('a person\'s pushes as a setting (decision-notifications.md, «Settings
         select: () => (t === 'push_mutes' || t === 'push_follows' ? Promise.resolve({ data: rows[t], error: null }) : q),
         eq: () => q,
         order: () => q,
-        returns: async () => ({ data: rows[t] ?? [], error: null }),
+        then: answers(() => ({ data: rows[t] ?? [], error: null })),
         maybeSingle: async () => ({ data: t === 'push_preferences' ? prefs : null, error: null }),
         in: () => ({ eq: async () => ({ data: [], error: null }) }),
       };
@@ -1217,7 +1218,7 @@ describe('how much an agent decides alone, from the main agent (approvals-and-au
   });
   function harness() {
     const calls: unknown[][] = [];
-    const query = { select: () => query, eq: () => query, order: () => query, returns: async () => ({ data: [agent(main, 'Dirección', true), agent(redes, 'Redes', false)], error: null }) };
+    const query = { select: () => query, eq: () => query, order: () => query, then: answers(() => ({ data: [agent(main, 'Dirección', true), agent(redes, 'Redes', false)], error: null })) };
     const rows = [
       { agent_id: main, kind: 'tray:piezas', title: 'Otra', level: 'alone', current: true },
       { agent_id: redes, kind: 'decision:abrir-serie', title: 'abrir-serie', level: null, current: true },
@@ -1307,7 +1308,7 @@ describe('an agent’s own timetable (agent-sheet.md, slice 2)', () => {
     { id: comercial, org_id: 'o', name: 'Comercial', ghost: 'base', is_main: false, department: 'marketing', member_default: 'read', runner: 'chat', accounts: null, schedule: null, created_at: '' },
   ];
   const ctxWith = (schedule: string | null = '0 2-5 * * *') => {
-    const query = { select: () => query, eq: () => query, order: () => query, returns: async () => ({ data: rows(schedule), error: null }) };
+    const query = { select: () => query, eq: () => query, order: () => query, then: answers(() => ({ data: rows(schedule), error: null })) };
     const calls: unknown[] = [];
     const client = { from: () => query, rpc: async (...a: unknown[]) => (calls.push(a), { data: 'x', error: null }) } as unknown as SupabaseClient;
     return { ctx: { client, orgId: 'o', agentId: main } as SettingsContext, calls };
@@ -1361,8 +1362,8 @@ describe('an agent’s own timetable (agent-sheet.md, slice 2)', () => {
   it('is told in settings_read, with its words', async () => {
     const { ctx } = ctxWith('0 8-20/2 * * 1,2,3,4,5');
     const read = SETTING_TOOLS.find((t) => t.name === 'settings_read')!;
-    const q = { select: () => q, eq: () => q, order: () => q, returns: async () => ({ data: rows('0 8-20/2 * * 1,2,3,4,5'), error: null }), maybeSingle: async () => ({ data: { name: 'O', kind: 'company', logo_path: null }, error: null }) };
-    const client = { from: () => q, rpc: () => ({ returns: async () => ({ data: [], error: null }) }) } as unknown as SupabaseClient;
+    const q = { select: () => q, eq: () => q, order: () => q, then: answers(() => ({ data: rows('0 8-20/2 * * 1,2,3,4,5'), error: null })), maybeSingle: async () => ({ data: { name: 'O', kind: 'company', logo_path: null }, error: null }) };
+    const client = { from: () => q, rpc: () => ({ then: answers(() => ({ data: [], error: null })) }) } as unknown as SupabaseClient;
     const { agents } = JSON.parse(await read.run({ ...ctx, client }, {}));
     expect(agents[1].schedule).toEqual({ cron: '0 8-20/2 * * 1,2,3,4,5', timezone: 'Europe/Madrid', words: 'Cada 2 horas, de 8:00 a 20:00, de lunes a viernes' });
     expect(read.description).toMatch(/settings_agent_schedule/);
@@ -1387,7 +1388,7 @@ describe('an agent\'s avisos (agent-pings.md, «Avisos»)', () => {
         select: () => (t === 'push_mutes' || t === 'push_follows' ? Promise.resolve(result()) : q),
         eq: (k: string, v: unknown) => (filters.push([k, v]), q),
         order: () => (t === 'agent_avisos' ? Promise.resolve(result()) : q),
-        returns: async () => result(),
+        then: answers(() => result()),
         maybeSingle: async () => ({ data: null, error: null }),
         in: () => ({ eq: async () => ({ data: [], error: null }) }),
       };
@@ -1482,7 +1483,7 @@ describe('settings_questions_a_day (company-runs-between-answers.md, slice 3)', 
         const q = {
           select: () => (t === 'push_mutes' || t === 'push_follows' ? none : q),
           eq: () => q,
-          order: () => Object.assign(none, { returns: () => none }),
+          order: () => none,
           maybeSingle: async () => ({ data: prefs, error: null }),
           in: () => ({ eq: async () => ({ data: on ? [{ id: 'o' }] : [], error: null }) }),
         };
@@ -1524,7 +1525,7 @@ describe('settings_end_agent_rule (company-runs-between-answers.md, slice 2)', (
   const harness = (signed = 'Añade pruebas sin preguntar.') => {
     const calls: unknown[][] = [];
     const row = { id: dev, org_id: 'o', name: 'Desarrollo', ghost: 'base', is_main: false, department: 'producto', member_default: 'read', runner: 'ghostaff', description: null, schedule: null, accounts: null, repos: [], secrets: {}, created_at: '' };
-    const query = { select: () => query, eq: () => query, order: () => query, returns: async () => ({ data: [row], error: null }) };
+    const query = { select: () => query, eq: () => query, order: () => query, then: answers(() => ({ data: [row], error: null })) };
     const client = {
       from: () => query,
       rpc: async (fn: string, args: unknown) => {
@@ -1571,7 +1572,7 @@ describe('changing what an agent is, by asking (agent-builder.md, slice 4)', () 
       select: () => query(id),
       eq: (col: string, v: string) => query(col === 'id' ? v : id),
       order: () => query(id),
-      returns: async () => ({ data: rows, error: null }),
+      then: answers(() => ({ data: rows, error: null })),
       maybeSingle: async () => ({ data: { task: tasks[id!] ?? null }, error: null }),
     });
     const client = { from: () => query(), rpc: async (fn: string, args: unknown) => (calls.push([fn, args]), { error: null }) } as unknown as SupabaseClient;
