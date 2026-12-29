@@ -1,6 +1,7 @@
 import { readPlanTask, writePlanTask } from '@ghostaff/shared/record';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { CodeCommit } from '../src/codeEvidence';
+import { cachedRepoToken } from '../src/githubApp';
 import { codeReach, mirrorAll, mirrorSource, type PlanSourceRow, type PlanSourceStore, type SourceRepos } from '../src/codePlanMirror';
 import type { MirroredTask } from '../src/codePlans';
 import { gitBlobSha as sha } from '../src/memory';
@@ -30,9 +31,15 @@ const source = (over: Partial<PlanSourceRow> = {}): PlanSourceRow => ({
   headSha: null,
   branch: null,
   roads: [],
+  roadsRefused: [],
   doneEnv: 'beta',
   evidenceFailures: 0,
   evidenceFailedAt: null,
+  headBranch: null,
+  walkStuckSha: null,
+  walkStuckFailures: 0,
+  mirrorFailures: 0,
+  mirrorFailedAt: null,
   ...over,
 });
 
@@ -79,7 +86,7 @@ function setup(code: Record<string, string>, record: Record<string, string> = {}
   };
   // The code repo's first commit, as fakeRepo names it.
   gh.state.commits.push({ sha: '1'.padStart(40, 'c'), parents: [], message: 'init', author: 'jaimerd43', date: NOW.toISOString(), files: [] });
-  const mirror = (over: Partial<PlanSourceRow> = {}) => mirrorSource(deps, ev.store, repos, source(over));
+  const mirror = (over: Partial<PlanSourceRow> = {}) => mirrorSource(deps, ev.store, repos, source(over), new Set());
   return { rec, cod, code: codeRepo, record: rec.repo, blobs, db, deps, gh, ev, repos, push, mirror };
 }
 
@@ -227,7 +234,7 @@ describe('mirrorSource', () => {
     await expect(s.mirror()).rejects.toThrow(/docs\/plans/);
     const t = setup(PLANS);
     const broken: RecordRepo = { ...t.code, blob: async () => Promise.reject(new Error('GitHub 502')) };
-    await expect(mirrorSource(t.deps, t.ev.store, { ...t.repos, code: broken }, source())).rejects.toThrow('GitHub 502');
+    await expect(mirrorSource(t.deps, t.ev.store, { ...t.repos, code: broken }, source(), new Set())).rejects.toThrow('GitHub 502');
     expect(s.rec.state.commits).toEqual([]);
     expect(t.rec.state.commits).toEqual([]);
   });
@@ -361,17 +368,29 @@ describe('mirrorSource: what the code says', () => {
   });
 });
 
-/** Sources in memory, with the heads written. */
+/** Sources in memory, with the heads written and the mirror's failures kept on them, as the database would. */
 function sourceStore(rows: PlanSourceRow[]) {
-  const written: Array<{ orgId: string; repo: string; head: { branch: string; sha: string } }> = [];
+  const written: Array<{ orgId: string; repo: string; headSha: string }> = [];
+  const failures: Array<{ repo: string; failures: number; failedAt: string | null }> = [];
+  const row = (orgId: string, repo: string) => rows.find((r) => r.orgId === orgId && r.repo === repo)!;
   const store: PlanSourceStore = {
-    sources: async () => rows,
-    mirrored: async (orgId, repo, head) => {
-      written.push({ orgId, repo, head });
+    sources: async () => structuredClone(rows),
+    mirrored: async (orgId, repo, headSha) => {
+      written.push({ orgId, repo, headSha });
+      row(orgId, repo).headSha = headSha;
+    },
+    saveMirrorFailures: async (orgId, repo, n, failedAt) => {
+      // `plan_sources_mirror_failures`: a failure has its time, and none has none.
+      if ((n === 0) !== (failedAt === null)) throw new Error(`mirror failures ${n} at ${failedAt}`);
+      failures.push({ repo, failures: n, failedAt });
+      Object.assign(row(orgId, repo), { mirrorFailures: n, mirrorFailedAt: failedAt });
     },
   };
-  return { store, written };
+  return { store, written, failures };
 }
+
+/** A minute after NOW, `n` times. */
+const minutes = (n: number) => new Date(NOW.getTime() + n * 60_000);
 
 describe('mirrorAll', () => {
   it('takes every source; one that fails is logged and the rest go on, its head left unwritten', async () => {
@@ -385,8 +404,8 @@ describe('mirrorAll', () => {
       return s.repos;
     };
 
-    expect(await mirrorAll(s.deps, store, s.ev.store, reach)).toBe(3);
-    expect(written).toEqual([{ orgId: ORG, repo: REPO, head: await s.code.head() }]);
+    expect(await mirrorAll(s.deps, store, s.ev.store, reach, new Set())).toBe(3);
+    expect(written).toEqual([{ orgId: ORG, repo: REPO, headSha: (await s.code.head()).sha }]);
     expect(lines(error)).toEqual([expect.objectContaining({ message: 'engine.plan.mirror.failed', orgId: ORG, repo: WEB })]);
   });
 
@@ -395,10 +414,10 @@ describe('mirrorAll', () => {
     const s = setup({ 'docs/plans/ideas/una.md': '# Una\n' });
     const head = (await s.code.head()).sha;
     const fresh = sourceStore([source()]);
-    expect(await mirrorAll(s.deps, fresh.store, s.ev.store, async () => s.repos)).toBe(0);
-    expect(fresh.written).toEqual([{ orgId: ORG, repo: REPO, head: { branch: 'main', sha: head } }]);
+    expect(await mirrorAll(s.deps, fresh.store, s.ev.store, async () => s.repos, new Set())).toBe(0);
+    expect(fresh.written).toEqual([{ orgId: ORG, repo: REPO, headSha: head }]);
     const done = sourceStore([source({ headSha: head })]);
-    await mirrorAll(s.deps, done.store, s.ev.store, async () => s.repos);
+    await mirrorAll(s.deps, done.store, s.ev.store, async () => s.repos, new Set());
     expect(done.written).toEqual([]);
   });
 
@@ -407,7 +426,7 @@ describe('mirrorAll', () => {
     const s = setup(PLANS);
     const down = { ...s.gh.host, head: async () => Promise.reject(new Error('GitHub 503 on GET')) };
     const { store, written } = sourceStore([source()]);
-    expect(await mirrorAll(s.deps, store, s.ev.store, async () => ({ ...s.repos, host: down }))).toBe(0);
+    expect(await mirrorAll(s.deps, store, s.ev.store, async () => ({ ...s.repos, host: down }), new Set())).toBe(0);
     expect(written).toEqual([]);
     expect(s.rec.state.commits).toEqual([]);
   });
@@ -416,9 +435,121 @@ describe('mirrorAll', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const s = setup(PLANS);
     const { store, written } = sourceStore([source(), source({ repo: 'ghostaff-ai/web' })]);
-    expect(await mirrorAll(s.deps, store, s.ev.store, async () => null)).toBe(0);
+    expect(await mirrorAll(s.deps, store, s.ev.store, async () => null, new Set())).toBe(0);
     expect(lines(warn)).toEqual([expect.objectContaining({ message: 'engine.plan.mirror.unreachable', orgId: ORG })]);
     expect(written).toEqual([]);
+  });
+
+  it('skips a source that failed until its wait is over, logging once per wait, and forgets the failures once it mirrors', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.spyOn(console, 'info').mockImplementation(() => {});
+    const s = setup(PLANS);
+    const { store, failures } = sourceStore([source()]);
+    let clock = NOW;
+    const deps = { ...s.deps, now: () => clock };
+    let broken = true;
+    const reach = vi.fn(async () => {
+      if (broken) throw new Error('GitHub refused an installation token for ghostaff-ai/app: 404');
+      return s.repos;
+    });
+    const tick = async (at: Date) => {
+      clock = at;
+      return mirrorAll(deps, store, s.ev.store, reach, new Set());
+    };
+
+    await tick(NOW);
+    // Within its minute: not tried, not said.
+    await tick(minutes(0.5));
+    expect(reach).toHaveBeenCalledTimes(1);
+    // Tried after it, failing again: two minutes now.
+    await tick(minutes(1));
+    await tick(minutes(2.5));
+    expect(reach).toHaveBeenCalledTimes(2);
+    broken = false;
+    expect(await tick(minutes(3))).toBe(3);
+    expect(reach).toHaveBeenCalledTimes(3);
+
+    expect(failures).toEqual([
+      { repo: REPO, failures: 1, failedAt: NOW.toISOString() },
+      { repo: REPO, failures: 2, failedAt: minutes(1).toISOString() },
+      { repo: REPO, failures: 0, failedAt: null },
+    ]);
+    expect(lines(error)).toEqual([
+      expect.objectContaining({ message: 'engine.plan.mirror.failed', orgId: ORG, repo: REPO, failures: 1, retryInMinutes: 1 }),
+      expect.objectContaining({ message: 'engine.plan.mirror.failed', orgId: ORG, repo: REPO, failures: 2, retryInMinutes: 2 }),
+    ]);
+    // Nothing more to forget on the next tick.
+    await tick(minutes(4));
+    expect(failures).toHaveLength(3);
+  });
+
+  it('warns once per wait that a source’s organisation can’t be reached', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const s = setup(PLANS);
+    const { store, failures } = sourceStore([source()]);
+    let clock = NOW;
+    const deps = { ...s.deps, now: () => clock };
+    const reach = vi.fn(async () => null);
+    for (const at of [0, 0.5, 1, 2, 2.5]) {
+      clock = minutes(at);
+      await mirrorAll(deps, store, s.ev.store, reach, new Set());
+    }
+    expect(reach).toHaveBeenCalledTimes(2);
+    expect(failures.map((f) => f.failures)).toEqual([1, 2]);
+    expect(lines(warn)).toEqual([
+      expect.objectContaining({ message: 'engine.plan.mirror.unreachable', orgId: ORG, repo: REPO, failures: 1, retryInMinutes: 1 }),
+      expect.objectContaining({ message: 'engine.plan.mirror.unreachable', orgId: ORG, repo: REPO, failures: 2, retryInMinutes: 2 }),
+    ]);
+  });
+
+  it('mirrors the plans while the source’s evidence backs off, reading none of it', async () => {
+    vi.spyOn(console, 'info').mockImplementation(() => {});
+    const s = setup(PLANS);
+    const asked = [vi.spyOn(s.gh.host, 'history'), vi.spyOn(s.gh.host, 'openPulls')];
+    const { store, written } = sourceStore([source({ roads: [], evidenceFailures: 3, evidenceFailedAt: minutes(-1).toISOString() })]);
+
+    expect(await mirrorAll(s.deps, store, s.ev.store, async () => s.repos, new Set())).toBe(3);
+    for (const a of asked) expect(a).not.toHaveBeenCalled();
+    expect(written).toHaveLength(1);
+  });
+
+  it('reads no evidence of a source with a road refused, and says so once over two ticks', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    vi.spyOn(console, 'info').mockImplementation(() => {});
+    const s = setup(PLANS);
+    const asked = [vi.spyOn(s.gh.host, 'history'), vi.spyOn(s.gh.host, 'openPulls'), vi.spyOn(s.gh.host, 'runs')];
+    const refused = ['El camino «roto» no tiene `job`: el job que despliega.'];
+    const { store } = sourceStore([source({ roads: null, roadsRefused: refused })]);
+    const said = new Set<string>();
+
+    expect(await mirrorAll(s.deps, store, s.ev.store, async () => s.repos, said)).toBe(3);
+    s.cod.state.files['docs/plans/ready/nuevo.md'] = '# Nuevo\n';
+    await s.push();
+    expect(await mirrorAll(s.deps, store, s.ev.store, async () => s.repos, said)).toBe(1);
+
+    for (const a of asked) expect(a).not.toHaveBeenCalled();
+    expect(lines(warn)).toEqual([expect.objectContaining({ message: 'engine.plan.evidence.unconfigured', orgId: ORG, repo: REPO, refused })]);
+  });
+
+  it('starts the evidence again on the next tick when starting it again failed: the head mirrored leaves its branch alone', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.spyOn(console, 'info').mockImplementation(() => {});
+    const s = setup(PLANS);
+    const restart = s.ev.store.restart;
+    let tries = 0;
+    s.ev.store.restart = async (orgId, repo) => {
+      if (++tries === 1) throw new Error('database: delete failed');
+      return restart(orgId, repo);
+    };
+    // Its commits were walked on another branch than the one read now.
+    const { store, written } = sourceStore([source({ headBranch: 'develop' })]);
+
+    await mirrorAll(s.deps, store, s.ev.store, async () => s.repos, new Set());
+    expect(written).toHaveLength(1);
+    expect((await store.sources())[0]!.headBranch).toBe('develop');
+    await mirrorAll(s.deps, store, s.ev.store, async () => s.repos, new Set());
+    expect(tries).toBe(2);
+    expect(s.ev.state.calls.restart).toBe(1);
   });
 });
 
@@ -436,6 +567,27 @@ describe('codeReach', () => {
     const got = await reach(ORG, REPO);
     expect(got).not.toBeNull();
     expect(minted).toEqual([{ installation: 42, repo: REPO, access: 'evidence' }]);
+  });
+
+  it('mints the token once over two ticks while it is good, and again near its expiry', async () => {
+    let clock = Date.parse('2026-12-23T10:00:00Z');
+    const minted: string[] = [];
+    const token = cachedRepoToken(
+      async (_installation, repo) => {
+        minted.push(repo);
+        return { token: `ghs_${minted.length}`, expiresAt: new Date(clock + 60 * 60_000).toISOString() };
+      },
+      'evidence',
+      () => clock,
+    );
+    const reach = codeReach(sync(GITHUB_ORG), token);
+    await reach(ORG, REPO);
+    clock += 60_000;
+    await reach(ORG, REPO);
+    expect(minted).toEqual([REPO]);
+    clock += 55 * 60_000;
+    await reach(ORG, REPO);
+    expect(minted).toEqual([REPO, REPO]);
   });
 
   it('is null without an installation, a record or the GitHub App', async () => {

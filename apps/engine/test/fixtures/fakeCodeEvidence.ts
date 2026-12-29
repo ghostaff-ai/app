@@ -12,6 +12,8 @@ export function fakeEvidenceStore(tasks: () => MirroredTask[] = () => []) {
     roads: new Map<string, StoredRoad>(),
     /** The source's `head_branch`, written with the commits. */
     headBranch: null as string | null,
+    /** The source's `walk_stuck_sha` and `walk_stuck_failures`. */
+    stuck: { sha: null as string | null, failures: 0 },
     /** The source's `evidence_failures` and `evidence_failed_at`. */
     failures: 0,
     failedAt: null as string | null,
@@ -53,7 +55,7 @@ export function fakeEvidenceStore(tasks: () => MirroredTask[] = () => []) {
     },
     async pending() {
       count('pending');
-      return state.commits.filter((c) => c.reachedAt === null).map(({ sha, seq, roads }) => ({ sha, seq, roads: [...roads] }));
+      return state.commits.filter((c) => c.reachedAt === null).map(({ sha, seq, paths }) => ({ sha, seq, paths: paths && [...paths] }));
     },
     async roads() {
       count('roads');
@@ -61,6 +63,8 @@ export function fakeEvidenceStore(tasks: () => MirroredTask[] = () => []) {
     },
     async saveRoad(_org, _repo, road) {
       count('saveRoad');
+      // `code_roads_failures`: a failure has its time, and none has none.
+      if ((road.failures === 0) !== (road.failedAt === null)) throw new Error(`road ${road.road}: failures ${road.failures} at ${road.failedAt}`);
       state.roads.set(road.road, structuredClone(road));
     },
     async reached(_org, _repo, shas, at) {
@@ -73,6 +77,19 @@ export function fakeEvidenceStore(tasks: () => MirroredTask[] = () => []) {
       if ((failures === 0) !== (failedAt === null)) throw new Error(`failures ${failures} at ${failedAt}`);
       state.failures = failures;
       state.failedAt = failedAt;
+    },
+    async restart() {
+      count('restart');
+      state.commits = [];
+      state.roads.clear();
+      state.headBranch = null;
+      state.stuck = { sha: null, failures: 0 };
+    },
+    async saveStuck(_org, _repo, sha, failures) {
+      count('saveStuck');
+      // `plan_sources_walk_stuck`: a stuck commit has failed, and none has not.
+      if ((failures === 0) !== (sha === null)) throw new Error(`stuck ${sha} ${failures}`);
+      state.stuck = { sha, failures };
     },
     async evidence() {
       count('evidence');

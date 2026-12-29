@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { CodeCommit } from '../src/codeEvidence';
 import { planEvidence, syncEvidence } from '../src/codeEvidenceSync';
 import type { PlanSourceRow } from '../src/codePlanMirror';
-import { fakeCodeHost } from './fixtures/fakeCodeHost';
+import { fakeCodeHost, type FakeRun } from './fixtures/fakeCodeHost';
 import { fakeEvidenceStore } from './fixtures/fakeCodeEvidence';
 
 // A source's code evidence read on the tick (plan «Plan sees the work», slice 2): the branch's first parents walked
@@ -29,9 +29,15 @@ const source = (over: Partial<PlanSourceRow> = {}): PlanSourceRow => ({
   headSha: null,
   branch: null,
   roads: ROADS,
+  roadsRefused: [],
   doneEnv: 'beta',
   evidenceFailures: 0,
   evidenceFailedAt: null,
+  headBranch: null,
+  walkStuckSha: null,
+  walkStuckFailures: 0,
+  mirrorFailures: 0,
+  mirrorFailedAt: null,
   ...over,
 });
 
@@ -64,10 +70,26 @@ function setup(commits: CodeCommit[] = []) {
     return commitOf(sha);
   };
   const ev = fakeEvidenceStore();
-  // The source as the tick reads it, with the failures the store kept.
-  const sync = (head: string, over: Partial<PlanSourceRow> = {}, now = NOW) =>
-    syncEvidence(ev.store, code.host, source({ evidenceFailures: ev.state.failures, evidenceFailedAt: ev.state.failedAt, ...over }), { branch: HEAD_BRANCH, sha: head }, now);
-  return { code, read, ev, sync };
+  // What the engine said once of a source, kept across its ticks as the server keeps it.
+  const said = new Set<string>();
+  // The source as the tick reads it, with what the store kept of it: its failures, branch and stuck commit.
+  const sync = (head: string, over: Partial<PlanSourceRow> = {}, now = NOW, branch = HEAD_BRANCH) =>
+    syncEvidence(
+      ev.store,
+      code.host,
+      source({
+        evidenceFailures: ev.state.failures,
+        evidenceFailedAt: ev.state.failedAt,
+        headBranch: ev.state.headBranch,
+        walkStuckSha: ev.state.stuck.sha,
+        walkStuckFailures: ev.state.stuck.failures,
+        ...over,
+      }),
+      { branch, sha: head },
+      now,
+      said,
+    );
+  return { code, read, ev, said, sync };
 }
 
 /** What `log` wrote at that level, as its JSON lines. */
@@ -81,23 +103,49 @@ describe('syncEvidence: a source whose roads are not set', () => {
     const asked = [vi.spyOn(s.code.host, 'history'), vi.spyOn(s.code.host, 'openPulls'), vi.spyOn(s.code.host, 'runs')];
 
     expect(await s.sync('c1', { roads: null })).toEqual({ changed: false });
+    expect(await s.sync('c1', { roads: null })).toEqual({ changed: false });
     for (const a of asked) expect(a).not.toHaveBeenCalled();
     expect(s.read).toEqual([]);
     expect(s.ev.state.commits).toEqual([]);
     expect(s.ev.state.pulls.size).toBe(0);
-    expect(lines(info)).toEqual([expect.objectContaining({ message: 'engine.plan.evidence.unconfigured', orgId: ORG, repo: REPO })]);
+    // Once per engine process, not every minute.
+    expect(lines(info)).toEqual([expect.objectContaining({ message: 'engine.plan.evidence.unconfigured', orgId: ORG, repo: REPO, reason: 'its roads are not set', refused: [] })]);
+  });
+
+  it('reads nothing of a source with a road refused, warning once with the refusals, and again for new ones', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    vi.spyOn(console, 'info').mockImplementation(() => {});
+    const s = setup([commit('c1', null, ['apps/engine/a.ts', 'docs/plans/ongoing/plan-a.md'])]);
+    const asked = [vi.spyOn(s.code.host, 'history'), vi.spyOn(s.code.host, 'openPulls'), vi.spyOn(s.code.host, 'runs')];
+    const refused = ['El camino «roto»: `workflow` debe ser el nombre de un archivo .yml o .yaml.'];
+
+    expect(await s.sync('c1', { roads: null, roadsRefused: refused })).toEqual({ changed: false });
+    expect(await s.sync('c1', { roads: null, roadsRefused: refused })).toEqual({ changed: false });
+    for (const a of asked) expect(a).not.toHaveBeenCalled();
+    expect(s.ev.state.commits).toEqual([]);
+    expect(lines(warn)).toEqual([expect.objectContaining({ message: 'engine.plan.evidence.unconfigured', orgId: ORG, repo: REPO, reason: 'a road is refused', refused })]);
+
+    // Another refusal is said again; another source is its own.
+    const other = ['El camino «roto» no tiene `job`: el job que despliega.'];
+    await s.sync('c1', { roads: null, roadsRefused: other });
+    await s.sync('c1', { repo: 'ghostaff-ai/web', roads: null, roadsRefused: other });
+    expect(lines(warn).map((l) => [l.repo, l.refused])).toEqual([
+      [REPO, refused],
+      [REPO, other],
+      ['ghostaff-ai/web', other],
+    ]);
   });
 
   it('takes no roads, set so, as nothing deploys: a commit is in beta when walked', async () => {
     vi.spyOn(console, 'info').mockImplementation(() => {});
     const s = setup([commit('c1', null, ['apps/engine/a.ts', 'docs/plans/ongoing/plan-a.md'])]);
     expect(await s.sync('c1', { roads: [] })).toEqual({ changed: true });
-    expect(s.ev.state.commits[0]).toMatchObject({ roads: [], reachedAt: NOW.toISOString(), plans: ['plan-a'] });
+    expect(s.ev.state.commits[0]).toMatchObject({ paths: ['apps/engine/a.ts'], reachedAt: NOW.toISOString(), plans: ['plan-a'] });
   });
 });
 
 describe('syncEvidence: the walk', () => {
-  it('walks back 30 days the first time, and stores the commits in one call, oldest first, with their links and roads', async () => {
+  it('walks back 30 days the first time, and stores the commits in one call, oldest first, with their links and code paths', async () => {
     vi.spyOn(console, 'info').mockImplementation(() => {});
     const old = commit('old', null, ['apps/engine/a.ts'], { date: '2026-11-23T10:00:00Z' });
     const linked = commit('a1', 'old', ['apps/engine/src/x.ts', 'docs/plans/ongoing/plan-tab-v2.md'], {
@@ -120,11 +168,12 @@ describe('syncEvidence: the walk', () => {
         message: 'feat(engine): plan tab (#356)',
         pr: 356,
         plans: ['plan-tab-v2'],
-        roads: ['engine'],
+        // Its code: the plan's Markdown is none.
+        paths: ['apps/engine/src/x.ts'],
         reachedAt: null,
       },
       // GitHub knows no author: stored as nobody.
-      { sha: 'a2', seq: 2, committedAt: '2026-12-23T10:00:00Z', author: null, message: 'feat: a2', pr: null, plans: [], roads: ['web'], reachedAt: null },
+      { sha: 'a2', seq: 2, committedAt: '2026-12-23T10:00:00Z', author: null, message: 'feat: a2', pr: null, plans: [], paths: ['apps/web/page.tsx'], reachedAt: null },
     ]);
     // Oldest first; the commit older than 30 days is not even read whole: its date is in the history.
     expect(s.read).toEqual(['a1', 'a2']);
@@ -231,28 +280,125 @@ describe('syncEvidence: the walk', () => {
     expect(stored).toBe(`feat: ${'a'.repeat(193)}`);
   });
 
-  it('stores nothing of a batch with a commit it can’t read, and reads only that batch again on the next tick', async () => {
+  it('cuts out a NUL of a first line and an author, which Postgres refuses, and takes no pull request from «(#0)»', async () => {
+    const s = setup([commit('n1', null, ['scripts/x.sh'], { message: 'feat: a\u0000b (#0)\n\nbody', author: 'jai\u0000me' })]);
+    await s.sync('n1');
+    expect(s.ev.state.commits[0]).toMatchObject({ message: 'feat: ab (#0)', author: 'jaime', pr: null });
+  });
+
+  it('stores the commits of a batch read before one it can’t read, and reads from that one on the next tick', async () => {
     const error = vi.spyOn(console, 'error').mockImplementation(() => {});
     vi.spyOn(console, 'info').mockImplementation(() => {});
     const s = setup(chain('c', 150, null));
     await s.sync('c150');
     expect(s.ev.state.commits).toHaveLength(100);
 
-    // The 50th of the next batch can't be read: the 49 before it were.
+    // The 50th of the next batch can't be read: the 49 before it were, and are stored.
     const commitOf = s.code.host.commit;
     s.code.host.commit = async (sha) => (sha === 'c150' ? Promise.reject(new Error('GitHub 502 on c150')) : commitOf(sha));
     s.read.length = 0;
     await s.sync('c150');
     expect(s.read).toHaveLength(49);
-    expect(s.ev.state.commits).toHaveLength(100);
+    expect(s.ev.state.commits.map((c) => c.seq)).toEqual(Array.from({ length: 149 }, (_, i) => i + 1));
+    expect(s.ev.state.stuck).toEqual({ sha: 'c150', failures: 1 });
     expect(lines(error)).toEqual([expect.objectContaining({ message: 'engine.plan.evidence.failed', step: 'walk', orgId: ORG, repo: REPO, failures: 1 })]);
 
-    // A minute later: only that batch is read again, and stored.
+    // A minute later: only that one is read again, stored, and the walk is stuck no more.
     s.code.host.commit = commitOf;
     s.read.length = 0;
     await s.sync('c150', {}, new Date(NOW.getTime() + 60_000));
-    expect(s.read).toEqual(Array.from({ length: 50 }, (_, i) => `c${i + 101}`));
-    expect(s.ev.state.commits.map((c) => c.seq)).toEqual(Array.from({ length: 150 }, (_, i) => i + 1));
+    expect(s.read).toEqual(['c150']);
+    expect(s.ev.state.commits.map((c) => [c.sha, c.seq]).at(-1)).toEqual(['c150', 150]);
+    expect(s.ev.state.stuck).toEqual({ sha: null, failures: 0 });
+  });
+
+  it('stores a commit that can’t be read on three syncs in a row from its history, with no plans, waiting on every road', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    vi.spyOn(console, 'info').mockImplementation(() => {});
+    const poison = commit('c2', 'c1', ['scripts/y.sh', 'docs/plans/ongoing/plan-a.md'], { message: 'feat: veneno (#40)\n\nbody', author: 'alvaro', date: '2026-12-23T11:00:00Z' });
+    const s = setup([commit('c1', null, ['scripts/x.sh']), poison, commit('c3', 'c2', ['scripts/z.sh'])]);
+    const commitOf = s.code.host.commit;
+    s.code.host.commit = async (sha) => (sha === 'c2' ? Promise.reject(new Error('GitHub 502 on c2')) : commitOf(sha));
+    const at = (minutes: number) => new Date(NOW.getTime() + minutes * 60_000);
+
+    await s.sync('c3', {}, at(0));
+    expect(s.ev.state.commits.map((c) => c.sha)).toEqual(['c1']);
+    expect(s.ev.state.stuck).toEqual({ sha: 'c2', failures: 1 });
+    // Past the source's back-off each time.
+    await s.sync('c3', {}, at(1));
+    expect(s.ev.state.stuck).toEqual({ sha: 'c2', failures: 2 });
+    expect(lines(error)).toHaveLength(2);
+
+    s.read.length = 0;
+    await s.sync('c3', {}, at(3));
+    // Its third (refused again, and not counted here): taken from its history entry, and the walk goes on to c3.
+    expect(s.read).toEqual(['c3']);
+    expect(s.ev.state.commits.slice(1)).toEqual([
+      { sha: 'c2', seq: 2, committedAt: '2026-12-23T11:00:00Z', author: 'alvaro', message: 'feat: veneno (#40)', pr: 40, plans: [], paths: null, reachedAt: null },
+      expect.objectContaining({ sha: 'c3', seq: 3, paths: ['scripts/z.sh'], reachedAt: at(3).toISOString() }),
+    ]);
+    expect(s.ev.state.stuck).toEqual({ sha: null, failures: 0 });
+    expect(s.ev.state).toMatchObject({ failures: 0, failedAt: null });
+    expect(lines(error)).toHaveLength(2);
+    expect(lines(warn)).toEqual([expect.objectContaining({ message: 'engine.plan.evidence.commit.unread', orgId: ORG, repo: REPO, sha: 'c2', failures: 3 })]);
+
+    // Its paths unknown, it waits on every road: the web's proof alone doesn't put it in beta.
+    const deployed = (id: number, jobs: NonNullable<FakeRun['jobs']>) => ({ id, sha: 'c3', at: '2026-12-24T11:00:00Z', event: 'push', branch: HEAD_BRANCH, jobs });
+    s.code.state.workflows['web.yml']!.push(deployed(60, [{ name: 'ghostaff.ai', conclusion: 'success' }]));
+    await s.sync('c3', {}, at(4));
+    expect(s.ev.state.commits[1]!.reachedAt).toBeNull();
+    s.code.state.workflows['ci.yml']!.push(deployed(61, [{ name: 'Deploy engine', conclusion: 'success' }]));
+    await s.sync('c3', {}, at(5));
+    expect(s.ev.state.commits[1]!.reachedAt).toBe('2026-12-24T11:00:00Z');
+  });
+
+  it('counts the syncs a commit failed on again from one when another commit fails', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.spyOn(console, 'info').mockImplementation(() => {});
+    const s = setup(chain('c', 3, null));
+    const commitOf = s.code.host.commit;
+    let refused = 'c1';
+    s.code.host.commit = async (sha) => (sha === refused ? Promise.reject(new Error(`GitHub 502 on ${sha}`)) : commitOf(sha));
+    const at = (minutes: number) => new Date(NOW.getTime() + minutes * 60_000);
+
+    await s.sync('c3', {}, at(0));
+    await s.sync('c3', {}, at(1));
+    expect(s.ev.state.stuck).toEqual({ sha: 'c1', failures: 2 });
+
+    refused = 'c2';
+    await s.sync('c3', {}, at(3));
+    expect(s.ev.state.commits.map((c) => c.sha)).toEqual(['c1']);
+    expect(s.ev.state.stuck).toEqual({ sha: 'c2', failures: 1 });
+  });
+
+  it('starts again on a branch that is not the one its commits were walked on, walking back 30 days, its pull requests kept', async () => {
+    const info = vi.spyOn(console, 'info').mockImplementation(() => {});
+    const s = setup(chain('d', 2, null));
+    s.code.state.pulls.push({ number: 7, title: 'PR 7', headSha: 'h7', updatedAt: '2026-12-24T09:00:00Z', files: [{ path: 'apps/web/x.tsx', previous: null }] });
+    await s.sync('d2');
+    s.ev.state.roads.set('web', { road: 'web', proved: null, judgedAt: '2026-12-24T09:30:00Z', failures: 0, failedAt: null });
+    s.ev.state.stuck = { sha: 'd9', failures: 1 };
+
+    // The setting changed to `main`, whose history shares nothing with develop's; its first commit is too old.
+    s.code.state.commits.push(commit('m0', null, ['scripts/x.sh'], { date: '2026-11-01T10:00:00Z' }), ...chain('m', 2, 'm0'));
+    info.mockClear();
+    await s.sync('m2', {}, NOW, 'main');
+
+    expect(s.ev.state.calls.restart).toBe(1);
+    expect(s.ev.state.commits.map((c) => [c.sha, c.seq])).toEqual([
+      ['m1', 1],
+      ['m2', 2],
+    ]);
+    expect(s.ev.state.headBranch).toBe('main');
+    expect(s.ev.state.roads.size).toBe(0);
+    expect(s.ev.state.stuck).toEqual({ sha: null, failures: 0 });
+    expect([...s.ev.state.pulls.keys()]).toEqual([7]);
+    expect(lines(info)).toContainEqual(expect.objectContaining({ message: 'engine.plan.evidence.restarted', orgId: ORG, repo: REPO, from: HEAD_BRANCH, to: 'main' }));
+
+    // On the same branch: never again.
+    await s.sync('m2', {}, NOW, 'main');
+    expect(s.ev.state.calls.restart).toBe(1);
   });
 });
 
@@ -345,17 +491,30 @@ describe('syncEvidence: the back-off', () => {
 });
 
 describe('syncEvidence: what it says', () => {
-  it('says once per tick that did anything how many GitHub calls it made and how many commits it stored', async () => {
+  it('says how many calls a sync made and what it stored, but not on a tick that only listed the pull requests', async () => {
     const info = vi.spyOn(console, 'info').mockImplementation(() => {});
     const s = setup(chain('c', 3, null));
     await s.sync('c3');
     // The history's page, the three commits, the open pull requests (no road applies to scripts/).
     expect(lines(info)).toEqual([expect.objectContaining({ message: 'engine.plan.evidence.synced', orgId: ORG, repo: REPO, calls: 5, commits: 3 })]);
 
-    // An idle tick: the head is stored, nothing changes.
+    // An idle tick: the head is stored and nothing changes. The open pull requests are listed all the same, on every
+    // tick, which alone is not worth a line a minute.
     info.mockClear();
     await s.sync('c3');
     expect(lines(info)).toEqual([]);
+  });
+
+  it('says it on a tick that only read a road’s runs, storing nothing', async () => {
+    const info = vi.spyOn(console, 'info').mockImplementation(() => {});
+    const s = setup([commit('c1', null, ['apps/web/a.tsx'])]);
+    await s.sync('c1');
+    expect(s.ev.state.commits[0]!.reachedAt).toBeNull();
+
+    info.mockClear();
+    await s.sync('c1');
+    // The open pull requests, and the web road's runs: none new.
+    expect(lines(info)).toEqual([expect.objectContaining({ message: 'engine.plan.evidence.synced', calls: 2, pullListCalls: 1, commits: 0, roadsSaved: 0, reached: 0 })]);
   });
 });
 
@@ -404,7 +563,7 @@ describe('syncEvidence: the pull requests', () => {
 describe('syncEvidence: the roads', () => {
   /** The web road's job, deployed. */
   const WEB = [{ name: 'ghostaff.ai', conclusion: 'success' }];
-  const run = (id: number, sha: string, at: string, jobs: { name: string; conclusion: string | null }[] = WEB, event = 'push') => ({
+  const run = (id: number, sha: string, at: string, jobs: NonNullable<FakeRun['jobs']> = WEB, event = 'push') => ({
     id,
     sha,
     at,
@@ -432,16 +591,37 @@ describe('syncEvidence: the roads', () => {
       run(11, 'c2', '2026-12-23T12:00:00Z', [{ name: 'Deploy engine', conclusion: 'failure' }]),
     );
     await s.sync('c2');
-    expect(s.ev.state.roads.get('engine')).toEqual({ road: 'engine', proved: null, judgedAt: '2026-12-23T12:00:00Z' });
+    expect(s.ev.state.roads.get('engine')).toEqual({ road: 'engine', proved: null, judgedAt: '2026-12-23T12:00:00Z', failures: 0, failedAt: null });
     expect(s.ev.state.commits.map((c) => c.reachedAt)).toEqual([null, null]);
     expect((await s.ev.store.evidence(ORG, REPO)).get('plan-a')).toEqual({ lastCommitDay: '2026-12-22', reachedDay: null, openPull: false });
 
     // The next deploy, on c2, proves it for both.
     s.code.state.workflows['ci.yml']!.push(run(12, 'c2', '2026-12-24T08:00:00Z', [{ name: 'Deploy engine', conclusion: 'success' }]));
     await s.sync('c2');
-    expect(s.ev.state.roads.get('engine')).toEqual({ road: 'engine', proved: { sha: 'c2', seq: 2, runId: 12, runAt: '2026-12-24T08:00:00Z' }, judgedAt: '2026-12-24T08:00:00Z' });
+    expect(s.ev.state.roads.get('engine')).toEqual({
+      road: 'engine',
+      proved: { sha: 'c2', seq: 2, runId: 12, runAt: '2026-12-24T08:00:00Z' },
+      judgedAt: '2026-12-24T08:00:00Z',
+      failures: 0,
+      failedAt: null,
+    });
     expect(s.ev.state.commits.map((c) => c.reachedAt)).toEqual(['2026-12-24T08:00:00Z', '2026-12-24T08:00:00Z']);
     expect((await s.ev.store.evidence(ORG, REPO)).get('plan-a')).toEqual({ lastCommitDay: '2026-12-22', reachedDay: '2026-12-24', openPull: false });
+  });
+
+  it('asks a road’s step of its jobs: a job that succeeded without shipping proves nothing, and says which step', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const roads = [{ name: 'app', workflow: 'web.yml', job: 'Beta (', step: 'Publish over the air', paths: ['apps/mobile/'] }];
+    const beta = (conclusion: string) => [{ name: 'Beta (ios)', conclusion: 'success', steps: [{ name: 'Publish over the air', conclusion }] }];
+    const s = setup([commit('c1', null, ['apps/mobile/a.tsx'])]);
+    s.code.state.workflows['web.yml']!.push(run(20, 'c1', '2026-12-24T08:00:00Z', beta('skipped')));
+    await s.sync('c1', { roads });
+    expect(s.ev.state.commits[0]!.reachedAt).toBeNull();
+    expect(lines(warn)).toEqual([expect.objectContaining({ message: 'engine.plan.evidence.road.unproven', road: 'app', job: 'Beta (', step: 'Publish over the air', runs: [20] })]);
+
+    s.code.state.workflows['web.yml']!.push(run(21, 'c1', '2026-12-24T09:00:00Z', beta('success')));
+    await s.sync('c1', { roads });
+    expect(s.ev.state.commits[0]!.reachedAt).toBe('2026-12-24T09:00:00Z');
   });
 
   it('never moves a road back on a later re-run of older code, and reads no run once nothing waits', async () => {
@@ -480,7 +660,7 @@ describe('syncEvidence: the roads', () => {
     vi.spyOn(console, 'info').mockImplementation(() => {});
     const runs = vi.spyOn(s.code.host, 'runs');
     await s.sync('c1');
-    expect(s.ev.state.commits[0]).toMatchObject({ roads: [], reachedAt: NOW.toISOString(), plans: ['plan-a'] });
+    expect(s.ev.state.commits[0]).toMatchObject({ paths: ['scripts/deploy.sh'], reachedAt: NOW.toISOString(), plans: ['plan-a'] });
     expect(runs).not.toHaveBeenCalled();
   });
 
@@ -520,9 +700,9 @@ describe('syncEvidence: the roads', () => {
   it('holds no commit back on a road gone from the settings', async () => {
     const s = setup([commit('c1', null, ['apps/engine/a.ts', 'apps/web/a.tsx']), commit('c2', 'c1', ['apps/engine/b.ts'])]);
     await s.sync('c2');
-    expect(s.ev.state.commits.map((c) => [c.roads, c.reachedAt])).toEqual([
-      [['engine', 'web'], null],
-      [['engine'], null],
+    expect(s.ev.state.commits.map((c) => [c.sha, c.reachedAt])).toEqual([
+      ['c1', null],
+      ['c2', null],
     ]);
 
     // The engine's road is taken out of the settings: c1 waits on the web's only, c2 on none.
@@ -545,7 +725,13 @@ describe('syncEvidence: the roads', () => {
       ['c2', '2026-12-23T08:00:00Z'],
       ['c3', '2026-12-23T08:00:00Z'],
     ]);
-    expect(s.ev.state.roads.get('web')).toEqual({ road: 'web', proved: { sha: 'c3', seq: 3, runId: 41, runAt: '2026-12-23T08:00:00Z' }, judgedAt: '2026-12-23T08:00:00Z' });
+    expect(s.ev.state.roads.get('web')).toEqual({
+      road: 'web',
+      proved: { sha: 'c3', seq: 3, runId: 41, runAt: '2026-12-23T08:00:00Z' },
+      judgedAt: '2026-12-23T08:00:00Z',
+      failures: 0,
+      failedAt: null,
+    });
   });
 
   it('takes no run of a pull request as proof, and reads none of its jobs, whatever branch it names', async () => {
@@ -562,6 +748,36 @@ describe('syncEvidence: the roads', () => {
     expect(jobs.mock.calls).toEqual([[52]]);
   });
 
+  it('applies a road added after a commit was walked to it while it waits', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const engine = ROADS.filter((r) => r.name === 'engine');
+    const mobile: PlanSourceRoad = { name: 'app', workflow: 'web.yml', job: 'Beta (', paths: ['apps/mobile/'] };
+    const s = setup([commit('c1', null, ['apps/engine/a.ts', 'apps/mobile/a.tsx'])]);
+    await s.sync('c1', { roads: engine });
+    expect(s.ev.state.commits[0]).toMatchObject({ paths: ['apps/engine/a.ts', 'apps/mobile/a.tsx'], reachedAt: null });
+
+    // The app's road is set, then the engine deploys c1: it waits on the app's still.
+    s.code.state.workflows['ci.yml']!.push(run(70, 'c1', '2026-12-24T08:00:00Z', [{ name: 'Deploy engine', conclusion: 'success' }]));
+    await s.sync('c1', { roads: [...engine, mobile] });
+    expect(s.ev.state.roads.get('engine')!.proved).toMatchObject({ sha: 'c1' });
+    expect(s.ev.state.commits[0]!.reachedAt).toBeNull();
+
+    s.code.state.workflows['web.yml']!.push(run(71, 'c1', '2026-12-24T09:00:00Z', [{ name: 'Beta (ios)', conclusion: 'success' }]));
+    await s.sync('c1', { roads: [...engine, mobile] });
+    expect(s.ev.state.commits[0]!.reachedAt).toBe('2026-12-24T09:00:00Z');
+  });
+
+  it('keeps a commit in beta when a road that would apply to it is added', async () => {
+    const s = setup([commit('c1', null, ['apps/mobile/a.tsx'])]);
+    await s.sync('c1');
+    expect(s.ev.state.commits[0]!.reachedAt).toBe(NOW.toISOString());
+
+    const runs = vi.spyOn(s.code.host, 'runs');
+    await s.sync('c1', { roads: [...ROADS, { name: 'app', workflow: 'web.yml', job: 'Beta (', paths: ['apps/mobile/'] }] });
+    expect(s.ev.state.commits[0]!.reachedAt).toBe(NOW.toISOString());
+    expect(runs).not.toHaveBeenCalled();
+  });
+
   it('logs a road whose runs can’t be read and follows the others', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const s = setup([commit('c1', null, ['apps/web/a.tsx', 'apps/engine/a.ts'])]);
@@ -570,9 +786,55 @@ describe('syncEvidence: the roads', () => {
 
     await s.sync('c1');
     expect(s.ev.state.roads.get('web')!.proved).toMatchObject({ sha: 'c1' });
-    expect(s.ev.state.roads.has('engine')).toBe(false);
+    expect(s.ev.state.roads.get('engine')).toEqual({ road: 'engine', proved: null, judgedAt: null, failures: 1, failedAt: NOW.toISOString() });
     expect(s.ev.state.commits[0]!.reachedAt).toBeNull();
-    expect(lines(warn)).toEqual([expect.objectContaining({ message: 'engine.plan.evidence.runs.failed', orgId: ORG, repo: REPO, road: 'engine' })]);
+    expect(lines(warn)).toEqual([expect.objectContaining({ message: 'engine.plan.evidence.runs.failed', orgId: ORG, repo: REPO, road: 'engine', failures: 1, retryInMinutes: 1 })]);
+  });
+
+  it('backs off a road whose workflow GitHub refuses, alone: the walk and the pull requests go on, and the source does not', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    vi.spyOn(console, 'info').mockImplementation(() => {});
+    const s = setup([commit('c1', null, ['apps/engine/a.ts'])]);
+    const ci = s.code.state.workflows['ci.yml']!;
+    delete s.code.state.workflows['ci.yml'];
+    const runs = vi.spyOn(s.code.host, 'runs');
+    const at = (minutes: number) => new Date(NOW.getTime() + minutes * 60_000);
+
+    await s.sync('c1', {}, at(0));
+    expect(s.ev.state.roads.get('engine')).toMatchObject({ failures: 1, failedAt: at(0).toISOString() });
+    // The source's evidence did not fail.
+    expect(s.ev.state.calls.saveFailures).toBeUndefined();
+
+    // Half a minute later: a new commit is walked and a pull request linked, and the road is not asked.
+    s.code.state.commits.push(commit('c2', 'c1', ['apps/engine/b.ts']));
+    s.code.state.pulls.push({ number: 7, title: 'PR 7', headSha: 'h7', updatedAt: '2026-12-24T09:00:00Z', files: [{ path: 'apps/web/x.tsx', previous: null }, { path: 'docs/plans/ready/plan-a.md', previous: null }] });
+    runs.mockClear();
+    await s.sync('c2', {}, at(0.5));
+    expect(s.ev.state.commits.map((c) => c.sha)).toEqual(['c1', 'c2']);
+    expect(s.ev.state.pulls.get(7)).toMatchObject({ plans: ['plan-a'] });
+    expect(runs).not.toHaveBeenCalled();
+
+    // A minute after its first failure it is asked again, and waits two.
+    await s.sync('c2', {}, at(1));
+    expect(runs).toHaveBeenCalledTimes(1);
+    expect(s.ev.state.roads.get('engine')).toMatchObject({ failures: 2, failedAt: at(1).toISOString() });
+    await s.sync('c2', {}, at(2.5));
+    expect(runs).toHaveBeenCalledTimes(1);
+
+    // Read again: its failures are forgotten, and its run puts both in beta.
+    s.code.state.workflows['ci.yml'] = [...ci, run(80, 'c2', '2026-12-24T10:30:00Z', [{ name: 'Deploy engine', conclusion: 'success' }])];
+    await s.sync('c2', {}, at(3));
+    expect(s.ev.state.roads.get('engine')).toMatchObject({ failures: 0, failedAt: null, proved: { sha: 'c2', runId: 80 } });
+    expect(s.ev.state.commits.map((c) => c.reachedAt)).toEqual(['2026-12-24T10:30:00Z', '2026-12-24T10:30:00Z']);
+    expect(s.ev.state.calls.saveFailures).toBeUndefined();
+  });
+
+  it('forgets a road’s failures on a read that finds no new run', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const s = setup([commit('c1', null, ['apps/engine/a.ts'])]);
+    s.ev.state.roads.set('engine', { road: 'engine', proved: null, judgedAt: null, failures: 3, failedAt: '2026-12-24T09:00:00Z' });
+    await s.sync('c1');
+    expect(s.ev.state.roads.get('engine')).toEqual({ road: 'engine', proved: null, judgedAt: null, failures: 0, failedAt: null });
   });
 });
 

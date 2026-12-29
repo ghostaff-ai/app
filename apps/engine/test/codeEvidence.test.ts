@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { PlanSourceRoad } from '@ghostaff/shared';
 import { readPlanTask, writePlanTask } from '@ghostaff/shared/record';
-import { commitLinks, commitPr, evidenceChanges, inBeta, proves, roadReachedAt, roadsFor, withEvidence, type CodeCommit, type PlanEvidence, type RoadRun } from '../src/codeEvidence';
+import { codePaths, commitLinks, commitPr, evidenceChanges, inBeta, proves, roadReachedAt, roadsFor, withEvidence, type CodeCommit, type PlanEvidence, type RoadRun } from '../src/codeEvidence';
 import type { MirrorChange, MirroredTask } from '../src/codePlans';
 
 // The code behind a mirrored task (plan «Plan sees the work», slice 2): which plans a commit is linked to, which
@@ -64,6 +64,24 @@ describe('commitPr', () => {
       expect(commitPr(message), message).toBeNull();
     }
   });
+
+  it('reads a number up to the largest a pull request’s column holds', () => {
+    expect(commitPr('feat: x (#2147483647)')).toBe(2_147_483_647);
+    expect(commitPr('Merge pull request #2147483647 from a/b')).toBe(2_147_483_647);
+  });
+
+  it('is null for what is no pull request’s number: zero, a leading zero, or too large', () => {
+    for (const number of ['0', '01', '2147483648', '99999999999']) {
+      expect(commitPr(`feat: x (#${number})`), number).toBeNull();
+      expect(commitPr(`Merge pull request #${number} from a/b`), number).toBeNull();
+    }
+  });
+});
+
+describe('codePaths', () => {
+  it('gives the changed paths that are not Markdown, a renamed file’s old one too', () => {
+    expect(codePaths([...files('src/a.ts', 'README.md'), { path: 'notas.md', previous: 'src/b.ts' }, { path: 'src/d.ts', previous: 'src/c.ts' }])).toEqual(['src/a.ts', 'src/b.ts', 'src/d.ts', 'src/c.ts']);
+  });
 });
 
 const road = (name: string, ...paths: string[]): PlanSourceRoad => ({ name, workflow: 'ci.yml', job: 'Deploy', paths });
@@ -71,21 +89,18 @@ const ROADS = [road('engine', 'apps/engine/', 'packages/'), road('app', 'apps/mo
 
 describe('roadsFor', () => {
   it('applies the roads whose path prefixes a changed path starts with', () => {
-    expect(roadsFor(files('apps/engine/src/a.ts'), ROADS)).toEqual(['engine']);
-    expect(roadsFor(files('packages/shared/src/a.ts', 'apps/web/a.ts'), ROADS)).toEqual(['engine', 'app', 'web']);
-    expect(roadsFor(files('scripts/a.mjs', 'x/apps/web/a.ts'), ROADS)).toEqual([]);
+    expect(roadsFor(['apps/engine/src/a.ts'], ROADS)).toEqual(['engine']);
+    expect(roadsFor(['packages/shared/src/a.ts', 'apps/web/a.ts'], ROADS)).toEqual(['engine', 'app', 'web']);
+    expect(roadsFor(['scripts/a.mjs', 'x/apps/web/a.ts'], ROADS)).toEqual([]);
   });
 
-  it('counts no Markdown path', () => {
-    expect(roadsFor(files('apps/engine/README.md', 'apps/web/a.ts'), ROADS)).toEqual(['web']);
-  });
-
-  it('counts where a renamed file came from', () => {
-    expect(roadsFor([{ path: 'scripts/a.ts', previous: 'apps/web/a.ts' }], ROADS)).toEqual(['web']);
+  it('applies every road when the paths are unknown', () => {
+    expect(roadsFor(null, ROADS)).toEqual(['engine', 'app', 'web']);
+    expect(roadsFor(null, [])).toEqual([]);
   });
 });
 
-const job = (name: string, conclusion: string | null) => ({ name, conclusion });
+const job = (name: string, conclusion: string | null, steps: RoadRun['jobs'][number]['steps'] = []) => ({ name, conclusion, steps });
 const run = (id: number, sha: string, over: Partial<RoadRun> = {}): RoadRun => ({
   id,
   sha,
@@ -111,6 +126,29 @@ describe('proves', () => {
     expect(proves(run(1, 'a', { event: 'pull_request' }))).toBe(false);
     expect(proves(run(2, 'b', { event: 'pull_request_target' }))).toBe(false);
     expect(proves(run(3, 'c', { event: 'workflow_dispatch' }))).toBe(true);
+  });
+
+  const SHIP = 'Publish over the air';
+  const shipping = (name: string, conclusion: string | null) => job(name, 'success', [{ name: 'Set up job', conclusion: 'success' }, { name: SHIP, conclusion }]);
+
+  it('asks the named step to have succeeded in each matching job', () => {
+    expect(proves(run(1, 'a', { jobs: [shipping('Beta (ios)', 'success'), shipping('Beta (android)', 'success')] }), SHIP)).toBe(true);
+  });
+
+  it('is not a run whose job succeeded with the step skipped or failed', () => {
+    for (const conclusion of ['skipped', 'failure', null]) {
+      expect(proves(run(1, 'a', { jobs: [shipping('Beta (ios)', 'success'), shipping('Beta (android)', conclusion)] }), SHIP), String(conclusion)).toBe(false);
+    }
+  });
+
+  it('is not a run with a matching job that lacks the step, by its exact name', () => {
+    expect(proves(run(1, 'a', { jobs: [shipping('Beta (ios)', 'success'), job('Beta (android)', 'success', [{ name: `${SHIP} (dry run)`, conclusion: 'success' }])] }), SHIP)).toBe(false);
+    expect(proves(run(2, 'b', { jobs: [] }), SHIP)).toBe(false);
+  });
+
+  it('still asks the job itself to have succeeded, and no pull request’s run', () => {
+    expect(proves(run(1, 'a', { jobs: [job('Beta (ios)', 'failure', [{ name: SHIP, conclusion: 'success' }])] }), SHIP)).toBe(false);
+    expect(proves(run(2, 'b', { event: 'pull_request', jobs: [shipping('Beta (ios)', 'success')] }), SHIP)).toBe(false);
   });
 });
 

@@ -62,21 +62,21 @@ describe('head', () => {
 });
 
 describe('history', () => {
-  it('reads one page of a commit’s history, its parents and when each was committed', async () => {
+  it('reads one page of a commit’s history: parents, when each was committed, its message and author', async () => {
     const { host, urls } = fakeFetch({
       [`/repos/${REPO}/commits?sha=abc&per_page=100`]: {
         body: [
-          { sha: 'abc', parents: [{ sha: 'p1' }, { sha: 'side' }], commit: { committer: { date: '2026-12-21T10:00:00Z' } } },
-          { sha: 'side', parents: [{ sha: 'p1' }], commit: { committer: { date: '2026-12-20T12:00:00Z' } } },
-          { sha: 'p1', parents: [], commit: { committer: { date: '2026-12-20T10:00:00Z' } } },
+          { sha: 'abc', parents: [{ sha: 'p1' }, { sha: 'side' }], commit: { message: 'feat: x\n\nbody', author: { name: 'Jaime R' }, committer: { date: '2026-12-21T10:00:00Z' } }, author: { login: 'jaimerd43' } },
+          { sha: 'side', parents: [{ sha: 'p1' }], commit: { message: 'fix: y', author: { name: 'Jaime R' }, committer: { date: '2026-12-20T12:00:00Z' } }, author: null },
+          { sha: 'p1', parents: [], commit: { message: 'init', author: null, committer: { date: '2026-12-20T10:00:00Z' } }, author: null },
         ],
         next: `/repos/${REPO}/commits?sha=abc&per_page=100&page=2`,
       },
     });
     expect(await host.history('abc')).toEqual([
-      { sha: 'abc', parents: ['p1', 'side'], date: '2026-12-21T10:00:00Z' },
-      { sha: 'side', parents: ['p1'], date: '2026-12-20T12:00:00Z' },
-      { sha: 'p1', parents: [], date: '2026-12-20T10:00:00Z' },
+      { sha: 'abc', parents: ['p1', 'side'], date: '2026-12-21T10:00:00Z', message: 'feat: x\n\nbody', author: 'jaimerd43' },
+      { sha: 'side', parents: ['p1'], date: '2026-12-20T12:00:00Z', message: 'fix: y', author: 'Jaime R' },
+      { sha: 'p1', parents: [], date: '2026-12-20T10:00:00Z', message: 'init', author: null },
     ]);
     // One page: the walk asks for the next from where this one ends.
     expect(urls).toEqual([`${API}/repos/${REPO}/commits?sha=abc&per_page=100`]);
@@ -187,15 +187,16 @@ it('gives the 20 newest completed runs of a workflow on a branch, each at when i
   expect(urls).toEqual([`${API}${url}`]);
 });
 
-it("reads every page of a run's jobs", async () => {
+it("reads every page of a run's jobs, each with its steps", async () => {
   const next = '/repositories/1/actions/runs/9/jobs?page=2';
   const { host } = fakeFetch({
-    [`/repos/${REPO}/actions/runs/9/jobs?per_page=100`]: { body: { total_count: 2, jobs: [{ id: 1, name: 'build', conclusion: 'success' }] }, next },
+    [`/repos/${REPO}/actions/runs/9/jobs?per_page=100`]: { body: { total_count: 2, jobs: [{ id: 1, name: 'build', conclusion: 'success', steps: [{ name: 'Set up job', status: 'completed', conclusion: 'success', number: 1 }, { name: 'Publish', status: 'completed', conclusion: 'skipped', number: 2 }] }] }, next },
     [next]: { body: { total_count: 2, jobs: [{ id: 2, name: 'deploy', conclusion: null }] } },
   });
   expect(await host.jobs(9)).toEqual([
-    { name: 'build', conclusion: 'success' },
-    { name: 'deploy', conclusion: null },
+    { name: 'build', conclusion: 'success', steps: [{ name: 'Set up job', conclusion: 'success' }, { name: 'Publish', conclusion: 'skipped' }] },
+    // A job GitHub gives no steps for has none.
+    { name: 'deploy', conclusion: null, steps: [] },
   ]);
 });
 
