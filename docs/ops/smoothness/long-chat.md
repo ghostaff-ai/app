@@ -7,6 +7,33 @@ on the Mac it ran on, so late frames on a phone aren't measured there. Since 202
 the flow `long-chat` (`.agents/smooth/long-chat.json`): it opens Dirección's chat of 700 messages in the busy company
 and scrolls up twice, on the fast phone, the slow one and the slow network, with the requests each step made.
 
+## On the emulator (2026-12-29)
+
+The flow `long-chat`, five plays at each speed on `develop` at #528, the busy company, load per core 0.03 to 0.17.
+**A measurement only: nothing was changed.** No step showed a spinner: the chat opens from what the phone kept.
+
+| Step | Late frames | Frozen | JavaScript | Memory | Views | Requests | Network |
+|---|---|---|---|---|---|---|---|
+| Open Dirección's chat | 1 | none | 0.49 s | 195 MB | 790 | 34 | 700 KB |
+| Scroll up, four swipes | 0 | none | 0.58 s | 237 MB | 801 | 1 | 2 KB |
+| Scroll up, eight more | 0 | none | 1.11 s | 257 MB | 807 | 1 | 2 KB |
+| The same on the slow phone | 3, 1 and 2 | 0.09, 0.02 and 0.04 s | 0.48, 0.58 and 1.06 s | the same | the same | 34, 3 and 1 | 700, 195 and 2 KB |
+| The same on the slow network | 1, 0 and 0 | none | 0.72, 0.55 and 1.08 s | the same | the same | 34, 1 and 1 | 535, 2 and 2 KB |
+
+The first play of the sitting is the only one that downloads the photos, which the app then keeps: its two scrolls
+made 7 and 13 requests and brought 5.9 and 11.7 MB, some 40 photos at 442 kB each. Every later play found them on
+the phone, until the links to them were some 50 minutes old ([tabs.md](tabs.md), «What to fix first»).
+
+Scrolling up drops no frame on the computer's speed and at most three on the slow phone. What it costs is
+JavaScript, about 0.14 s a swipe, as each message is made from nothing when it comes on screen: the same as the web
+count below. Memory grows 62 MB over twelve swipes and stays far from Android's ceiling.
+
+**What to fix first:** nothing here makes a person wait. If one thing: the photos arrive whole, 442 kB each, and
+are drawn smaller than that; a smaller version for the chat would cut the first scroll's 17 MB. Not looked into:
+whether the storage can serve one, or it has to be made when the photo is sent.
+
+## On the web (2026-12-23 and 24)
+
 Some 19 messages are mounted at a time. How many message draws each step cost, in General:
 
 | Step | Before | After | JavaScript before → after |
