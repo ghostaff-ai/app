@@ -28,8 +28,6 @@ export interface GoogleResource {
   resource: string;
   needs: GoogleNeed;
   why: string | null;
-  /** The agent asked for it itself. */
-  byAgent: boolean;
   /** Null before the first check. */
   access: GoogleAccessFound | null;
   checkedAt: string | null;

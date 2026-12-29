@@ -1858,7 +1858,7 @@ export async function getCloudAccount(engine: EngineAccess, orgId: string, agent
 export async function getGoogleCloud(client: Db, orgId: string): Promise<{ project: string | null; resources: GoogleResource[] }> {
   const [settings, rows] = await Promise.all([
     client.from('google_settings').select('project').eq('org_id', orgId).maybeSingle(),
-    client.from('google_resources').select('id, agent_id, resource, needs, why, added_by, access, checked_at').eq('org_id', orgId).order('resource').limit(500),
+    client.from('google_resources').select('id, agent_id, resource, needs, why, access, checked_at').eq('org_id', orgId).order('resource').limit(500),
   ]);
   if (settings.error) throw settings.error;
   if (rows.error) throw rows.error;
@@ -1870,7 +1870,6 @@ export async function getGoogleCloud(client: Db, orgId: string): Promise<{ proje
       resource: r.resource,
       needs: r.needs as GoogleNeed,
       why: r.why,
-      byAgent: r.added_by === null && r.agent_id !== null,
       access: r.access as GoogleAccessFound | null,
       checkedAt: r.checked_at,
     })),

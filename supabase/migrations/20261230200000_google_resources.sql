@@ -96,7 +96,8 @@ begin
   insert into public.google_resources as g (org_id, agent_id, resource, needs, why, added_by)
   values (target_org, target_agent, what, needed, nullif(trim(reason), ''), by_person)
   on conflict (org_id, agent_id, resource) do update
-    set needs = excluded.needs, why = coalesce(excluded.why, g.why)
+    -- An agent asking again never takes away what a person said it needs.
+    set needs = case when by_person is null and g.needs = 'write' then g.needs else excluded.needs end, why = coalesce(excluded.why, g.why)
   returning g.id into kept;
   return kept;
 end;

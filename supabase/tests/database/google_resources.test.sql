@@ -1,7 +1,7 @@
 -- What the agents need in Google Cloud (20261230200000_google_resources.sql): owners add and remove, an agent's need shows to who may see
 -- it, and declaring one is the engine's.
 begin;
-select plan(23);
+select plan(25);
 
 insert into auth.users (id, email) values
   ('00000000-0000-0000-0000-00000000000a', 'ana@example.com'),
@@ -51,6 +51,8 @@ select is_empty($$ select 1 from public.google_resources $$, 'another organisati
 set local role service_role;
 select lives_ok($$ select public.declare_google_resource('20000000-0000-0000-0000-000000000002', 'panaderia-datos.web', 'read', 'Las visitas') $$, 'the engine declares what an agent was refused');
 select is((select added_by from public.google_resources where resource = 'panaderia-datos.web'), null, 'as the agent''s own words');
+select lives_ok($$ select public.declare_google_resource('20000000-0000-0000-0000-000000000002', 'gs://panaderia-fotos', 'read', 'Ver las fotos') $$, 'asking again for less');
+select is((select needs from public.google_resources where resource = 'gs://panaderia-fotos'), 'write', '... takes nothing away from what an owner said');
 select throws_ok($$ select public.declare_google_resource('20000000-0000-0000-0000-000000000003', 'panaderia-datos.web', 'read', 'x') $$, '42501', null, 'never for one without Google Cloud');
 select throws_ok($$ select public.declare_google_resource('20000000-0000-0000-0000-000000000002', 'panaderia-datos.t' || g, 'read', 'x') from generate_series(1, 60) g $$, '54000', null, 'nor without end');
 

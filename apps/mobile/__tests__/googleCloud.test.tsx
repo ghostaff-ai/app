@@ -28,7 +28,7 @@ jest.mock('@ghostaff/shared/services', () =>
   }),
 );
 
-const row = (over: Partial<GoogleResource>): GoogleResource => ({ id: 'r1', agentId: 'seo', resource: 'ordago-prod.bi', needs: 'read', why: 'Las visitas', byAgent: true, access: null, checkedAt: null, ...over });
+const row = (over: Partial<GoogleResource>): GoogleResource => ({ id: 'r1', agentId: 'seo', resource: 'ordago-prod.bi', needs: 'read', why: 'Las visitas', access: null, checkedAt: null, ...over });
 let n = 0;
 
 beforeEach(() => {

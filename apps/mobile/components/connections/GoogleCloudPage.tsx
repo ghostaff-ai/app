@@ -169,7 +169,7 @@ function Resource({
         testID={`google-${row.resource}`}
         leading={<Icon icon={enough ? CheckCircle : WarningCircle} size={22} color={enough ? c.ok : row.access === null || off ? c.muted : c.waiting} />}
         title={row.resource}
-        subtitle={enough || row.access === 'read' ? found : `${found} · lo necesita para ${GOOGLE_NEED_WORDS[row.needs]}`}
+        subtitle={enough || (!off && row.access === 'read') ? found : `${found} · lo necesita para ${GOOGLE_NEED_WORDS[row.needs]}`}
         below={row.why ? <Text className="mt-0.5 text-footnote text-muted">{row.why}</Text> : null}
         accessibilityHint={onToggle ? 'Enseña cómo darle el permiso' : undefined}
         onPress={onToggle}
