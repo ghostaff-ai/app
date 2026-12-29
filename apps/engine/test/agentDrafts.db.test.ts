@@ -8,6 +8,7 @@
 import { randomUUID } from 'node:crypto';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { updateAgent } from '@ghostaff/shared/services';
 import { AGENT_DRAFT_TOOL, draftTools, startDraft } from '../src/agentDrafts';
 import { supabaseChatStore } from '../src/chatStore';
 import { supabaseRecordStore } from '../src/recordStore';
@@ -52,7 +53,7 @@ describe.skipIf(!url || !key)('agent drafts, on Postgres', () => {
     if (error) throw error;
 
     const chat = supabaseChatStore(admin);
-    expect(await chat.thread(draft.thread_id)).toMatchObject({ id: draft.thread_id, agentId: mainId, draftId: draft.id });
+    expect(await chat.thread(draft.thread_id)).toMatchObject({ id: draft.thread_id, agentId: mainId, draftId: draft.id, draftOpen: true, adjusts: null });
     const own = await chat.agentChat(mainId);
     expect(own).not.toBe(draft.thread_id);
     expect((await chat.thread(own))?.draftId).toBeUndefined();
@@ -70,13 +71,23 @@ describe.skipIf(!url || !key)('agent drafts, on Postgres', () => {
     const { data: routines } = await admin.from('agent_routines').select('title, kind, month_day, hour').eq('agent_id', agentId);
     expect(routines).toEqual([{ title: 'Facturas', kind: 'monthly', month_day: 1, hour: 8 }]);
 
+    // The same conversation adjusts it from now on, and «Ajustar con …» opens that one.
+    expect(await chat.thread(draft.thread_id)).toMatchObject({ draftId: draft.id, draftOpen: false, adjusts: agentId });
+    expect((await person.rpc('adjust_agent', { target_agent: agentId }).single<{ id: string }>()).data?.id).toBe(draft.id);
+
     // Its instructions are owed to the record (no record here took them) until the sync reads its file back.
     const sync = supabaseRecordStore(admin);
     const owed = (await sync.instructedAgents(orgId)).find((a) => a.id === agentId);
     expect(owed).toEqual({ id: agentId, slug: 'facturas', task: 'Cada mañana lees las facturas.', taskInRecord: false, taskUnwritten: true });
-    await sync.setInstructions(agentId, { task: 'Cada mañana lees las facturas.', inRecord: true });
+    await sync.setInstructions(agentId, { task: 'Cada mañana lees las facturas.', was: 'Cada mañana lees las facturas.', inRecord: true });
     const settled = (await sync.instructedAgents(orgId)).find((a) => a.id === agentId);
     expect(settled).toMatchObject({ taskInRecord: true, taskUnwritten: false });
+    // New instructions an owner approves are owed again, and written over the file.
+    await updateAgent(person, agentId, { task: 'Cada mañana lees las facturas y avisas.' });
+    expect((await sync.instructedAgents(orgId)).find((a) => a.id === agentId)).toMatchObject({ task: 'Cada mañana lees las facturas y avisas.', taskUnwritten: true });
+    // The sync that read the old text settles nothing over the new one.
+    expect(await sync.setInstructions(agentId, { task: 'Cada mañana lees las facturas.', was: 'Cada mañana lees las facturas.', inRecord: true })).toBe(false);
+    expect((await sync.instructedAgents(orgId)).find((a) => a.id === agentId)).toMatchObject({ taskUnwritten: true });
     await expect(startDraft({ asPerson: asPersonFactory(url!, key!) }, userId, token, draft.id)).rejects.toMatchObject({ status: 409 });
   });
 });

@@ -1,15 +1,16 @@
 import { autonomyLine, describeError, followsAgent } from '@ghostaff/shared';
 import type { AgentAccess, AgentAutonomy } from '@ghostaff/shared';
-import { agentJob, deleteAgent, listAgentAccess, listAgentAutonomy, listAgentRules, setAgentFillsSpare } from '@ghostaff/shared/services';
+import { agentJob, deleteAgent, isMainAgent, listAgentAccess, listAgentAutonomy, listAgentRules, setAgentFillsSpare } from '@ghostaff/shared/services';
 import { router, Stack, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useRef, useState } from 'react';
 import { Pressable, ScrollView, Switch, Text, View } from 'react-native';
 import { Avatar } from '@/components/chat/Avatar';
-import { Bell, Brain, Clock, Eye, FolderSimple, Lightning, LinkSimple, PaintBrush, Plus, Prohibit, SealCheck, Target, User } from '@/components/icons';
+import { Bell, Brain, Clock, ChatCircleDots, Eye, FileText, FolderSimple, Lightning, LinkSimple, PaintBrush, Plus, Prohibit, SealCheck, Target, User } from '@/components/icons';
 import { Button, ErrorText, ListRow, ListSection, Loading, Notice, RowIcon } from '@/components/ui';
 import { RUNS, seenLine, toolsLine, whenLine } from '@/lib/agentSheet';
 import { useAuth } from '@/lib/auth/AuthContext';
 import { peekCache } from '@/lib/cache';
+import { useAdjustAgent } from '@/lib/hooks/useAdjustAgent';
 import { useAgent } from '@/lib/hooks/useAgents';
 import { useChatMembers, useMembers, useMyLevels } from '@/lib/hooks/useChat';
 import { usePushSettings } from '@/lib/hooks/usePushSettings';
@@ -26,8 +27,8 @@ import { setWallpaper, useWallpaper } from '@/lib/wallpaperStore';
 // Álvaro 2026-12-12): its ghost and job, then everything about how it is set, each line with
 // its value so it reads without opening anything. Who it answers to (one person, who gets everything it says, or an
 // agent whose helper it is, agents-under-agents.md), who is under it («A su cargo»), when it works (its own timetable and its scheduled
-// tasks), who may see it, what it works with, how much it decides alone, and how it runs. An owner opens each line to change it;
-// the main agent can propose the same changes (rule 6). Then what it keeps (its goals and lists, on
+// tasks), who may see it, what it works with, how much it decides alone, its instructions, and how it runs. An owner opens each line to change it;
+// the main agent can propose the same changes (rule 6), and «Ajustar con …» opens the conversation where they talk it over (agent-builder.md). Then what it keeps (its goals and lists, on
 // agente/[id].tsx; on a desktop they stand beside the chat instead; its memory, its chat's files and background), whether
 // it tells the person what it says (on by default only when it answers to them, switched right here), who
 // is in its chat and how each takes part, as in a WhatsApp group's info (everyone who sees the agent sees
@@ -59,6 +60,7 @@ export default function AjustesDelAgente() {
   const chat = useChatMembers(id ?? null);
   const reloadChat = chat.reload;
   const push = usePushSettings();
+  const adjust = useAdjustAgent(id ?? null);
   const { wallpaper, own: ownWallpaper } = useWallpaper(id);
   const owner = active?.role === 'owner' && !!agent && active.id === agent.orgId;
 
@@ -113,6 +115,9 @@ export default function AjustesDelAgente() {
   const helpers = team ? helpersOf(agent.id, team) : [];
   // A job agent has no turn of its own in a chat, so nobody can be put under it (set_agent_reports_to_agent).
   const canLead = owner && agent.runner !== 'ordago_job';
+  // The main agent is adjusted in its own chat, and a job agent where it runs (adjust_agent).
+  const canAdjust = owner && !agent.isMain && agent.runner !== 'ordago_job';
+  const mainName = team?.find(isMainAgent)?.name ?? 'Dirección';
   const unknown = 'No se ha podido leer';
   const canTalk = level === 'talk' && agent.runner !== 'ordago_job';
   const onRunner = agent.runner === 'ghostaff' || agent.isMain;
@@ -217,8 +222,29 @@ export default function AjustesDelAgente() {
           chevron
           href={`/autonomia/${agent.id}`}
         />
+        <ListRow
+          testID="agent-instructions"
+          leading={<RowIcon icon={FileText} />}
+          title="Instrucciones"
+          subtitle="Qué hace, qué hace solo y qué te pregunta"
+          chevron
+          href={`/agente/${agent.id}/instrucciones`}
+        />
         <ListRow leading={<RowIcon icon={Lightning} />} title="Cómo trabaja" subtitle={agent.isMain ? `${RUNS.chat}; para lo que pide más, en su propio ordenador` : RUNS[agent.runner]} />
       </ListSection>
+
+      {canAdjust ? (
+        <ListSection footer={`Le cuentas qué quieres que cambie y ${mainName} te propone cómo queda. Nada cambia hasta que lo apruebas.`}>
+          <ListRow
+            testID="agent-adjust"
+            leading={<RowIcon icon={ChatCircleDots} />}
+            title={`Ajustar con ${mainName}`}
+            chevron
+            onPress={() => void adjust.open()}
+          />
+        </ListSection>
+      ) : null}
+      <ErrorText>{adjust.error}</ErrorText>
 
       {helpers.length || canLead ? (
         <ListSection

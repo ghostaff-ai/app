@@ -25,7 +25,7 @@ import { type AgentHealth, checkProposal, dutyLine, NO_AGAIN_DAYS, type TeamRepo
 import { wayTools, type WaysInStore, WAYS_LINE } from './waysIn';
 import { DECISION_TOOL, DECISION_TOOLS, type DecisionBrief, decisionIds, type DecisionOpener, openAsked, proposeDecision, WITHDRAW_TOOL, withdrawDecision } from './decisionAsks';
 import { ASK_TOOL, askResumable, type AskStore, askTools, proposeAsk } from './accountAsks';
-import { builderLines, draftTools } from './agentDrafts';
+import { adjustLines, builderLines, draftTools } from './agentDrafts';
 import { DIGESTS_READ, type GeneralDigest, type GeneralStore, generalTools, heardBlock } from './generalDigest';
 import { bodyOf, type ContextStore, CONVERSATION_TOOL, conversationTools, type ConversationSummary, filesBrought, personOf, stampOf, summarizeIfLong, summaryTurn, windowOf } from './context';
 import { GUIDE_TOOL, GUIDE_TOOLS, guideResumable, type GuideStore, proposeGuide } from './guides';
@@ -101,6 +101,10 @@ export interface ChatThreadHead {
   title: string;
   /** Set in a draft's conversation with the main agent (agentDrafts.ts): the draft it writes there. */
   draftId?: string | null;
+  /** Whether that draft is still being made: once started, or discarded, nothing writes it any more. */
+  draftOpen?: boolean;
+  /** The agent the draft became, which this conversation now adjusts («Ajustar con …»); null while it is a draft, or once removed. */
+  adjusts?: string | null;
 }
 
 /** Where an agent answers, when it isn't its own chat: brought into another agent's, or into General. */
@@ -499,7 +503,7 @@ function reachLines(accounts: string[], canAsk: boolean, canGuide: boolean, memo
 
 /** What the main agent is told about changing the organisation's settings (agent-settings.md). */
 const SETTINGS_LINES = [
-  'Eres el agente principal: puedes cambiar la configuración de la organización en Ghostaff, lo mismo que una persona propietaria cambia en la app (qué agentes hay, qué cuentas conectadas usa cada uno, quién puede ver o hablar con cada agente, el orden de las cuentas de IA, las invitaciones, las tareas programadas de cada agente, cuánto decide solo cada uno). Mira antes la configuración con settings_read.',
+  'Eres el agente principal: puedes cambiar la configuración de la organización en Ghostaff, lo mismo que una persona propietaria cambia en la app (qué agentes hay, cómo es cada uno y sus instrucciones, que lees con settings_read_agent y cambias con settings_update_agent, qué cuentas conectadas usa cada uno, quién puede ver o hablar con cada agente, el orden de las cuentas de IA, las invitaciones, las tareas programadas de cada agente, cuánto decide solo cada uno). Mira antes la configuración con settings_read.',
   'Cada cambio queda como propuesta hasta que alguien propietario la aprueba (una tarea programada «solo para mí» la aprueba quien la pide). Propón un cambio solo cuando te lo pidan o cuando lo expliques y lo justifiques en la conversación.',
   'Puedes proponer quitar un agente del equipo (settings_remove_agent); a ti no te puede quitar nadie.',
   'Si te piden crear un agente nuevo, di que lo preparáis juntos en «Nuevo agente» (en Equipo, «Añadir agente»): allí lo describe con sus palabras y tú vas rellenando su ficha. Usa settings_create_agent solo si insisten en crearlo aquí.',
@@ -659,6 +663,8 @@ export function systemPrompt(
     ways?: boolean;
     /** The main agent creating an agent with an owner, in the draft's conversation (agentDrafts.ts). */
     building?: boolean;
+    /** The main agent adjusting an agent that works, in the conversation it was made in (agentDrafts.ts). */
+    adjusting?: { id: string; name: string } | null;
   } = {},
 ): string {
   const job = agentJob(agent);
@@ -692,6 +698,7 @@ export function systemPrompt(
     ...(opts.settings ? SETTINGS_LINES : []),
     ...(opts.ownInitiative ? OWN_INITIATIVE_LINES : []),
     ...(opts.building ? builderLines() : []),
+    ...(opts.adjusting ? adjustLines(opts.adjusting) : []),
     ...(opts.routines ? ROUTINE_LINES : []),
     opts.quick ? QUICK_LINE : '',
     opts.ways ? WAYS_LINE : '',
@@ -1607,8 +1614,10 @@ async function orgReach(deps: ChatDeps, orgId: string) {
     const pending: { bring: Bring | null } = { bring: null };
     // The main agent leads from the chat a person asked in: what each agent did, its own deep work, another agent brought in.
     // In a draft's conversation the main agent creates an agent with an owner (agentDrafts.ts), and does only that.
-    const building = settings && !!thread?.draftId && !!userId;
-    const leads = settings && !building && !!thread && !!deps.jobs && !!userId;
+    const building = settings && !!thread?.draftId && !!thread.draftOpen && !!userId;
+    // Once it works, the same conversation adjusts it: every change a settings proposal, as in the main agent's own chat.
+    const adjusting = settings && thread?.adjusts ? (agents.find((a) => a.id === thread.adjusts) ?? null) : null;
+    const leads = settings && !thread?.draftId && !!thread && !!deps.jobs && !!userId;
     if (asked && deps.asPerson && accessToken) {
       // Every agent may propose its own routines; the main agent every setting.
       const client = deps.asPerson(accessToken);
@@ -1731,6 +1740,7 @@ async function orgReach(deps: ChatDeps, orgId: string) {
       quick: interviewing,
       ways: proposing,
       building,
+      adjusting,
       heard,
       companyMemory,
       ownMemory,

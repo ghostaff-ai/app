@@ -2,7 +2,7 @@
 
 **Priority:** high — Jaime (2026-11-24): «un agente de finanzas no me dice nada»; today an agent is a costume (ghost, name, department) and every organisation's real work is its own
 **Gate:** none
-**Next:** slice 4: the agent's card «Cómo trabaja» (instructions, schedule, what it does alone and what it asks, feedback), the instructions screen, «Conectores», settings_update_agent and settings_update_self as approval proposals, and «Ajustar con …» reopening the creation thread. Slice 2 («Nuevo agente») landed in #207 (9fd6ce7) and slice 3 («Probar») in #225 (3515eb2), 2026-12-09; a founder can try both on the beta
+**Next:** a founder tries slice 4 on the beta («Instrucciones» and «Ajustar con …» on an agent's sheet, built 2026-12-29); then what is left of «Open», and this plan is done. Slice 2 («Nuevo agente») landed in #207 (9fd6ce7) and slice 3 («Probar») in #225 (3515eb2), 2026-12-09
 
 ## Goal
 
@@ -113,6 +113,14 @@ Afterwards the same card is one tap away (the ghost on top of its chat), with al
 
 ### The card and «Ajustar» (slice 4)
 
+**Built 2026-12-29, differing from the design below in:**
+
+- The agent's sheet (`agente/[id]/ajustes.tsx`, [agent-sheet.md](agent-sheet.md)) came after this design and already shows when it works, what it decides alone and what it uses. It gains only «Instrucciones» and «Ajustar con …»; its «Cómo trabaja» row already means where it runs.
+- «Herramientas» keeps its name: it now covers more than connected accounts.
+- One tool, not two: `settings_update_agent` without `agent_id` is the agent itself, the only one an agent that isn't the main one may name. `settings_read_agent` gives the text and its version, and an approval is refused if the text changed since.
+- Approving new instructions writes the row and leaves them owed to the record (`task_unwritten`); the sync commits the file on its next tick, whichever tool or screen changed them.
+- The main agent's instructions can be changed too, in its own chat; its name and job can't. A job of the old engine (`ordago_job`) is changed where it runs.
+
 - `agente/[id].tsx` gets «Cómo trabaja»: the description, «Instrucciones» (a screen with the full text, read-only in this plan), the agent's routines (from [agent-routines.md](../ongoing/agent-routines.md), which already adds a «Rutinas» row), and «Ajustar con <main agent>». «Herramientas» is renamed «Conectores», the word the conversation uses.
 - **«Ajustar con …»** opens the agent's creation thread. An agent made before this plan has none; the first tap creates one (a draft with `status = 'started'` pointing at the agent, its fields copied from the row).
 - In a started draft's thread the main agent no longer writes the draft: it proposes changes to the live agent with a new settings tool, `settings_update_agent` (`name`, `ghost`, `department`, `description`, `task`), an «Aprobar» card that shows before and after. Routines and accounts go through their existing tools.
@@ -131,7 +139,7 @@ Each its own pull request, landed with `pnpm pr:land`, with its Maestro flow (`.
 1. **The main agent as a role**: `is_main`, `hire_main_agent`, `isMainAgent`, `delete_agent` refusal, the job text, `MAIN_AGENT_NAME`. pgTAP: one main per organisation, the main can't be removed, a new space has one.
 2. **Drafts and «Nuevo agente»**: table, functions, classification, the engine tool and builder lines, the screen, Equipo's «Añadir agente» and the open-draft row; `anadir-agente.tsx`, `contratar.tsx` removed. `create-company.yaml` adds an agent through the new screen (with the engine faked as the existing flows do).
 3. **The trial.**
-4. **The card and «Ajustar»**: «Cómo trabaja», the instructions screen, «Conectores», `settings_update_agent`, `settings_update_self`.
+4. **The card and «Ajustar»** (built 2026-12-29): the instructions screen, «Ajustar con …», `settings_read_agent`, `settings_update_agent`.
 
 Slice 2 depends on routines' functions ([agent-routines.md](../ongoing/agent-routines.md)) for the draft's timetables; if they haven't landed, the draft's `routines` waits and is applied when they do.
 
