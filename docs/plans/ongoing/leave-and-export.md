@@ -153,7 +153,7 @@ Only existing pieces: `ListSection`, `ListRow` with the red tone, `Field`, `Butt
 
 - **The deletion of what the test organisation didn't have:** a connected account revoked at its provider, an agent's Google Cloud account and its user in the record store. Those have only been tried with stand-ins (the record store's users, for real on a local copy). Listing the Google Cloud accounts works on beta; deleting one was not tried there.
 - **The record's repo gone from beta's store**, seen from outside: the store is only reachable by the engine, which goes on to the next step only when the store has confirmed it.
-- **The screens on an iPhone or an Android phone:** walked in the web app on beta, at a phone's width, not in the installed app. Signing in again with Google or Apple before deleting an account was read in code only.
+- **The screens on an iPhone or an Android phone:** walked in the web app on beta, at a phone's width, and on 2026-12-29 in the iPhone simulator (iOS 26.2, a development build, the local Supabase): an owner alone in a company deleted the account with the mailed code, got the recovery screen, recovered it and the company's chat was back; closing a company was only looked at, not done. Not in the installed beta app, nor on Android. Signing in again with Google or Apple before deleting an account was read in code only.
 - Whether hosted Supabase writes `auth.audit_log_entries`, and whether we may delete from it.
 - **What a real session says after Google or Apple:** `delete_my_account` takes `otp` and `oauth`. The mailed code was tried against a real Auth; `oauth` was read in its source.
 - An error line of a download that breaks half way with a real link: none came out while trying.

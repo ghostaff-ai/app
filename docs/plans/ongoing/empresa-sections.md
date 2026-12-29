@@ -29,5 +29,5 @@ It replaces empresa-equipo-decision.md decisions 1, 2 and 5, and hold-space-tab.
 - [x] A part opens into what is inside (decision 5)
 - [x] The ring stays put; a period button instead of the caption (decision 6)
 - [x] Each AI account in IA shows its week as a bar (a subscription) or its month's cost (a key) (decision 7)
-- [ ] Seen on an iPhone and an Android phone in the beta app
+- [ ] Seen on an iPhone and an Android phone in the beta app (in the iPhone simulator on 2026-12-29, iOS 26.2: the bar on Equipo, Plan and Empresa, and Empresa's first section, all as designed)
 - [ ] Remove `modules/tab-hold` and its keep rule, with the next native change

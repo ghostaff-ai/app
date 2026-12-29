@@ -1,8 +1,8 @@
 # Talking to the team: the chat
 
 **Priority:** high — «hablar con un departamento» is one of the four things the first version promises
-**Gate:** blocked:a founder checks on an iPhone whether the dots under a long thread's header move with the scroll (step 5, task 3) (recheck 2026-12-16)
-**Next:** then the fix step 5 names, and retire. Step 4 landed with decision-model.md PR 2 (`DecisionInChat`), and «Copiar» with chat-like-whatsapp's long-press menu (#100)
+**Gate:** blocked:a founder says whether a line cut in two under the chat's header is fine or should fade out (step 5, task 3; seen 2026-12-29)
+**Next:** then the fade, if they want it, and retire. Step 4 landed with decision-model.md PR 2 (`DecisionInChat`), and «Copiar» with chat-like-whatsapp's long-press menu (#100)
 
 Álvaro asked (2026-11-17) for a really good, curated chat: several people of one organisation talking to its agents, the owner deciding who can read or talk to each agent, and agents that are added by department and start working the moment they arrive, as a conversation rather than a form. I researched the libraries and guidelines and drew ten decisions; he took all my picks («go», 2026-11-17). The page he reviewed, with the options drawn and the sources: [Ghostaff chat choices](https://claude.ai/artifact/DCyY8cKXptDmf3xgBJp5an).
 
@@ -80,8 +80,8 @@ Progress (2026-11-22):
 
 - [x] Tasks 1–2: `components/chat/Markdown.tsx` (marked's lexer, our renderer, @mentions bolded), agent text in ink in `Message.tsx`; only `http(s):` and `mailto:` links open, any other link is plain text. Tests in `__tests__/Markdown.test.tsx`. Jest maps `marked` to its CommonJS build (`jest.config.js`): under Jest's babel its named-group regexes were rewritten and emphasis broke; Metro doesn't do that.
 - [x] Checked on the web against local Supabase, light and dark, with a seeded thread like Jaime's screenshot (lists, bold, italics, heading, quote, code, a blocked `javascript:` link, a table as raw text).
-- [ ] Task 3, the dots: not reproduced (no iOS run). Most likely iOS 26's top scroll-edge effect on the list blurring the tops of glyphs under the header. To try on a phone: do the dots move with the scroll (edge effect) or stay put (list clipping)? Fix to try then: `scrollEdgeEffects: { top: 'hidden' }` in the thread's `Stack.Screen` options, else `contentInsetAdjustmentBehavior="never"` on the list.
-- Not checked on a phone yet.
+- [ ] Task 3, the dots: the cause seen on 2026-12-29 (iPhone 17 Pro simulator, iOS 26.2, `develop`'s code, a chat of 700 messages, light and dark). The list ends in a hard line at the header's lower edge, with no blur: a line of text scrolled almost out shows only the feet of its letters, which look like dots, and they move with the scroll. So it isn't iOS 26's scroll-edge effect, and `scrollEdgeEffects: { top: 'hidden' }` would change nothing. The exact four dots of Jaime's screenshot didn't come up again. Left: a founder says whether the cut is fine or should fade.
+- Not checked on a real phone.
 - [ ] Copying a whole agent reply on the phone: each paragraph is its own `Text`, so a long press copies one paragraph, not the message (the web is fine). Needs a «Copiar» action on the agent's message; Jaime to decide.
 
 Watch for: a reply that streams in (markdown half-written), a very long reply (parse cost per update), dark mode contrast of links and code, text selection still working (`selectable`), and links from an agent opening outside the app.
