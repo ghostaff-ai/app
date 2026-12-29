@@ -3,7 +3,7 @@
 // or account. The app writes the code into the message (WhatsApp) or copies it (Instagram's DM links take
 // no text); the engine reads it back with `linkCodeIn`, so both sides keep one wording, here.
 
-import type { SupabaseClient } from '@supabase/supabase-js';
+import { type Db, rowsAs } from '../db';
 
 export type Channel = 'whatsapp' | 'instagram';
 
@@ -17,18 +17,17 @@ export interface ChannelLink {
 }
 
 /** The person's own links: at most one per channel. */
-export async function listMyChannelLinks(client: SupabaseClient): Promise<ChannelLink[]> {
+export async function listMyChannelLinks(client: Db): Promise<ChannelLink[]> {
   const { data, error } = await client
     .from('channel_links')
     .select('channel, external_id, space_id, linked_at')
-    .order('channel')
-    .returns<{ channel: Channel; external_id: string; space_id: string | null; linked_at: string }[]>();
+    .order('channel');
   if (error) throw error;
-  return (data ?? []).map((r) => ({ channel: r.channel, externalId: r.external_id, spaceId: r.space_id, linkedAt: r.linked_at }));
+  return rowsAs<{ channel: Channel; external_id: string; space_id: string | null; linked_at: string }>()(data).map((r) => ({ channel: r.channel, externalId: r.external_id, spaceId: r.space_id, linkedAt: r.linked_at }));
 }
 
 /** A one-time code for the caller, valid 15 minutes; it replaces their previous one for that channel. */
-export async function startChannelLink(client: SupabaseClient, channel: Channel): Promise<string> {
+export async function startChannelLink(client: Db, channel: Channel): Promise<string> {
   const { data, error } = await client.rpc('start_channel_link', { channel });
   if (error) throw error;
   if (typeof data !== 'string') throw new Error('start_channel_link returned no code');
@@ -36,7 +35,7 @@ export async function startChannelLink(client: SupabaseClient, channel: Channel)
 }
 
 /** Disconnects the caller's WhatsApp or Instagram. */
-export async function removeChannelLink(client: SupabaseClient, channel: Channel): Promise<void> {
+export async function removeChannelLink(client: Db, channel: Channel): Promise<void> {
   const { error } = await client.rpc('remove_channel_link', { channel });
   if (error) throw error;
 }

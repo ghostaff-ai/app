@@ -4,7 +4,7 @@
 // The database keeps only its sha-256 and checks the owner (create_answer_key, revoke_answer_key,
 // list_answer_keys); the plain key is shown once, when it is made.
 
-import type { SupabaseClient } from '@supabase/supabase-js';
+import { type Db } from '../db';
 
 /** What a key may do: read an organisation's decisions, or one tray of one of its agents; fire one aviso of an agent; or put an agent to work on what it sends. */
 export type AnswerKeyScope = { kind: 'decisions' } | { kind: 'tray'; agentId: string; tray: string } | { kind: 'aviso'; agentId: string; aviso: string } | { kind: 'wake'; agentId: string };
@@ -37,7 +37,7 @@ export function scopeFromText(t: string): AnswerKeyScope | null {
 }
 
 /** The organisation's keys, revoked ones last. Owners only. */
-export async function listAnswerKeys(client: SupabaseClient, orgId: string): Promise<AnswerKey[]> {
+export async function listAnswerKeys(client: Db, orgId: string): Promise<AnswerKey[]> {
   const { data, error } = await client.rpc('list_answer_keys', { target_org: orgId });
   if (error) throw error;
   return (
@@ -62,14 +62,14 @@ export async function listAnswerKeys(client: SupabaseClient, orgId: string): Pro
 }
 
 /** Makes a key and returns it in plain text: the only time anyone sees it. Owners only. */
-export async function createAnswerKey(client: SupabaseClient, orgId: string, name: string, scope: AnswerKeyScope[]): Promise<string> {
+export async function createAnswerKey(client: Db, orgId: string, name: string, scope: AnswerKeyScope[]): Promise<string> {
   const { data, error } = await client.rpc('create_answer_key', { target_org: orgId, key_name: name, key_scope: scope.map(scopeText) });
   if (error) throw error;
   return data as string;
 }
 
 /** The key stops working at once. Owners only. */
-export async function revokeAnswerKey(client: SupabaseClient, keyId: string): Promise<void> {
+export async function revokeAnswerKey(client: Db, keyId: string): Promise<void> {
   const { error } = await client.rpc('revoke_answer_key', { key_id: keyId });
   if (error) throw error;
 }

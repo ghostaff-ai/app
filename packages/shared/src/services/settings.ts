@@ -9,7 +9,7 @@
 // agent may propose names its tool here, one it never may says why. A test fails
 // on a new function nobody classified, so no setting ships without that choice.
 
-import type { SupabaseClient } from '@supabase/supabase-js';
+import { type Db } from '../db';
 import { AGENT_OR_SKILL } from '../agentShape';
 import { type AgentAppearance, APPEARANCE_SLOTS, appearanceWords, type GhostPart, partsOfSlot, wornOf } from '../appearance';
 import { AI_PICKS, type AiPick, aiPickFrom } from '../aiUsage';
@@ -88,7 +88,7 @@ import {
 /** Who a settings tool acts as and for. */
 export interface SettingsContext {
   /** A client signed in as the person: the one who asked (reads) or the owner who approved (changes). */
-  client: SupabaseClient;
+  client: Db;
   orgId: string;
   /** The agent proposing. It never changes its own reach. */
   agentId: string;
