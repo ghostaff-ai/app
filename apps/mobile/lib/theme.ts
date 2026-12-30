@@ -15,8 +15,8 @@ export function useScheme(): Scheme {
 }
 
 /**
- * A part of the app drawn in one palette whatever the phone says: the decision in focus is always
- * dark (empresa-equipo-decision.md, decision 6). Set with `FocusTheme` (components/FocusTheme.tsx),
+ * A part of the app drawn in a palette of its own: a decision's in the colour of what it asks
+ * (decision-card-colours.md), a tray and the player always dark. Set with `FocusTheme` (components/FocusTheme.tsx),
  * which also sets the colour variables the Tailwind classes read.
  */
 export const PaletteOverride = createContext<Palette | null>(null);

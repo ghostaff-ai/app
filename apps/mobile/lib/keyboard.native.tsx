@@ -94,19 +94,18 @@ export function KeyboardForm({ children, footer }: { children: ReactNode; footer
 }
 
 /**
- * A page that scrolls under a footer floating over its bottom (the decision in focus and its round
- * buttons, empresa-equipo-decision.md, decision 6). The footer rides on the keyboard; the page leaves
+ * A page that scrolls under a footer floating over its bottom (the decision in focus and its
+ * buttons, a tray's piece). The footer rides on the keyboard; the page leaves
  * room for it at its end, and a field typed in scrolls into sight above it. `refreshControl` is the
- * page's pull from its top: the deck's swipe down to pass to the next card. `clear`: the footer has no
- * backdrop, so the page stays readable around its buttons (decision 6, Álvaro 2026-12-09); its pieces
- * bring their own.
+ * page's pull from its top: the deck's swipe down to pass to the next card. `shrunk`: the footer is smaller
+ * for a while (its buttons folded, to read), and the page keeps the room it left for it whole, so nothing in it moves.
  */
 export function KeyboardFloat({
   children,
   footer,
   refreshControl,
   onScroll,
-  clear,
+  shrunk,
   onRoom,
   scrollRef,
 }: {
@@ -114,7 +113,7 @@ export function KeyboardFloat({
   footer: ReactNode;
   refreshControl?: ReactElement<RefreshControlProps>;
   onScroll?: (e: NativeSyntheticEvent<NativeScrollEvent>) => void;
-  clear?: boolean;
+  shrunk?: boolean;
   /** The height the page shows in, and how much of its bottom the footer covers. */
   onRoom?: (room: Room) => void;
   /** To scroll the page from a button in it. */
@@ -149,9 +148,9 @@ export function KeyboardFloat({
       </KeyboardAwareScrollView>
       <View pointerEvents="box-none" style={{ position: 'absolute', left: 0, right: 0, bottom: 0 }}>
         <KeyboardStickyView offset={{ opened: lift }}>
-          <View pointerEvents="box-none" onLayout={(e) => setFooterHeight(e.nativeEvent.layout.height)}>
-            {clear ? null : <Fade />}
-            <View pointerEvents="box-none" style={{ paddingBottom: bottom, backgroundColor: clear ? undefined : c.surface }}>
+          <View pointerEvents="box-none" onLayout={(e) => !shrunk && setFooterHeight(e.nativeEvent.layout.height)}>
+            <Fade />
+            <View pointerEvents="box-none" style={{ paddingBottom: bottom, backgroundColor: c.surface }}>
               {footer}
             </View>
           </View>

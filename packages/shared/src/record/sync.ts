@@ -1,4 +1,5 @@
 import {
+  asksForOf,
   DECISIONS_DIR,
   DONE_LABEL,
   fromMadridMinute,
@@ -11,7 +12,7 @@ import { readDecisionBlocks } from './decisionBlocks';
 import { decisionProblems } from './decisionGuide';
 import { readDecisionMedia } from './media';
 import type { Block } from '../blocks';
-import { type Answer, UNDO_SECONDS } from '../models';
+import { type Answer, type AsksFor, UNDO_SECONDS } from '../models';
 import type { CardMedia } from '../media';
 import type { Db } from '../db';
 import type { DecisionRow } from '../services';
@@ -52,6 +53,8 @@ export interface DecisionUpsert {
   high_stakes: boolean;
   /** `pendiente`: something only a person can do, one button (agent-pings.md, slice 2). */
   to_do: boolean;
+  /** `pide`: what it asks of the person; null when it doesn't say, or says something this version doesn't know. */
+  asks_for: AsksFor | null;
   /** What the agent drew (`bloques`), as the app draws it; null when none can be drawn. */
   blocks: Block[] | null;
   /** What to watch or look at (`medios`), as the app plays it; null when none can be. */
@@ -233,6 +236,7 @@ export function planSync(args: {
       recommended_option: pick ? pick.id : null,
       high_stakes: d.importancia === 'alta',
       to_do: d.pendiente === true,
+      asks_for: asksForOf(d.pide),
       blocks: drawn(d.bloques),
       media: played(d.medios),
       detail: d.detalle ?? null,

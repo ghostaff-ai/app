@@ -3,7 +3,6 @@ import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, Linking, PanResponder, Platform, Pressable, Text, TextInput, type TextInputInstance, View } from 'react-native';
 import { CardMediaView } from '@/components/card/CardMedia';
 import { useCardMic } from '@/components/card/CardMic';
-import { Round } from '@/components/decision/FocusCard';
 import { FocusTheme } from '@/components/FocusTheme';
 import { GlowingGhost } from '@/components/ghost/GlowingGhost';
 import { Icon, X } from '@/components/icons';
@@ -17,8 +16,8 @@ import { isGhostId } from '@/lib/team';
 import { DARK, usePalette } from '@/lib/theme';
 import { useReducedMotion } from '@/lib/motion';
 
-// A tray's items one at a time (sede-and-trays.md, decision 3), drawn as the decision deck draws a card
-// (DecisionDeck, FocusCard): dark, the agent's ghost on top, the item in one scroll, the tray's own
+// A tray's items one at a time (sede-and-trays.md, decision 3), moved as the decision deck moves a card
+// (DecisionDeck): dark whatever the phone says, the agent's ghost on top, the item in one scroll, the tray's own
 // buttons floating under it, the first its yes. Swipe right gives the first action, left the second;
 // an optional note goes with the answer. An action that asks for words («Yo hubiera puesto…», `needsNote`)
 // is never sent bare: a tap, a swipe or a key opens the note box instead, saying what to do, and the same
@@ -220,10 +219,10 @@ export function TrayDeck({
       <View className="mt-2 flex-row items-center justify-center gap-4">
         {/* The yes on the right, under the thumb and where a swipe right sends it; the second on the left; the mic before the yes. */}
         {[second, ...tray.actions.slice(2)].map((a) => (
-          <Round key={a.id} button={{ key: a.id, label: a.label, accessibilityLabel: a.label, primary: false }} busy={false} disabled={busy} onPress={() => go(a)} />
+          <Round key={a.id} action={a} disabled={busy} onPress={() => go(a)} />
         ))}
         {mic}
-        <Round button={{ key: yes.id, label: yes.label, accessibilityLabel: yes.label, primary: true }} busy={false} disabled={busy} onPress={() => go(yes)} />
+        <Round action={yes} primary disabled={busy} onPress={() => go(yes)} />
       </View>
       {toast ?? (hint && !last ? <Text className="mt-1 text-center text-caption text-muted">{hint}</Text> : null)}
     </View>
@@ -256,7 +255,11 @@ export function TrayDeck({
                 ))}
               </View>
             ) : null}
-            {c.media?.length ? <CardMediaView card={{ kind: 'tray-item', id: item.id }} media={c.media} /> : null}
+            {c.media?.length ? (
+              <View className="mt-6">
+                <CardMediaView card={{ kind: 'tray-item', id: item.id }} media={c.media} />
+              </View>
+            ) : null}
             {c.text ? (
               <Text testID="tray-text" className="mt-6 text-base leading-6 text-ink" selectable>
                 {c.text}
@@ -274,6 +277,24 @@ export function TrayDeck({
         </Animated.View>
       </Animated.View>
     </FocusTheme>
+  );
+}
+
+/** A round button for the thumb: a circle for a short word, a wider pill for a few. */
+function Round({ action, primary, disabled, onPress }: { action: TrayAction; primary?: boolean; disabled: boolean; onPress: () => void }) {
+  return (
+    <Pressable
+      testID={`choice-${action.id}`}
+      accessibilityRole="button"
+      accessibilityLabel={action.label}
+      accessibilityState={{ disabled }}
+      onPress={disabled ? undefined : onPress}
+      className={`h-[72px] min-w-[72px] max-w-[150px] items-center justify-center rounded-full px-4 ${primary ? 'bg-accent' : 'border-[1.5px] border-raised bg-card'} ${disabled ? 'opacity-40' : 'active:opacity-70'}`}
+    >
+      <Text numberOfLines={2} className={`text-center text-[15px] font-semibold leading-5 ${primary ? 'text-on-accent' : 'text-ink'}`}>
+        {action.label}
+      </Text>
+    </Pressable>
   );
 }
 

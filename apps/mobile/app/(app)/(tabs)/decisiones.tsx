@@ -144,7 +144,7 @@ export default function Decisiones() {
                 <Button label="Ver lo decidido" variant="plain" onPress={() => router.push('/empresa/registro', { withAnchor: true })} />
               </View>
             )}
-            {toast}
+            {toast ? <View className="mt-3">{toast}</View> : null}
           </ScrollView>
         ) : (
           <View className="flex-1 justify-center">
@@ -154,7 +154,7 @@ export default function Decisiones() {
               body={deck.later.length ? asideLine(deck.later) : 'Cuando un agente necesite tu OK, lo verás aquí.'}
               action={aside ?? <Button label="Ver lo decidido" variant="plain" onPress={() => router.push('/empresa/registro', { withAnchor: true })} />}
             />
-            {toast}
+            {toast ? <View className="mt-3">{toast}</View> : null}
           </View>
         )}
         {/* With nothing to decide, «Nada que decidir» stays the screen's message, and Escuchar waits below it. */}

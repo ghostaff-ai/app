@@ -43,6 +43,8 @@ export type Palette = {
   chatAccentText: string;
   /** Text and icons on the chat's accent. */
   onChatAccent: string;
+  /** What a drawing points at: the last bar, the one the agent proposes. Ink, or a coloured card's own tone. */
+  mark: string;
   /** Read receipts. */
   read: string;
   /** Under every word written straight on a chat's wallpaper: nearly solid, so it reads over any photo. */
@@ -74,6 +76,7 @@ export const LIGHT: Palette = {
   chatAccent: '#4B3FC7',
   chatAccentText: '#4B3FC7',
   onChatAccent: '#FFFFFF',
+  mark: '#16151E',
   read: '#3D7BF0',
   chip: 'rgba(255,255,255,0.92)',
 };
@@ -103,6 +106,7 @@ export const DARK: Palette = {
   chatAccent: '#8F84FF',
   chatAccentText: '#9992FF',
   onChatAccent: '#16151E',
+  mark: '#ECEDF3',
   read: '#6AA8FF',
   chip: 'rgba(28,30,41,0.96)',
 };
@@ -151,6 +155,29 @@ export const WIDGET_TONES: Record<Scheme, Record<WidgetHue, WidgetTones>> = {
     ink: { accent: '#ECEDF3', text: '#ECEDF3', wash: ['#2A2C38', '#171922'], fill: ['#4A4D5E', '#262833'], shadow: '#000000' },
   },
 };
+
+/**
+ * The whole palette of a card in one of the widgets' colours (decision-card-colours.md): its wash the ground, its fill
+ * the main button, its tone for words and drawings, and everything else the scheme's own. After dark the ink fill is as
+ * dark as the ground, so there the main button stays the light one.
+ */
+export function cardPalette(scheme: Scheme, hue: WidgetHue): Palette {
+  const p = PALETTES[scheme];
+  const t = WIDGET_TONES[scheme][hue];
+  const own = scheme === 'light' ? t.fill[1] : t.fill[0];
+  const button = scheme === 'dark' && hue === 'ink' ? { accent: p.accent, onAccent: p.onAccent } : { accent: own, onAccent: '#FFFFFF' };
+  return {
+    ...p,
+    ...button,
+    surface: t.wash[0],
+    raised: scheme === 'light' ? p.raised : p.sunk,
+    muted: mutedOnWash(p),
+    waitingText: mix(p.waitingText, p.ink, 0.1),
+    chatAccent: t.accent,
+    chatAccentText: t.text,
+    mark: t.accent,
+  };
+}
 
 // Tailwind's colour names (bg-surface, text-on-accent …) read these CSS
 // variables; the root view sets them for the current scheme (app/_layout.tsx).

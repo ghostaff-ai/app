@@ -70,6 +70,13 @@ describe('planSync', () => {
     expect(planSync({ orgId: 'org', files: [{ id: 'seo-titulo', yaml: yaml() }], existing: [], commit: 'abc', now }).upserts[0]).toMatchObject({ to_do: false });
   });
 
+  it('carries what it asks for, and nothing for a value it does not know', () => {
+    const asks = (more: string) => planSync({ orgId: 'org', files: [{ id: 'seo-titulo', yaml: yaml(more) }], existing: [], commit: 'abc', now }).upserts[0]?.asks_for;
+    expect(asks('pide: dinero\n')).toBe('money');
+    expect(asks('pide: permiso\n')).toBeNull();
+    expect(asks('')).toBeNull();
+  });
+
   it('writes empty parts when the file has none', () => {
     const plan = planSync({ orgId: 'org', files: [{ id: 'seo-titulo', yaml: yaml() }], existing: [], commit: 'abc', now });
     expect(plan.upserts[0]).toMatchObject({ recommendation: null, sources: [], due_on: null });

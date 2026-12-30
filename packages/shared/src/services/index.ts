@@ -43,7 +43,7 @@ import type {
   PendingInvitation,
   Profile,
 } from '../models';
-import { ACTION_KIND, PROPOSAL_KIND } from '../models';
+import { ACTION_KIND, ASKS_FOR, PROPOSAL_KIND } from '../models';
 import { parseStepItems } from '../steps';
 import { type ChatMessage, type ChatThread, type DocumentPart, isDecisionQuotePart, type MessagePart, type OrgMember, type Reaction, waveformToDigits } from '../chat';
 import { isTeamDuty, type Routine, type RoutineWhen, type Weekday } from '../routines';
@@ -119,6 +119,7 @@ export interface DecisionRow {
   recommended_option: string | null;
   high_stakes: boolean | null;
   to_do?: boolean | null;
+  asks_for?: string | null;
   /** Absent from a select made before the column (an app that doesn't ask for it). */
   blocks?: unknown;
   media?: unknown;
@@ -167,6 +168,7 @@ export function decisionFromRow(r: DecisionRow): Decision {
     recommendedOption: r.recommended_option ?? null,
     highStakes: !!r.high_stakes,
     toDo: !!r.to_do,
+    asksFor: ASKS_FOR.find((a) => a === r.asks_for) ?? null,
     ownerSigns: !!r.owner_signs,
     blocks: drawableBlocks(r.blocks),
     media: playableMedia(r.media),
@@ -191,7 +193,7 @@ export function decisionFromRow(r: DecisionRow): Decision {
 }
 
 const DECISION_COLUMNS =
-  'id, org_id, record_id, source_path, area, kind, question, context, proposed_by, created_on, rule_proposal, recommendation, if_yes, if_no, quote, sources, due_on, options, recommended_option, high_stakes, to_do, blocks, media, detail, agent_id, agent:agents(id, name, ghost, appearance), answer, answer_option, answered_by_name, answered_at, answer_note, answer_text, answer_source, written_back_at, closed_at, origin_message, owner_signs';
+  'id, org_id, record_id, source_path, area, kind, question, context, proposed_by, created_on, rule_proposal, recommendation, if_yes, if_no, quote, sources, due_on, options, recommended_option, high_stakes, to_do, asks_for, blocks, media, detail, agent_id, agent:agents(id, name, ghost, appearance), answer, answer_option, answered_by_name, answered_at, answer_note, answer_text, answer_source, written_back_at, closed_at, origin_message, owner_signs';
 
 interface MembershipWithOrg {
   role: MembershipRole;

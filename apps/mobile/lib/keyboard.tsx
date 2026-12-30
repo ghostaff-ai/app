@@ -37,7 +37,7 @@ export function KeyboardFloat({
   footer,
   refreshControl,
   onScroll,
-  clear,
+  shrunk,
   onRoom,
   scrollRef,
 }: {
@@ -45,8 +45,8 @@ export function KeyboardFloat({
   footer: ReactNode;
   refreshControl?: ReactElement<RefreshControlProps>;
   onScroll?: (e: NativeSyntheticEvent<NativeScrollEvent>) => void;
-  /** No backdrop behind the footer: the page shows around its buttons (keyboard.native.tsx). */
-  clear?: boolean;
+  /** The footer is smaller for a while (keyboard.native.tsx). */
+  shrunk?: boolean;
   /** The height the page shows in, and how much of its bottom the footer covers. */
   onRoom?: (room: Room) => void;
   /** To scroll the page from a button in it. */
@@ -75,9 +75,9 @@ export function KeyboardFloat({
       >
         {children}
       </ScrollView>
-      <View pointerEvents="box-none" style={{ position: 'absolute', left: 0, right: 0, bottom: 0 }} onLayout={(e) => setFooterHeight(e.nativeEvent.layout.height)}>
-        {clear ? null : <Fade />}
-        <View pointerEvents="box-none" style={{ paddingBottom: Math.max(insets.bottom, 12), backgroundColor: clear ? undefined : c.surface }}>
+      <View pointerEvents="box-none" style={{ position: 'absolute', left: 0, right: 0, bottom: 0 }} onLayout={(e) => !shrunk && setFooterHeight(e.nativeEvent.layout.height)}>
+        <Fade />
+        <View pointerEvents="box-none" style={{ paddingBottom: Math.max(insets.bottom, 12), backgroundColor: c.surface }}>
           {footer}
         </View>
       </View>

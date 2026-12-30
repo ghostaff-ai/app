@@ -1,5 +1,5 @@
 import type { Decision } from '@ghostaff/shared';
-import { answeredLabel, asideLine, barOf, canSwipe, cardsAside, choicesOf, deckOf, pickLabel, swipeRight, tomorrowMorning, waitingNow, withPassed } from '@/lib/deck';
+import { answeredLabel, answersOf, asideLine, canSwipe, cardsAside, choicesOf, deckOf, pickLabel, swipeRight, tomorrowMorning, waitingNow, withPassed } from '@/lib/deck';
 import { askerOf } from '@/lib/team';
 
 const d = (id: string, more: Partial<Decision> = {}): Decision => ({
@@ -36,9 +36,7 @@ describe('a «Pendiente de ti»', () => {
     const todo = d('t', { toDo: true });
     expect(pickLabel(todo)).toBe('Hecho');
     expect(choicesOf(todo)).toEqual([{ label: 'Hecho', answer: 'ok', pick: true }]);
-    const bar = barOf(todo);
-    expect(bar.left).toBeNull();
-    expect(bar.right).toMatchObject({ key: 'ok', label: 'Hecho', primary: true });
+    expect(answersOf(todo)).toEqual([{ key: 'ok', label: 'Hecho', answer: 'ok', pick: true, primary: true }]);
     expect(swipeRight(todo)).toMatchObject({ answer: 'ok' });
     expect(answeredLabel(todo, { answer: 'ok' })).toBe('Hecho');
   });
@@ -144,41 +142,36 @@ describe('withPassed', () => {
   });
 });
 
-describe('barOf', () => {
-  const opts = (n: number) => Array.from({ length: n }, (_, i) => ({ id: `o${i}`, text: `Opción ${i}` }));
-  const keys = (b: ReturnType<typeof barOf>) => [b.left?.key ?? null, b.right.key, b.right.primary, b.sheet.map((c) => c.option ?? c.answer)];
+describe('answersOf', () => {
+  const opts = (n: number) => Array.from({ length: n }, (_, i) => ({ id: `o${i}`, text: `Opción ${i}`, if: `Pasa ${i}` }));
+  const said = (x: Decision) => answersOf(x).map((a) => [a.key, a.label, a.primary]);
 
-  it('puts «No» on the left and «Sí», the pick, on the right of a yes or no', () => {
-    const b = barOf(d('a', { recommendation: 'Subir a 4,20 €' }));
-    expect(keys(b)).toEqual(['no', 'ok', true, []]);
-    expect(b.right.label).toBe('Sí');
-    expect(b.right.accessibilityLabel).toBe('Sí: Subir a 4,20 €');
-    expect(barOf(d('a')).right.accessibilityLabel).toBe('Sí');
+  it('puts the pick of a yes or no first, in the agent’s words, each with what it does', () => {
+    const a = answersOf(d('a', { recommendation: 'Subir a 4,20 €', ifYes: 'Más margen.', ifNo: 'Seguimos igual.' }));
+    expect(a.map((x) => [x.key, x.label, x.if, x.primary])).toEqual([
+      ['ok', 'Subir a 4,20 €', 'Más margen.', true],
+      ['no', 'No', 'Seguimos igual.', false],
+    ]);
   });
 
-  it('marks no button as the pick on a high-stakes card', () => {
-    expect(keys(barOf(d('a', { recommendation: 'Subir', highStakes: true })))).toEqual(['no', 'ok', false, []]);
-    expect(keys(barOf(d('a', { options: opts(2), recommendedOption: 'o1', highStakes: true })))).toEqual(['o0', 'o1', false, []]);
-    expect(keys(barOf(d('a', { options: opts(3), recommendedOption: 'o1', highStakes: true })))).toEqual([null, 'choose', false, ['o0', 'o1', 'o2']]);
+  it('says «Sí» when the agent named no pick', () => {
+    expect(said(d('a'))).toEqual([['ok', 'Sí', true], ['no', 'No', false]]);
   });
 
-  it('keeps three buttons with three options or more: the pick, «Otra» with the rest, and write', () => {
-    const b = barOf(d('a', { options: opts(4), recommendedOption: 'o2' }));
-    expect(keys(b)).toEqual(['other', 'o2', true, ['o0', 'o1', 'o3']]);
-    expect(b.left?.label).toBe('Otra');
-    expect(b.right.label).toBe('Opción 2');
+  it('shows every option in the agent’s order, the pick marked', () => {
+    expect(said(d('a', { options: opts(3), recommendedOption: 'o1' }))).toEqual([['o0', 'Opción 0', false], ['o1', 'Opción 1', true], ['o2', 'Opción 2', false]]);
+    expect(answersOf(d('a', { options: opts(2), recommendedOption: 'o0' }))[1]).toMatchObject({ option: 'o1', answer: 'no', if: 'Pasa 1' });
   });
 
-  it('shows both of two options, the pick on the right', () => {
-    expect(keys(barOf(d('a', { options: opts(2), recommendedOption: 'o0' })))).toEqual(['o1', 'o0', true, []]);
+  it('gives no pick away on a high-stakes card', () => {
+    expect(said(d('a', { recommendation: 'Subir', highStakes: true }))).toEqual([['ok', 'Sí', false], ['no', 'No', false]]);
+    expect(said(d('a', { options: opts(2), recommendedOption: 'o1', highStakes: true })).map((x) => x[2])).toEqual([false, false]);
   });
 
   it('signs a rule, approves an action and adds a photo proposal', () => {
-    const rule = barOf(d('r', { kind: 'regla' }));
-    expect([rule.left?.label, rule.right.label, rule.right.key]).toEqual(['No', 'Firmar', 'ok']);
-    const action = barOf(d('x', { kind: 'accion', action: { id: 'x', threadId: 't' } }));
-    expect([action.left?.label, action.right.label]).toEqual(['No', 'Aprobar']);
-    const proposal = barOf(d('p', { proposal: { agentId: 'g', title: 'T', block: { kind: 'list', title: 'T', items: [] } } } as unknown as Partial<Decision>));
-    expect([proposal.left?.label, proposal.right.label]).toEqual(['Ahora no', 'Añadir']);
+    expect(said(d('r', { kind: 'regla' }))).toEqual([['ok', 'Firmar la regla', true], ['no', 'No', false]]);
+    expect(said(d('x', { kind: 'accion', recommendation: 'Aprobar', action: { id: 'x', threadId: 't' } }))).toEqual([['ok', 'Aprobar', true], ['no', 'No', false]]);
+    const proposal = d('p', { recommendation: 'Añadir', proposal: { agentId: 'g', title: 'T', block: { kind: 'list', title: 'T', items: [] } } } as unknown as Partial<Decision>);
+    expect(said(proposal)).toEqual([['ok', 'Añadir', true], ['no', 'Ahora no', false]]);
   });
 });

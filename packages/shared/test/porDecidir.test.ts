@@ -1,12 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import {
   appendHistoryRow,
+  asksForOf,
+  decisionProblems,
   fromMadridMinute,
   historyRow,
   madridMinute,
   readDecision,
   recordIdFromPath,
   writeAnswer,
+  writeDecision,
 } from '../src/record';
 import { countStreak, sortInbox } from '../src/services';
 import type { Decision } from '../src/models';
@@ -66,6 +69,23 @@ describe('readDecision', () => {
       propuesta: 'Los títulos hablan como quien busca dónde jugar.',
       origen: 'tablon/2026-11-10-nota.md',
     });
+  });
+});
+
+describe('what a decision asks for (pide)', () => {
+  it('reads and writes it', () => {
+    const d = readDecision('seo', `${FILE}pide: visto-bueno\n`);
+    expect(d.pide).toBe('visto-bueno');
+    expect(asksForOf(d.pide)).toBe('approval');
+    expect(readDecision('seo', writeDecision(d))).toEqual(d);
+  });
+
+  it('never leaves a decision unread for a value it does not know, and tells the agent', () => {
+    const d = readDecision('seo', `${FILE}pide: permiso\n`);
+    expect(asksForOf(d.pide)).toBeNull();
+    expect(asksForOf('constructor')).toBeNull();
+    expect(decisionProblems(d)).toEqual([expect.stringMatching(/`pide` es rumbo, visto-bueno, dinero, no «permiso»/)]);
+    expect(decisionProblems(readDecision('seo', FILE))).toEqual([]);
   });
 });
 

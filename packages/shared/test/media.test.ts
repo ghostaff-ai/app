@@ -58,7 +58,20 @@ describe('a decision’s two layers', () => {
   });
 
   it('the guide says the same limits it checks', () => {
-    expect(decisionGuide()).toMatch(/12 palabras.*\n?.*40 como mucho/);
+    expect(decisionGuide()).toMatch(/12 palabras.*\n?.*20 como mucho/);
+  });
+
+  it('the guide asks for something to look at, and for what is being asked', () => {
+    expect(decisionGuide()).toMatch(/Arriba se ve también una prueba/);
+    expect(decisionGuide()).toMatch(/`rumbo`.*`visto-bueno`.*`dinero`/);
+  });
+
+  it('asks the agent for a shorter context than the one still shown on the face', () => {
+    const words = (n: number) => 'a '.repeat(n).trim();
+    const problems = (n: number) => decisionProblems({ ...readDecision('x', file()), contexto: words(n) });
+    expect(problems(25)).toEqual([]);
+    expect(problems(26)).toEqual([expect.stringMatching(/`contexto` tiene 26 palabras y el máximo es 20/)]);
+    expect(faceOf({ context: words(40) }).context).toBe(words(40));
   });
 
   it('the guide asks for a «Pendiente de ti» as what to do, not as a question', () => {

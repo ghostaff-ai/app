@@ -5,7 +5,7 @@ name: An owner answers the decisions her agent left in the record, and changes o
 # .maestro/fixtures/record by the real sync (scripts/e2e/seed.sh): two
 # decisions Dirección asks, a rich one on top and a plain one. The deck shows
 # the rich one in focus (card-media.md, decision 2). The
-# owner pulls it down to the end of the queue, answers the plain one with «Sí»,
+# owner pulls it down to the end of the queue, answers the plain one with its yes,
 # then the rich one, finds both in Registro and changes the first to No. After
 # the whole suite, seed.sh verify writes the answers back into a copy of the record.
 - runScript:
@@ -31,10 +31,12 @@ name: An owner answers the decisions her agent left in the record, and changes o
       id: "asker-line"
     timeout: 20000
 - assertVisible: ".*Abrimos los domingos de diciembre.*"
-- assertVisible: "Con el sí"
-- assertVisible: "Publico el horario y pido un turno más."
+- assertVisible: "Dar el visto bueno"
 - assertVisible: "Saber más"
+# Each answer says on its button what it does.
 - assertVisible: ".*Abrir los domingos.*"
+- assertVisible: ".*Publico el horario y pido un turno más.*"
+- assertVisible: "Más tarde.*"
 # A pull down from the top passes it to the end of today's queue.
 - swipe:
     start: 50%, 30%
@@ -44,7 +46,8 @@ name: An owner answers the decisions her agent left in the record, and changes o
     visible: ".*Pagamos la factura de la harina.*"
     timeout: 20000
 - assertVisible: "Al final de la cola"
-# The plain one, answered with the round «Sí».
+- assertVisible: "Dinero"
+# The plain one, answered with its yes.
 - tapOn:
     id: "choice-ok"
 - extendedWaitUntil:

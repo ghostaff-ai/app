@@ -10,23 +10,25 @@ import { success } from '@/lib/haptics';
 import { useDecision } from '@/lib/hooks/useDecisions';
 import { useActiveOrg } from '@/lib/org/ActiveOrgContext';
 import { askerOf } from '@/lib/team';
+import { usePalette } from '@/lib/theme';
 import { useFocusTop } from './decision/useFocusTop';
 
 // One decision on its own screen (app/(app)/decision/[id].tsx: a push, a link, Registro), drawn as
-// the deck draws it (empresa-equipo-decision.md, decision 6): in focus, everything open, the round
-// buttons floating over it. Words left in the box go with the answer. Once answered it says how, and
+// the deck draws it (empresa-equipo-decision.md, decision 6): in focus, everything in one
+// scroll, its answers under it. Words left in the box go with the answer. Once answered it says how, and
 // whoever answered can take it back for 30 seconds, until its agent goes on with it.
 
 export function DecisionView({ id, onClose }: { id: string | undefined; onClose: () => void }) {
   const { decision, loading, error, answer, takeBack, streak } = useDecision(id);
   const { active } = useActiveOrg();
   const top = useFocusTop();
+  const palette = usePalette();
   const [backError, setBackError] = useState<string | null>(null);
   const undoable = useCanTakeBack(decision, active?.displayName);
 
   // With no card to draw, the way out is still there: over a chat, nothing else closes this screen.
   const bare = (body: ReactNode) => (
-    <FocusTheme>
+    <FocusTheme palette={palette}>
       <View style={{ paddingTop: top }} className="flex-row px-3">
         <FocusClose onPress={onClose} />
       </View>
@@ -52,7 +54,7 @@ export function DecisionView({ id, onClose }: { id: string | undefined; onClose:
   };
 
   const answered = decision.answer ? (
-    <View testID="answered" className="mt-6 rounded-[18px] bg-card p-4">
+    <View testID="answered" className="mt-4 rounded-[18px] bg-card p-4">
       <Text className="text-base font-semibold text-ink">{answerLabel(decision.answer, agent, decision.options)}</Text>
       {decision.answer.note ? <Text className="mt-2 text-base text-muted">Le dijiste: «{decision.answer.note}»</Text> : null}
       {decision.answer.signedText ? <Text className="mt-2 text-base text-ink">«{decision.answer.signedText}»</Text> : null}

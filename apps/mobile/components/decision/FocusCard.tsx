@@ -1,38 +1,37 @@
 import { describeError, type Decision, RULE_KIND } from '@ghostaff/shared';
-import { useFocusEffect } from 'expo-router';
-import { StatusBar } from 'expo-status-bar';
-import { type ReactElement, type ComponentRef, type ReactNode, type Ref, useCallback, useEffect, useRef, useState } from 'react';
-import { type AccessibilityActionEvent, type AccessibilityActionInfo, ActivityIndicator, Modal, type NativeScrollEvent, type NativeSyntheticEvent, Pressable, type RefreshControlProps, Text, View } from 'react-native';
+import { type ReactElement, type ComponentRef, type ReactNode, type Ref, useEffect, useRef, useState } from 'react';
+import { type AccessibilityActionEvent, type AccessibilityActionInfo, type NativeScrollEvent, type NativeSyntheticEvent, Pressable, type RefreshControlProps, Text, View } from 'react-native';
 import { AskBox } from '@/components/card/AskBox';
+import { useCardMic } from '@/components/card/CardMic';
+import { AnswerButton } from '@/components/decision/AnswerButton';
 import { CardBody } from '@/components/decision/CardBody';
+import { cardLook, useCardPalette } from '@/components/decision/look';
 import { FocusTheme } from '@/components/FocusTheme';
-import { CaretDown, Icon, X } from '@/components/icons';
+import { Clock, Icon, X } from '@/components/icons';
 import { StakesReveal } from '@/components/StakesReveal';
-import { Button, ErrorText } from '@/components/ui';
-import { type BarButton, barOf, type Choice, IN_WORDS } from '@/lib/deck';
+import { ErrorText } from '@/components/ui';
+import { answersOf, type Choice, IN_WORDS } from '@/lib/deck';
 import type { AnswerWords } from '@/lib/hooks/useDecisions';
 import { KeyboardFloat } from '@/lib/keyboard';
 import type { Room, Scroller } from '@/lib/room';
 import { useActiveOrg } from '@/lib/org/ActiveOrgContext';
-import { useCardMic } from '@/components/card/CardMic';
 import { askerOf } from '@/lib/team';
-import { DARK, usePalette } from '@/lib/theme';
 import { chatOf } from '@/lib/writeAboutCard';
 
 /** The «×» of a card in focus. */
 export function FocusClose({ onPress }: { onPress: () => void }) {
   return (
     <Pressable testID="focus-close" accessibilityRole="button" accessibilityLabel="Cerrar" onPress={onPress} hitSlop={8} className="h-11 w-11 items-center justify-center rounded-full active:opacity-60">
-      <Icon icon={X} size={22} color={DARK.muted} weight="bold" />
+      <Icon icon={X} size={24} weight="bold" />
     </Pressable>
   );
 }
 
-// A card in focus (empresa-equipo-decision.md, decisions 6 and 9; version C): dark whatever the
-// phone says, everything about it in one scroll (CardBody), and floating over it, always in reach of
-// the thumb, three round buttons: «No», write to the agent, and the pick, with «Saber más» under them. The page stays
-// visible around them, with no band behind (Álvaro, 2026-12-09); only the words among them get a backdrop of their own. The same view in the deck
-// (DecisionDeck, which adds the gestures) and on a card's own screen (DecisionView, CardView).
+// A card in focus (empresa-equipo-decision.md, decisions 6 and 9; its look, decision-card-colours.md): in the colour of
+// what it asks, by day or after dark as the phone says, with that said at the top; everything about it in one scroll
+// (CardBody); and always in reach of the thumb, its answers, one under another with what each does, and under them
+// «Más tarde», with when it comes back, and the mic. While the person reads on or writes, the answers fold to their
+// words. The same view in the deck (DecisionDeck, which adds the gestures) and on a card's own screen (DecisionView, CardView).
 
 export function FocusCard({
   card,
@@ -64,7 +63,7 @@ export function FocusCard({
   right?: ReactNode;
   /** «×»: back to Equipo from the deck, back to where it was opened from elsewhere. */
   onClose: () => void;
-  /** «Más tarde», in the deck: what a swipe left does, as a button. */
+  /** «Más tarde», in the deck: what a swipe left does, as a button. The card comes back at `tomorrowMorning`. */
   onLater?: () => void;
   /** Gives the answer, with the words in the box and a rule's text. A throw is said under the buttons. */
   onAnswer: (choice: Choice, words: AnswerWords) => Promise<void>;
@@ -73,7 +72,7 @@ export function FocusCard({
   /** It can no longer be answered here (an action that ran and failed): no answer buttons. */
   closed?: boolean;
   error?: string | null;
-  /** «Deshacer» after a move in the deck: it takes the hint's place. */
+  /** «Deshacer» after a move in the deck. */
   toast?: ReactNode;
   hint?: string | null;
   refreshControl?: ReactElement<RefreshControlProps>;
@@ -86,6 +85,8 @@ export function FocusCard({
   /** The ghost on top of the card, for the deck's fold (DecisionDeck). */
   ghostRef?: Ref<ComponentRef<typeof View>>;
 }) {
+  const look = cardLook(card);
+  const palette = useCardPalette()(card);
   const isRule = card.kind === RULE_KIND;
   const name = askerOf(card).name;
   const [note, setNote] = useState('');
@@ -95,20 +96,13 @@ export function FocusCard({
   const [busy, setBusy] = useState<string | null>(null);
   // A high-stakes choice that differs from the agent's pick, waiting to be kept or switched.
   const [held, setHeld] = useState<Choice | null>(null);
-  const [sheet, setSheet] = useState(false);
   const [writing, setWriting] = useState(false);
   const [failed, setFailed] = useState<string | null>(null);
   const [room, setRoom] = useState<Room | null>(null);
   const page = useRef<Scroller>(null);
-  // Where what is under «Saber más» starts; once the page has moved toward it, the button has done its job.
+  // Where what is under «Saber más» starts; once the page has moved toward it, the answers fold to leave it room.
   const fold = useRef(0);
   const [down, setDown] = useState(false);
-  // The box for words makes the footer taller while it is open: the first view keeps its height.
-  const writingRef = useRef(writing);
-  writingRef.current = writing;
-  const keepRoom = useCallback((r: Room) => {
-    if (!writingRef.current) setRoom(r);
-  }, []);
   const alive = useRef(true);
   useEffect(
     () => () => {
@@ -121,17 +115,8 @@ export function FocusCard({
   }, [card.ruleProposal]);
   useEffect(() => onComposing?.(writing || !!note.trim()), [writing, note, onComposing]);
 
-  // Light text on the dark, while this screen is in front: drawn, so that a player closed over it goes back to it.
-  const [front, setFront] = useState(false);
-  useFocusEffect(
-    useCallback(() => {
-      setFront(true);
-      return () => setFront(false);
-    }, []),
-  );
-
-  const bar = barOf(card);
-  const pick = bar.right.choice?.pick ? bar.right.choice : [bar.left?.choice, ...bar.sheet].find((c) => c?.pick);
+  const answers = answersOf(card);
+  const pick = answers.find((a) => a.pick);
   const keyOf = (c: Choice) => c.option ?? c.answer;
   // An agent's rule is an owner's to answer (the database refuses anyone else): the others read it.
   const { organizations } = useActiveOrg();
@@ -144,7 +129,6 @@ export function FocusCard({
   const send = async (c: Choice) => {
     setBusy(keyOf(c));
     setFailed(null);
-    setSheet(false);
     try {
       await onAnswer(c, { ...(note.trim() ? { note: note.trim() } : {}), ...(isRule && c.answer === 'ok' ? { signedText: signed.trim() } : {}) });
       if (!alive.current) return;
@@ -159,19 +143,15 @@ export function FocusCard({
   };
   // A high-stakes choice other than the pick is held, to show the pick before it goes.
   const choose = (c: Choice) => {
-    if (card.highStakes && pick && !c.pick) {
-      setSheet(false);
-      setHeld(c);
-    } else void send(c);
+    if (card.highStakes && pick && !c.pick) setHeld(c);
+    else void send(c);
   };
   const scrolled = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
     setDown(e.nativeEvent.contentOffset.y > 48);
     onScroll?.(e);
   };
-  const press = (b: BarButton) => (b.choice ? choose(b.choice) : setSheet(true));
   const off = !!busy || sending;
-  // Both answers are circles when both words are short («No», «Sí»), else both pills as wide as their half.
-  const wide = [bar.left?.label, bar.right.label].some((l) => (l ?? '').length > 3);
+  const folded = down || writing;
   const { mic, bar: micBar, live } = useCardMic({
     orgId: card.orgId,
     open: writing,
@@ -185,7 +165,9 @@ export function FocusCard({
   });
 
   const footer = (
-    <View pointerEvents="box-none" className="px-5" style={{ maxWidth: 560, width: '100%', alignSelf: 'center' }}>
+    <View className="px-5" style={{ maxWidth: 560, width: '100%', alignSelf: 'center' }}>
+      {/* Over the answers, so they stay where they are as it comes and goes. */}
+      {toast ? <View className="mb-2.5">{toast}</View> : null}
       {/* While the mic records, its bar takes the box's place; the box stays mounted, words and all. */}
       {live && !held && canWrite ? micBar : null}
       {writing && canWrite ? (
@@ -200,96 +182,85 @@ export function FocusCard({
             {...(inWords ? { onSend: () => send(IN_WORDS) } : {})}
           />
           {note.trim() && canAnswer ? (
-            <Backed>
-              <Text testID="note-hint" className="text-footnote text-muted">
-                {inWords
-                  ? 'Envíalo y esa es tu respuesta, o elige abajo y se lo lleva con ella.'
-                  : chatOf(card)
-                    ? 'Envíaselo, o responde abajo y se lo lleva con tu respuesta.'
-                    : 'Se lo lleva con tu respuesta.'}
-              </Text>
-            </Backed>
+            <Text testID="note-hint" className="mt-2 text-center text-footnote text-muted">
+              {inWords
+                ? 'Envíalo y esa es tu respuesta, o elige abajo y se lo lleva con ella.'
+                : chatOf(card)
+                  ? 'Envíaselo, o responde abajo y se lo lleva con tu respuesta.'
+                  : 'Se lo lleva con tu respuesta.'}
+            </Text>
           ) : null}
         </View>
       ) : null}
-      {held && pick ? (
-        <Backed wide>
-          <StakesReveal chosen={held} pick={pick} agent={name} busy={!!busy} onKeep={() => void send(held)} onSwitch={() => void send(pick)} />
-        </Backed>
-      ) : null}
+      {held && pick ? <StakesReveal chosen={held} pick={pick} agent={name} busy={!!busy} onKeep={() => void send(held)} onSwitch={() => void send(pick)} /> : null}
       {notMine ? (
-        <Backed>
-          <Text testID="owner-signs" className="text-footnote text-muted">
-            La firma un propietario
-          </Text>
-        </Backed>
+        <Text testID="owner-signs" className="mb-2.5 text-center text-[15px] text-muted">
+          La firma un propietario
+        </Text>
       ) : null}
       {failed ?? error ? (
-        <Backed>
+        <View className="mb-2.5">
           <ErrorText>{failed ?? error}</ErrorText>
-        </Backed>
+        </View>
       ) : null}
       {held || !canWrite || live ? null : micBar}
-      {held ? null : (
-        // The mic in the middle of the screen, and the answers either side of it the same size (Álvaro, 2026-12-13).
-        <View pointerEvents="box-none" className="mt-2 flex-row items-center gap-5">
-          <View pointerEvents="box-none" className="flex-1 items-end">
-            {canAnswer && bar.left ? <Round button={bar.left} busy={busy === bar.left.key} disabled={off} wide={wide} onPress={() => press(bar.left!)} /> : null}
-          </View>
-          {canWrite ? mic : null}
-          <View pointerEvents="box-none" className="flex-1 items-start">
-            {canAnswer ? (
-              <Round
-                button={bar.right}
-                busy={busy === bar.right.key}
-                disabled={off || (isRule && bar.right.key === 'ok' && !signed.trim())}
-                hint={inWords && !card.toDo && bar.right.primary ? `Es lo que te recomienda ${name}` : undefined}
-                wide={wide}
-                onPress={() => press(bar.right)}
-              />
-            ) : null}
-          </View>
+      {!held && canAnswer ? (
+        <View testID="answers" className="mb-[9px] gap-[9px]">
+          {card.highStakes ? (
+            <Text testID="pick-line" className="text-center text-[15px] leading-5 text-muted">
+              Elige tú primero. Luego te digo qué haría yo.
+            </Text>
+          ) : null}
+          {answers.map((a) => (
+            <AnswerButton
+              key={a.key}
+              answer={a}
+              folded={folded}
+              busy={busy === a.key}
+              disabled={off || (isRule && a.answer === 'ok' && !signed.trim())}
+              hint={inWords && !card.toDo && a.primary ? `Es lo que te recomienda ${name}` : undefined}
+              onPress={() => choose(a)}
+            />
+          ))}
         </View>
-      )}
-      {/* Under the buttons (Álvaro, 2026-12-14). Scrolled, it goes unseen but keeps its place, so nothing above it moves. */}
-      {held || writing ? null : (
-        <View pointerEvents={down ? 'none' : 'auto'} className="mt-1 items-center" style={{ opacity: down ? 0 : 1 }} accessibilityElementsHidden={down} importantForAccessibility={down ? 'no-hide-descendants' : 'auto'}>
-          <Pressable
-            testID="card-more"
-            accessibilityRole="button"
-            onPress={() => page.current?.scrollTo({ y: fold.current, animated: true })}
-            className="min-h-11 flex-row items-center gap-1.5 rounded-full px-4 active:opacity-60"
-            style={{ backgroundColor: `${DARK.surface}F0` }}
-          >
-            <Text className="text-footnote font-semibold text-muted">Saber más</Text>
-            <Icon icon={CaretDown} size={14} color={DARK.muted} weight="bold" />
-          </Pressable>
-        </View>
-      )}
-      {/* The toast brings its own backdrop, and its row needs the footer's whole width. */}
-      {toast ? toast : hint ? (
-        <Backed>
-          <Text className="text-center text-caption text-muted">{hint}</Text>
-        </Backed>
       ) : null}
+      {held ? null : (
+        <View className="flex-row items-center justify-center gap-2.5">
+          {onLater && (canAnswer || notMine) ? (
+            <Pressable
+              testID="deck-later"
+              accessibilityRole="button"
+              accessibilityLabel="Más tarde, mañana a las 8:00"
+              onPress={off ? undefined : onLater}
+              className="h-[60px] flex-1 flex-row items-center justify-center gap-3 rounded-full bg-raised active:opacity-70"
+            >
+              <Icon icon={Clock} size={24} weight="regular" />
+              <View>
+                <Text className="text-[17px] font-semibold leading-[21px] text-ink">Más tarde</Text>
+                <Text className="text-footnote text-muted">Mañana a las 8:00</Text>
+              </View>
+            </Pressable>
+          ) : null}
+          {canWrite ? mic : null}
+        </View>
+      )}
+      {hint ? <Text className="mt-2 text-center text-caption text-muted">{hint}</Text> : null}
     </View>
   );
 
   return (
-    <FocusTheme>
-      {front ? <StatusBar style="light" /> : null}
-      <View style={{ paddingTop: top }} className="flex-row items-center justify-between px-3">
+    <FocusTheme palette={palette}>
+      <View style={{ paddingTop: top }} className="flex-row items-center justify-between pl-2 pr-5">
         <FocusClose onPress={onClose} />
-        <View className="flex-row items-center gap-2 pr-2">
-          {onLater && (canAnswer || notMine) ? (
-            <Pressable testID="deck-later" accessibilityRole="button" onPress={off ? undefined : onLater} hitSlop={8} className="min-h-11 justify-center px-3 active:opacity-60">
-              <Text className="text-[15px] font-semibold text-muted">Más tarde</Text>
-            </Pressable>
-          ) : null}
+        <View className="flex-row items-center gap-2">
+          <View testID="card-look" className="h-9 flex-row items-center gap-1.5 rounded-full bg-accent pl-3 pr-3.5">
+            <Icon icon={look.icon} size={20} color={palette.onAccent} weight="bold" />
+            <Text className="text-[15px] font-semibold text-on-accent">{look.label}</Text>
+          </View>
           {right}
         </View>
       </View>
-      <KeyboardFloat clear footer={footer} refreshControl={refreshControl} onScroll={scrolled} onRoom={keepRoom} scrollRef={page}>
+      <KeyboardFloat shrunk={folded} footer={footer} refreshControl={refreshControl} onScroll={scrolled} onRoom={setRoom} scrollRef={page}>
         <View style={{ maxWidth: 560, width: '100%', alignSelf: 'center' }}>
           <CardBody
             card={card}
@@ -305,58 +276,10 @@ export function FocusCard({
             onFace={(h) => {
               fold.current = h;
             }}
+            onMore={() => page.current?.scrollTo({ y: fold.current, animated: true })}
           />
         </View>
       </KeyboardFloat>
-      <Modal visible={sheet} transparent animationType="fade" onRequestClose={() => setSheet(false)}>
-        <FocusTheme style={{ backgroundColor: 'rgba(0,0,0,0.6)', justifyContent: 'flex-end' }}>
-          <Pressable accessibilityRole="button" accessibilityLabel="Cerrar" className="flex-1" onPress={() => setSheet(false)} />
-          <View testID="other-sheet" className="gap-2.5 rounded-t-[28px] bg-card px-5 pb-10 pt-5">
-            <Text className="mb-1 text-footnote font-semibold text-muted">{bar.right.key === 'choose' ? 'Elige una opción' : 'Las otras opciones'}</Text>
-            {bar.sheet.map((c) => (
-              <Button key={keyOf(c)} testID={`choice-${keyOf(c)}`} label={c.label} variant="secondary" disabled={off} onPress={() => choose(c)} />
-            ))}
-            <Button label="Cancelar" variant="plain" onPress={() => setSheet(false)} />
-          </View>
-        </FocusTheme>
-      </Modal>
     </FocusTheme>
   );
 }
-
-/** Words among the floating buttons, readable over the page that scrolls behind them. */
-function Backed({ children, wide }: { children: ReactNode; wide?: boolean }) {
-  return (
-    <View className={`mt-2 rounded-2xl px-3 py-2 ${wide ? 'self-stretch' : 'self-center'}`} style={{ backgroundColor: `${DARK.surface}F0`, maxWidth: '100%' }}>
-      {children}
-    </View>
-  );
-}
-
-/**
- * A round answer button for the thumb: a circle for a short word, a wider pill for an option's words. `wide` fills
- * its slot instead, so two of them side by side are the same size. Also a tray's (TrayDeck).
- */
-export function Round({ button, busy, disabled, wide, hint, onPress }: { button: BarButton; busy: boolean; disabled: boolean; wide?: boolean; hint?: string; onPress: () => void }) {
-  const c = usePalette();
-  return (
-    <Pressable
-      testID={`choice-${button.key}`}
-      accessibilityRole="button"
-      accessibilityLabel={button.accessibilityLabel}
-      accessibilityHint={hint}
-      accessibilityState={{ disabled, busy }}
-      onPress={disabled ? undefined : onPress}
-      className={`h-[72px] items-center justify-center rounded-full px-4 ${wide ? 'w-full max-w-[150px]' : 'min-w-[72px] max-w-[150px]'} ${button.primary ? 'bg-accent' : 'border-[1.5px] border-raised bg-card'} ${disabled ? 'opacity-40' : 'active:opacity-70'}`}
-    >
-      {busy ? (
-        <ActivityIndicator color={button.primary ? c.onAccent : c.ink} />
-      ) : (
-        <Text numberOfLines={2} className={`text-center text-[15px] font-semibold leading-5 ${button.primary ? 'text-on-accent' : 'text-ink'}`}>
-          {button.label}
-        </Text>
-      )}
-    </Pressable>
-  );
-}
-

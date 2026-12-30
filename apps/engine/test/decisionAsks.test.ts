@@ -59,6 +59,13 @@ describe('pedir_decision', () => {
     expect(decisionToolSpec().input_schema.required).not.toContain('recomienda');
   });
 
+  it('keeps what it asks for, and refuses a word that is none of them', () => {
+    const ask = (more: object) => decisionFromInput({ pregunta: '¿Compro la harina?', contexto: 'c', tipo: 'compra', recomienda: 'Comprarla', ...more }, who);
+    expect(ask({ pide: 'dinero' }).pide).toBe('dinero');
+    expect(ask({})).not.toHaveProperty('pide');
+    expect(() => ask({ pide: 'permiso' })).toThrow(/`pide` es rumbo, visto-bueno, dinero/);
+  });
+
   it('tells the agent what came of what it asked a person to do', () => {
     const row = { id: 'd9', question: '¿Pruebas la beta?', recommendation: 'Hecho', options: [], recommended_option: null, answer_option: null, closed_at: null, to_do: true };
     const done = briefOf({ ...row, answer: 'ok', answered_by_name: 'Álvaro', answer_note: null });
@@ -79,7 +86,7 @@ describe('pedir_decision', () => {
   it('keeps the first view short and free of code, and sends what is long under it', () => {
     const base = { pregunta: '¿Subo el pan?', contexto: 'c', tipo: 'precio', recomienda: 'Subirlo' };
     const largo = Array.from({ length: 60 }, () => 'palabra').join(' ');
-    expect(() => decisionFromInput({ ...base, contexto: largo }, who)).toThrow(/`contexto` tiene 60 palabras y el máximo es 40.*`detalle`/);
+    expect(() => decisionFromInput({ ...base, contexto: largo }, who)).toThrow(/`contexto` tiene 60 palabras y el máximo es 20.*`detalle`/);
     expect(() => decisionFromInput({ ...base, con_si: 'Ejecuto `gh run list`' }, who)).toThrow(/código/);
     expect(decisionFromInput({ ...base, detalle: largo }, who).detalle).toBe(largo);
   });

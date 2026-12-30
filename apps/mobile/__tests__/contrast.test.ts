@@ -2,7 +2,7 @@ import { readdirSync, readFileSync, statSync } from 'fs';
 import { join } from 'path';
 import resolveConfig from 'tailwindcss/resolveConfig';
 import { FILE_COLOURS } from '../components/chat/fileColours';
-import { kebab, mutedOnWash, type Palette, PALETTES, type Scheme, TEXT_COLORS, WIDGET_GLOW, WIDGET_TONES } from '../lib/palette';
+import { cardPalette, kebab, mutedOnWash, type Palette, PALETTES, type Scheme, TEXT_COLORS, WIDGET_GLOW, WIDGET_TONES, type WidgetHue } from '../lib/palette';
 import { PERSON_COLOURS } from '../lib/chat';
 import tailwind from '../tailwind.config';
 import { COLOURS } from '../lib/wallpapers';
@@ -39,6 +39,19 @@ const MARKS: Array<[mark: Name, on: Name[], where: string]> = [
   ['mineMuted', ['mine'], 'ticks'],
   ['read', ['mine'], 'read ticks'],
   ['chatAccent', ['surface', 'card', 'sunk', 'theirs', 'mine'], 'the send button, the audio’s bars'],
+  ['mark', ['card', 'sunk'], 'the bar or the line a drawing points at'],
+];
+
+/** The same on a decision's card, drawn in the colour of what it asks (cardPalette): its ground is the wash. */
+const CARD_WORDS: Array<[text: Name, on: Name[], where: string]> = [
+  ['ink', ['surface', 'card', 'raised', 'sunk'], 'the question, the context, an answer'],
+  ['muted', ['surface', 'card', 'raised', 'sunk'], 'who asks, what an answer does, «Mañana a las 8:00»'],
+  ['onAccent', ['accent'], 'the pick, the card’s look at the top'],
+  ['chatAccentText', ['card'], '«Saber más»'],
+  ['waitingText', ['surface'], 'a deadline that is today'],
+  ['noText', ['surface'], 'an answer that failed'],
+  ['okText', ['card'], 'a figure going up'],
+  ['surface', ['ink'], '«Deshacer»'],
 ];
 
 /** The chip is a little see-through, over the chat's wallpaper (below, over any); the rest are opaque. */
@@ -79,6 +92,18 @@ describe.each(Object.keys(PALETTES) as Scheme[])('contrast in %s', (scheme) => {
 
     it('shows its icon on its accent', () => {
       expect(contrast(rgb(scheme === 'dark' ? p.surface : '#FFFFFF'), rgb(tones.accent))).toBeGreaterThanOrEqual(3);
+    });
+  });
+
+  describe.each(Object.keys(WIDGET_TONES[scheme]) as WidgetHue[])('a decision’s card in %s', (hue) => {
+    const card = cardPalette(scheme, hue);
+    it.each(CARD_WORDS.flatMap(([text, on, where]) => on.map((g) => [text, g, where] as const)))('reads %s on %s (%s)', (text, on) => {
+      expect(contrast(rgb(card[text]), rgb(card[on]))).toBeGreaterThanOrEqual(4.5);
+    });
+
+    it('shows what its drawings point at, and the arrow that sends', () => {
+      expect(contrast(rgb(card.mark), rgb(card.card))).toBeGreaterThanOrEqual(3);
+      expect(contrast(rgb(card.onChatAccent), rgb(card.chatAccent))).toBeGreaterThanOrEqual(3);
     });
   });
 

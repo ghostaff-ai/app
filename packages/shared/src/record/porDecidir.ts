@@ -1,5 +1,5 @@
 import { isMap, parse, parseDocument, stringify } from 'yaml';
-import { type Answer, RULE_KIND } from '../models';
+import { type Answer, type AsksFor, RULE_KIND } from '../models';
 
 // The decision files an agent leaves for a person: one YAML file per decision
 // in the record's `por-decidir/`. The format is Órdago's
@@ -36,6 +36,12 @@ export interface RecordOption {
 
 export const MAX_OPTIONS = 3;
 
+/** What `pide` may say, and what the app keeps for each (por-decidir/README.md, «`pide`»). */
+export const PIDE: Record<string, AsksFor> = { rumbo: 'course', 'visto-bueno': 'approval', dinero: 'money' };
+
+/** What a file's `pide` asks for; null when it says nothing this version knows. */
+export const asksForOf = (pide: string | undefined): AsksFor | null => (pide && Object.hasOwn(PIDE, pide) ? PIDE[pide]! : null);
+
 export interface RecordRule {
   propuesta: string;
   origen: string;
@@ -65,6 +71,11 @@ export interface RecordDecision {
   opciones?: RecordOption[];
   /** `alta`: costly to undo. The app hides the pick until the person chooses, and takes no swipe. */
   importancia?: 'alta';
+  /**
+   * What it asks of the person, one of `PIDE`: the card's colour and icon. As written: a value this version doesn't
+   * know leaves the card with the look it gets by itself, never unread.
+   */
+  pide?: string;
   /** What the agent does with the OK, in one sentence. */
   con_si?: string;
   /** What happens with the no, in one sentence. */
@@ -181,6 +192,7 @@ export function readDecision(id: string, yaml: string): RecordDecision {
     if (importancia !== 'alta') throw new Error(`${DECISIONS_DIR}/${id}.yaml: \`importancia\` is alta, or left out («${importancia}»)`);
     extras.importancia = 'alta';
   }
+  if (typeof d.pide === 'string' && d.pide.trim()) extras.pide = d.pide.trim();
   if (d.pendiente != null) {
     if (d.pendiente !== true) throw new Error(`${DECISIONS_DIR}/${id}.yaml: \`pendiente\` is true, or left out`);
     const clash = (['opciones', 'con_no', 'importancia'] as const).find((f) => extras[f] !== undefined) ?? (regla ? 'propuesta' : undefined);
@@ -244,6 +256,7 @@ export function writeDecision(d: RecordDecision): string {
   const o: Record<string, unknown> = {
     area: d.area,
     tipo: d.tipo,
+    ...(d.pide ? { pide: d.pide } : {}),
     pregunta: d.pregunta,
     contexto: d.contexto,
     ...(d.detalle ? { detalle: d.detalle } : {}),

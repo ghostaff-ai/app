@@ -1,38 +1,40 @@
-import { render, screen } from '@testing-library/react-native';
-import { StyleSheet, Text } from 'react-native';
+import { act, fireEvent, render, screen } from '@testing-library/react-native';
+import { StyleSheet, Text, type ViewProps } from 'react-native';
 import { KeyboardFloat } from '@/lib/keyboard';
 
 jest.mock('react-native-safe-area-context', () => ({ useSafeAreaInsets: () => ({ top: 0, bottom: 20, left: 0, right: 0 }) }));
 
-// The decision in focus floats its buttons over the page with no band behind them, so the page
-// reads around them (empresa-equipo-decision.md, decision 6; Álvaro, 2026-12-09).
+// The page under a floating footer: a decision's answers, a tray's buttons.
 
-/** Every background painted behind the text, up to the screen's root. */
-function backdropsOf(text: string) {
-  const colours: unknown[] = [];
-  for (let node = screen.getByText(text).parent; node; node = node.parent) {
-    const colour = StyleSheet.flatten(node.props.style)?.backgroundColor;
-    if (colour) colours.push(colour);
-  }
-  return colours;
+const page = (shrunk: boolean) => (
+  <KeyboardFloat shrunk={shrunk} footer={<Text>Botones</Text>}>
+    <Text>Página</Text>
+  </KeyboardFloat>
+);
+/** The view around the footer that measures it. */
+function footerBox() {
+  let node = screen.getByText('Botones').parent;
+  while (node && !node.props.onLayout) node = node.parent;
+  return node!;
 }
+const room = () => StyleSheet.flatten((screen.getByTestId('focus-scroll').props as { contentContainerStyle: ViewProps['style'] }).contentContainerStyle)?.paddingBottom;
+const laidOut = (height: number) => act(async () => void fireEvent(footerBox(), 'layout', { nativeEvent: { layout: { x: 0, y: 0, width: 390, height } } }));
 
 describe('KeyboardFloat', () => {
-  it('paints a backdrop behind the footer by default', async () => {
-    await render(
-      <KeyboardFloat footer={<Text>Botones</Text>}>
-        <Text>Página</Text>
-      </KeyboardFloat>,
-    );
-    expect(backdropsOf('Botones')).not.toEqual([]);
+  it('leaves the page the footer’s height at its end', async () => {
+    await render(page(false));
+    await laidOut(300);
+    expect(room()).toBe(300);
   });
 
-  it('leaves the page visible behind the footer when clear', async () => {
-    await render(
-      <KeyboardFloat clear footer={<Text>Botones</Text>}>
-        <Text>Página</Text>
-      </KeyboardFloat>,
-    );
-    expect(backdropsOf('Botones')).toEqual([]);
+  it('keeps that room while the footer is shrunk, so the page doesn’t move under the reader', async () => {
+    const { rerender } = await render(page(false));
+    await laidOut(300);
+    await rerender(page(true));
+    await laidOut(180);
+    expect(room()).toBe(300);
+    await rerender(page(false));
+    await laidOut(240);
+    expect(room()).toBe(240);
   });
 });
