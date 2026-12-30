@@ -305,7 +305,7 @@ describe('DecisionScreen', () => {
   });
 
   it('does not give the pick of a high-stakes card away in what the agent drew', async () => {
-    const blocks: Block[] = [{ kind: 'bars', title: 'Precio', bars: [{ label: 'Harinas Sol', value: 26, marked: false }, { label: 'Molino Viejo', value: 24, marked: true }] }];
+    const blocks: Block[] = [{ kind: 'bars', title: 'Precio', unit: '€', bars: [{ label: 'Harinas Sol', value: 26, marked: false }, { label: 'Molino Viejo', value: 24, marked: true }] }];
     mockCurrent = { decision: { ...base, highStakes: true, blocks }, streak: 0 };
     const { rerender } = await render(<DecisionScreen />);
     expect(screen.queryByLabelText(/la que te propone/)).toBeNull();
