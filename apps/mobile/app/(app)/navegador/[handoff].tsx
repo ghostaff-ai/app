@@ -9,13 +9,14 @@ import { Button, ErrorText, Loading, Notice } from '@/components/ui';
 import { useHandoff } from '@/lib/hooks/useHandoff';
 import { useMinutesLeft } from '@/lib/hooks/useMinutesLeft';
 import { gestureOf, type TouchSample } from '@/lib/navegador/gestures';
+import { type Keystroke, typing } from '@/lib/navegador/typing';
 import { usePalette } from '@/lib/theme';
 
 // The agent's browser tab, live, for the person it asked (browser-live-view.md, «The phone's screen»): the page fills
 // the screen under one bar with why, the time left, «Listo» and a quieter «No puedo». Touches on the page go to the
 // runner as taps, long presses and scrolls; when the page focuses a field, a hidden input raises the phone's keyboard
-// and what is typed goes straight to the runner, the input cleared after each piece. JavaScript only: it ships over
-// the air.
+// and what is typed goes straight to the runner, only what each key changed (lib/navegador/typing.ts). JavaScript
+// only: it ships over the air.
 
 /** Back where the card was: the chat, or the agent's chat when there is nothing to go back to. */
 function toChat(agentId: string) {
@@ -57,6 +58,14 @@ function LiveView({ handoff, h }: { handoff: Handoff; h: ReturnType<typeof useHa
   // The keyboard raised by its button stays up whatever the page's focus says, until the person closes it.
   const keyboardWanted = useRef(false);
   const [keyboardUp, setKeyboardUp] = useState(false);
+  // The hidden input keeps what is typed while the keyboard is up; closing it replaces the input by an empty one.
+  const [typed, setTyped] = useState(() => ({ input: 0, typing: typing() }));
+  const play = (strokes: Keystroke[]) => {
+    for (const stroke of strokes) {
+      if (stroke.kind === 'text') h.type(stroke.text);
+      else h.key(stroke.key);
+    }
+  };
   // «No puedo» asks why in one line before it ends; null while not asking.
   const [why, setWhy] = useState<string | null>(null);
   const asking = why !== null;
@@ -197,8 +206,9 @@ function LiveView({ handoff, h }: { handoff: Handoff; h: ReturnType<typeof useHa
         )}
       </View>
 
-      {/* The phone's keyboard for the page: never drawn, its text sent and cleared as it comes. */}
+      {/* The phone's keyboard for the page: never drawn, what each key changes sent as it comes. */}
       <TextInput
+        key={typed.input}
         ref={input}
         accessibilityLabel="Escribir en la página"
         style={{ position: 'absolute', left: 0, bottom: 0, width: 1, height: 1, opacity: 0 }}
@@ -209,15 +219,12 @@ function LiveView({ handoff, h }: { handoff: Handoff; h: ReturnType<typeof useHa
         secureTextEntry={password}
         autoComplete={password ? 'current-password' : 'off'}
         submitBehavior="submit"
-        onChangeText={(text) => {
-          if (!text) return;
-          h.type(text);
-          input.current?.clear();
-        }}
+        onChangeText={(text) => play(typed.typing.changed(text))}
         onKeyPress={(e) => {
           const k = e.nativeEvent.key;
-          if (k !== 'Backspace' && k !== 'Tab') return;
-          if (k === 'Tab') e.preventDefault();
+          if (k === 'Backspace') play(typed.typing.backspace());
+          if (k !== 'Tab') return;
+          e.preventDefault();
           h.key(k);
         }}
         onSubmitEditing={() => h.key('Enter')}
@@ -225,6 +232,7 @@ function LiveView({ handoff, h }: { handoff: Handoff; h: ReturnType<typeof useHa
         onBlur={() => {
           keyboardWanted.current = false;
           setKeyboardUp(false);
+          setTyped((t) => ({ input: t.input + 1, typing: typing() }));
         }}
       />
     </View>

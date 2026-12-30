@@ -5,7 +5,7 @@ import type { Gesture } from '../navegador/gestures';
 import { supabase } from '../supabase';
 
 // The phone's side of a browser hand-off (browser-live-view.md): join the row, stream the tab over its relay while
-// it is open, and end it. Frames live in this hook's state only while the screen is up; nothing typed is kept at all
+// it is open, and end it. Frames live in this hook's state only while the screen is up; nothing typed is kept here
 // (it goes straight to the relay), and nothing of either is logged.
 
 /** How often the row is read again: it ends elsewhere too (the runner, the tick), and its deadline moves. */
