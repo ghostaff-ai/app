@@ -2,7 +2,7 @@
 
 **Priority:** high — step 4 of [direccion-knows-you.md](../ideas/direccion-knows-you.md). Jaime (2026-11-30): people «no saben lo que quieren»; Dirección has to lead them towards what it still lacks
 **Gate:** none
-**Next:** land PR 4 (growth, `feat/direccion-growth`: built, see «How the level is counted»), then the beta checks. PRs 1–3 landed: #177, #180, #181
+**Next:** the beta checks, and Jaime's word on what each thing counts («How the level is counted»). PRs 1–4 landed: #177, #180, #181, #533
 
 ## What Jaime wants (2026-11-30)
 
