@@ -40,7 +40,7 @@ jest.mock('@ghostaff/shared/services', () =>
 const services = jest.requireMock('@ghostaff/shared/services');
 const { supabase, relay } = jest.requireMock('@/lib/supabase');
 const { router } = jest.requireMock('expo-router');
-const TextInputProto = (TextInput as unknown as { prototype: { focus: jest.Mock; blur: jest.Mock; clear: jest.Mock } }).prototype;
+const TextInputProto = (TextInput as unknown as { prototype: { focus: jest.Mock; blur: jest.Mock } }).prototype;
 
 const PAGE = 'navegador-pagina';
 const HIDDEN_INPUT = 'Escribir en la página';
@@ -161,8 +161,8 @@ it('focus { editable: true } raises the keyboard on a hidden input; what is type
   expect(input.props.secureTextEntry).toBe(true);
 
   await fireEvent.changeText(input, 'sécret😀');
-  expect(TextInputProto.clear).toHaveBeenCalledTimes(1);
   await fireEvent(input, 'keyPress', { nativeEvent: { key: 'Backspace' } });
+  await fireEvent.changeText(input, 'sécret');
   await fireEvent(input, 'keyPress', { nativeEvent: { key: 'Tab' }, preventDefault: jest.fn() });
   await fireEvent(input, 'keyPress', { nativeEvent: { key: 'a' } });
   await fireEvent(input, 'submitEditing');
@@ -172,7 +172,7 @@ it('focus { editable: true } raises the keyboard on a hidden input; what is type
     { kind: 'key', key: 'Tab' },
     { kind: 'key', key: 'Enter' },
   ]);
-  // Nothing typed is drawn or kept: the input holds no value of its own.
+  // Nothing typed is drawn, nor held in the screen's state.
   expect(screen.queryByText('sécret😀')).toBeNull();
   expect(input.props.value).toBeUndefined();
 
@@ -180,6 +180,18 @@ it('focus { editable: true } raises the keyboard on a hidden input; what is type
   expect(screen.getByLabelText(HIDDEN_INPUT).props.secureTextEntry).toBe(false);
   await act(async () => relay.hear('focus', { editable: false, password: false }));
   expect(TextInputProto.blur).toHaveBeenCalledTimes(1);
+});
+
+// Recruitee's salary, 2026-12: typing 90000 left «990900900090000» in the field.
+it('typing letter by letter sends each letter once, and closing the keyboard starts from an empty input', async () => {
+  await open();
+  await act(async () => relay.hear('focus', { editable: true, password: false }));
+  for (const text of ['9', '90', '900']) await fireEvent.changeText(screen.getByLabelText(HIDDEN_INPUT), text);
+  expect(relay.said('input')).toEqual(['9', '0', '0'].map((text) => ({ kind: 'text', text })));
+
+  await fireEvent(screen.getByLabelText(HIDDEN_INPUT), 'blur');
+  await fireEvent.changeText(screen.getByLabelText(HIDDEN_INPUT), '900');
+  expect(relay.said('input').slice(3)).toEqual([{ kind: 'text', text: '900' }]);
 });
 
 it('text longer than one input goes in pieces of at most MAX_TEXT_INPUT, never splitting a character', async () => {
