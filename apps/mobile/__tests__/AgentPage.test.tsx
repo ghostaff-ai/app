@@ -77,7 +77,8 @@ it('tells its last-run widget when it last worked and what waits, which only the
   await draw({ overview: o, agent: { ...agent, schedule: '30 7 * * *' } as unknown as Agent });
   expect(screen.getByTestId('widget-aside')).toHaveTextContent(/· 4 min$/);
   expect(screen.getByTestId('widget-waiting')).toHaveTextContent('2 decisiones te esperan');
-  expect(screen.getByText(/^próxima (hoy|mañana) 07:30$/)).toBeOnTheScreen();
+  // 07:30 in Madrid, said in the clock of whoever reads it: the hour depends on the machine, the half past doesn't.
+  expect(screen.getByText(/^próxima (hoy|mañana) \d\d:30$/)).toBeOnTheScreen();
 });
 
 describe('mounted out of sight beside the chat', () => {
