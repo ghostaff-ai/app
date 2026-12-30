@@ -18,6 +18,7 @@ class FakeCdp implements Cdp {
   /** A screenshot's answer when it is not just what is shown. */
   screenshot: ((quality: number) => Promise<{ data: string }>) | null = null;
   private listeners = new Map<string, Set<(params: any, sessionId?: string) => void>>();
+  private casting = new Set<string | undefined>();
 
   async send(method: string, params?: object, sessionId?: string): Promise<any> {
     this.calls.push({ method, params, sessionId });
@@ -27,6 +28,12 @@ class FakeCdp implements Cdp {
     }
     if (method === 'Runtime.evaluate') return { result: { type: 'object', value: this.focused } };
     if (method === 'Page.captureScreenshot') return this.screenshot?.((params as { quality: number }).quality) ?? { data: this.shown };
+    // As Chromium: one already going is not started again.
+    if (method === 'Page.startScreencast') {
+      if (this.casting.has(sessionId)) throw new Error('Page.startScreencast: Screencast is already active');
+      this.casting.add(sessionId);
+    }
+    if (method === 'Page.stopScreencast') this.casting.delete(sessionId);
     if (method === 'Target.getTargetInfo') return { targetInfo: { targetId: 'tab-1', type: 'page', url: 'https://example.com/done', title: 'Hecho' } };
     return {};
   }
@@ -458,6 +465,67 @@ describe('startStreamer', () => {
     expect(expression).not.toMatch(/\.value\b|innerText|textContent|innerHTML|getAttribute\(\s*['"]value/);
   });
 
+  const touches = (cdp: FakeCdp) => cdp.methods('Input.dispatchTouchEvent').map((c) => [(c.params as { type: string }).type, ...(c.params as { touchPoints: unknown[] }).touchPoints]);
+
+  it('plays a finger as it goes down, moves and lifts, then says what is focused', async () => {
+    const { cdp, link } = await started();
+    link.emit('input', { kind: 'down', x: 200, y: 500 });
+    link.emit('input', { kind: 'move', x: 200, y: 450 });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(touches(cdp)).toEqual([['touchStart', { x: 200, y: 500 }], ['touchMove', { x: 200, y: 450 }]]);
+    link.emit('input', { kind: 'up' });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(touches(cdp).slice(2)).toEqual([['touchEnd']]);
+    expect(link.sent.filter((s) => s.event === 'focus')).toHaveLength(1);
+    // Nothing is down: a late move or a second lift plays nothing.
+    link.emit('input', { kind: 'move', x: 200, y: 400 });
+    link.emit('input', { kind: 'up' });
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(touches(cdp)).toHaveLength(3);
+  });
+
+  it('lifts a finger it hears nothing of for 3 s, and one still down when another touch comes or it stops', async () => {
+    const { cdp, link, streamer } = await started();
+    link.emit('input', { kind: 'down', x: 10, y: 10 });
+    await vi.advanceTimersByTimeAsync(2_000);
+    link.emit('input', { kind: 'move', x: 10, y: 10 });
+    await vi.advanceTimersByTimeAsync(2_999);
+    expect(touches(cdp).map(([type]) => type)).toEqual(['touchStart', 'touchMove']);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(touches(cdp).map(([type]) => type).slice(2)).toEqual(['touchEnd']);
+    link.emit('input', { kind: 'down', x: 10, y: 10 });
+    link.emit('input', { kind: 'tap', x: 20, y: 20 });
+    link.emit('input', { kind: 'down', x: 30, y: 30 });
+    await vi.advanceTimersByTimeAsync(0);
+    await streamer.stop();
+    expect(touches(cdp).map(([type]) => type).slice(3)).toEqual(['touchStart', 'touchEnd', 'touchStart', 'touchEnd', 'touchStart', 'touchEnd']);
+  });
+
+  it('plays no touch while a screenshot is taken: Chromium would put it at another point', async () => {
+    const { cdp, link } = await started();
+    let taken!: (shot: { data: string }) => void;
+    cdp.screenshot = () => new Promise((resolve) => (taken = resolve));
+    cdp.frame('A', 1);
+    link.emit('input', { kind: 'tap', x: 120, y: 300 });
+    await vi.advanceTimersByTimeAsync(100);
+    expect(touches(cdp)).toEqual([]);
+    taken({ data: 'A' });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(touches(cdp).map(([type]) => type)).toEqual(['touchStart', 'touchEnd']);
+  });
+
+  it('a hello with less height sizes the tab again and brings the focused field back into sight', async () => {
+    const { cdp, link } = await started();
+    const reveals = () => cdp.methods('Runtime.evaluate').filter((c) => (c.params as { expression: string }).expression.includes('scrollIntoViewIfNeeded'));
+    link.emit('hello', { ...HELLO, height: 400 });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(cdp.methods('Emulation.setDeviceMetricsOverride').at(-1)!.params).toMatchObject({ width: 390, height: 400 });
+    expect(reveals()).toHaveLength(1);
+    link.emit('hello', HELLO);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(reveals()).toHaveLength(1);
+  });
+
   it('plays a press as touchStart, then touchEnd 600 ms later', async () => {
     const { cdp, link } = await started();
     link.emit('input', { kind: 'press', x: 50, y: 60 });
@@ -520,6 +588,8 @@ describe('startStreamer', () => {
       { kind: 'tap', x: 10, y: 844 },
       { kind: 'tap', x: -1, y: 10 },
       { kind: 'press', x: 10, y: Number.NaN },
+      { kind: 'down', x: 390, y: 10 },
+      { kind: 'move', x: 10 },
       { kind: 'wheel', x: 10, y: 900, dx: 0, dy: 10 },
       { kind: 'wheel', x: 10, y: 10, dx: 0, dy: 'down' },
       { kind: 'drag', x: 10, y: 10 },

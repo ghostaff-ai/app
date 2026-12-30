@@ -67,7 +67,7 @@ const HELLO_RETRY_MS = 2000;
 
 /**
  * The phone's end of the relay. `hello` tells the runner the phone's screen and is sent on every SUBSCRIBED (a rejoin
- * after the network drops needs a full frame at once), then every 2 s until a frame arrives on that subscription, since
+ * after the network drops needs a full frame at once) and when the screen changes, then every 2 s until a frame arrives, since
  * one sent before the runner listens, or dropped on the way, is lost. Nothing of a frame or an input is logged. `leave`
  * closes the channel.
  */
@@ -88,6 +88,7 @@ export function openHandoffRelay(
   leave: () => void;
 } {
   let screen: HelloMessage | undefined;
+  let live = false;
   let gotFrame = false;
   let retry: ReturnType<typeof setInterval> | undefined;
   const stopRetry = () => {
@@ -97,6 +98,12 @@ export function openHandoffRelay(
   const say = (event: string, payload: unknown) => void channel.current().send({ type: 'broadcast', event, payload });
   const sayHello = () => {
     if (screen) say('hello', screen);
+  };
+  /** Now, and every 2 s until a frame answers. */
+  const announce = () => {
+    gotFrame = false;
+    sayHello();
+    retry ??= setInterval(sayHello, HELLO_RETRY_MS);
   };
   const channel = keepSubscribed(
     client,
@@ -119,16 +126,19 @@ export function openHandoffRelay(
     {
       params: { config: { private: true, broadcast: { self: false } } },
       onLive: () => {
-        gotFrame = false;
-        sayHello();
-        retry ??= setInterval(sayHello, HELLO_RETRY_MS);
+        live = true;
+        announce();
       },
-      onTrouble: on.trouble,
+      onTrouble: (kind) => {
+        live = false;
+        on.trouble(kind);
+      },
     },
   );
   return {
     hello: (v) => {
       screen = v;
+      if (live) announce();
     },
     input: (i) => say('input', i satisfies InputMessage),
     seen: (seq) => say('seen', { seq } satisfies SeenMessage),

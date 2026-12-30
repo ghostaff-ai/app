@@ -91,19 +91,36 @@ it('each shown frame sends seen', async () => {
   expect(screen.getByTestId('navegador-frame').props.source).toEqual({ uri: 'data:image/jpeg;base64,JPEG2' });
 });
 
-it('a tap and a drag on the page go to the runner where they happened', async () => {
+it('a tap goes to the runner whole, a drag as it happens, kept inside the page', async () => {
   await open();
   await frame(1);
   const tap = await finger(screen.getByTestId(PAGE), { x: 100, y: 200 });
   await tap.up();
   const drag = await finger(screen.getByTestId(PAGE), { x: 120, y: 600 });
   await drag.to(0, -150);
-  await drag.to(0, -300);
+  expect(relay.said('input').slice(1)).toEqual([{ kind: 'down', x: 120, y: 600 }, { kind: 'move', x: 120, y: 450 }]);
+  await drag.to(0, -700);
   await drag.up();
   expect(relay.said('input')).toEqual([
     { kind: 'tap', x: 100, y: 200 },
-    { kind: 'wheel', x: 120, y: 600, dx: 0, dy: 300 },
+    { kind: 'down', x: 120, y: 600 },
+    { kind: 'move', x: 120, y: 450 },
+    { kind: 'move', x: 120, y: 0 },
+    { kind: 'up' },
   ]);
+});
+
+it('the keyboard takes its room from the page: the runner is told the new size once it settles, on the same channel', async () => {
+  await open();
+  await frame(1);
+  const layout = (height: number) => fireEvent(screen.getByTestId(PAGE), 'layout', { nativeEvent: { layout: { x: 0, y: 0, width: 390.4, height } } });
+  for (const height of [600, 500, 400]) await layout(height);
+  expect(relay.said('hello')).toHaveLength(1);
+  await act(async () => jest.advanceTimersByTime(150));
+  expect(relay.said('hello').slice(1)).toEqual([{ width: 390, height: 400, dpr: PixelRatio.get() }]);
+  expect(relay.opened).toEqual(['handoff:h1']);
+  // Until the runner's next frame, the one there keeps its shape.
+  expect(screen.getByTestId('navegador-frame').props.style).toEqual(expect.objectContaining({ width: 390, height: 700 }));
 });
 
 it('«Listo» ends it done, says end and leaves', async () => {

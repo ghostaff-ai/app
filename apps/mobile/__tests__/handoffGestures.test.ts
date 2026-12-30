@@ -1,29 +1,71 @@
-import { gestureOf } from '@/lib/navegador/gestures';
+import { type FingerInput, fingerTracker } from '@/lib/navegador/gestures';
 
-// What a finger on the agent's tab means to the runner (apps/runner/src/streamer.ts): a tap, a long press, or a
-// scroll. Samples are where the finger was, in the tab's CSS pixels, and when (ms).
+// What a finger on the agent's tab sends to the runner (apps/runner/src/streamer.ts): a tap whole, a drag or a hold as
+// it happens. Points are in the tab's CSS pixels.
 
-it('a short touch that barely moves is a tap where it went down', () => {
-  expect(gestureOf([{ x: 100, y: 200, t: 0 }, { x: 103, y: 202, t: 120 }])).toEqual({ kind: 'tap', x: 100, y: 200 });
+let sent: FingerInput[];
+let finger: ReturnType<typeof fingerTracker>;
+const wait = (ms: number) => jest.advanceTimersByTime(ms);
+
+beforeEach(() => {
+  jest.useFakeTimers();
+  sent = [];
+  finger = fingerTracker((input) => sent.push(input));
+});
+afterEach(() => jest.useRealTimers());
+
+it('a short touch that barely moves is a tap where it went down, sent once it lifts', () => {
+  finger.down(100, 200);
+  finger.move(103, 202);
+  wait(499);
+  expect(sent).toEqual([]);
+  finger.up();
+  wait(5_000);
+  expect(sent).toEqual([{ kind: 'tap', x: 100, y: 200 }]);
 });
 
-it('a touch held 500 ms or more without moving is a long press', () => {
-  expect(gestureOf([{ x: 100, y: 200, t: 0 }, { x: 102, y: 201, t: 300 }, { x: 101, y: 200, t: 650 }])).toEqual({ kind: 'press', x: 100, y: 200 });
-  expect(gestureOf([{ x: 10, y: 10, t: 0 }, { x: 10, y: 10, t: 499 }]).kind).toBe('tap');
-  expect(gestureOf([{ x: 10, y: 10, t: 0 }, { x: 10, y: 10, t: 500 }]).kind).toBe('press');
-});
-
-it('a drag of −300 px scrolls the page 300 px down, from where it started', () => {
-  expect(gestureOf([{ x: 100, y: 500, t: 0 }, { x: 100, y: 350, t: 100 }, { x: 100, y: 200, t: 250 }])).toEqual({ kind: 'wheel', x: 100, y: 500, dx: 0, dy: 300 });
-  expect(gestureOf([{ x: 300, y: 100, t: 0 }, { x: 180, y: 140, t: 900 }])).toEqual({ kind: 'wheel', x: 300, y: 100, dx: 120, dy: -40 });
+it('a drag goes as it happens, from where the finger went down, and ends where it lifted', () => {
+  finger.down(100, 500);
+  finger.move(100, 480);
+  expect(sent).toEqual([{ kind: 'down', x: 100, y: 500 }, { kind: 'move', x: 100, y: 480 }]);
+  // Between two sends only the newest place counts.
+  finger.move(100, 450);
+  finger.move(100, 420);
+  wait(80);
+  expect(sent.slice(2)).toEqual([{ kind: 'move', x: 100, y: 420 }]);
+  finger.move(100, 400);
+  finger.up();
+  wait(5_000);
+  expect(sent.slice(3)).toEqual([{ kind: 'move', x: 100, y: 400 }, { kind: 'up' }]);
 });
 
 it('moving 8 px or more is not a tap, even when the finger comes back', () => {
-  expect(gestureOf([{ x: 0, y: 0, t: 0 }, { x: 0, y: 8, t: 50 }]).kind).toBe('wheel');
-  expect(gestureOf([{ x: 0, y: 0, t: 0 }, { x: 20, y: 0, t: 50 }, { x: 1, y: 0, t: 100 }]).kind).toBe('wheel');
-  expect(gestureOf([{ x: 0, y: 0, t: 0 }, { x: 5, y: 5, t: 50 }]).kind).toBe('tap');
+  finger.down(0, 0);
+  finger.move(0, 8);
+  finger.move(0, 0);
+  finger.up();
+  expect(sent.map((i) => i.kind)).toEqual(['down', 'move', 'move', 'up']);
 });
 
-it('one sample (a touch let go at once) is a tap', () => {
-  expect(gestureOf([{ x: 7, y: 9, t: 0 }])).toEqual({ kind: 'tap', x: 7, y: 9 });
+it('a finger held 500 ms is down on the page until it lifts, repeated every second so the runner keeps it', () => {
+  finger.down(10, 20);
+  wait(500);
+  expect(sent).toEqual([{ kind: 'down', x: 10, y: 20 }]);
+  wait(2_000);
+  expect(sent.slice(1)).toEqual([{ kind: 'move', x: 10, y: 20 }, { kind: 'move', x: 10, y: 20 }]);
+  finger.up();
+  wait(5_000);
+  expect(sent.slice(3)).toEqual([{ kind: 'up' }]);
+});
+
+it('a touch the system takes lifts what the page has down, and taps nothing', () => {
+  finger.down(10, 20);
+  finger.cancel();
+  wait(5_000);
+  expect(sent).toEqual([]);
+  finger.down(10, 20);
+  finger.move(10, 90);
+  finger.cancel();
+  wait(5_000);
+  expect(sent.map((i) => i.kind)).toEqual(['down', 'move', 'up']);
 });

@@ -64,6 +64,84 @@ describe.skipIf(!process.env.CHROMIUM_PATH)('streaming a real tab', () => {
     }
   }, 30_000);
 
+  it('scrolls and drags under the finger, and keeps the field in sight when the keyboard takes its room', async () => {
+    const page = `<meta name="viewport" content="width=device-width"><body style="margin:0;height:4000px">
+      <div id="slider" style="position:absolute;left:20px;top:20px;width:50px;height:50px;touch-action:none"></div>
+      <input id="field" style="position:absolute;left:20px;top:600px;width:200px;height:40px">
+      <script>window.dragged = 0; slider.onpointermove = (e) => (dragged = e.clientX);</script>`;
+    const chromium = await launchChromium({ uid: process.getuid!(), gid: process.getgid!() }, () => {});
+    const cdp = await connectCdp(chromium.cdpUrl);
+    const errors: unknown[] = [];
+    try {
+      const [tab] = await cdp.pages();
+      const { sessionId } = await cdp.send<{ sessionId: string }>('Target.attachToTarget', { targetId: tab!.id, flatten: true });
+      await cdp.send('Page.navigate', { url: `data:text/html,${encodeURIComponent(page)}` }, sessionId);
+      const read = async (expression: string) => (await cdp.send<{ result: { value: number } }>('Runtime.evaluate', { expression, returnByValue: true }, sessionId)).result.value;
+      await expect.poll(() => read('window.dragged')).toBe(0);
+      const link = new LoopbackLink();
+      const streamer = await startStreamer(cdp, link, { onError: (what, e) => errors.push([what, e]) });
+      link.emit('hello', { width: 390, height: 700, dpr: 3 });
+      await link.until(() => true);
+
+      link.emit('input', { kind: 'down', x: 40, y: 40 });
+      for (const x of [80, 140, 220]) link.emit('input', { kind: 'move', x, y: 40 });
+      await expect.poll(() => read('dragged')).toBe(220);
+      link.emit('input', { kind: 'up' });
+
+      link.emit('input', { kind: 'tap', x: 100, y: 620 });
+      await expect.poll(() => read('Number(document.activeElement === field)')).toBe(1);
+      link.emit('hello', { width: 390, height: 380, dpr: 3 });
+      await expect.poll(() => read('Number(innerHeight === 380 && field.getBoundingClientRect().bottom <= 380)')).toBe(1);
+
+      const before = await read('scrollY');
+      link.emit('input', { kind: 'down', x: 300, y: 300 });
+      for (const y of [260, 200, 140]) link.emit('input', { kind: 'move', x: 300, y });
+      // The finger is still down.
+      await expect.poll(() => read('scrollY')).toBeGreaterThan(before + 60);
+      link.emit('input', { kind: 'up' });
+      await streamer.stop();
+      expect(errors).toEqual([]);
+    } finally {
+      await cdp.close();
+      await chromium.close();
+    }
+  }, 30_000);
+
+  it('a touch lands where the finger was while the page repaints and its screenshots are taken', async () => {
+    const page = `<meta name="viewport" content="width=device-width"><p id="clock"></p>
+      <script>window.at = []; onpointerdown = onpointerup = (e) => at.push(e.clientX); (function tick() { clock.textContent = Math.random(); requestAnimationFrame(tick); })();</script>`;
+    const chromium = await launchChromium({ uid: process.getuid!(), gid: process.getgid!() }, () => {});
+    const cdp = await connectCdp(chromium.cdpUrl);
+    try {
+      const [tab] = await cdp.pages();
+      const { sessionId } = await cdp.send<{ sessionId: string }>('Target.attachToTarget', { targetId: tab!.id, flatten: true });
+      await cdp.send('Page.navigate', { url: `data:text/html,${encodeURIComponent(page)}` }, sessionId);
+      const link = new LoopbackLink();
+      const streamer = await startStreamer(cdp, link);
+      link.emit('hello', { width: 390, height: 700, dpr: 3 });
+      await link.until(() => true);
+      // Each frame seen asks for the next: screenshots never stop while the finger taps.
+      let going = true;
+      const frames = (async () => {
+        while (going) await link.until(() => true);
+      })();
+      const taps = 60;
+      for (let i = 0; i < taps; i++) {
+        link.emit('input', { kind: 'tap', x: 300, y: 400 });
+        await new Promise((resolve) => setTimeout(resolve, 37));
+      }
+      const at = async () => (await cdp.send<{ result: { value: number[] } }>('Runtime.evaluate', { expression: 'window.at', returnByValue: true }, sessionId)).result.value;
+      await expect.poll(async () => (await at()).length, { timeout: 5_000 }).toBe(2 * taps);
+      expect((await at()).filter((x) => x !== 300)).toEqual([]);
+      going = false;
+      await frames;
+      await streamer.stop();
+    } finally {
+      await cdp.close();
+      await chromium.close();
+    }
+  }, 30_000);
+
   it('follows a window the page opens and closes, and sets a <select> and a date the page hears change', async () => {
     const at = (top: number) => `style="position:absolute;left:20px;top:${top}px;width:200px;height:40px"`;
     const head = '<meta name="viewport" content="width=device-width">';

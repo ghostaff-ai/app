@@ -4,7 +4,10 @@
 
 import type { MessagePart } from './chat';
 
-/** Phone → runner: the phone's screen, once per (re)join, so the runner sends a full frame at once. */
+/**
+ * Phone → runner: the room the page has on the phone's screen, on every (re)join, so the runner sends a full frame at
+ * once, and again when it changes (the keyboard opens, the phone turns).
+ */
 export interface HelloMessage {
   width: number;
   height: number;
@@ -12,12 +15,15 @@ export interface HelloMessage {
 }
 
 /**
- * Phone → runner: a touch, a scroll, typed text or a key, in the phone's frame coordinates; what the person picked
+ * Phone → runner: a touch, typed text or a key, in the phone's frame coordinates. A `tap` goes whole; a finger that
+ * drags or stays goes as it happens: `down`, `move`s and `up`. `press` and `wheel` are those of an app not updated yet,
+ * which sent them once the finger lifted. Then, what the person picked
  * (`choose`, the options' indexes) or wrote (`fill`, as the field's own value: `2026-12-30`) for the last `control`;
  * or `close`, for the window the page opened and the phone shows.
  */
 export type InputMessage =
-  | { kind: 'tap' | 'press'; x: number; y: number }
+  | { kind: 'tap' | 'down' | 'move' | 'press'; x: number; y: number }
+  | { kind: 'up' }
   | { kind: 'wheel'; x: number; y: number; dx: number; dy: number }
   | { kind: 'text'; text: string }
   | { kind: 'key'; key: 'Enter' | 'Backspace' | 'Tab' }
@@ -102,6 +108,12 @@ export function motivoWithoutTags(motivo: string): string {
   while (/<\/?(nivel|aviso)>/i.test(out)) out = out.replace(/<\/?(nivel|aviso)>/gi, '');
   return out.trim();
 }
+
+/**
+ * How often the phone repeats where a finger still down is. The runner lifts one it hears nothing of for three times
+ * as long: its `up` was lost, as a broadcast may be.
+ */
+export const FINGER_REPEAT_MS = 1_000;
 
 /** The most characters one `text` input carries. */
 export const MAX_TEXT_INPUT = 1000;

@@ -1,7 +1,7 @@
 import { type ControlMessage, type FocusMessage, type HelloMessage, MAX_TEXT_INPUT } from '@ghostaff/shared';
 import { endHandoff, type Handoff, joinHandoff, openHandoffRelay, readHandoff } from '@ghostaff/shared/services';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { Gesture } from '../navegador/gestures';
+import type { FingerInput } from '../navegador/gestures';
 import { supabase } from '../supabase';
 
 // The phone's side of a browser hand-off (browser-live-view.md): join the row, stream the tab over its relay while
@@ -10,6 +10,8 @@ import { supabase } from '../supabase';
 
 /** How often the row is read again: it ends elsewhere too (the runner, the tick), and its deadline moves. */
 const POLL_MS = 5_000;
+/** How long the page's room must stay the same before the tab is sized to it: the keyboard slides, a step per frame. */
+const RESIZE_SETTLE_MS = 150;
 
 export type HandoffState =
   | { kind: 'opening' }
@@ -24,6 +26,9 @@ export type HandoffState =
 export interface ShownFrame {
   seq: number;
   uri: string;
+  /** The page it shows, in CSS pixels: another height than the screen's while the keyboard opens or closes. */
+  width: number;
+  height: number;
   /** It shows a window the page opened, which the person may close. */
   popup: boolean;
 }
@@ -57,8 +62,8 @@ export function textPieces(text: string): string[] {
 export function useHandoff(id: string) {
   const [state, setState] = useState<HandoffState>({ kind: 'opening' });
   const [attempt, setAttempt] = useState(0);
-  // The phone's screen (the page's area, in CSS pixels), fixed by the first layout: the runner sizes the tab to it.
-  const [screen, setScreenOnce] = useState<HelloMessage | null>(null);
+  // The page's area on the phone, in CSS pixels: the runner sizes the tab to it, and again when the keyboard takes part.
+  const [screen, setScreenNow] = useState<HelloMessage | null>(null);
   const [frame, setFrame] = useState<ShownFrame | null>(null);
   // A new object per message, so the same focus twice (two fields in a row) still raises the keyboard.
   const [focus, setFocus] = useState<FocusMessage | null>(null);
@@ -115,19 +120,19 @@ export function useHandoff(id: string) {
     };
   }, [id, live]);
 
+  const measured = screen !== null;
   // The relay, once joined and the screen is known. The service says hello on every (re)subscribe by itself.
   useEffect(() => {
-    if (!live || !screen) return;
+    if (!live || !measured) return;
     const opened = openHandoffRelay(supabase, id, {
       frame: (f) => {
         setReconnecting(false);
-        setFrame((prev) => (prev && prev.seq >= f.seq ? prev : { seq: f.seq, uri: `data:image/jpeg;base64,${f.jpeg}`, popup: f.popup === true }));
+        setFrame((prev) => (prev && prev.seq >= f.seq ? prev : { seq: f.seq, uri: `data:image/jpeg;base64,${f.jpeg}`, width: f.width, height: f.height, popup: f.popup === true }));
       },
       focus: (f) => setFocus({ editable: f.editable === true, password: f.password === true }),
       control: setControl,
       trouble: () => setReconnecting(true),
     });
-    opened.hello(screen);
     let left = false;
     relay.current = {
       ...opened,
@@ -146,6 +151,10 @@ export function useHandoff(id: string) {
       setControl(null);
       setReconnecting(false);
     };
+  }, [id, live, measured]);
+
+  useEffect(() => {
+    if (live && screen) relay.current?.hello(screen);
   }, [id, live, screen]);
 
   // Each frame drawn tells the runner, which never has more than two unseen.
@@ -157,19 +166,28 @@ export function useHandoff(id: string) {
   const popup = frame?.popup === true;
   useEffect(() => setControl(null), [popup]);
 
+  const resize = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => () => clearTimeout(resize.current), []);
   const setScreen = useCallback((v: HelloMessage) => {
-    if (v.width >= 1 && v.height >= 1) setScreenOnce((prev) => prev ?? v);
+    if (v.width < 1 || v.height < 1) return;
+    clearTimeout(resize.current);
+    resize.current = setTimeout(
+      () => setScreenNow((prev) => (prev && prev.width === v.width && prev.height === v.height && prev.dpr === v.dpr ? prev : v)),
+      RESIZE_SETTLE_MS,
+    );
+    // The first is waited for by nothing: the page opens at once.
+    setScreenNow((prev) => prev ?? v);
   }, []);
 
   /** A touch on the page, kept inside it: the runner drops a point outside the tab. */
   const touch = useCallback(
-    (g: Gesture) => {
+    (g: FingerInput) => {
       const r = relay.current;
       if (!r || !screen) return;
+      if (g.kind === 'up') return r.input(g);
       const x = Math.min(Math.max(g.x, 0), screen.width - 1);
       const y = Math.min(Math.max(g.y, 0), screen.height - 1);
-      if (g.kind === 'wheel') r.input({ kind: 'wheel', x, y, dx: g.dx ?? 0, dy: g.dy ?? 0 });
-      else r.input({ kind: g.kind, x, y });
+      r.input({ kind: g.kind, x, y });
     },
     [screen],
   );

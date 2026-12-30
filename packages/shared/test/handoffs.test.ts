@@ -160,6 +160,20 @@ describe('openHandoffRelay', () => {
     expect(sent(send, 'hello')).toHaveLength(4);
   });
 
+  it('says hello again when the screen changes, every 2 s until a frame answers', () => {
+    const { send, report, hear, relay } = open();
+    // Before joining it only waits for it.
+    expect(sent(send, 'hello')).toHaveLength(0);
+    report('SUBSCRIBED');
+    hear('frame', FRAME);
+    relay.hello({ ...HELLO, height: 400 });
+    vi.advanceTimersByTime(2000);
+    expect(sent(send, 'hello').slice(1).map(([m]) => m.payload.height)).toEqual([400, 400]);
+    hear('frame', FRAME);
+    vi.advanceTimersByTime(10_000);
+    expect(sent(send, 'hello')).toHaveLength(3);
+  });
+
   it('stops re-sending hello on leave()', () => {
     const { send, report, relay, client } = open();
     report('SUBSCRIBED');
