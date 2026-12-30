@@ -49,7 +49,8 @@ const LABEL = 17;
 export function GaugesChart({ b, width, height, ink }: { b: GaugesBlock; width: number; height: number; ink: Ink }) {
   // Where three don't fit legibly, the first says it all; a tap shows the rest.
   const shown = b.gauges.slice(0, Math.max(1, Math.floor(width / 88)));
-  const details = shown.some((g) => g.detail) && height >= 110;
+  // What an empty ring is waiting for is always said, even where it leaves less room for the rings.
+  const details = shown.some((g) => g.detail && (g.value === null || height >= 110));
   const cell = width / shown.length;
   const size = Math.min(cell - 14, height - LABEL * (details ? 2 : 1) - 4, 190);
   return (

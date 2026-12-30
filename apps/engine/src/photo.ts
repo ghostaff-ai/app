@@ -13,6 +13,8 @@ import {
   type BlockMove,
   type BlockRef,
   moveBlock,
+  photoDayPath,
+  photoDaysFormat,
   photoFormat,
   type ProposalAnswer,
   readPhoto,
@@ -23,17 +25,22 @@ import {
 } from '@ghostaff/shared/record';
 import { type Db, rowAs } from '@ghostaff/shared/services';
 import { gitBlobSha } from './memory';
-import type { PhotoRow, RecordRepo } from './recordSync';
-import { type AgentTools, step, type ToolSpec, WORKING } from './tools';
+import type { PhotoDayRow, PhotoRow, RecordRepo } from './recordSync';
+import { validDay } from './finance';
+import { type AgentTools, step, ToolError, type ToolSpec, WORKING } from './tools';
 import { log } from './log';
 import { skippedLine, viewNote } from './unreadFiles';
 
 export const PHOTO_VIEW = 'photo_view';
 export const PHOTO_WRITE = 'photo_write';
+export const PHOTO_DAY_VIEW = 'photo_day_view';
+export const PHOTO_DAY_WRITE = 'photo_day_write';
 
 export interface PhotoDeps {
   /** Writes the projection the app reads (`agent_photos`), as the sync does. */
   setPhoto(photo: PhotoRow): Promise<void>;
+  /** Writes a day's panel where the app reads it (`agent_photo_days`), as the sync does. */
+  setPhotoDay(day: PhotoDayRow): Promise<void>;
   /** Writes people's widget settings beside the photo (widget-look.md), with the blob of their file; null when there is none. */
   setSettings(agentId: string, settings: WidgetSettings, sha: string | null): Promise<void>;
   /** How a member signs, for the commit («Cuentas (por Ana)»). */
@@ -63,9 +70,25 @@ const SPECS: ToolSpec[] = [
       required: ['yaml'],
     },
   },
+  {
+    name: PHOTO_DAY_VIEW,
+    description: 'Lee tu panel de un día tal y como está en el registro, o que ese día no tiene.',
+    input_schema: { type: 'object', properties: { day: { type: 'string', description: 'El día, AAAA-MM-DD.' } }, required: ['day'] },
+  },
+  {
+    name: PHOTO_DAY_WRITE,
+    description:
+      'Guarda tu panel de un día entero: el YAML completo, con `actualizado` y `bloques`, que sustituye al que hubiera de ese día. La gente pasa de un día a otro en tu ficha. ' +
+      'Si un bloque está mal escrito no se guarda nada y te digo cuál y por qué.',
+    input_schema: {
+      type: 'object',
+      properties: { day: { type: 'string', description: 'El día, AAAA-MM-DD; ninguno futuro.' }, yaml: { type: 'string', description: 'El fichero entero, en YAML.' } },
+      required: ['day', 'yaml'],
+    },
+  },
 ];
 
-const STEPS: Record<string, string> = { [PHOTO_VIEW]: 'Mirando su foto', [PHOTO_WRITE]: 'Guardando su foto' };
+const STEPS: Record<string, string> = { [PHOTO_VIEW]: 'Mirando su foto', [PHOTO_WRITE]: 'Guardando su foto', [PHOTO_DAY_VIEW]: 'Mirando su panel del día', [PHOTO_DAY_WRITE]: 'Guardando su panel del día' };
 
 /** A failure the model hears, in words it can act on. */
 class PhotoRefusal extends Error {}
@@ -103,6 +126,44 @@ async function commitPhoto(
     }
   }
   return false;
+}
+
+/**
+ * An agent's panel of one day (agent-photo.md, «Days»), checked with the sync's reader, committed and projected at
+ * once. Throws ToolError, saying why, when it can't be saved whole.
+ */
+export async function savePhotoDay(
+  deps: PhotoDeps,
+  repo: RecordRepo,
+  ctx: { orgId: string; agentId: string; agentName: string; slug: string; userId: string | null },
+  day: string,
+  yaml: string,
+): Promise<string> {
+  const now = deps.now?.() ?? new Date();
+  if (!validDay(day)) throw new ToolError('`day` tiene que ser una fecha AAAA-MM-DD.');
+  // A day ahead is allowed for: it may already be tomorrow where the person is.
+  if (Date.parse(`${day}T00:00:00Z`) > now.getTime() + 86_400_000) throw new ToolError('No lo guardo: ese día aún no ha llegado.');
+  const content = yaml.endsWith('\n') ? yaml : `${yaml}\n`;
+  let read: ReturnType<typeof readPhoto>;
+  try {
+    read = readPhoto(content);
+  } catch (e) {
+    throw new ToolError(`No lo guardo: ${e instanceof Error ? e.message : String(e)}.`);
+  }
+  if (read.skipped.length) throw new ToolError(`No lo guardo, ${read.skipped.map((s) => skippedLine(s, 'el bloque')).join('; ')}. Corrígelo y vuelve a guardarlo entero.`);
+  if (!read.blocks.length) throw new ToolError('No lo guardo: no tiene ningún bloque.');
+  const who = ctx.userId ? await deps.memberName(ctx.orgId, ctx.userId).catch(() => null) : null;
+  const path = photoDayPath(ctx.slug, day);
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const head = await repo.head();
+    const same = (await repo.file(path, head.sha)) === content;
+    if (same || (await repo.commit(head, [{ path, content }], `foto: ${path} (${who ? `${ctx.agentName} (por ${who})` : ctx.agentName})`))) {
+      await deps.setPhotoDay({ orgId: ctx.orgId, agentId: ctx.agentId, day, blocks: read.blocks, skipped: read.skipped, sha: gitBlobSha(content), updatedAt: read.updatedAt ?? now.toISOString() });
+      const n = read.blocks.length;
+      return `Guardado el panel del ${day}: ${n} bloque${n === 1 ? '' : 's'}. Ya se ve en tu ficha.`;
+    }
+  }
+  throw new ToolError('El registro ha cambiado mientras guardaba; inténtalo otra vez.');
 }
 
 /** A person's answer that can't be applied, in Spanish, for the app to show. */
@@ -216,6 +277,8 @@ export function photoLines(): string[] {
   return [
     `Tienes una foto: lo que la gente ve de ti en tu ficha de Ghostaff, bloques que eliges tú y Ghostaff dibuja. Léela con ${PHOTO_VIEW} y guárdala con ${PHOTO_WRITE}.`,
     ...photoFormat(),
+    ...photoDaysFormat(),
+    `Ese panel lo lees con ${PHOTO_DAY_VIEW} y lo guardas con ${PHOTO_DAY_WRITE}.`,
     'Si aún no tienes foto, no te la hagas por tu cuenta: cuando venga a cuento (al empezar a trabajar con alguien, o al hablar de cómo va tu trabajo), ' +
       'guárdala con `bloques: []` y, en `propuesta`, lo primero que mostrarías. Si te piden un bloque (un widget, un gráfico) en la conversación, o cambiar uno que tienes, hazlo directamente en `bloques`; si no tienes el dato, dilo.',
   ];
@@ -273,7 +336,14 @@ export function photoTools(
       const people = settings === null ? '' : `\n\nLo que el equipo ha cambiado de tus widgets, \`${settingsPath}\` (solo lo lees):\n\n${settings}`;
       return `\`${path}\`:\n\n${file}${viewNote(() => readPhoto(file), 'el bloque')}${people}`;
     }
+    if (name === PHOTO_DAY_VIEW) {
+      if (typeof input.day !== 'string' || !validDay(input.day)) throw new PhotoRefusal('`day` tiene que ser una fecha AAAA-MM-DD.');
+      const at = photoDayPath(ctx.slug, input.day);
+      const file = await repo.file(at, (await repo.head()).sha);
+      return file === null ? `No tienes panel del ${input.day}.` : `\`${at}\`:\n\n${file}${viewNote(() => readPhoto(file), 'el bloque')}`;
+    }
     if (typeof input.yaml !== 'string' || !input.yaml.trim()) throw new PhotoRefusal('Falta `yaml`, el fichero entero como texto.');
+    if (name === PHOTO_DAY_WRITE) return savePhotoDay(deps, repo, ctx, String(input.day), input.yaml);
     return write(input.yaml);
   };
 
@@ -290,7 +360,7 @@ export function photoTools(
       try {
         return { content: await run(name, input as Record<string, unknown>), isError: false };
       } catch (e) {
-        if (e instanceof PhotoRefusal) return { content: e.message, isError: true };
+        if (e instanceof PhotoRefusal || e instanceof ToolError) return { content: e.message, isError: true };
         log.error('engine.photo.tool.failed', { tool: name, error: e });
         return { content: 'No he podido guardar la foto ahora. Dilo tal cual y no digas que está guardada.', isError: true };
       }

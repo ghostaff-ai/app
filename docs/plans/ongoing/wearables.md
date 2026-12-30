@@ -85,6 +85,10 @@ In the same Supabase Postgres (Frankfurt), its own schema `health`, apart from t
   - **Detected sessions are proposals**, never stored: the agent asks what they were. Running and walking come from the steps, anything else from a high pulse; a band without a screen starts no session of its own.
   - **Effort and recovery are ours** (Claude's call), and are said to be estimates: Banister's published training impulse on a 0–21 curve, and a z-score of resting pulse and sleep against the person's last 30 nights (none before 14). Nothing comes from Whoop's data, patents or weights. No HRV: the band's needs its maker's licence.
   - **Made-up pulse** (`pulse.ts`): off the wrist, Jaime's H7 reports about 87 bpm for hours and says it is worn. Stretches of an hour or more without steps, between 80 and 95 bpm, that barely vary and don't drift count as no pulse. Known limit: someone sitting still at that level with no drift loses that hour.
+- **Panel (2026-12-30):** `health_panel` works out a day's panel in code (`packages/shared/src/health/panel.ts`) and saves it as the agent's panel of that day (agent-photo.md, «Days»). The model says the day and never copies a number.
+  - **The same shape every day:** what isn't measured is a dash with what is missing («faltan 13 noches»), never a 0, and nothing is compared with a person's usual before 14 nights.
+  - **Sleep stages** come from the band's curve (`raw.sleepLine`), drawn only when it adds up to the night's own minutes. Not yet seen with a real night.
+  - **Levels** use published adult advice (National Sleep Foundation): 7 h or more and 85 % efficiency or more are good. The design and the words are ours, not Whoop's.
 - **Pages and the app:** read `health.*` through `@ghostaff/shared/services` with the person's own session, like every screen. A page needs history mode; without it, the page says so and offers to turn it on.
 - **Export:** the person's history downloads as CSV from the card.
 

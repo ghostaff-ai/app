@@ -55,7 +55,7 @@ import type { SpaceGrowth } from '../growth';
 import { isWayKey, WAY_ANSWERS, type WayAnswer, type WayInRow, type WayKey } from '../waysIn';
 import { type Block, blockTitle, drawableBlock, drawableBlocks } from '../blocks';
 import { playableMedia } from '../media';
-import type { AgentPhoto, PhotoProposal, SkippedBlock } from '../photo';
+import { type AgentPhoto, type AgentPhotoDay, MAX_PHOTO_DAYS, type PhotoProposal, type SkippedBlock } from '../photo';
 import type { Tray, TrayAction, TrayItem, TrayItemContent } from '../trays';
 import type { Episode, EpisodeAudio, EpisodeComment, EpisodeProgress, EpisodeSection, Program } from '../programs';
 import type { Collection, CollectionItem, CollectionItemContent, CollectionStage } from '../collections';
@@ -2939,6 +2939,22 @@ export async function getAgentPhoto(client: Db, agentId: string): Promise<AgentP
   const { data, error } = await client.from('agent_photos').select(AGENT_PHOTO_COLUMNS).eq('agent_id', agentId).maybeSingle();
   if (error) throw error;
   return data ? agentPhotoFromRow(rowAs<AgentPhotoRow>()(data)) : null;
+}
+
+/** The days an agent has a panel of, newest first (agent-photo.md, «Days»). */
+export async function listAgentPhotoDays(client: Db, agentId: string): Promise<string[]> {
+  const { data, error } = await client.from('agent_photo_days').select('day').eq('agent_id', agentId).order('day', { ascending: false }).limit(MAX_PHOTO_DAYS);
+  if (error) throw error;
+  return data.map((r) => r.day);
+}
+
+/** An agent's panel of one day; null when it has none. */
+export async function getAgentPhotoDay(client: Db, agentId: string, day: string): Promise<AgentPhotoDay | null> {
+  const { data, error } = await client.from('agent_photo_days').select('agent_id, day, blocks, skipped, updated_at, error').eq('agent_id', agentId).eq('day', day).maybeSingle();
+  if (error) throw error;
+  if (!data) return null;
+  const r = rowAs<{ agent_id: string; day: string; blocks: unknown; skipped: SkippedBlock[]; updated_at: string; error: string | null }>()(data);
+  return { agentId: r.agent_id, day: r.day, blocks: drawableBlocks(r.blocks), skipped: r.skipped, updatedAt: r.updated_at, error: r.error };
 }
 
 export interface PhotoProposalRow {

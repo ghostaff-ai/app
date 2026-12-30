@@ -20,7 +20,7 @@ const blocks: Block[] = [
     title: 'Hoy',
     gauges: [
       { label: 'Sueño', value: 440, max: 480, text: '7 h 20', unit: null, detail: 'de 8 h', tone: null, color: 'sky' },
-      { label: 'Recuperación', value: null, max: 100, text: null, unit: '%', detail: null, tone: null, color: 'teal' },
+      { label: 'Recuperación', value: null, max: 100, text: null, unit: '%', detail: 'faltan 13 noches', tone: null, color: 'teal' },
       { label: 'Esfuerzo', value: 12.4, max: 21, text: null, unit: null, detail: 'ayer', tone: 'good', color: 'violet' },
     ],
   },
@@ -60,7 +60,8 @@ describe('a widget’s tile', () => {
     expect(screen.getByText('7 h 20')).toBeOnTheScreen();
     expect(screen.getByText('12,4')).toBeOnTheScreen();
     expect(screen.getByText('—')).toBeOnTheScreen();
-    expect(screen.getByLabelText('Recuperación: sin datos')).toBeOnTheScreen();
+    expect(screen.getByText('faltan 13 noches')).toBeOnTheScreen();
+    expect(screen.getByLabelText('Recuperación: sin datos, faltan 13 noches')).toBeOnTheScreen();
   });
 
   it('a row says how it moved and whether that is good to a screen reader', async () => {
