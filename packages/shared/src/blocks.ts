@@ -3,7 +3,7 @@
 // a chat message. The agent chooses which and gives the data, in Spanish (record/blocks.ts reads it);
 // the app draws each with its own components, never free HTML. Pure, no I/O.
 
-import type { BlockLook } from './widgets';
+import type { BlockLook, WidgetColor } from './widgets';
 
 /** How the agent wants a block drawn among its widgets (widget-look.md); a person's changes go on top (WidgetSettings). Decisions and messages ignore it. */
 interface WithLook {
@@ -45,6 +45,11 @@ export interface SeriesBlock extends WithLook {
   unit: string | null;
   shape: 'lines' | 'bars';
   points: PhotoPoint[];
+  /** What is usual for this measure, low to high: drawn as a band behind it. Absent when not said. */
+  normal?: [number, number];
+  /** What to say large instead of the last value, and under it instead of the last change: a whole day's pulse is its range. */
+  said?: string;
+  note?: string;
 }
 
 /** What the agent did last, in three lines: did, found, changes. */
@@ -95,13 +100,69 @@ export interface CohortsBlock extends WithLook {
   highlight: string | null;
 }
 
+/** What a value says, in the app's colours: good (green), nothing apart (the widget's colour) or worth a look (orange). */
+export type Tone = 'good' | 'normal' | 'watch';
+
+export interface Gauge {
+  label: string;
+  /** Null while there is no reading yet: an empty ring and a dash, never a 0. */
+  value: number | null;
+  max: number;
+  /** What the ring says inside, when it isn't the number itself («7 h 20»). */
+  text: string | null;
+  unit: string | null;
+  detail: string | null;
+  tone: Tone | null;
+  color: WidgetColor | null;
+}
+
+/** One to three measures of the same moment, each a ring filled up to its maximum. */
+export interface GaugesBlock extends WithLook {
+  kind: 'gauges';
+  title: string;
+  gauges: Gauge[];
+}
+
+export type ReadingMove = 'up' | 'down' | 'same';
+
+export interface Reading {
+  label: string;
+  value: string;
+  /** Where it falls among low, middle and good: three marks, one lit. */
+  level: 1 | 2 | 3 | null;
+  /** How it moved against what is usual. */
+  move: ReadingMove | null;
+  /** Whether that move is good: a resting pulse going down is. */
+  tone: Tone | null;
+}
+
+/** What a figure is made of: a row per part, with its level or how it moved. */
+export interface ReadingsBlock extends WithLook {
+  kind: 'readings';
+  title: string;
+  readings: Reading[];
+  /** What the moves are against («frente a tus 30 noches»). */
+  against: string | null;
+}
+
+/** A stretch of time split among lanes, one after another: a night's stages, a day's shifts. */
+export interface SpansBlock extends WithLook {
+  kind: 'spans';
+  title: string;
+  /** Local time it starts, HH:MM. */
+  start: string;
+  lanes: { label: string; detail: string | null }[];
+  /** In order, each from where the one before ended: its lane's place in `lanes`, and its minutes. */
+  spans: { lane: number; minutes: number }[];
+}
+
 /** Every block the app draws. A kind an older app doesn't know is left out by drawableBlocks, never a crash. */
-export type Block = GoalBlock | FigureBlock | SeriesBlock | HeadlinesBlock | ListBlock | BarsBlock | TableBlock | CohortsBlock;
+export type Block = GoalBlock | FigureBlock | SeriesBlock | HeadlinesBlock | ListBlock | BarsBlock | TableBlock | CohortsBlock | GaugesBlock | ReadingsBlock | SpansBlock;
 
 export type BlockKind = Block['kind'];
 
 /** What one block may hold. A block over them is skipped and named. */
-export const BLOCK_LIMITS = { text: 200, points: 200, items: 20, bars: 12, columns: 5, rows: 12, cohorts: 12, periods: 24 } as const;
+export const BLOCK_LIMITS = { text: 200, points: 200, items: 20, bars: 12, columns: 5, rows: 12, cohorts: 12, periods: 24, gauges: 3, readings: 8, lanes: 5, spans: 200 } as const;
 
 /** Which block a person touched: two may share a title (a figure and its series), not a title and a kind. */
 export interface BlockRef {
@@ -131,6 +192,11 @@ const SHAPES: Record<BlockKind, (b: Record<string, unknown>) => boolean> = {
   cohorts: (b) =>
     typeof b.title === 'string' && isList(b.cohorts, (c) => isMap(c) && typeof c.label === 'string' && isList(c.values, isNumber) && (c.values as unknown[]).length > 0) &&
     (b.cohorts as unknown[]).length > 0,
+  gauges: (b) => typeof b.title === 'string' && isList(b.gauges, (g) => isMap(g) && typeof g.label === 'string' && isNumber(g.max) && (g.value === null || isNumber(g.value))) && (b.gauges as unknown[]).length > 0,
+  readings: (b) => typeof b.title === 'string' && isList(b.readings, (r) => isMap(r) && typeof r.label === 'string' && typeof r.value === 'string'),
+  spans: (b) =>
+    typeof b.title === 'string' && typeof b.start === 'string' && isList(b.lanes, isMap) &&
+    isList(b.spans, (s) => isMap(s) && isNumber(s.minutes) && !!(b.lanes as unknown[])[s.lane as number]) && (b.spans as unknown[]).length > 0,
 };
 
 /** Whether a word names a block the app draws. */

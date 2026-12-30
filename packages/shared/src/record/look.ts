@@ -8,7 +8,7 @@ type Map = Record<string, unknown>;
 
 const SIZES: Record<string, WidgetSize> = { pequeno: 'small', mediano: 'medium', grande: 'large' };
 const STYLES: Record<string, WidgetStyle> = { claro: 'plain', tinte: 'tint', color: 'fill' };
-const COLORS: Record<string, WidgetColor> = { violeta: 'violet', azul: 'blue', turquesa: 'teal', rosa: 'pink', celeste: 'sky', tinta: 'ink' };
+export const COLORS: Record<string, WidgetColor> = { violeta: 'violet', azul: 'blue', turquesa: 'teal', rosa: 'pink', celeste: 'sky', tinta: 'ink' };
 const CHARTS: Record<string, WidgetChart> = {
   camino: 'path',
   anillo: 'ring',
@@ -22,9 +22,12 @@ const CHARTS: Record<string, WidgetChart> = {
   tabla: 'table',
   lista: 'list',
   titulares: 'headlines',
+  anillos: 'rings',
+  filas: 'rows',
+  fases: 'stages',
 };
 /** Each kind as the record names it (`tipo`). */
-export const TIPOS: Record<BlockKind, string> = { goal: 'meta', figure: 'cifra', series: 'serie', headlines: 'titulares', list: 'lista', bars: 'barras', table: 'tabla', cohorts: 'cohortes' };
+export const TIPOS: Record<BlockKind, string> = { goal: 'meta', figure: 'cifra', series: 'serie', headlines: 'titulares', list: 'lista', bars: 'barras', table: 'tabla', cohorts: 'cohortes', gauges: 'medidores', readings: 'desglose', spans: 'tramos' };
 
 const own = <T>(m: Record<string, T>, k: unknown): T | undefined => (typeof k === 'string' && Object.prototype.hasOwnProperty.call(m, k) ? m[k] : undefined);
 const spanish = <T>(m: Record<string, T>, v: T): string => Object.keys(m).find((k) => m[k] === v)!;

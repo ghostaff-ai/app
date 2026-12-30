@@ -8,12 +8,17 @@ import {
   type HeadlinesBlock,
   type ListBlock,
   type ListItemState,
+  type GaugesBlock,
   type PhotoPoint,
+  type ReadingMove,
+  type ReadingsBlock,
   type SeriesBlock,
+  type SpansBlock,
   type TableBlock,
+  type Tone,
 } from '../blocks';
 import type { SkippedBlock } from '../photo';
-import { readAspecto } from './look';
+import { COLORS, readAspecto } from './look';
 
 // One block as an agent writes it, in Spanish, read into the app's blocks (../blocks.ts): the same
 // reader for a photo's `bloques` (photo.ts), a decision's (decisionBlocks.ts) and a chat message's
@@ -21,7 +26,7 @@ import { readAspecto } from './look';
 // limit, throws saying why, in words the agent can fix it from. Pure, no I/O.
 
 /** The block types an agent may write, as it writes them. */
-export const BLOCK_TYPES = ['meta', 'cifra', 'serie', 'titulares', 'lista', 'barras', 'tabla', 'cohortes'] as const;
+export const BLOCK_TYPES = ['meta', 'cifra', 'serie', 'titulares', 'lista', 'barras', 'tabla', 'cohortes', 'medidores', 'desglose', 'tramos'] as const;
 
 type Map = Record<string, unknown>;
 
@@ -103,7 +108,16 @@ function series(b: Map): SeriesBlock {
   if (forma !== 'lineas' && forma !== 'barras') throw new Error('forma debe ser lineas o barras');
   const pts = points(b.puntos, 'puntos', false);
   if (!pts.length) throw new Error('una serie necesita puntos');
-  return { kind: 'series', title: text(b.titulo, 'titulo'), unit: optText(b.unidad, 'unidad'), shape: forma === 'barras' ? 'bars' : 'lines', points: pts };
+  const block: SeriesBlock = { kind: 'series', title: text(b.titulo, 'titulo'), unit: optText(b.unidad, 'unidad'), shape: forma === 'barras' ? 'bars' : 'lines', points: pts };
+  const said = optText(b.destacado, 'destacado');
+  const note = optText(b.nota, 'nota');
+  if (said) block.said = said;
+  if (note) block.note = note;
+  if (b.normal === undefined || b.normal === null) return block;
+  if (!Array.isArray(b.normal) || b.normal.length !== 2) throw new Error('normal debe ser [mínimo, máximo]');
+  const [lo, hi] = [num(b.normal[0], 'normal[0]'), num(b.normal[1], 'normal[1]')];
+  if (lo >= hi) throw new Error('normal debe ir de menos a más');
+  return { ...block, normal: [lo, hi] };
 }
 
 function headlines(b: Map): HeadlinesBlock {
@@ -199,6 +213,92 @@ function cohorts(b: Map): CohortsBlock {
   };
 }
 
+const TONES: Record<string, Tone> = { bien: 'good', normal: 'normal', atencion: 'watch' };
+const MOVES: Record<string, ReadingMove> = { sube: 'up', baja: 'down', igual: 'same' };
+
+/** One word of a list of them, or null when left out. */
+function word<T>(v: unknown, among: Record<string, T>, field: string): T | null {
+  if (v === undefined || v === null) return null;
+  if (typeof v !== 'string' || !Object.prototype.hasOwnProperty.call(among, v)) throw new Error(`${field} debe ser ${Object.keys(among).join(', ')}`);
+  return among[v]!;
+}
+
+function gauges(b: Map): GaugesBlock {
+  if (!Array.isArray(b.medidores) || !b.medidores.length) throw new Error('unos medidores necesitan medidores');
+  if (b.medidores.length > BLOCK_LIMITS.gauges) throw new Error(`unos medidores son como mucho ${BLOCK_LIMITS.gauges}`);
+  return {
+    kind: 'gauges',
+    title: text(b.titulo, 'titulo'),
+    gauges: b.medidores.map((g, i) => {
+      const at = `medidores[${i}]`;
+      if (!isMap(g)) throw new Error(`${at} debe ser un mapa con etiqueta, valor y maximo`);
+      if (g.valor === undefined) throw new Error(`falta ${at}.valor (null si aún no hay dato)`);
+      const value = optNum(g.valor, `${at}.valor`);
+      const max = num(g.maximo, `${at}.maximo`);
+      if (max <= 0) throw new Error(`${at}.maximo debe ser mayor que cero`);
+      if (value !== null && value < 0) throw new Error(`${at}.valor no puede ser negativo`);
+      return {
+        label: text(g.etiqueta, `${at}.etiqueta`),
+        value,
+        max,
+        text: optText(g.texto, `${at}.texto`),
+        unit: optText(g.unidad, `${at}.unidad`),
+        detail: optText(g.detalle, `${at}.detalle`),
+        tone: word(g.tono, TONES, `${at}.tono`),
+        color: word(g.color, COLORS, `${at}.color`),
+      };
+    }),
+  };
+}
+
+function readings(b: Map): ReadingsBlock {
+  if (!Array.isArray(b.filas) || !b.filas.length) throw new Error('un desglose necesita filas');
+  if (b.filas.length > BLOCK_LIMITS.readings) throw new Error(`un desglose tiene como mucho ${BLOCK_LIMITS.readings} filas`);
+  return {
+    kind: 'readings',
+    title: text(b.titulo, 'titulo'),
+    against: optText(b.comparado, 'comparado'),
+    readings: b.filas.map((r, i) => {
+      const at = `filas[${i}]`;
+      if (!isMap(r)) throw new Error(`${at} debe ser un mapa con etiqueta y valor`);
+      if (r.nivel !== undefined && r.nivel !== null && r.nivel !== 1 && r.nivel !== 2 && r.nivel !== 3) throw new Error(`${at}.nivel debe ser 1, 2 o 3`);
+      return {
+        label: text(r.etiqueta, `${at}.etiqueta`),
+        value: text(typeof r.valor === 'number' ? cell(r.valor, `${at}.valor`) : r.valor, `${at}.valor`),
+        level: (r.nivel as 1 | 2 | 3 | null | undefined) ?? null,
+        move: word(r.cambio, MOVES, `${at}.cambio`),
+        tone: word(r.tono, TONES, `${at}.tono`),
+      };
+    }),
+  };
+}
+
+function spans(b: Map): SpansBlock {
+  if (typeof b.inicio !== 'string' || !/^([01]\d|2[0-3]):[0-5]\d$/.test(b.inicio)) throw new Error('inicio debe ser una hora entre comillas, "HH:MM"');
+  if (!Array.isArray(b.carriles) || !b.carriles.length) throw new Error('unos tramos necesitan carriles');
+  if (b.carriles.length > BLOCK_LIMITS.lanes) throw new Error(`unos tramos tienen como mucho ${BLOCK_LIMITS.lanes} carriles`);
+  if (!Array.isArray(b.tramos) || !b.tramos.length) throw new Error('unos tramos necesitan tramos');
+  if (b.tramos.length > BLOCK_LIMITS.spans) throw new Error(`unos tramos son como mucho ${BLOCK_LIMITS.spans}`);
+  const lanes = b.carriles.map((l, i) => {
+    if (!isMap(l)) throw new Error(`carriles[${i}] debe ser un mapa con nombre`);
+    return { label: text(l.nombre, `carriles[${i}].nombre`), detail: optText(l.detalle, `carriles[${i}].detalle`) };
+  });
+  return {
+    kind: 'spans',
+    title: text(b.titulo, 'titulo'),
+    start: b.inicio,
+    lanes,
+    spans: b.tramos.map((s, i) => {
+      if (!Array.isArray(s) || s.length !== 2) throw new Error(`tramos[${i}] debe ser [carril, minutos]`);
+      const lane = lanes.findIndex((l) => sameLabel(l.label, String(s[0])));
+      if (lane < 0) throw new Error(`tramos[${i}]: «${String(s[0])}» no es ningún carril`);
+      const minutes = num(s[1], `tramos[${i}]`);
+      if (minutes <= 0) throw new Error(`tramos[${i}] debe durar más de cero minutos`);
+      return { lane, minutes };
+    }),
+  };
+}
+
 const READERS: Record<(typeof BLOCK_TYPES)[number], (b: Map) => Block> = {
   meta: goal,
   cifra: figure,
@@ -208,6 +308,9 @@ const READERS: Record<(typeof BLOCK_TYPES)[number], (b: Map) => Block> = {
   barras: bars,
   tabla: table,
   cohortes: cohorts,
+  medidores: gauges,
+  desglose: readings,
+  tramos: spans,
 };
 
 /** One block as the agent wrote it, or why it can't be drawn. */
@@ -250,13 +353,16 @@ export function blockTypesFormat(): string[] {
   return [
     '- `meta`: titulo, unidad, base, desde, objetivo, fecha (cuándo alcanzarlo) y serie [[AAAA-MM-DD, valor], …]. Ghostaff calcula si vas por encima o por debajo del camino.',
     '- `cifra`: titulo, valor, unidad, cambio (fracción frente al periodo anterior: 0.06 es +6 %) y periodo.',
-    `- \`serie\`: titulo, unidad, forma (lineas o barras) y puntos [[fecha o etiqueta, valor], …], hasta ${L.points}.`,
+    `- \`serie\`: titulo, unidad, forma (lineas o barras) y puntos [[fecha o etiqueta, valor], …], hasta ${L.points}. Con \`normal\` [mínimo, máximo] se dibuja detrás la franja de lo habitual. \`destacado\` y \`nota\` dicen en grande y debajo otra cosa que el último valor y su cambio (de un día entero, «52–158 lpm»).`,
     '- `titulares`: hizo, encontro y cambia, una frase cada uno, de lo último que has hecho.',
     `- \`lista\`: titulo y elementos (hasta ${L.items}), cada uno con titulo, detalle y estado (espera, hecho, previsto o fallo).`,
     `- \`barras\`: titulo, unidad y barras (de 2 a ${L.bars}), cada una con etiqueta, valor (cero o más) y \`marcada: true\` en la que quieras resaltar.`,
     `- \`tabla\`: titulo, columnas (hasta ${L.columns}) y filas (hasta ${L.rows}), cada fila con tantas celdas como columnas.`,
     `- \`cohortes\`: titulo, unidad (casi siempre %), periodo (mes o semana), destacar (la cohorte a resaltar; si no, la más reciente) y filas (hasta ${L.cohorts}, de la más antigua a la más reciente), ` +
       `cada una con cohorte (su etiqueta, «oct 2026») y valores (el de cada periodo desde que empezó: 0, 1, 2…, hasta ${L.periods}). Por ejemplo, de cada mes de alta, qué parte sigue activa cada mes después.`,
+    `- \`medidores\`: titulo y medidores (de 1 a ${L.gauges}), anillos que se llenan hasta su máximo: etiqueta, valor (null si aún no hay dato), maximo, unidad, texto (lo que pone dentro si no es el número: «7 h 20»), detalle, tono (${Object.keys(TONES).join(', ')}) y color.`,
+    `- \`desglose\`: titulo, comparado (con qué: «frente a tus 30 noches») y filas (hasta ${L.readings}), de qué está hecha una cifra: etiqueta, valor, y nivel (1 bajo, 2 medio, 3 bueno) o cambio (${Object.keys(MOVES).join(', ')}) con su tono.`,
+    `- \`tramos\`: titulo, inicio ("HH:MM"), carriles (hasta ${L.lanes}: nombre y detalle) y tramos [[carril, minutos], …] seguidos, hasta ${L.spans}: las fases de una noche, los turnos de un día.`,
     `Cada texto de un bloque (titulo, unidad, periodo, detalle, una etiqueta, una celda…) tiene como mucho ${L.text} caracteres: un bloque con uno más largo no se dibuja.`,
   ];
 }

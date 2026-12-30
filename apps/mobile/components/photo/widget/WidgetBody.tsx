@@ -11,11 +11,13 @@ import {
   type SeriesBlock,
   type TableBlock,
   type Widget,
+  type WidgetColor,
 } from '@ghostaff/shared';
 import { useId } from 'react';
 import { Text, type TextProps, View } from 'react-native';
-import Svg, { Circle, Defs, Line, LinearGradient, Path, Polyline, Stop } from 'react-native-svg';
+import Svg, { Circle, Defs, Line, LinearGradient, Path, Polyline, Rect, Stop } from 'react-native-svg';
 import { formatNumber, highlightedCohort } from '@/components/photo/PhotoView';
+import { GaugesChart, ReadingsChart, SpansChart } from '@/components/photo/widget/PanelCharts';
 import { shortDate } from '@/lib/format';
 
 // What a widget shows inside its tile (widget-look.md): each kind drawn as the chart chosen for it, in the room its
@@ -33,6 +35,8 @@ export interface Ink {
   track: string;
   /** On a filled tile everything is white: a verdict's own colours would vanish. */
   filled: boolean;
+  /** Every widget colour, to tell several things apart in one tile; null on a coloured fill, where all is white. */
+  hues: Record<WidgetColor, string> | null;
   /** The app's colours for a goal's verdict on a card: green ahead, orange behind. */
   ahead: VerdictTone;
   behind: VerdictTone;
@@ -46,7 +50,7 @@ export interface Ink {
  */
 export const TILE_TEXT_GROWTH = 1.15;
 
-function Words(props: TextProps) {
+export function Words(props: TextProps) {
   return <Text maxFontSizeMultiplier={TILE_TEXT_GROWTH} {...props} />;
 }
 
@@ -62,7 +66,7 @@ function Big({ children, ink, size }: { children: string; ink: Ink; size: number
   );
 }
 
-function Caption({ children, ink, strong }: { children: string; ink: Ink; strong?: boolean }) {
+export function Caption({ children, ink, strong }: { children: string; ink: Ink; strong?: boolean }) {
   return (
     <Words className={`text-caption ${strong ? 'font-semibold' : ''}`} style={{ color: strong ? ink.accentText : ink.muted }} numberOfLines={1}>
       {children}
@@ -85,11 +89,11 @@ function VerdictPill({ verdict, ink }: { verdict: GoalVerdict; ink: Ink }) {
 const useGradient = () => `g${useId().replace(/[^a-zA-Z0-9]/g, '')}`;
 
 /** A line, and under it a fade of its colour when `area`, scaled to the box. */
-function LineChart({ values, width, height, ink, area, dot = true }: { values: number[]; width: number; height: number; ink: Ink; area: boolean; dot?: boolean }) {
+function LineChart({ values, width, height, ink, area, dot = true, normal }: { values: number[]; width: number; height: number; ink: Ink; area: boolean; dot?: boolean; normal?: [number, number] }) {
   const id = useGradient();
   const pad = 4;
-  const lo = Math.min(...values);
-  const hi = Math.max(...values);
+  const lo = Math.min(...values, ...(normal ?? []));
+  const hi = Math.max(...values, ...(normal ?? []));
   const n = values.length;
   const x = (i: number) => (n > 1 ? pad + (i / (n - 1)) * (width - 2 * pad) : width / 2);
   const y = (v: number) => (hi === lo ? height / 2 : pad + (1 - (v - lo) / (hi - lo)) * (height - 2 * pad));
@@ -102,6 +106,7 @@ function LineChart({ values, width, height, ink, area, dot = true }: { values: n
           <Stop offset="1" stopColor={ink.accent} stopOpacity={0} />
         </LinearGradient>
       </Defs>
+      {normal ? <Rect testID="widget-normal" x={0} y={y(normal[1])} width={width} height={Math.max(2, y(normal[0]) - y(normal[1]))} rx={6} fill={ink.accent} fillOpacity={0.12} /> : null}
       {area ? <Path d={`M${x(0)},${height} L${pts.replace(/ /g, ' L')} L${x(n - 1)},${height} Z`} fill={`url(#${id})`} /> : null}
       <Polyline points={pts} fill="none" stroke={ink.accent} strokeWidth={2.6} strokeLinejoin="round" strokeLinecap="round" />
       {dot ? <Circle cx={x(n - 1)} cy={y(values[n - 1]!)} r={4} fill={ink.filled ? ink.accent : '#FFFFFF'} stroke={ink.accent} strokeWidth={2.4} /> : null}
@@ -246,15 +251,15 @@ function SeriesBody({ b, chart, width, height, ink, small }: { b: SeriesBlock; c
   const head = (
     <View>
       <Big ink={ink} size={small ? 28 : 30}>
-        {withUnit(last[1], b.unit)}
+        {b.said ?? withUnit(last[1], b.unit)}
       </Big>
-      {change ? <Caption ink={ink} strong>{change}</Caption> : <Caption ink={ink}>{label(last)}</Caption>}
+      {b.note ? <Caption ink={ink}>{b.note}</Caption> : change ? <Caption ink={ink} strong>{change}</Caption> : <Caption ink={ink}>{label(last)}</Caption>}
     </View>
   );
   if (chart === 'figure') return <View className="flex-1 justify-end">{head}</View>;
   const chartH = Math.max(24, height - (small ? 52 : 56));
-  // A small tile draws only the last stretch, as many points as it has room for.
-  const keep = Math.max(2, Math.floor(width / (chart === 'bars' ? 14 : 8)));
+  // Columns, and a small tile's line, draw only the last stretch, as many points as they have room for; a wide line, all of it.
+  const keep = chart === 'bars' ? Math.max(2, Math.floor(width / 14)) : small ? Math.max(2, Math.floor(width / 8)) : b.points.length;
   const points = b.points.slice(-keep);
   return (
     <View className="flex-1 justify-between">
@@ -262,7 +267,7 @@ function SeriesBody({ b, chart, width, height, ink, small }: { b: SeriesBlock; c
       {chart === 'bars' ? (
         <Columns values={points.map((p) => p[1])} labels={null} marked={[points.length - 1]} width={width} height={chartH} ink={ink} />
       ) : (
-        <LineChart values={points.map((p) => p[1])} width={width} height={chartH} ink={ink} area={chart === 'area'} dot={!small} />
+        <LineChart values={points.map((p) => p[1])} width={width} height={chartH} ink={ink} area={chart === 'area'} dot={!small} normal={b.normal} />
       )}
     </View>
   );
@@ -449,6 +454,12 @@ export function WidgetBody({ widget, width, height, ink }: { widget: Widget; wid
       return <ListBody b={b} height={height} ink={ink} />;
     case 'headlines':
       return <HeadlinesBody b={b} height={height} ink={ink} />;
+    case 'gauges':
+      return <GaugesChart b={b} width={width} height={height} ink={ink} />;
+    case 'readings':
+      return <ReadingsChart b={b} height={height} ink={ink} />;
+    case 'spans':
+      return <SpansChart b={b} width={width} height={height} ink={ink} />;
   }
 }
 

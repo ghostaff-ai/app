@@ -80,6 +80,9 @@ const BLOCK_NOUNS: Record<BlockKind, string> = {
   bars: 'gráfico',
   table: 'tabla',
   cohorts: 'gráfico',
+  gauges: 'medidores',
+  readings: 'desglose',
+  spans: 'gráfico',
 };
 
 /** A voice note's message: the tags written before the audio, the audio, and its transcript after it. */
