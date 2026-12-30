@@ -44,6 +44,16 @@ describe('health_panel', () => {
     expect(saved[0]!.blocks[0]).toMatchObject({ medidores: [{}, {}, { valor: null, detalle: 'falta tu pulso máx.' }] });
   });
 
+  it('a day that isn’t the person’s counts nowhere', async () => {
+    const { t, saved } = tools();
+    await t.run('health_panel', { day: DAY });
+    expect(saved[0]!.blocks.some((b) => b.titulo === 'Pasos')).toBe(true);
+    await t.run('health_panel', { day: DAY, skip_days: ['2026-12-20'] });
+    expect(saved[1]!.blocks.some((b) => b.titulo === 'Pasos')).toBe(false);
+    expect((await t.run('health_panel', { day: DAY, skip_days: [DAY] })).isError).toBe(true);
+    expect((await t.run('health_panel', { day: DAY, skip_days: ['ayer'] })).isError).toBe(true);
+  });
+
   it('saves nothing for a day without data, nor once the space may not read it', async () => {
     const none = tools({ metrics: [] });
     expect(await none.t.run('health_panel', { day: DAY })).toMatchObject({ isError: true, content: expect.stringContaining('No hay datos') });

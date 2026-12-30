@@ -39,6 +39,10 @@ export function healthPanelSource({ store, workouts }: { store: HealthReadStore;
     const day = dayOf(args.day, 'day');
     const { maxHr, sex } = whoOf(args);
     const days = await sourceDays(store, orgId, addDays(day, -RECOVERY_WINDOW), day);
+    // Days whose data isn't the person's count nowhere: not in a line, nor in what is usual for them.
+    const skip = args.skip_days ?? [];
+    if (!Array.isArray(skip)) throw new ToolError('`skip_days` tiene que ser una lista de fechas.');
+    for (const d of skip) days.delete(dayOf(d, 'skip_days'));
     const today = days.get(day);
     if (!today) throw new ToolError(`No hay datos de salud del ${day}: la pulsera no se ha sincronizado o no se llevaba puesta. No he guardado nada.`);
 
@@ -100,6 +104,7 @@ export function healthPanelTools(source: HealthPanelSource, save: (day: string, 
             day: { type: 'string', description: 'El día, AAAA-MM-DD.' },
             max_hr: { type: 'number', description: 'Su pulso máximo, en pulsaciones por minuto.' },
             sex: { type: 'string', enum: ['hombre', 'mujer'], description: 'Para la fórmula del esfuerzo.' },
+            skip_days: { type: 'array', items: { type: 'string' }, description: 'Los días que la persona dice que no son datos suyos (no llevaba la pulsera), AAAA-MM-DD: no cuentan en nada.' },
           },
           required: ['day'],
         },
