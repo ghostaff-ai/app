@@ -78,11 +78,13 @@ RUN pnpm install --frozen-lockfile --ignore-scripts --prod --filter @ghostaff/ru
 COPY packages/shared packages/shared
 COPY packages/harness packages/harness
 COPY apps/runner/src apps/runner/src
+# Compiled here, once: with tsx every run, and every Bash call through the guard, compiled it again.
+RUN pnpm --filter @ghostaff/runner build
 
 # The constitution every agent reads and none can edit.
 COPY apps/runner/managed-settings.json /etc/claude-code/managed-settings.json
 # `ghostaff ejecuciones` / `ghostaff leer`: the agent's earlier runs, asked of the runner on 127.0.0.1 (src/cli.ts).
-RUN printf '#!/bin/sh\nexec /opt/runner/apps/runner/node_modules/.bin/tsx /opt/runner/apps/runner/src/cli.ts "$@"\n' > /usr/local/bin/ghostaff \
+RUN printf '#!/bin/sh\nexec node /opt/runner/apps/runner/dist/cli.mjs "$@"\n' > /usr/local/bin/ghostaff \
  && chmod 755 /usr/local/bin/ghostaff
 # GitHub's `gh`, for an agent that handles a repo's pull requests (agents.repos `prs`; Órdago's Desarrollo lands
 # its own with `pnpm pr:land`). The real one is /usr/bin/gh; /usr/local/bin/gh, first in the agent's PATH, asks
@@ -116,4 +118,4 @@ RUN chown agente:agente /home/agente/.claude \
 # The entry stays root to keep the secrets to itself: it runs git and Claude Code as `agente`, who cannot read
 # root's memory or environment.
 WORKDIR /opt/runner/apps/runner
-CMD ["node_modules/.bin/tsx", "src/main.ts"]
+CMD ["node", "--enable-source-maps", "dist/main.mjs"]

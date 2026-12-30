@@ -5,7 +5,7 @@ import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { MCP_SERVER_NAME, serveAccountTools } from '../src/accountTools';
 import { mcpServersConfig } from '../src/browser';
 import { type AiKey, serveKeyProxy } from '../src/claudeProxy';
@@ -13,8 +13,9 @@ import { agentEnv, claudeArgs, programOf, resultOf } from '../src/lib';
 import { sessionIdOf } from '../src/resume';
 import { usedBy } from '../src/usage';
 import { keysOf, webTracker } from '../src/web';
+import { build } from './build';
 
-// A whole job on our own harness, as main.ts runs it: the program, root's proxy, the accounts' tools and each
+// A whole job on our own harness, as main.ts runs it: the program as the image has it (compiled), root's proxy, the accounts' tools and each
 // maker's own library, with only the maker's API and the engine played by the test.
 
 const KEY = 'sk-the-organisation-key';
@@ -75,6 +76,12 @@ const found = {
   },
 };
 
+let built: string;
+beforeAll(() => {
+  built = build();
+}, 60_000);
+afterAll(() => rmSync(built, { recursive: true, force: true }));
+
 let home: string;
 let turns: Turn[];
 let got: { headers: IncomingHttpHeaders; body: string }[];
@@ -93,10 +100,10 @@ afterEach(async () => {
 });
 
 it('is what root starts for a run on an AI key, where the image has it, and Claude Code on a subscription', () => {
-  const [tsx, program] = programOf({ ai: { provider: 'anthropic', key: KEY } });
-  const here = (p: string) => p.replace('/opt/runner/', at('../../../'));
-  expect([tsx, program!].map((p) => existsSync(here(p)))).toEqual([true, true]);
-  expect(here(program!)).toBe(at('../src/harness/main.ts'));
+  const [node, ...args] = programOf({ ai: { provider: 'anthropic', key: KEY } });
+  expect(node).toBe(process.execPath);
+  expect(args.at(-1)).toBe('/opt/runner/apps/runner/dist/harness.mjs');
+  expect(existsSync(join(built, 'harness.mjs'))).toBe(true);
   expect(programOf({})).toEqual(['claude']);
 });
 
@@ -131,8 +138,8 @@ describe.each([
     return (prompt: string, more: string[] = []) =>
       new Promise<{ code: number | null; lines: string[]; all: string }>((done) => {
         const child = spawn(
-          at('../node_modules/.bin/tsx'),
-          [at('../src/harness/main.ts'), ...claudeArgs({ model, tools: ['Bash', 'Read', 'WebSearch', 'WebFetch'], maxTurns: 5 }, config, [MCP_SERVER_NAME]), ...more],
+          process.execPath,
+          [join(built, 'harness.mjs'), ...claudeArgs({ model, tools: ['Bash', 'Read', 'WebSearch', 'WebFetch'], maxTurns: 5 }, config, [MCP_SERVER_NAME]), ...more],
           { cwd: join(home, 'registro'), env: { ...agentEnv(proxy, home, null, null, undefined, null, true), PATH: process.env.PATH, OPENAI_ORG_ID: 'org-de-un-secreto' } },
         );
         let out = '';

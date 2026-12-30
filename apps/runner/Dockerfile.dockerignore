@@ -2,6 +2,7 @@
 # scripts/deploy-runner.sh: a change to any of this deploys no new image. Plain paths and globs only, no `!`.
 # The root's, whole:
 **/node_modules
+**/dist
 **/.env
 **/.env.*
 .git

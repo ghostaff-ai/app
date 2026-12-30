@@ -78,7 +78,7 @@ export async function main(argv: string[]): Promise<string> {
   throw new CliError(USAGE);
 }
 
-if (process.argv[1] && /cli\.ts$/.test(process.argv[1])) {
+if (process.argv[1] && /cli\.(ts|mjs)$/.test(process.argv[1])) {
   main(process.argv.slice(2)).then(
     (out) => {
       process.stdout.write(`${out}\n`);

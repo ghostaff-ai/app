@@ -1,6 +1,6 @@
 // Claude Code's PreToolUse hook for Bash: what the runner's constitution
 // forbids every agent, ported from ghostaff-ai/agents' arranque/guardia.py.
-// managed-settings.json declares it; both are root's and read-only in the
+// guardHook.ts is the program, which managed-settings.json declares; both are root's and read-only in the
 // image, so no agent can change them. Claude Code passes the call on stdin as
 // JSON; exiting 2 blocks it, and what goes to stderr is shown to the agent.
 //
@@ -22,7 +22,6 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, isAbsolute, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 
 const RULES: [RegExp, string][] = [
   [
@@ -205,14 +204,3 @@ export function guardFor(home: string): (command: string, cwd: string) => string
     });
   };
 }
-
-function main(): number {
-  const call = JSON.parse(readFileSync(0, 'utf8')) as { tool_input?: { command?: string }; cwd?: string };
-  const home = process.env.HOME ?? '/home/agente';
-  const why = guardFor(home)(call.tool_input?.command ?? '', call.cwd ?? recordDir(home));
-  if (!why) return 0;
-  process.stderr.write(`Bloqueado por la constitución de los agentes: ${why}\n`);
-  return 2;
-}
-
-if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) process.exit(main());
