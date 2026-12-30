@@ -1,4 +1,4 @@
-import { type FocusMessage, type HelloMessage, MAX_TEXT_INPUT } from '@ghostaff/shared';
+import { type ControlMessage, type FocusMessage, type HelloMessage, MAX_TEXT_INPUT } from '@ghostaff/shared';
 import { endHandoff, type Handoff, joinHandoff, openHandoffRelay, readHandoff } from '@ghostaff/shared/services';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Gesture } from '../navegador/gestures';
@@ -24,6 +24,8 @@ export type HandoffState =
 export interface ShownFrame {
   seq: number;
   uri: string;
+  /** It shows a window the page opened, which the person may close. */
+  popup: boolean;
 }
 
 type Key = 'Enter' | 'Backspace' | 'Tab';
@@ -60,6 +62,8 @@ export function useHandoff(id: string) {
   const [frame, setFrame] = useState<ShownFrame | null>(null);
   // A new object per message, so the same focus twice (two fields in a row) still raises the keyboard.
   const [focus, setFocus] = useState<FocusMessage | null>(null);
+  // The page's `<select>` or date field the person tapped, until they answer it.
+  const [control, setControl] = useState<ControlMessage | null>(null);
   const [reconnecting, setReconnecting] = useState(false);
   const relay = useRef<ReturnType<typeof openHandoffRelay> | null>(null);
 
@@ -117,9 +121,10 @@ export function useHandoff(id: string) {
     const opened = openHandoffRelay(supabase, id, {
       frame: (f) => {
         setReconnecting(false);
-        setFrame((prev) => (prev && prev.seq >= f.seq ? prev : { seq: f.seq, uri: `data:image/jpeg;base64,${f.jpeg}` }));
+        setFrame((prev) => (prev && prev.seq >= f.seq ? prev : { seq: f.seq, uri: `data:image/jpeg;base64,${f.jpeg}`, popup: f.popup === true }));
       },
       focus: (f) => setFocus({ editable: f.editable === true, password: f.password === true }),
+      control: setControl,
       trouble: () => setReconnecting(true),
     });
     opened.hello(screen);
@@ -138,6 +143,7 @@ export function useHandoff(id: string) {
       if (relay.current === mine) relay.current = null;
       setFrame(null);
       setFocus(null);
+      setControl(null);
       setReconnecting(false);
     };
   }, [id, live, screen]);
@@ -146,6 +152,10 @@ export function useHandoff(id: string) {
   useEffect(() => {
     if (frame) relay.current?.seen(frame.seq);
   }, [frame]);
+
+  // Another window has other fields: the control of the one before has nothing to answer.
+  const popup = frame?.popup === true;
+  useEffect(() => setControl(null), [popup]);
 
   const setScreen = useCallback((v: HelloMessage) => {
     if (v.width >= 1 && v.height >= 1) setScreenOnce((prev) => prev ?? v);
@@ -170,6 +180,18 @@ export function useHandoff(id: string) {
 
   const key = useCallback((k: Key) => relay.current?.input({ kind: 'key', key: k }), []);
 
+  /** What the person picked in the page's `<select>`, or wrote in its date field; nothing when they cancel. */
+  const answerControl = useCallback(
+    (answer: { options: number[] } | { value: string } | null) => {
+      if (!control) return;
+      if (answer) relay.current?.input('options' in answer ? { kind: 'choose', control: control.id, ...answer } : { kind: 'fill', control: control.id, ...answer });
+      setControl(null);
+    },
+    [control],
+  );
+
+  const closeWindow = useCallback(() => relay.current?.input({ kind: 'close' }), []);
+
   /** «Listo» or «No puedo»: the row first, then the runner hears `end` and the phone leaves. Throws when refused. */
   const finish = useCallback(
     async (o: { done: boolean; reason?: string }) => {
@@ -183,5 +205,5 @@ export function useHandoff(id: string) {
 
   const retry = useCallback(() => setAttempt((n) => n + 1), []);
 
-  return { state, screen, setScreen, frame, focus, reconnecting, touch, type, key, finish, retry };
+  return { state, screen, setScreen, frame, focus, control, reconnecting, touch, type, key, answerControl, closeWindow, finish, retry };
 }

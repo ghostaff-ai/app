@@ -112,7 +112,7 @@ describe('openHandoffRelay', () => {
 
   function open() {
     const t = relayClient();
-    const on = { frame: vi.fn(), focus: vi.fn(), trouble: vi.fn() };
+    const on = { frame: vi.fn(), focus: vi.fn(), control: vi.fn(), trouble: vi.fn() };
     const relay = openHandoffRelay(t.client, 'h-1', on);
     relay.hello(HELLO);
     return { ...t, on, relay };
@@ -174,6 +174,9 @@ describe('openHandoffRelay', () => {
     report('SUBSCRIBED');
     hear('focus', { editable: true, password: false });
     expect(on.focus).toHaveBeenCalledWith({ editable: true, password: false });
+    const control = { id: 1, kind: 'date', label: '', field: 'date', value: '' };
+    hear('control', control);
+    expect(on.control).toHaveBeenCalledWith(control);
     report('TIMED_OUT');
     expect(on.trouble).toHaveBeenCalledWith('timeout');
     relay.input({ kind: 'tap', x: 1, y: 2 });

@@ -3,6 +3,7 @@
 
 import { type Db, rowAs } from '../db';
 import {
+  type ControlMessage,
   type EndMessage,
   type FocusMessage,
   type FrameMessage,
@@ -73,7 +74,12 @@ const HELLO_RETRY_MS = 2000;
 export function openHandoffRelay(
   client: Db,
   id: string,
-  on: { frame: (f: FrameMessage) => void; focus: (f: FocusMessage) => void; trouble: (kind: RealtimeTrouble) => void },
+  on: {
+    frame: (f: FrameMessage) => void;
+    focus: (f: FocusMessage) => void;
+    control: (c: ControlMessage) => void;
+    trouble: (kind: RealtimeTrouble) => void;
+  },
 ): {
   hello: (v: HelloMessage) => void;
   input: (i: InputMessage) => void;
@@ -108,6 +114,7 @@ export function openHandoffRelay(
         },
       },
       { type: 'broadcast', event: 'focus', on: ({ payload }) => on.focus(payload as FocusMessage) },
+      { type: 'broadcast', event: 'control', on: ({ payload }) => on.control(payload as ControlMessage) },
     ],
     {
       params: { config: { private: true, broadcast: { self: false } } },
