@@ -21,7 +21,10 @@ class FakeCdp implements Cdp {
 
   async send(method: string, params?: object, sessionId?: string): Promise<any> {
     this.calls.push({ method, params, sessionId });
-    if (method === 'Target.attachToTarget') return { sessionId: SESSION };
+    if (method === 'Target.attachToTarget') {
+      const { targetId } = params as { targetId: string };
+      return { sessionId: targetId.startsWith('popup') ? `session-${targetId}` : SESSION };
+    }
     if (method === 'Runtime.evaluate') return { result: { type: 'object', value: this.focused } };
     if (method === 'Page.captureScreenshot') return this.screenshot?.((params as { quality: number }).quality) ?? { data: this.shown };
     if (method === 'Target.getTargetInfo') return { targetInfo: { targetId: 'tab-1', type: 'page', url: 'https://example.com/done', title: 'Hecho' } };
@@ -43,6 +46,16 @@ class FakeCdp implements Cdp {
 
   emit(event: string, params: unknown, sessionId = SESSION) {
     for (const cb of this.listeners.get(event) ?? []) cb(params, sessionId);
+  }
+
+  opens(targetId: string, info: object = {}) {
+    this.targets.unshift({ id: targetId, url: 'https://accounts.example', title: 'Entrar' });
+    this.emit('Target.targetCreated', { targetInfo: { targetId, type: 'page', openerId: 'tab-1', ...info } });
+  }
+
+  closes(targetId: string) {
+    this.targets = this.targets.filter((t) => t.id !== targetId);
+    this.emit('Target.targetDestroyed', { targetId });
   }
 
   /** The page repaints: a screenshot shows `data`, and the screencast sends its own, blurry, frame of it. */
@@ -131,7 +144,7 @@ describe('startStreamer', () => {
 
   it('sizes the tab to the phone on hello and starts the screencast, never past twice its pixels', async () => {
     const { cdp } = await started();
-    expect(cdp.calls.slice(1)).toEqual([
+    expect(cdp.calls.slice(2)).toEqual([
       { method: 'Emulation.setDeviceMetricsOverride', params: { width: 390, height: 844, deviceScaleFactor: 2, mobile: true }, sessionId: SESSION },
       { method: 'Emulation.setTouchEmulationEnabled', params: { enabled: true, maxTouchPoints: 5 }, sessionId: SESSION },
       { method: 'Page.startScreencast', params: { format: 'jpeg', quality: 60, maxWidth: 390, maxHeight: 844 }, sessionId: SESSION },
@@ -428,10 +441,11 @@ describe('startStreamer', () => {
       { method: 'Input.dispatchTouchEvent', params: { type: 'touchStart', touchPoints: [{ x: 120, y: 300 }] }, sessionId: SESSION },
       { method: 'Input.dispatchTouchEvent', params: { type: 'touchEnd', touchPoints: [] }, sessionId: SESSION },
     ]);
-    const evaluate = cdp.methods('Runtime.evaluate');
-    expect(evaluate).toHaveLength(1);
-    expect(cdp.calls.indexOf(evaluate[0]!)).toBeGreaterThan(cdp.calls.indexOf(touches[1]!));
-    expect(evaluate[0]!.sessionId).toBe(SESSION);
+    // What is under the finger is looked at before the touch, what is focused after it.
+    const [under, focused] = cdp.methods('Runtime.evaluate');
+    expect(cdp.calls.indexOf(under!)).toBeLessThan(cdp.calls.indexOf(touches[0]!));
+    expect(cdp.calls.indexOf(focused!)).toBeGreaterThan(cdp.calls.indexOf(touches[1]!));
+    expect(focused!.sessionId).toBe(SESSION);
     expect(link.sent.filter((s) => s.event === 'focus')).toEqual([{ event: 'focus', payload: { editable: true, password: true } }]);
   });
 
@@ -439,7 +453,7 @@ describe('startStreamer', () => {
     const { cdp, link } = await started();
     link.emit('input', { kind: 'tap', x: 10, y: 10 });
     await vi.advanceTimersByTimeAsync(0);
-    const { expression, returnByValue } = cdp.methods('Runtime.evaluate')[0]!.params as { expression: string; returnByValue: boolean };
+    const { expression, returnByValue } = cdp.methods('Runtime.evaluate')[1]!.params as { expression: string; returnByValue: boolean };
     expect(returnByValue).toBe(true);
     expect(expression).not.toMatch(/\.value\b|innerText|textContent|innerHTML|getAttribute\(\s*['"]value/);
   });
@@ -517,6 +531,155 @@ describe('startStreamer', () => {
     expect(cdp.methods('Runtime.')).toEqual([]);
   });
 
+  it('a window the page opens is shown at once, sized to the phone; its frames say it is a pop-up', async () => {
+    const { cdp, link } = await started();
+    cdp.opens('popup-1');
+    await vi.advanceTimersByTimeAsync(0);
+    const popup = cdp.calls.filter((c) => c.sessionId === 'session-popup-1').map((c) => c.method);
+    expect(popup).toEqual(['Page.bringToFront', 'Emulation.setDeviceMetricsOverride', 'Emulation.setTouchEmulationEnabled', 'Page.startScreencast', 'Runtime.evaluate']);
+    expect(cdp.methods('Page.stopScreencast').map((c) => c.sessionId)).toEqual([SESSION]);
+
+    cdp.frame('detrás', 1);
+    await vi.advanceTimersByTimeAsync(300);
+    expect(link.frames()).toEqual([]);
+    cdp.shown = 'google';
+    cdp.emit('Page.screencastFrame', { data: '1x', sessionId: 2, metadata: { deviceWidth: 390, deviceHeight: 844 } }, 'session-popup-1');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(link.frames()).toEqual([{ seq: 1, jpeg: 'google', width: 390, height: 844, popup: true }]);
+    link.emit('input', { kind: 'text', text: 'ana' });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(cdp.methods('Input.insertText').map((c) => c.sessionId)).toEqual(['session-popup-1']);
+  });
+
+  it('when the window closes, the one that opened it is back and takes the touches', async () => {
+    const { cdp, link, onError } = await started();
+    cdp.opens('popup-1');
+    await vi.advanceTimersByTimeAsync(0);
+    cdp.closes('popup-1');
+    await vi.advanceTimersByTimeAsync(0);
+    cdp.frame('dentro', 1);
+    await vi.advanceTimersByTimeAsync(200);
+    expect(link.frames()).toEqual([{ seq: 1, jpeg: 'dentro', width: 390, height: 844 }]);
+    link.emit('input', { kind: 'text', text: 'a' });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(cdp.methods('Input.insertText').map((c) => c.sessionId)).toEqual([SESSION]);
+    expect(onError).not.toHaveBeenCalled();
+  });
+
+  it('a window that closes under a touch does not hold up what comes after, and what was typed for it is not played behind it', async () => {
+    const { cdp, link, onError } = await started();
+    cdp.opens('popup-1');
+    await vi.advanceTimersByTimeAsync(0);
+    const send = cdp.send.bind(cdp);
+    cdp.send = (method, params, sessionId) => (method === 'Input.dispatchTouchEvent' && sessionId === 'session-popup-1' ? new Promise(() => {}) : send(method, params, sessionId));
+    link.emit('input', { kind: 'tap', x: 10, y: 10 });
+    link.emit('input', { kind: 'text', text: 'contraseña' });
+    await vi.advanceTimersByTimeAsync(0);
+    cdp.closes('popup-1');
+    await vi.advanceTimersByTimeAsync(0);
+    link.emit('input', { kind: 'text', text: 'después' });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(cdp.methods('Input.insertText').map((c) => [c.sessionId, (c.params as { text: string }).text])).toEqual([[SESSION, 'después']]);
+    expect(onError).not.toHaveBeenCalled();
+  });
+
+  it('«close» closes a window the page opened, never the one the agent was in', async () => {
+    const { cdp, link } = await started();
+    link.emit('input', { kind: 'close' });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(cdp.methods('Target.closeTarget')).toEqual([]);
+    cdp.opens('popup-1');
+    await vi.advanceTimersByTimeAsync(0);
+    link.emit('input', { kind: 'close' });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(cdp.methods('Target.closeTarget').map((c) => c.params)).toEqual([{ targetId: 'popup-1' }]);
+  });
+
+  it('a prerendered page, a worker or a window already open is not a new window', async () => {
+    const { cdp } = await started();
+    cdp.opens('popup-1', { subtype: 'prerender' });
+    cdp.opens('popup-2', { type: 'service_worker' });
+    cdp.emit('Target.targetCreated', { targetInfo: { targetId: 'tab-1', type: 'page' } });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(cdp.methods('Target.attachToTarget')).toHaveLength(1);
+  });
+
+  it('a window that opens while the open ones are being listed is shown too', async () => {
+    const cdp = new FakeCdp();
+    const send = cdp.send.bind(cdp);
+    cdp.send = async (method, params, sessionId) => {
+      if (method === 'Target.setDiscoverTargets') cdp.opens('popup-1');
+      await Promise.resolve();
+      return send(method, params, sessionId);
+    };
+    const onError = vi.fn();
+    await startStreamer(cdp, new FakeLink(), { onError });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(cdp.methods('Page.bringToFront').map((c) => c.sessionId)).toEqual(['session-popup-1']);
+    expect(onError).not.toHaveBeenCalled();
+  });
+
+  it('stop empties the passwords and undoes the emulation in every window shown', async () => {
+    const { cdp, streamer } = await started();
+    cdp.opens('popup-1');
+    await vi.advanceTimersByTimeAsync(0);
+    const before = cdp.calls.length;
+    await streamer.stop();
+    const of = (method: string) => cdp.calls.slice(before).filter((c) => c.method === method).map((c) => c.sessionId);
+    for (const method of ['Runtime.evaluate', 'Emulation.clearDeviceMetricsOverride']) expect(of(method).sort()).toEqual([SESSION, 'session-popup-1'].sort());
+  });
+
+  describe('a <select> or a date field', () => {
+    const COUNTRY = { kind: 'select', label: 'País', multiple: false, options: [{ index: 0, label: 'España', group: null, selected: true, disabled: false }] };
+
+    /** A tab where the finger is on a control the page describes as `described`. */
+    async function onControl(described: object = COUNTRY) {
+      const s = await started();
+      const send = s.cdp.send.bind(s.cdp);
+      s.cdp.send = async (method, params, sessionId) => {
+        const answer = await send(method, params, sessionId);
+        if (method === 'Runtime.evaluate' && !(params as { returnByValue?: boolean }).returnByValue) return { result: { objectId: 'node-1' } };
+        if (method === 'Runtime.callFunctionOn' && (params as { returnByValue?: boolean }).returnByValue) return { result: { value: described } };
+        return answer;
+      };
+      s.link.emit('input', { kind: 'tap', x: 10, y: 10 });
+      await vi.advanceTimersByTimeAsync(0);
+      const set = () => s.cdp.methods('Runtime.callFunctionOn').slice(1).map((c) => (c.params as { arguments: unknown }).arguments);
+      return { ...s, set };
+    }
+
+    it('goes to the phone instead of the tap, and what is picked goes back into it, once', async () => {
+      const { cdp, link, set } = await onControl();
+      expect(cdp.methods('Input.')).toEqual([]);
+      expect(link.sent.filter((s) => s.event === 'control').map((s) => s.payload)).toEqual([{ id: 1, ...COUNTRY }]);
+      link.emit('input', { kind: 'choose', control: 1, options: [3] });
+      link.emit('input', { kind: 'choose', control: 1, options: [4] });
+      await vi.advanceTimersByTimeAsync(0);
+      expect(set()).toEqual([[{ value: [3] }]]);
+    });
+
+    it('an answer for another control, of another kind or malformed is dropped', async () => {
+      const { link, set } = await onControl();
+      for (const bad of [
+        { kind: 'choose', control: 7, options: [0] },
+        { kind: 'choose', control: 1, options: [-1] },
+        { kind: 'choose', control: 1, options: 'x' },
+        { kind: 'fill', control: 1, value: '2026-12-30' },
+      ])
+        link.emit('input', bad);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(set()).toEqual([]);
+    });
+
+    it('a date goes back as the field writes it, and nothing else does', async () => {
+      const { link, set } = await onControl({ kind: 'date', label: 'Nacimiento', field: 'date', value: '' });
+      link.emit('input', { kind: 'fill', control: 1, value: '30/12/2026' });
+      link.emit('input', { kind: 'fill', control: 1, value: '2026-12-30' });
+      await vi.advanceTimersByTimeAsync(0);
+      expect(set()).toEqual([[{ value: '2026-12-30' }]]);
+    });
+  });
+
   it('knows when the last input came, counting only the ones played', async () => {
     let t = 1_000;
     const { link, streamer } = await started({ now: () => t });
@@ -551,12 +714,13 @@ describe('startStreamer', () => {
   it('stop ends the screencast and undoes the emulation, then hears nothing more', async () => {
     const { cdp, link, streamer } = await started();
     await streamer.stop();
-    expect(cdp.calls.slice(4).map((c) => [c.method, c.params, c.sessionId])).toEqual([
+    expect(cdp.calls.slice(5).map((c) => [c.method, c.params, c.sessionId])).toEqual([
       ['Runtime.evaluate', { expression: expect.stringContaining('password') }, SESSION],
       ['Page.stopScreencast', {}, SESSION],
       ['Emulation.clearDeviceMetricsOverride', {}, SESSION],
       ['Emulation.setTouchEmulationEnabled', { enabled: false }, SESSION],
       ['Target.detachFromTarget', { sessionId: SESSION }, undefined],
+      ['Target.setDiscoverTargets', { discover: false }, undefined],
     ]);
     const before = cdp.calls.length;
     cdp.frame('late', 1);
@@ -639,12 +803,13 @@ describe('startStreamer', () => {
     expect(done).toBe(false);
     await vi.advanceTimersByTimeAsync(1);
     await stopping;
-    expect(cdp.calls.slice(-5).map((c) => c.method)).toEqual([
+    expect(cdp.calls.slice(-6).map((c) => c.method)).toEqual([
       'Runtime.evaluate',
       'Page.stopScreencast',
       'Emulation.clearDeviceMetricsOverride',
       'Emulation.setTouchEmulationEnabled',
       'Target.detachFromTarget',
+      'Target.setDiscoverTargets',
     ]);
   });
 
@@ -662,11 +827,12 @@ describe('startStreamer', () => {
     const failed = expect(stopping).rejects.toThrow(/^Page\.stopScreencast: no answer within 2000 ms/);
     await vi.advanceTimersByTimeAsync(2_000);
     await failed;
-    expect(cdp.calls.slice(-4).map((c) => c.method)).toEqual([
+    expect(cdp.calls.slice(-5).map((c) => c.method)).toEqual([
       'Page.stopScreencast',
       'Emulation.clearDeviceMetricsOverride',
       'Emulation.setTouchEmulationEnabled',
       'Target.detachFromTarget',
+      'Target.setDiscoverTargets',
     ]);
   });
 

@@ -4,12 +4,15 @@
 // phone: what goes out is a screenshot of the tab, taken then, at the scale emulated. At most one goes out per FRAME_INTERVAL_MS (the newest), and
 // never more than MAX_UNSEEN of them wait for the phone's `seen`: a slow phone skips frames, nothing queues. A frame
 // unseen for UNSEEN_FOR_MS stops counting: the broadcast delivers at most once, and a lost `seen` must not freeze it.
+// The phone sees one window at a time: a new one the page opens as soon as it opens, and the one before when it closes.
 // Nothing of a frame or a keystroke is logged or kept beyond the newest frame, held to re-send on a rejoin.
 
 import { MAX_TEXT_INPUT, MAX_UNSEEN, type HelloMessage, type InputMessage, type SeenMessage } from '@ghostaff/shared';
 import type { Cdp } from './cdp';
 import { log } from './log';
+import { CHOOSE_FUNCTION, controlAtExpression, DATE_VALUE, DESCRIBE_FUNCTION, type Described, FILL_FUNCTION } from './pageControl';
 import type { RelayLink } from './relay';
+import { followTabs, type Tab, TabClosed } from './tabs';
 
 /** At most 5 frames a second. */
 const FRAME_INTERVAL_MS = 200;
@@ -59,7 +62,7 @@ const FOCUS_EXPRESSION = `(() => {
   if (el.tagName === 'TEXTAREA') return { editable: !el.disabled && !el.readOnly, password: false };
   if (el.tagName === 'INPUT') {
     const type = String(el.type || 'text').toLowerCase();
-    const notText = ['button', 'checkbox', 'color', 'file', 'hidden', 'image', 'radio', 'range', 'reset', 'submit'];
+    const notText = ['button', 'checkbox', 'color', 'date', 'datetime-local', 'file', 'hidden', 'image', 'month', 'radio', 'range', 'reset', 'submit', 'time'];
     return { editable: !notText.includes(type) && !el.disabled && !el.readOnly, password: type === 'password' };
   }
   return { editable: el.isContentEditable === true, password: false };
@@ -88,11 +91,11 @@ const CLEAR_PASSWORDS_EXPRESSION = `(() => {
 })()`;
 
 export interface Streamer {
-  /** The streamed tab's URL and title now. */
+  /** The URL and title now of the window the phone sees. */
   page(): Promise<{ url: string; title: string }>;
   /** When the last input the phone sent was played (by `now`), or null if none was. */
   lastInputAt(): number | null;
-  /** Empties the page's password fields, ends the screencast, undoes the tab's phone emulation and detaches; stops hearing the phone. */
+  /** In every window shown: empties its password fields, ends the screencast, undoes the phone emulation and detaches. Stops hearing the phone. */
   stop(): Promise<void>;
 }
 
@@ -107,6 +110,7 @@ interface Frame {
   jpeg: string;
   width: number;
   height: number;
+  popup?: true;
 }
 
 /** Attaches to the newest open tab and streams it once the phone says `hello`. */
@@ -114,14 +118,42 @@ export async function startStreamer(cdp: Cdp, link: RelayLink, opts: StreamerOpt
   const now = opts.now ?? Date.now;
   const onError = opts.onError ?? ((what, error) => log.error('runner.handoff.stream.failed', { what, error }));
 
-  const [target] = await cdp.pages();
-  if (!target) throw new Error('no open tab to stream');
-  const { sessionId } = await cdp.send<{ sessionId: string }>('Target.attachToTarget', { targetId: target.id, flatten: true });
-  const call = <T = unknown>(method: string, params: object = {}) => cdp.send<T>(method, params, sessionId);
-
   let stopped = false;
-  /** The phone's screen the tab is emulating, once that succeeded: until then no input is played. */
-  let viewport: { width: number; height: number; dpr: number } | null = null;
+  /** The window the phone sees; null once it closed, until there is another. */
+  let shown: Tab | null = null;
+  // Calls to Chromium for the phone run one after another, in the order they came, once the windows are known: one may
+  // open or close while they are being listed.
+  let start = () => {};
+  let queue = new Promise<void>((resolve) => (start = resolve));
+  const enqueue = (what: string, work: () => Promise<void>) => {
+    queue = queue.then(work).catch((e) => {
+      // A window that closes under a touch («Entrar» closes it) is no failure: the phone is already on its way back.
+      if (!(e instanceof TabClosed)) onError(what, e);
+    });
+  };
+
+  const tabs = await followTabs(cdp, {
+    opened: (id) => enqueue('showing a new window', async () => show(await tabs.attach(id))),
+    closed: (tab) => {
+      if (tab !== shown) return;
+      hide();
+      enqueue('going back from a closed window', async () => {
+        if (shown) return;
+        const back = await tabs.backFrom(tab.id);
+        if (back) await show(await tabs.attach(back));
+      });
+    },
+  });
+
+  shown = tabs.first;
+  start();
+  /** The phone's screen, from its last hello. */
+  let phone: HelloMessage | null = null;
+  /** The screen `shown` is emulating, once that succeeded: until then no input is played. */
+  let viewport: HelloMessage | null = null;
+  /** The field the phone shows its own control for. */
+  let control: { id: number; tab: Tab; objectId: string; kind: Described['kind'] } | null = null;
+  let lastControl = 0;
   let lastInput: number | null = null;
 
   // Frames. `epoch` grows on every hello: sends of an earlier connection no longer count against the phone.
@@ -150,21 +182,22 @@ export async function startStreamer(cdp: Cdp, link: RelayLink, opts: StreamerOpt
   };
 
   /** The tab now, sharp; `frame`'s own image when a screenshot is too big for the relay or does not come. */
-  const sharp = async (frame: Frame): Promise<Frame> => {
+  const sharp = async (tab: Tab, frame: Frame): Promise<Frame> => {
     try {
       for (const quality of [JPEG_QUALITY, JPEG_QUALITY_WHEN_BIG]) {
-        const taken = call<{ data: string }>('Page.captureScreenshot', { format: 'jpeg', quality, optimizeForSpeed: true });
+        const taken = tab.call<{ data: string }>('Page.captureScreenshot', { format: 'jpeg', quality, optimizeForSpeed: true });
         const { data } = await withinTime(taken, SCREENSHOT_WAIT_MS, 'Page.captureScreenshot');
         if (data.length <= MAX_FRAME_CHARS) return { ...frame, jpeg: data };
       }
     } catch (e) {
-      if (!stopped) onError('Page.captureScreenshot', e);
+      if (!stopped && !(e instanceof TabClosed)) onError('Page.captureScreenshot', e);
     }
     return frame;
   };
 
   const flush = () => {
-    if (stopped || capturing || !pending || !latest) return;
+    if (stopped || capturing || !pending || !latest || !shown) return;
+    const tab = shown;
     const at = now();
     unseen = unseen.filter((u) => at - u.sentAt < UNSEEN_FOR_MS);
     if (inFlight + unseen.length >= MAX_UNSEEN) {
@@ -176,10 +209,10 @@ export async function startStreamer(cdp: Cdp, link: RelayLink, opts: StreamerOpt
     pending = false;
     lastSentAt = at;
     capturing = true;
-    void sharp(latest).then((frame) => {
+    void sharp(tab, latest).then((frame) => {
       capturing = false;
       if (stopped) return;
-      send(frame);
+      if (tab === shown) send(tabs.isPopup(tab) ? { ...frame, popup: true } : frame);
       // The page may have repainted meanwhile.
       flush();
     });
@@ -207,17 +240,44 @@ export async function startStreamer(cdp: Cdp, link: RelayLink, opts: StreamerOpt
   };
 
   const offFrame = cdp.on('Page.screencastFrame', (params: { data: string; sessionId: number; metadata: { deviceWidth: number; deviceHeight: number } }, from) => {
-    if (stopped || from !== sessionId) return;
-    call('Page.screencastFrameAck', { sessionId: params.sessionId }).catch((e) => onError('Page.screencastFrameAck', e));
+    if (stopped || !shown || from !== shown.sessionId) return;
+    shown.call('Page.screencastFrameAck', { sessionId: params.sessionId }).catch((e) => {
+      if (!(e instanceof TabClosed)) onError('Page.screencastFrameAck', e);
+    });
     latest = { jpeg: params.data, width: params.metadata.deviceWidth, height: params.metadata.deviceHeight };
     pending = true;
     flush();
   });
 
-  // The phone's screen. Calls to Chromium run one after another, in the order the phone sent them.
-  let queue: Promise<void> = Promise.resolve();
-  const enqueue = (what: string, work: () => Promise<void>) => {
-    queue = queue.then(work).catch((e) => onError(what, e));
+  /** The phone sees no window: nothing of the one before is sent, nor any touch played, until the next is shown. */
+  const hide = () => {
+    shown = null;
+    viewport = null;
+    control = null;
+    latest = null;
+    pending = false;
+  };
+
+  /** Sizes a window to the phone and streams it. Noted only once Chromium took it all: one that failed is tried again on the next hello. */
+  const emulate = async (tab: Tab, screen: HelloMessage) => {
+    await tab.call('Emulation.setDeviceMetricsOverride', { width: screen.width, height: screen.height, deviceScaleFactor: Math.min(screen.dpr, MAX_FRAME_SCALE), mobile: true });
+    await tab.call('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: MAX_TOUCH_POINTS });
+    await tab.call('Page.startScreencast', { format: 'jpeg', quality: JPEG_QUALITY, maxWidth: screen.width, maxHeight: screen.height });
+    if (tab === shown) viewport = screen;
+  };
+
+  /** The phone goes to another window; the one before stays open behind it. */
+  const show = async (tab: Tab) => {
+    if (stopped || tab === shown) return;
+    const before = shown;
+    hide();
+    shown = tab;
+    await before?.call('Page.stopScreencast').catch((e: unknown) => {
+      if (!(e instanceof TabClosed)) onError('Page.stopScreencast', e);
+    });
+    await tab.call('Page.bringToFront');
+    if (phone) await emulate(tab, phone);
+    await sendFocus(tab);
   };
 
   link.on('hello', (hello) => {
@@ -230,19 +290,11 @@ export async function startStreamer(cdp: Cdp, link: RelayLink, opts: StreamerOpt
       lastSentAt = -Infinity;
       flush();
     }
-    const same = viewport && viewport.width === hello.width && viewport.height === hello.height && viewport.dpr === hello.dpr;
-    if (same) return;
-    // Noted only once Chromium took it all: an emulation that failed is tried again on the next hello.
+    phone = { width: hello.width, height: hello.height, dpr: hello.dpr };
     enqueue('emulating the phone', async () => {
-      await call('Emulation.setDeviceMetricsOverride', { width: hello.width, height: hello.height, deviceScaleFactor: Math.min(hello.dpr, MAX_FRAME_SCALE), mobile: true });
-      await call('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: MAX_TOUCH_POINTS });
-      await call('Page.startScreencast', {
-        format: 'jpeg',
-        quality: JPEG_QUALITY,
-        maxWidth: hello.width,
-        maxHeight: hello.height,
-      });
-      viewport = { width: hello.width, height: hello.height, dpr: hello.dpr };
+      if (!shown || !phone) return;
+      if (viewport && viewport.width === phone.width && viewport.height === phone.height && viewport.dpr === phone.dpr) return;
+      await emulate(shown, phone);
     });
   });
 
@@ -256,25 +308,58 @@ export async function startStreamer(cdp: Cdp, link: RelayLink, opts: StreamerOpt
   // A long press held now, and the way to lift it early (stop).
   let liftPress: (() => void) | null = null;
 
-  const sendFocus = async () => {
-    const { result } = await call<{ result: { value?: unknown } }>('Runtime.evaluate', { expression: FOCUS_EXPRESSION, returnByValue: true });
+  const sendFocus = async (tab: Tab) => {
+    const { result } = await tab.call<{ result: { value?: unknown } }>('Runtime.evaluate', { expression: FOCUS_EXPRESSION, returnByValue: true });
     const value = result.value as { editable?: unknown; password?: unknown } | undefined;
     await link.send('focus', { editable: value?.editable === true, password: value?.password === true });
   };
 
-  const touch = (type: 'touchStart' | 'touchEnd', point?: { x: number; y: number }) =>
-    call('Input.dispatchTouchEvent', { type, touchPoints: point ? [{ x: point.x, y: point.y }] : [] });
+  /**
+   * The person tapped a `<select>` or a date field: tells the phone what it holds, so it shows its own control. False
+   * for anything else, which gets the tap.
+   */
+  const openControl = async (tab: Tab, point: { x: number; y: number }): Promise<boolean> => {
+    const { result, exceptionDetails } = await tab.call<{ result: { objectId?: string }; exceptionDetails?: unknown }>('Runtime.evaluate', {
+      expression: controlAtExpression(point.x, point.y),
+    });
+    if (exceptionDetails || !result.objectId) return false;
+    const { objectId } = result;
+    const described = await tab.call<{ result: { value?: Described }; exceptionDetails?: unknown }>('Runtime.callFunctionOn', {
+      objectId,
+      functionDeclaration: DESCRIBE_FUNCTION,
+      returnByValue: true,
+    });
+    const value = described.result.value;
+    if (described.exceptionDetails || !value) return false;
+    control = { id: ++lastControl, tab, objectId, kind: value.kind };
+    await sendFocus(tab);
+    await link.send('control', { id: control.id, ...value });
+    return true;
+  };
 
-  const play = async (input: InputMessage) => {
-    if (stopped) return;
+  /** Sets in the page what the person picked or wrote, if it is for the last control shown. */
+  const setControl = async (id: number, kind: Described['kind'], functionDeclaration: string, value: unknown) => {
+    if (!control || control.id !== id || control.kind !== kind) return;
+    const { tab, objectId } = control;
+    control = null;
+    await tab.call('Runtime.callFunctionOn', { objectId, functionDeclaration, arguments: [{ value }] });
+  };
+
+  const touch = (tab: Tab, type: 'touchStart' | 'touchEnd', point?: { x: number; y: number }) =>
+    tab.call('Input.dispatchTouchEvent', { type, touchPoints: point ? [{ x: point.x, y: point.y }] : [] });
+
+  const play = async (tab: Tab, input: InputMessage) => {
+    // What was meant for a window is never played in another: a password typed as one closes must not land behind it.
+    if (stopped || tab !== shown) return;
     switch (input.kind) {
       case 'tap':
-        await touch('touchStart', input);
-        await touch('touchEnd');
-        await sendFocus();
+        if (await openControl(tab, input)) return;
+        await touch(tab, 'touchStart', input);
+        await touch(tab, 'touchEnd');
+        await sendFocus(tab);
         return;
       case 'press':
-        await touch('touchStart', input);
+        await touch(tab, 'touchStart', input);
         await new Promise<void>((resolve) => {
           const timer = setTimeout(resolve, PRESS_MS);
           liftPress = () => {
@@ -283,37 +368,49 @@ export async function startStreamer(cdp: Cdp, link: RelayLink, opts: StreamerOpt
           };
         });
         liftPress = null;
-        await touch('touchEnd');
+        await touch(tab, 'touchEnd');
         return;
       case 'wheel':
-        await call('Input.dispatchMouseEvent', { type: 'mouseWheel', x: input.x, y: input.y, deltaX: input.dx, deltaY: input.dy });
+        await tab.call('Input.dispatchMouseEvent', { type: 'mouseWheel', x: input.x, y: input.y, deltaX: input.dx, deltaY: input.dy });
         return;
       case 'text':
-        await call('Input.insertText', { text: input.text });
+        await tab.call('Input.insertText', { text: input.text });
         return;
       case 'key': {
         const { code, text } = KEYS[input.key];
         const key = { key: input.key, code: input.key, windowsVirtualKeyCode: code, nativeVirtualKeyCode: code };
-        await call('Input.dispatchKeyEvent', { type: 'keyDown', ...key, ...(text ? { text } : {}) });
-        await call('Input.dispatchKeyEvent', { type: 'keyUp', ...key });
+        await tab.call('Input.dispatchKeyEvent', { type: 'keyDown', ...key, ...(text ? { text } : {}) });
+        await tab.call('Input.dispatchKeyEvent', { type: 'keyUp', ...key });
         // Tab and Enter move the focus: the phone learns whether it now sits on a password field.
-        await sendFocus();
+        await sendFocus(tab);
         return;
       }
+      case 'choose':
+        return setControl(input.control, 'select', CHOOSE_FUNCTION, input.options);
+      case 'fill':
+        return setControl(input.control, 'date', FILL_FUNCTION, input.value);
+      case 'close':
+        if (tabs.isPopup(tab)) await cdp.send('Target.closeTarget', { targetId: tab.id });
+        return;
     }
   };
 
   link.on('input', (input) => {
-    if (stopped || !viewport || !isPlayable(input, viewport)) return;
+    if (stopped || !shown || !viewport || !isPlayable(input, viewport)) return;
     lastInput = now();
-    enqueue(`playing a ${input.kind}`, () => play(input));
+    const tab = shown;
+    enqueue(`playing a ${input.kind}`, () => play(tab, input));
   });
 
   let stopping: Promise<void> | null = null;
 
   return {
     async page() {
-      const { targetInfo } = await cdp.send<{ targetInfo: { url: string; title: string } }>('Target.getTargetInfo', { targetId: target.id });
+      if (!shown) {
+        const [newest] = await cdp.pages();
+        return { url: newest?.url ?? '', title: newest?.title ?? '' };
+      }
+      const { targetInfo } = await cdp.send<{ targetInfo: { url: string; title: string } }>('Target.getTargetInfo', { targetId: shown.id });
       return { url: targetInfo.url, title: targetInfo.title };
     },
     lastInputAt: () => lastInput,
@@ -325,15 +422,19 @@ export async function startStreamer(cdp: Cdp, link: RelayLink, opts: StreamerOpt
         liftPress?.();
         await withinTime(queue, STOP_WAIT_MS).catch(() => {});
         const failures: unknown[] = [];
-        for (const [method, params, session] of [
-          ['Runtime.evaluate', { expression: CLEAR_PASSWORDS_EXPRESSION }, sessionId],
-          ['Page.stopScreencast', {}, sessionId],
-          ['Emulation.clearDeviceMetricsOverride', {}, sessionId],
-          ['Emulation.setTouchEmulationEnabled', { enabled: false }, sessionId],
-          ['Target.detachFromTarget', { sessionId }, undefined],
-        ] as const) {
-          await withinTime(cdp.send(method, params, session), STOP_WAIT_MS, method).catch((e: unknown) => failures.push(e));
-        }
+        const undo = (method: string, params: object, session?: string) =>
+          withinTime(cdp.send(method, params, session), STOP_WAIT_MS, method).catch((e: unknown) => failures.push(e));
+        // At once, not one window after another: one that hangs must not use up the others' time.
+        await Promise.all(
+          tabs.attached().map(async ({ sessionId }) => {
+            await undo('Runtime.evaluate', { expression: CLEAR_PASSWORDS_EXPRESSION }, sessionId);
+            await undo('Page.stopScreencast', {}, sessionId);
+            await undo('Emulation.clearDeviceMetricsOverride', {}, sessionId);
+            await undo('Emulation.setTouchEmulationEnabled', { enabled: false }, sessionId);
+            await undo('Target.detachFromTarget', { sessionId });
+          }),
+        );
+        await withinTime(tabs.stop(), STOP_WAIT_MS, 'Target.setDiscoverTargets').catch((e: unknown) => failures.push(e));
         if (failures.length) throw failures[0];
       })();
       return stopping;
@@ -381,6 +482,12 @@ function isPlayable(v: unknown, viewport: { width: number; height: number }): v 
       return typeof input.text === 'string' && input.text.length > 0 && input.text.length <= MAX_TEXT_INPUT;
     case 'key':
       return typeof input.key === 'string' && Object.hasOwn(KEYS, input.key);
+    case 'choose':
+      return isNumber(input.control) && Array.isArray(input.options) && input.options.every((i) => Number.isInteger(i) && i >= 0);
+    case 'fill':
+      return isNumber(input.control) && typeof input.value === 'string' && DATE_VALUE.test(input.value);
+    case 'close':
+      return true;
     default:
       return false;
   }
