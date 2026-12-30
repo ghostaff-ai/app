@@ -3953,7 +3953,7 @@ export * from './chatImport';
 export * from './handoffs';
 export * from './leaving';
 export * from './settings';
-export type { Database, Db } from '../db';
+export { type Database, type Db, rowAs, rowsAs } from '../db';
 export * from './storeRequirements';
 export * from './externalParties';
 export * from './links';

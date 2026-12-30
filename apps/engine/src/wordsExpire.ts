@@ -3,7 +3,7 @@
 // Órdago's Comunidad reads what players write. Which agents: WORDS_EXPIRE_AGENTS (scripts/env.sh), ids separated by
 // spaces; empty is none, and everyone else's chats are kept as always. Counts are logged, never a word.
 
-import type { SupabaseClient } from '@supabase/supabase-js';
+import { type Db, rowsAs } from '@ghostaff/shared/services';
 import { isUuid } from './files';
 import { log } from './log';
 import { TRANSCRIPT_DAYS } from './transcripts';
@@ -20,17 +20,17 @@ export function wordsExpireAgents(value: string | undefined): string[] {
 }
 
 /** On the tick: deletes what is past its 90 days, a batch at a time; how many messages, files and runs. */
-export async function expireWords(admin: SupabaseClient, agentIds: string[], now: Date = new Date()): Promise<number> {
+export async function expireWords(admin: Db, agentIds: string[], now: Date = new Date()): Promise<number> {
   if (!agentIds.length) return 0;
   const before = new Date(now.getTime() - WORDS_DAYS * 86_400_000).toISOString();
-  const { data, error } = await admin.rpc('expire_agent_words', { target_agents: agentIds, before }).single<{ agents: number; messages: number; quotes: number; runs: number }>();
+  const { data, error } = await admin.rpc('expire_agent_words', { target_agents: agentIds, before }).single();
   if (error) throw error;
   const { agents, messages, quotes, runs } = data;
   if (agents < new Set(agentIds).size) log.error('engine.words.expire.agentMissing', { named: agentIds.length, found: agents });
 
   const listed = await admin.rpc('expired_agent_files', { target_agents: agentIds, before });
   if (listed.error) throw listed.error;
-  const files = (listed.data ?? []) as { bucket: string; name: string }[];
+  const files = rowsAs<{ bucket: string; name: string }>()(listed.data);
   for (const bucket of new Set(files.map((f) => f.bucket))) {
     const removed = await admin.storage.from(bucket).remove(files.filter((f) => f.bucket === bucket).map((f) => f.name));
     if (removed.error) throw removed.error;

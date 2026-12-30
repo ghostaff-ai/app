@@ -8,7 +8,7 @@ import { LINK_SECONDS } from './cardMedia';
 import type { ChatAgent } from './chat';
 import { FILES_BUCKET } from './files';
 import { log } from './log';
-import type { SupabaseClient } from '@supabase/supabase-js';
+import type { Db } from '@ghostaff/shared/services';
 import { type AgentTools, step, type ToolSpec } from './tools';
 
 export const SET_COVER = 'poner_portada';
@@ -96,7 +96,7 @@ export function ownImageLinks(store: CoverStore): (orgId: string, agentSlug: str
   };
 }
 
-export function supabaseCoverStore(admin: SupabaseClient): CoverStore {
+export function supabaseCoverStore(admin: Db): CoverStore {
   return {
     async agentImage(orgId, agentId, name) {
       const { data, error } = await admin
@@ -132,7 +132,7 @@ export function supabaseCoverStore(admin: SupabaseClient): CoverStore {
       return data.signedUrl;
     },
     async agentBySlug(orgId, slug) {
-      const { data, error } = await admin.from('agents').select('id').eq('org_id', orgId).eq('slug', slug).maybeSingle<{ id: string }>();
+      const { data, error } = await admin.from('agents').select('id').eq('org_id', orgId).eq('slug', slug).maybeSingle();
       if (error) throw error;
       return data?.id ?? null;
     },

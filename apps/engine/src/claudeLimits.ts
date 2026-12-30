@@ -9,7 +9,7 @@
 // once per account every CHECK_EVERY_MS on this instance, so opening Empresa repeatedly spends nothing more.
 
 import { type Limits, limitsFromEvent, limitsFromRow, limitsToRow, mergeLimits } from '@ghostaff/shared';
-import type { SupabaseClient } from '@supabase/supabase-js';
+import type { Db } from '@ghostaff/shared/services';
 import { CLAUDE_SLOTS, makeHome, type PrintRunner, type Slots } from './claudeCode';
 import { Refusal } from './connections';
 import { log, nameOnly } from './log';
@@ -141,7 +141,7 @@ async function probe(run: PrintRunner, token: string): Promise<{ limits: Limits 
 }
 
 /** The LimitsStore over Supabase with the service role. */
-export function supabaseLimitsStore(admin: SupabaseClient): LimitsStore {
+export function supabaseLimitsStore(admin: Db): LimitsStore {
   return {
     async claudeAccount(orgId, connectionId) {
       const { data, error } = await admin
@@ -151,7 +151,7 @@ export function supabaseLimitsStore(admin: SupabaseClient): LimitsStore {
         .eq('id', connectionId)
         .eq('kind', 'ai')
         .eq('provider', 'claude')
-        .maybeSingle<{ limits: unknown }>();
+        .maybeSingle();
       if (error) throw error;
       return data ? { limits: limitsFromRow(data.limits) } : null;
     },
