@@ -1,6 +1,7 @@
 // Streams the agent's tab to the person's phone and plays the phone's touches and keys back into it, over CDP.
-// The tab is sized to the phone's screen, so a point the phone sends is a CSS pixel of the tab. Frames come from
-// Chromium's screencast, which sends only on repaint; at most one goes out per FRAME_INTERVAL_MS (the newest), and
+// The tab is sized to the phone's screen, so a point the phone sends is a CSS pixel of the tab. Chromium's screencast
+// says when the tab repainted, but its own frames have one pixel per CSS pixel whatever the tab's scale, blurred on a
+// phone: what goes out is a screenshot of the tab, taken then, at the scale emulated. At most one goes out per FRAME_INTERVAL_MS (the newest), and
 // never more than MAX_UNSEEN of them wait for the phone's `seen`: a slow phone skips frames, nothing queues. A frame
 // unseen for UNSEEN_FOR_MS stops counting: the broadcast delivers at most once, and a lost `seen` must not freeze it.
 // Nothing of a frame or a keystroke is logged or kept beyond the newest frame, held to re-send on a rejoin.
@@ -15,8 +16,14 @@ const FRAME_INTERVAL_MS = 200;
 /** How long a long press holds the touch. */
 const PRESS_MS = 600;
 const JPEG_QUALITY = 60;
-/** The screencast's largest frame, per CSS pixel of the phone (plan's call: a 3× phone gets 2×). */
-const FRAME_SCALE = 2;
+/** The quality a screenshot over MAX_FRAME_CHARS is taken again with. */
+const JPEG_QUALITY_WHEN_BIG = 35;
+/** The largest frame sent, in base64 characters: Realtime refuses a broadcast over 256 KB on Supabase's Free plan. */
+export const MAX_FRAME_CHARS = 240_000;
+/** The most pixels a frame has per CSS pixel of the phone (plan's call: a 3× phone gets 2×). */
+const MAX_FRAME_SCALE = 2;
+/** How long a screenshot may take before the screencast's own frame goes instead: a page that hangs never answers it. */
+const SCREENSHOT_WAIT_MS = 1_000;
 const MAX_TOUCH_POINTS = 5;
 /** How long a frame counts as waiting for the phone's `seen`. */
 const UNSEEN_FOR_MS = 3_000;
@@ -95,6 +102,7 @@ export interface StreamerOptions {
   onError?: (what: string, error: unknown) => void;
 }
 
+/** The newest repaint, as the screencast sent it: one pixel per CSS pixel. */
 interface Frame {
   jpeg: string;
   width: number;
@@ -119,6 +127,7 @@ export async function startStreamer(cdp: Cdp, link: RelayLink, opts: StreamerOpt
   // Frames. `epoch` grows on every hello: sends of an earlier connection no longer count against the phone.
   let latest: Frame | null = null;
   let pending = false;
+  let capturing = false;
   let lastSentAt = -Infinity;
   let seq = 0;
   let epoch = 0;
@@ -140,8 +149,22 @@ export async function startStreamer(cdp: Cdp, link: RelayLink, opts: StreamerOpt
     }, wait);
   };
 
+  /** The tab now, sharp; `frame`'s own image when a screenshot is too big for the relay or does not come. */
+  const sharp = async (frame: Frame): Promise<Frame> => {
+    try {
+      for (const quality of [JPEG_QUALITY, JPEG_QUALITY_WHEN_BIG]) {
+        const taken = call<{ data: string }>('Page.captureScreenshot', { format: 'jpeg', quality, optimizeForSpeed: true });
+        const { data } = await withinTime(taken, SCREENSHOT_WAIT_MS, 'Page.captureScreenshot');
+        if (data.length <= MAX_FRAME_CHARS) return { ...frame, jpeg: data };
+      }
+    } catch (e) {
+      if (!stopped) onError('Page.captureScreenshot', e);
+    }
+    return frame;
+  };
+
   const flush = () => {
-    if (stopped || !pending || !latest) return;
+    if (stopped || capturing || !pending || !latest) return;
     const at = now();
     unseen = unseen.filter((u) => at - u.sentAt < UNSEEN_FOR_MS);
     if (inFlight + unseen.length >= MAX_UNSEEN) {
@@ -150,11 +173,22 @@ export async function startStreamer(cdp: Cdp, link: RelayLink, opts: StreamerOpt
     }
     const wait = lastSentAt + FRAME_INTERVAL_MS - at;
     if (wait > 0) return flushIn(wait);
-    const frame = latest;
-    const sentIn = epoch;
-    const sentSeq = ++seq;
     pending = false;
     lastSentAt = at;
+    capturing = true;
+    void sharp(latest).then((frame) => {
+      capturing = false;
+      if (stopped) return;
+      send(frame);
+      // The page may have repainted meanwhile.
+      flush();
+    });
+  };
+
+  const send = (frame: Frame) => {
+    const at = now();
+    const sentIn = epoch;
+    const sentSeq = ++seq;
     inFlight++;
     link.send('frame', { seq: sentSeq, ...frame }).then(
       () => {
@@ -163,7 +197,7 @@ export async function startStreamer(cdp: Cdp, link: RelayLink, opts: StreamerOpt
         if (sentSeq > lastSeen) unseen.push({ seq: sentSeq, sentAt: at });
       },
       () => {
-        // Not delivered: not unseen either. The newest frame goes on the next tick.
+        // Not delivered: not unseen either. The tab as it is then goes on the next tick.
         if (sentIn !== epoch) return;
         inFlight--;
         pending = true;
@@ -200,13 +234,13 @@ export async function startStreamer(cdp: Cdp, link: RelayLink, opts: StreamerOpt
     if (same) return;
     // Noted only once Chromium took it all: an emulation that failed is tried again on the next hello.
     enqueue('emulating the phone', async () => {
-      await call('Emulation.setDeviceMetricsOverride', { width: hello.width, height: hello.height, deviceScaleFactor: hello.dpr, mobile: true });
+      await call('Emulation.setDeviceMetricsOverride', { width: hello.width, height: hello.height, deviceScaleFactor: Math.min(hello.dpr, MAX_FRAME_SCALE), mobile: true });
       await call('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: MAX_TOUCH_POINTS });
       await call('Page.startScreencast', {
         format: 'jpeg',
         quality: JPEG_QUALITY,
-        maxWidth: hello.width * FRAME_SCALE,
-        maxHeight: hello.height * FRAME_SCALE,
+        maxWidth: hello.width,
+        maxHeight: hello.height,
       });
       viewport = { width: hello.width, height: hello.height, dpr: hello.dpr };
     });

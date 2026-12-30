@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MAX_TEXT_INPUT, MAX_UNSEEN, type FrameMessage, type PhoneToRunner, type RunnerToPhone } from '@ghostaff/shared';
 import type { Cdp, PageTarget } from '../src/cdp';
 import type { RelayLink } from '../src/relay';
-import { startStreamer } from '../src/streamer';
+import { MAX_FRAME_CHARS, startStreamer } from '../src/streamer';
 
 const SESSION = 'session-1';
 
@@ -13,12 +13,17 @@ class FakeCdp implements Cdp {
   calls: Call[] = [];
   targets: PageTarget[] = [{ id: 'tab-1', url: 'https://example.com/login', title: 'Login' }];
   focused = { editable: true, password: false };
+  /** What the tab shows now: a screenshot returns it. */
+  shown = '';
+  /** A screenshot's answer when it is not just what is shown. */
+  screenshot: ((quality: number) => Promise<{ data: string }>) | null = null;
   private listeners = new Map<string, Set<(params: any, sessionId?: string) => void>>();
 
   async send(method: string, params?: object, sessionId?: string): Promise<any> {
     this.calls.push({ method, params, sessionId });
     if (method === 'Target.attachToTarget') return { sessionId: SESSION };
     if (method === 'Runtime.evaluate') return { result: { type: 'object', value: this.focused } };
+    if (method === 'Page.captureScreenshot') return this.screenshot?.((params as { quality: number }).quality) ?? { data: this.shown };
     if (method === 'Target.getTargetInfo') return { targetInfo: { targetId: 'tab-1', type: 'page', url: 'https://example.com/done', title: 'Hecho' } };
     return {};
   }
@@ -40,8 +45,10 @@ class FakeCdp implements Cdp {
     for (const cb of this.listeners.get(event) ?? []) cb(params, sessionId);
   }
 
+  /** The page repaints: a screenshot shows `data`, and the screencast sends its own, blurry, frame of it. */
   frame(data: string, n: number) {
-    this.emit('Page.screencastFrame', { data, sessionId: n, metadata: { deviceWidth: 390, deviceHeight: 844 } });
+    this.shown = data;
+    this.emit('Page.screencastFrame', { data: `1x ${data}`, sessionId: n, metadata: { deviceWidth: 390, deviceHeight: 844 } });
   }
 
   methods(prefix = '') {
@@ -122,12 +129,12 @@ describe('startStreamer', () => {
     await expect(startStreamer(cdp, new FakeLink())).rejects.toThrow(/no open tab/);
   });
 
-  it('sizes the tab to the phone on hello and starts the screencast at twice its CSS size', async () => {
+  it('sizes the tab to the phone on hello and starts the screencast, never past twice its pixels', async () => {
     const { cdp } = await started();
     expect(cdp.calls.slice(1)).toEqual([
-      { method: 'Emulation.setDeviceMetricsOverride', params: { width: 390, height: 844, deviceScaleFactor: 3, mobile: true }, sessionId: SESSION },
+      { method: 'Emulation.setDeviceMetricsOverride', params: { width: 390, height: 844, deviceScaleFactor: 2, mobile: true }, sessionId: SESSION },
       { method: 'Emulation.setTouchEmulationEnabled', params: { enabled: true, maxTouchPoints: 5 }, sessionId: SESSION },
-      { method: 'Page.startScreencast', params: { format: 'jpeg', quality: 60, maxWidth: 780, maxHeight: 1688 }, sessionId: SESSION },
+      { method: 'Page.startScreencast', params: { format: 'jpeg', quality: 60, maxWidth: 390, maxHeight: 844 }, sessionId: SESSION },
     ]);
   });
 
@@ -151,6 +158,76 @@ describe('startStreamer', () => {
 
     await vi.advanceTimersByTimeAsync(1000);
     expect(link.frames()).toHaveLength(2);
+  });
+
+  it('sends a screenshot of the tab, sharp, not the screencast’s own frame', async () => {
+    const { cdp, link } = await started();
+    cdp.frame('nítida', 1);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(cdp.methods('Page.captureScreenshot')).toEqual([
+      { method: 'Page.captureScreenshot', params: { format: 'jpeg', quality: 60, optimizeForSpeed: true }, sessionId: SESSION },
+    ]);
+    expect(link.frames()).toEqual([{ seq: 1, jpeg: 'nítida', width: 390, height: 844 }]);
+  });
+
+  it('a phone of 1× is not sent more pixels than it has', async () => {
+    const { cdp, link } = await start();
+    link.emit('hello', { width: 1200, height: 800, dpr: 1 });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(cdp.methods('Emulation.setDeviceMetricsOverride')[0]!.params).toEqual({ width: 1200, height: 800, deviceScaleFactor: 1, mobile: true });
+  });
+
+  it('a screenshot too big for the relay is taken again with less quality, and past that the screencast’s frame goes', async () => {
+    const { cdp, link } = await started();
+    const big = 'x'.repeat(MAX_FRAME_CHARS + 1);
+    const fits = 'y'.repeat(MAX_FRAME_CHARS);
+    cdp.screenshot = async (quality) => ({ data: quality === 60 ? big : fits });
+    cdp.frame('f1', 1);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(link.frames().map((f) => f.jpeg)).toEqual([fits]);
+
+    cdp.screenshot = async () => ({ data: big });
+    cdp.frame('f2', 2);
+    await vi.advanceTimersByTimeAsync(200);
+    expect(link.frames().map((f) => f.jpeg)).toEqual([fits, '1x f2']);
+  });
+
+  it('a page that does not answer the screenshot still shows, by the screencast’s frame, and says so', async () => {
+    const { cdp, link, onError } = await started();
+    cdp.screenshot = () => new Promise(() => {});
+    cdp.frame('f1', 1);
+    await vi.advanceTimersByTimeAsync(999);
+    expect(link.frames()).toEqual([]);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(link.frames().map((f) => f.jpeg)).toEqual(['1x f1']);
+    expect(onError).toHaveBeenCalledWith('Page.captureScreenshot', expect.any(Error));
+  });
+
+  it('takes one screenshot at a time; a repaint meanwhile gets its own after it', async () => {
+    const { cdp, link } = await started();
+    let answer: (v: { data: string }) => void = () => {};
+    cdp.screenshot = () => new Promise((resolve) => (answer = resolve));
+    cdp.frame('f1', 1);
+    await vi.advanceTimersByTimeAsync(300);
+    cdp.frame('f2', 2);
+    await vi.advanceTimersByTimeAsync(300);
+    expect(cdp.methods('Page.captureScreenshot')).toHaveLength(1);
+    cdp.screenshot = null;
+    answer({ data: 'f1' });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(link.frames().map((f) => f.jpeg)).toEqual(['f1', 'f2']);
+  });
+
+  it('a screenshot that comes back after stop is not sent', async () => {
+    const { cdp, link, streamer } = await started();
+    let answer: (v: { data: string }) => void = () => {};
+    cdp.screenshot = () => new Promise((resolve) => (answer = resolve));
+    cdp.frame('f1', 1);
+    await vi.advanceTimersByTimeAsync(0);
+    await streamer.stop();
+    answer({ data: 'tarde' });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(link.frames()).toEqual([]);
   });
 
   it('ignores frames of another session', async () => {
@@ -319,8 +396,8 @@ describe('startStreamer', () => {
     const { cdp, link } = await started();
     link.emit('hello', { width: 844, height: 390, dpr: 3 });
     await vi.advanceTimersByTimeAsync(0);
-    expect(cdp.methods('Emulation.setDeviceMetricsOverride').at(-1)!.params).toEqual({ width: 844, height: 390, deviceScaleFactor: 3, mobile: true });
-    expect(cdp.methods('Page.startScreencast').at(-1)!.params).toEqual({ format: 'jpeg', quality: 60, maxWidth: 1688, maxHeight: 780 });
+    expect(cdp.methods('Emulation.setDeviceMetricsOverride').at(-1)!.params).toEqual({ width: 844, height: 390, deviceScaleFactor: 2, mobile: true });
+    expect(cdp.methods('Page.startScreencast').at(-1)!.params).toEqual({ format: 'jpeg', quality: 60, maxWidth: 844, maxHeight: 390 });
   });
 
   it('drops a malformed hello', async () => {
@@ -330,7 +407,7 @@ describe('startStreamer', () => {
       { width: 390, height: 'x', dpr: 3 },
       { width: 390, height: 844, dpr: Infinity },
       null,
-      // No phone is this big: a screencast of 4002×1688 or a tab of 5× would only cost the runner.
+      // No phone is this big: a screenshot of 4002×1688 or a tab of 5× would only cost the runner.
       { width: 2001, height: 844, dpr: 3 },
       { width: 390, height: 2001, dpr: 3 },
       { width: 390, height: 844, dpr: 4.5 },
