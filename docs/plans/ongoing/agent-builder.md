@@ -2,7 +2,7 @@
 
 **Priority:** high — Jaime (2026-11-24): «un agente de finanzas no me dice nada»; today an agent is a costume (ghost, name, department) and every organisation's real work is its own
 **Gate:** none
-**Next:** a founder tries slice 4 on the beta («Instrucciones» and «Ajustar con …» on an agent's sheet, built 2026-12-29); then what is left of «Open», and this plan is done. Slice 2 («Nuevo agente») landed in #207 (9fd6ce7) and slice 3 («Probar») in #225 (3515eb2), 2026-12-09
+**Next:** a founder tries slice 4 on the beta («Instrucciones» and «Ajustar con …» on an agent's sheet, landed in #531, 2026-12-29); then what is left of «Open», and this plan is done. Slice 2 («Nuevo agente») landed in #207 (9fd6ce7) and slice 3 («Probar») in #225 (3515eb2), 2026-12-09
 
 ## Goal
 

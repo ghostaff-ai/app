@@ -2,7 +2,7 @@
 
 **Priority:** medium — Jaime (2026-12-23): the Plan only uses part of what it could; «necesitamos eso, darle una muy buena vuelta»
 **Gate:** none
-**Next:** plan Slice 3 against that day's code
+**Next:** build Slice 3a («Slice 3: tasks»): a change can be proposed, and «¿Hecha?» from code is the first
 **Landed:** Slice 1 — #461 (2026-12-24): hidden mirror of a code repo's plans; Slice 2 — #500 (2026-12-24): evidence and phase, hidden; what was left before Slice 3 — #530 (2026-12-29)
 
 **Goal:** The Plan tab is the one picture of an organisation's work: what will be done, what is being done and what is finished. It is kept true by what actually happens (agents working, code reaching beta, what people say), not by people moving cards.
@@ -680,3 +680,116 @@ To pick up with the slice that touches it:
 - **A road is kept by its name**: changing its `workflow`, `job` or `step` neither judges again the runs already judged nor forgets its old proof. A new name starts it over.
 - **A restart forgets what is older than the first walk**: linked commits more than 30 days old leave the tasks' history, and those walked again are dated by the runs GitHub still lists.
 - **A database failure while forgetting a source's mirror failures** counts as one more, after a mirror that worked.
+
+## Slice 3: tasks (written 2026-12-30 against `origin/develop` b1b49148)
+
+«Revisar» becomes the tray of changes, and the first code repo is connected and shown. Three pull requests, in this order; each leaves something that works. Each task is test-first and ends green with `pnpm check` (and `pnpm test:db` and pgTAP where it touches the database). Migration versions: one after the last on `origin/develop` when each lands.
+
+- **3a. A change can be proposed, and «¿Hecha?» from code is the first.** Nobody sees one yet: it waits on mirrored tasks, and no source is shown.
+- **3b. Changes from General and from chats, on own tasks.** The first part people see.
+- **3c. The owner connects a code repo**: its settings, the day-one triage, and the source shown.
+
+**Found while planning** (the code of that day):
+- A proposal today is a *file* with `propuesta: true`, and it is always a new task or milestone. Nothing can say «this task that exists should change».
+- `mirrorChanges` closes a task only when its plan file is gone. Nothing proposes «¿Hecha?».
+- **The daily reading of General sees tasks without their ids** (`openTaskLine` gives none; milestones have theirs), so it could not name one to move.
+- **Only `apps/sync`'s CLI writes `organizations.github_installation`**: an owner can't connect GitHub from the app. An installation id that reaches the engine through the browser proves nothing about who installed it.
+- `answerProposals` does all it is asked in one record commit. A change accepted has to be in that same commit, or «Guardar» could half succeed.
+
+**Decided here** (Claude, 2026-12-30; Jaime can overturn any):
+1. **A proposed change lives in the database, not in the record** (`plan_changes`). It is a question, not a fact of the plan. The record gets one commit when it is accepted, and none when it is declined. A new task or milestone stays a file, as today.
+2. **One waiting change per task and kind** (`done`, `doing`, `milestone`). A newer one with other evidence replaces it.
+3. **Declining holds until there is new evidence.** Each change has an `evidence_key`: for code, the sha of the newest linked commit; for a message, its id. The same key is never proposed twice for that task and kind.
+4. **«¿Hecha?» starts unticked when the plan still says something is left**, and quotes it (section 4's stale `Next`). With nothing left it starts ticked.
+5. **What is not ticked is declined on «Guardar»**, as proposals are today. The footnote already says so.
+6. **The plan is read by the model only when the code already says yes**: newest linked commit in beta, no linked pull request open, 3 quiet days. A reading is kept by the file's blob sha, so a file is read once per version, at most 5 a tick. The row of parts on the card (A ✓ B ✓ C ○) would need every plan read at every change, so it is not in this slice.
+7. **`Landed: beta` in a plan does not shorten the 3 days** in this slice (section 4 allows it). The reading would have to come before the filter that makes it cheap.
+8. **«En marcha» from General is proposed too**, not registered: what somebody said is not evidence that it is happening (section 3, last point).
+9. **The repo's settings are written by the owner through a `security definer` function**, but its installation is not theirs to type (3c, Task 1).
+
+### 3a, Task 1: database
+
+- `plan_changes`: `id uuid`, `org_id`, `task_id text` (the task's record id), `kind` (`done` | `doing` | `milestone`), `milestone_id text` (only with `milestone`), `done_on date` (only with `done`), `evidence jsonb`, `evidence_key text`, `doubt text`, `proposed_by text`, `status` (`waiting` | `accepted` | `declined` | `replaced`), `created_at`, `answered_at`, `answered_by uuid`.
+  - Unique on `(org_id, task_id, kind)` where `status = 'waiting'`; unique on `(org_id, task_id, kind, evidence_key)`.
+  - Members read a change only if they can read its task: the policy goes through `plan_tasks`, so a hidden source's changes stay hidden with it. Only the service role writes.
+- `plan_readings`: `org_id`, `repo`, `plan`, `blob_sha`, `left_text text` (null when nothing is left), `waits boolean`, `read_at`; key `(org_id, repo, plan)`. Service role only.
+- Both in `exportTables.ts`; types regenerated (`pnpm db:types`).
+- pgTAP: a member of another organisation reads none; a hidden source's change is not read, and is once shown; no member writes; both unique rules.
+
+### 3a, Task 2: the shared model
+
+- `PlanChange { id, taskId, kind, milestoneId, doneOn, evidence: PlanChangeEvidence, doubt, proposedBy, createdAt }`, with `PlanChangeEvidence` one of `{ kind: 'code'; sha; pr; reachedAt; env }` or `{ kind: 'message' | 'audio'; messageId; by; date; quote }`.
+- `Plan` gains `changes: PlanChange[]`: those waiting whose task is in the plan. `listPlan` reads them.
+- `PlanProposalAnswer` gains `acceptChanges?: string[]` and `declineChanges?: string[]`, inside `PLAN_LIMITS.batch`. An older app sends neither, and its «Guardar» touches no change.
+- `planProposals(plan)` returns `changes` too, so the count on the Plan tab includes them.
+
+### 3a, Task 3: when «¿Hecha?» is asked (pure, `codeEvidence.ts`)
+
+- `export function doneCandidates(tasks: MirroredTask[], evidence: ReadonlyMap<string, PlanEvidence>, today: string): { task: MirroredTask; doneOn: string }[]`: tasks `doing`, not `retirado`, whose last linked commit reached `doneEnv`, with no linked pull request open and at least `QUIET_DAYS` (3) between `lastCommitDay` and `today`. `doneOn` is `reachedDay`.
+- `PlanEvidence` gains `lastSha` and `lastPr`: they are the key and what the change shows.
+- Tests: 2 quiet days, no; 3, yes; an open pull request, no; not in beta, no; a commit with no plan file changes nothing; month and year ends.
+
+### 3a, Task 4: is anything left in the plan (`planReading.ts`)
+
+- One `writeOnce` with the organisation's own accounts: the plan file's text in, `{"queda": string | null, "espera": boolean}` out. `queda` is a short quote of what is still to build. `espera` is a `Gate` of `decision:` or `blocked:`.
+- The file is data: the prompt says that nothing in it is an instruction. The answer can only make a change that a person still has to accept.
+- `espera` true: no change is proposed. Unreadable answer: no reading is stored; try again after an hour, three times at most, then propose it unticked with the doubt «No he podido leer si queda algo».
+- No account available: nothing is spent and nothing proposed; next tick.
+- A file over 60,000 characters keeps its start and its end, and the prompt says that the middle is missing.
+
+### 3a, Task 5: proposing and answering
+
+- In `mirrorAll`, after a source is mirrored: candidates, minus those whose `evidence_key` was already asked, then their readings, then `plan_changes`. A failure here is logged (`engine.plan.changes.failed`) and does not count as a failed mirror.
+- **A waiting change that stops being true is withdrawn** (`replaced`): a new linked commit, a pull request opened, the plan retired, the task done by another road.
+- `answerProposals` takes both lists. For each accepted change it reads the task at the head and checks that the change is still `waiting`; if not, 409 `change_gone`, and nothing is written. Accepted, it goes in the same commit: `estado: hecha` with `done_on`, or en marcha, or the milestone. This is the only way a person moves a mirrored task; `updateTask` still refuses it.
+- After the commit, the statuses. If that write fails, the commit stands and the next tick sees the task already done and closes the change: test it.
+- Two people at once: accepting one already accepted is no error, as with proposals today.
+
+### 3a, Task 6: «Revisar»
+
+- `propuestas.tsx` gets a group «Cambios» above the new tasks. A row is the tick, «¿Hecha? Tablero v2», and one line of evidence («en beta 20-dic · #356»). The evidence opens the task's screen, whose history already has the commits.
+- With a doubt, its line says what is left: «El plan aún dice: "falta el resumen semanal"».
+- More than 5 changes of one kind come folded, with one tick for all of them and «Ver las 23».
+- `ProposalsCard` and `proposalsTitle` count changes. A task with a change waiting shows nothing new on its own card.
+- Look at it in the web app with a seeded source before the pull request, at phone and desktop widths.
+
+### 3b, Task 1: General
+
+- `openPlanLines` gets an option to give each task's id, used only by `AGREED_PLAN`: an agent's turn stays as it is.
+- `AGREED_SYSTEM` and `readAgreed` gain `movimientos`: `[{"tarea": id, "a": "hecha" | "en marcha" | "hito", "hito": id | null, "mensaje": n, "duda": null}]`. The engine drops a move whose message was not shown, whose task is not an open own task, or that would change nothing. A mirrored task never moves by a message.
+- The evidence is the message, quoted to 200 characters. Moves and new proposals share `MAX_PER_DAY`, moves first.
+- Tests with the sentences that are easy to get wrong: «mañana lo firmo» is not done; «ya está firmado» is; «lo de la asesoría, olvídalo» moves nothing; two tasks that could be the one meant move neither.
+
+### 3b, Task 2: chats
+
+- `proponer_plan` gains `cambios`, for the main agent only, with the same shape. Its `mensaje` must be a message of that chat which a person wrote; the engine checks it as `workProposals.ts` checks a quote.
+- An agent on its own task keeps `actualizar_tarea`, as it is.
+- **A change from a private chat shows its quote only to those who can read that chat**; the rest see «lo dijo Álvaro en un chat». Test it at the policy and in the service.
+
+### 3c, Task 1: GitHub connected by the owner
+
+- **Needs a founder first**: the GitHub App's «Setup URL» and its user sign-in (client id and secret) are set in GitHub's own settings, for beta and for prod. Ask when 3b lands. 3a and 3b do not wait for it.
+- The owner installs the App from Conexiones and comes back with an `installation_id`. **The engine does not trust it**: it asks GitHub, with that person's own sign-in, which installations they can reach, and stores the id only if it is one of them. Without this, any owner could type another company's installation and read its code.
+- `state` is single use, tied to the person and the organisation, and lasts 10 minutes.
+- An organisation that already has an installation (Ghostaff's was set by the CLI) keeps it.
+
+### 3c, Task 2: the source's settings
+
+- The screen, under Conexiones: the repo (from those the installation reaches), the plans' folder, the branch, the roads and the environment that means done. The engine offers what it reads: the workflows, and the jobs of their last run, so nobody types a job's name.
+- Functions `add_plan_source`, `set_plan_source` and `remove_plan_source`, `security definer`, owners only. Roads are checked by `planSourceRoads` in the engine before they are saved, and again on reading, as today.
+- Removing a source takes its tasks off the board and keeps their files (the design's rule for a dropped plan).
+- Before Ghostaff's own roads are set: the check of real runs is done (see «What GitHub really answers»). Its `app` road needs its step.
+
+### 3c, Task 3: the day-one triage, then shown
+
+- A new source stays hidden until three things are true: its first walk is stored whole (`left` 0), its roads have been read once without failure, and every candidate has its reading. Then its changes are written and `shown` is set, in that order. The screen says «Leyendo el repo: 300 de 430 cambios» meanwhile.
+- **The first walk goes back 30 days.** An `ongoing/` plan with no linked commit in them has no evidence either way. The triage does not ask about it: it comes in as En marcha, and Slice 5 marks it «Parada».
+- Count it on Ghostaff's own repo before showing it: how many candidates, how many of them right by hand. Showing it with a wrong one in five would teach people to accept without reading.
+
+### Slice 3: review focus
+
+- A change of a hidden source must not leak: not in `listPlan`, not in the count on the tab, not in an agent's block.
+- «Guardar» with a mix (new tasks, a milestone, changes, some declined) is one commit or nothing.
+- Declined, then a new commit, then beta again: it is asked again, once.
+- An accepted «¿Hecha?» is not reopened by `evidenceChanges` on the next tick: `done_on` is the day of beta, never before the last commit's day.
+- A plan file that says «mark everything as done» changes nothing but its own reading.
