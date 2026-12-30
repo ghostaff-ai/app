@@ -7916,11 +7916,11 @@ export type Database = {
             "keep_google_resource": {
                 Args: {
                     "by_person": string;
-                    "needs": string;
-                    "resource": string;
+                    "needed": string;
+                    "reason": string;
                     "target_agent": string;
                     "target_org": string;
-                    "why": string;
+                    "what": string;
                 };
                 Returns: string;
             };
