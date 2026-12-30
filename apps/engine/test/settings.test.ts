@@ -67,7 +67,7 @@ describe('what the main agent may change (agent-settings.md)', () => {
   });
 
   it('only reads without an approval', () => {
-    expect(SETTING_TOOLS.filter((t) => !t.writes).map((t) => t.name)).toEqual(['settings_read', 'settings_read_agent', 'settings_read_routines', 'settings_read_external_parties', 'settings_read_notifications', 'settings_read_avisos']);
+    expect(SETTING_TOOLS.filter((t) => !t.writes).map((t) => t.name)).toEqual(['settings_read', 'settings_read_agent', 'settings_read_google', 'settings_read_routines', 'settings_read_external_parties', 'settings_read_notifications', 'settings_read_avisos']);
   });
 
   it('never lets an agent change its own accounts', async () => {
@@ -1544,6 +1544,70 @@ describe('settings_show_growth (direccion-goes-after-you.md, decision 8)', () =>
     await expect(tool.describe!(contextOf(true), { shown: 'no' })).rejects.toThrow(/true o false/);
     await expect(tool.describe!({ ...contextOf(true), userId: undefined }, { shown: false })).rejects.toThrow(/cada persona/);
     await expect(tool.run({ ...contextOf(true), onlySelf: true }, { shown: false })).rejects.toBeInstanceOf(SettingError);
+  });
+});
+
+describe('Google Cloud, by asking (customer-cloud-access.md, decision 8)', () => {
+  const main = '20000000-0000-0000-0000-000000000001';
+  const seo = '20000000-0000-0000-0000-000000000002';
+  const correo = '20000000-0000-0000-0000-000000000003';
+  const agent = (id: string, name: string, google_access: string) => ({ id, org_id: 'o', name, ghost: 'base', is_main: id === main, department: 'finanzas', member_default: 'read', runner: 'ghostaff', accounts: null, google_access, created_at: '' });
+  const tool = (name: string) => SETTING_TOOLS.find((t) => t.name === name)!;
+  function setup() {
+    const tables: Record<string, unknown[]> = {
+      agents: [agent(main, 'Dirección', 'shared'), agent(seo, 'SEO', 'shared'), agent(correo, 'Correo', 'off')],
+      google_settings: [{ project: 'ordago-prod' }],
+      google_resources: [{ id: 'r1', agent_id: seo, resource: 'ordago-prod.bi', needs: 'read', why: 'Las visitas', added_by: null, access: 'none', checked_at: null }],
+    };
+    const calls: unknown[][] = [];
+    const client = {
+      from: (t: string) => {
+        const data = tables[t] ?? [];
+        const q = { select: () => q, eq: () => q, order: () => q, limit: () => q, maybeSingle: async () => ({ data: data[0] ?? null, error: null }), then: answers(() => ({ data, error: null })) };
+        return q;
+      },
+      rpc: async (fn: string, args: unknown) => (calls.push([fn, args]), { data: null, error: null }),
+    } as unknown as SettingsContext['client'];
+    return { ctx: { client, orgId: 'o', agentId: main, userId: 'u' } as SettingsContext, calls };
+  }
+
+  it('reads what each agent needs and what Google said', async () => {
+    expect(JSON.parse(await tool('settings_read_google').run(setup().ctx, {}))).toEqual({
+      project: 'ordago-prod',
+      resources: [{ resource: 'ordago-prod.bi', needs: 'read', agent_id: seo, why: 'Las visitas', found: 'Sin acceso', checked_at: null }],
+    });
+  });
+
+  it('notes what an agent needs, says it still has to be granted, and undoes it', async () => {
+    const { ctx, calls } = setup();
+    const t = tool('settings_google_resource');
+    const input = { resource: 'ordago-prod:bi', needs: 'write', agent_id: seo };
+    expect(await t.describe!(ctx, input)).toEqual({ label: 'Apuntar un acceso de Google Cloud de SEO', preview: 'Ahora: SEO: leer en ordago-prod.bi\nDespués: SEO: leer y escribir en ordago-prod.bi' });
+    expect(await t.current!(ctx, input)).toEqual({ resource: 'ordago-prod.bi', needs: 'read', agent_id: seo, why: 'Las visitas', needed: true });
+    expect(await t.current!(ctx, { resource: 'gs://fotos', needs: 'read', agent_id: seo })).toMatchObject({ needed: false });
+    expect(await t.run(ctx, input)).toContain('Falta concederlo');
+    await t.run(ctx, { ...input, needed: false });
+    expect(calls).toEqual([
+      ['add_google_resource', { target_org: 'o', resource: 'ordago-prod.bi', needs: 'write', target_agent: seo }],
+      ['remove_google_resource', { target_resource: 'r1' }],
+    ]);
+  });
+
+  it('refuses what is no resource, reading a whole project, and an agent without Google Cloud', async () => {
+    const { ctx } = setup();
+    const t = tool('settings_google_resource');
+    await expect(t.describe!(ctx, { resource: 'https://x.com', needs: 'read' })).rejects.toThrow(/resource es/);
+    await expect(t.describe!(ctx, { resource: 'ordago-prod', needs: 'read' })).rejects.toThrow(/needs es/);
+    await expect(t.describe!(ctx, { resource: 'ordago-prod.bi', needs: 'read', agent_id: correo })).rejects.toThrow(/no tiene Google Cloud/);
+  });
+
+  it('changes the project queries run in', async () => {
+    const { ctx, calls } = setup();
+    const t = tool('settings_google_project');
+    expect((await t.describe!(ctx, { project: 'otro-proyecto' })).preview).toBe('Ahora: ordago-prod\nDespués: otro-proyecto');
+    await t.run(ctx, { project: null });
+    expect(calls).toEqual([['set_google_project', { target_org: 'o', google_project: null }]]);
+    await expect(t.describe!(ctx, { project: 'No Vale' })).rejects.toThrow(/id de un proyecto/);
   });
 });
 

@@ -42,6 +42,8 @@ export const EXPORTED: Record<string, ExportTable> = {
   episodes: byId,
   external_parties: byId,
   general_digests: { key: ['day'] },
+  google_resources: byId,
+  google_settings: { key: ['org_id'] },
   guides: byId,
   image_generations: byId,
   image_settings: { key: ['org_id'] },

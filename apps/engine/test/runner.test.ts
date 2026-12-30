@@ -1315,6 +1315,28 @@ describe('the organisation’s Google Cloud in a run', () => {
     expect(theirs.prompt).toContain('No hay proyecto por defecto');
   });
 
+  it('launches queries in the project an owner chose, and lets the agent say what Google refuses it', async () => {
+    const t = setup({ cloud: true, vertexProject: 'ordago-prod' });
+    const declared: unknown[][] = [];
+    t.jobDeps.runner!.googleResources = { project: async () => 'ordago-agents', declare: async (...a) => void declared.push(a) };
+    await t.ask();
+    const { GHOSTAFF_RUN: run, GHOSTAFF_NONCE: nonce } = t.launched[0]!.env;
+    const s = await (await t.fetchSpec(run!, nonce!)).json();
+    expect(s.google.project).toBe('ordago-agents');
+    expect(s.prompt).toContain('mcp__ghostaff__pedir_google');
+    const called = await t.post(`/runs/${run}/tools/call`, RUNNER, { nonce, name: 'pedir_google', input: { recurso: 'ordago-prod.bi', para: 'leer', motivo: 'Las visitas' } });
+    expect(await called.json()).toMatchObject({ isError: false });
+    expect(declared).toEqual([[LEGAL, 'ordago-prod.bi', 'read', 'Las visitas']]);
+
+    // One with no Google Cloud has neither the tool nor its line.
+    const u = setup({ cloud: true });
+    u.jobDeps.runner!.googleResources = t.jobDeps.runner!.googleResources;
+    u.agents.get(LEGAL)!.googleAccess = 'off';
+    await u.ask();
+    const off = u.launched[0]!.env;
+    expect((await (await u.fetchSpec(off.GHOSTAFF_RUN!, off.GHOSTAFF_NONCE!)).json()).prompt).not.toContain('pedir_google');
+  });
+
   it('renews the token only for a run that has its spec, with its nonce, each time a new one', async () => {
     const t = setup({ cloud: true });
     await t.ask();

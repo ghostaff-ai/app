@@ -37,6 +37,7 @@ export default function EmpresaLayout() {
       <Stack.Screen name="conexiones/ia/[provider]" options={{ ...beside, title: '' }} />
       <Stack.Screen name="conexiones/clave" options={{ ...beside, title: '' }} />
       <Stack.Screen name="conexiones/correo" options={{ ...beside, title: '' }} />
+      <Stack.Screen name="conexiones/google-cloud" options={{ ...beside, title: '' }} />
       <Stack.Screen name="conexiones/banco" options={{ ...beside, title: '' }} />
       <Stack.Screen name="conexiones/traderepublic" options={{ ...beside, title: '' }} />
       <Stack.Screen name="conexiones/myinvestor" options={{ ...beside, title: '' }} />

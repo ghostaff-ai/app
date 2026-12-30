@@ -13,6 +13,7 @@ export * from './interview';
 export * from './checkIns';
 export * from './waysIn';
 export * from './growth';
+export * from './googleResources';
 export * from './guides';
 export * from './memory';
 export * from './recordBrowse';
