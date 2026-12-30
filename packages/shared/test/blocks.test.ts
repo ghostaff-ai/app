@@ -76,7 +76,7 @@ describe('cohortes', () => {
 
 describe('one reader for every place', () => {
   it('knows every type, and says which there are for one it does not', () => {
-    expect(BLOCK_TYPES).toEqual(['meta', 'cifra', 'serie', 'titulares', 'lista', 'barras', 'tabla', 'cohortes']);
+    expect(BLOCK_TYPES).toEqual(['meta', 'cifra', 'serie', 'titulares', 'lista', 'barras', 'tabla', 'cohortes', 'medidores', 'desglose', 'tramos']);
     expect(() => one('{ tipo: embudo }')).toThrow(/embudo.*cohortes/);
     expect(() => one('{ tipo: constructor }')).toThrow(/constructor/);
     expect(() => one('{ tipo: toString }')).toThrow(/toString/);
@@ -193,5 +193,48 @@ describe('the proposals Decisiones shows', () => {
     const cards = await listPhotoProposals(client, 'o');
     expect(asked).toEqual([expect.stringContaining('proposal:drawn_proposal'), 'not drawn_proposal']);
     expect(cards.map((c) => [c.agent?.name, c.proposal?.block])).toEqual([['Comercial', bars]]);
+  });
+});
+
+describe('medidores, desglose y tramos', () => {
+  it('reads rings, with null for a reading that is not there yet', () => {
+    expect(one(`{ tipo: medidores, titulo: Hoy, medidores: [{ etiqueta: Sueño, valor: 440, maximo: 480, texto: 7 h 20, color: celeste }, { etiqueta: Recuperación, valor: null, maximo: 100, unidad: '%', tono: bien }] }`)).toEqual({
+      kind: 'gauges',
+      title: 'Hoy',
+      gauges: [
+        { label: 'Sueño', value: 440, max: 480, text: '7 h 20', unit: null, detail: null, tone: null, color: 'sky' },
+        { label: 'Recuperación', value: null, max: 100, text: null, unit: '%', detail: null, tone: 'good', color: null },
+      ],
+    });
+  });
+
+  it('reads the rows of a breakdown, and stages by the name of their lane', () => {
+    expect(one(`{ tipo: desglose, titulo: T, comparado: frente a ayer, filas: [{ etiqueta: Eficiencia, valor: 92 %, nivel: 3 }, { etiqueta: Pulso, valor: 52.5, cambio: baja, tono: bien }] }`)).toMatchObject({
+      against: 'frente a ayer',
+      readings: [{ value: '92 %', level: 3, move: null }, { value: '52,5', level: null, move: 'down', tone: 'good' }],
+    });
+    expect(one(`{ tipo: tramos, titulo: T, inicio: "23:50", carriles: [{ nombre: Ligero }, { nombre: Profundo, detalle: 1 h }], tramos: [[ligero, 20], [Profundo, 60]] }`)).toMatchObject({
+      start: '23:50',
+      spans: [{ lane: 0, minutes: 20 }, { lane: 1, minutes: 60 }],
+    });
+  });
+
+  it('a series carries what is usual', () => {
+    expect(one(`{ tipo: serie, titulo: T, normal: [50, 56], puntos: [[lun, 52]] }`)).toMatchObject({ normal: [50, 56] });
+    expect(one(`{ tipo: serie, titulo: T, destacado: 52–158, nota: ayer, puntos: [[lun, 52]] }`)).toMatchObject({ said: '52–158', note: 'ayer' });
+    expect(one(`{ tipo: serie, titulo: T, puntos: [[lun, 52]] }`)).not.toHaveProperty('normal');
+  });
+
+  it.each([
+    [`{ tipo: medidores, titulo: T }`, /necesitan medidores/],
+    [`{ tipo: medidores, titulo: T, medidores: [{ etiqueta: A, maximo: 1 }] }`, /null si aún no hay dato/],
+    [`{ tipo: medidores, titulo: T, medidores: [{ etiqueta: A, valor: 1, maximo: 0 }] }`, /mayor que cero/],
+    [`{ tipo: medidores, titulo: T, medidores: [{ etiqueta: A, valor: 1, maximo: 2, tono: verde }] }`, /tono debe ser bien/],
+    [`{ tipo: desglose, titulo: T, filas: [{ etiqueta: A, valor: x, nivel: 4 }] }`, /nivel debe ser 1, 2 o 3/],
+    [`{ tipo: tramos, titulo: T, inicio: "25:00", carriles: [{ nombre: A }], tramos: [[A, 1]] }`, /HH:MM/],
+    [`{ tipo: tramos, titulo: T, inicio: "23:00", carriles: [{ nombre: A }], tramos: [[B, 1]] }`, /no es ningún carril/],
+    [`{ tipo: serie, titulo: T, normal: [5, 5], puntos: [[a, 1]] }`, /de menos a más/],
+  ])('refuses %s', (y, why) => {
+    expect(() => one(y)).toThrow(why);
   });
 });

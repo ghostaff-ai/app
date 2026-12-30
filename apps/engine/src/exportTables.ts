@@ -21,6 +21,7 @@ export const EXPORTED: Record<string, ExportTable> = {
   agent_cloud_accounts: { key: ['agent_id'] },
   agent_drafts: byId,
   agent_mandates: { key: ['decision_id'] },
+  agent_photo_days: { key: ['agent_id', 'day'] },
   agent_photos: { key: ['agent_id'] },
   agent_routines: byId,
   agent_runs: { key: ['id'], without: ['nonce_hash', 'transcript_path', 'resume_path'] },

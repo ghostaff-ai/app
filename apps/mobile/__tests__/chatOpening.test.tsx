@@ -56,7 +56,7 @@ jest.mock('@ghostaff/shared/services', () => {
     return answer;
   };
   return {
-    ...require('@/test/fakeServices').fakeServices({
+    ...require('@/test/fakeServices').fakeServices({ listAgentPhotoDays: async () => [],
       listAgents: async () => [{ id: 'dir', orgId: 'o', name: 'Dirección', slug: 'direccion', department: 'direccion', ghost: 'base', isMain: true, accounts: null, role: 'main' }],
       listMembers: async () => [{ userId: 'ana', displayName: 'Ana', role: 'owner' }],
       myAgentLevels: async () => ({ dir: 'talk' }),

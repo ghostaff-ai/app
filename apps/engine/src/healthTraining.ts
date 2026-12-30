@@ -97,9 +97,9 @@ export const TRAINING_SPECS: ToolSpec[] = [
   },
 ];
 
-const addDays = (day: string, n: number) => new Date(Date.parse(`${day}T00:00:00Z`) + n * DAY_MS).toISOString().slice(0, 10);
+export const addDays = (day: string, n: number) => new Date(Date.parse(`${day}T00:00:00Z`) + n * DAY_MS).toISOString().slice(0, 10);
 
-function dayOf(raw: unknown, field: string): string {
+export function dayOf(raw: unknown, field: string): string {
   if (typeof raw !== 'string' || !validDay(raw)) throw new ToolError(`\`${field}\` tiene que ser una fecha AAAA-MM-DD.`);
   return raw;
 }
@@ -110,7 +110,7 @@ function timeOf(raw: unknown, field: string): string {
 }
 
 /** The day's blocks of the band that has most of them: two bands on one day are never mixed. */
-async function blocksOf(store: HealthReadStore, orgId: string, day: string): Promise<TrainingBlock[]> {
+export async function blocksOf(store: HealthReadStore, orgId: string, day: string): Promise<TrainingBlock[]> {
   const bySource = new Map<string, TrainingBlock[]>();
   for (const { sourceId, time, hr, steps, distance } of await store.samples(orgId, day, MAX_BLOCKS)) {
     bySource.set(sourceId, [...(bySource.get(sourceId) ?? []), { time, hr: hr || null, steps, distance }]);
@@ -121,29 +121,48 @@ async function blocksOf(store: HealthReadStore, orgId: string, day: string): Pro
 const hours = (minutes: number) => `${Math.floor(minutes / 60)} h ${Math.round(minutes % 60)} min`;
 const km = (metres: number) => `${(metres / 1000).toFixed(2).replace('.', ',')} km`;
 
-async function dayText({ store }: TrainingDeps, orgId: string, args: Record<string, unknown>): Promise<string> {
-  const day = dayOf(args.day, 'day');
+/** The person's highest pulse and sex, for the effort, as a tool is given them; null when not said. */
+export function whoOf(args: Record<string, unknown>): { maxHr: number | null; sex: Sex | null } {
   const maxHr = args.max_hr;
   if (maxHr !== undefined && !(typeof maxHr === 'number' && maxHr >= 120 && maxHr <= 230)) throw new ToolError('`max_hr` tiene que ser un número entre 120 y 230.');
   if (args.sex !== undefined && args.sex !== 'hombre' && args.sex !== 'mujer') throw new ToolError('`sex` tiene que ser hombre o mujer.');
-  const sex: Sex | null = args.sex === 'hombre' ? 'male' : args.sex === 'mujer' ? 'female' : null;
+  return { maxHr: maxHr ?? null, sex: args.sex === 'hombre' ? 'male' : args.sex === 'mujer' ? 'female' : null };
+}
 
-  const rows = await store.metrics(orgId, addDays(day, -RECOVERY_WINDOW), day, null, 10_000);
-  // One band's nights only: another band's normal is not this one's.
+type Days = Map<string, Map<string, number>>;
+
+/** Each day's metrics of one band, the one with the last day's night (or steps): another band's normal is not this one's. */
+export async function sourceDays(store: HealthReadStore, orgId: string, from: string, day: string): Promise<Days> {
+  const rows = await store.metrics(orgId, from, day, null, 10_000);
   const source = rows.find((r) => r.day === day && r.metric === 'sleep_minutes')?.sourceId ?? rows.find((r) => r.day === day && r.metric === 'steps')?.sourceId;
-  const days = new Map<string, Map<string, number>>();
+  const days: Days = new Map();
   for (const r of rows) {
     if (r.sourceId !== source) continue;
     if (!days.has(r.day)) days.set(r.day, new Map());
     days.get(r.day)!.set(r.metric, r.value);
   }
+  return days;
+}
+
+export function nightOf(d: ReadonlyMap<string, number> | undefined): Night | null {
+  const restingHr = d?.get('resting_hr_bpm');
+  const sleepMinutes = d?.get('sleep_minutes');
+  return restingHr === undefined || sleepMinutes === undefined ? null : { restingHr, sleepMinutes };
+}
+
+/** The day's recovery, null when it can't be worked out, and the nights before it that it is measured against. */
+export function recoveryOf(days: Days, day: string): { recovered: number | null; before: Night[] } {
+  const tonight = nightOf(days.get(day));
+  const before = [...days].filter(([d]) => d < day).map(([, d]) => nightOf(d)).filter((n): n is Night => n !== null);
+  return { recovered: tonight && recovery(tonight, before), before };
+}
+
+async function dayText({ store }: TrainingDeps, orgId: string, args: Record<string, unknown>): Promise<string> {
+  const day = dayOf(args.day, 'day');
+  const { maxHr, sex } = whoOf(args);
+  const days = await sourceDays(store, orgId, addDays(day, -RECOVERY_WINDOW), day);
   const today = days.get(day);
   if (!today) return `No hay datos de salud del ${day}: la pulsera no se ha sincronizado o no se llevaba puesta.`;
-  const night = (d: Map<string, number> | undefined): Night | null => {
-    const restingHr = d?.get('resting_hr_bpm');
-    const sleepMinutes = d?.get('sleep_minutes');
-    return restingHr === undefined || sleepMinutes === undefined ? null : { restingHr, sleepMinutes };
-  };
 
   const lines = [`Salud del ${day}:`];
   const slept = today.get('sleep_minutes');
@@ -157,17 +176,16 @@ async function dayText({ store }: TrainingDeps, orgId: string, args: Record<stri
   const resting = today.get('resting_hr_bpm');
   lines.push(resting === undefined ? '- Pulso en reposo: faltan datos (hacen falta un sueño y dos horas de pulso real desde medianoche).' : `- Pulso en reposo: ${resting} bpm.`);
 
-  const tonight = night(today);
-  const before = [...days].filter(([d]) => d < day).map(([, d]) => night(d)).filter((n): n is Night => n !== null);
-  const recovered = tonight && recovery(tonight, before);
+  const tonight = nightOf(today);
+  const { recovered, before } = recoveryOf(days, day);
   if (!tonight) lines.push('- Recuperación: faltan datos (hacen falta el sueño y el pulso en reposo de esa noche).');
   else if (recovered === null) lines.push(`- Recuperación: faltan datos (${before.length} de las ${RECOVERY_MIN_NIGHTS} noches anteriores que hacen falta para saber lo normal suyo).`);
   else lines.push(`- Recuperación: ${recovered} de 100 (estimación de Ghostaff con el pulso en reposo y el sueño, frente a sus ${before.length} noches anteriores; sin HRV).`);
 
-  if (maxHr === undefined || !sex) lines.push('- Esfuerzo: sin calcular (pasa max_hr y sex).');
+  if (maxHr === null || !sex) lines.push('- Esfuerzo: sin calcular (pasa max_hr y sex).');
   else if (resting === undefined) lines.push('- Esfuerzo: faltan datos (hace falta el pulso en reposo).');
   else {
-    const value = effort(await blocksOf(store, orgId, day), { restingHr: resting, maxHr: maxHr as number, sex });
+    const value = effort(await blocksOf(store, orgId, day), { restingHr: resting, maxHr, sex });
     lines.push(`- Esfuerzo: ${String(value).replace('.', ',')} de ${EFFORT_MAX} (estimación de Ghostaff con el pulso; se queda corta si la pulsera no lo midió al moverse).`);
   }
   const steps = today.get('steps');
@@ -175,7 +193,7 @@ async function dayText({ store }: TrainingDeps, orgId: string, args: Record<stri
   return lines.join('\n');
 }
 
-interface Kept {
+export interface Kept {
   id: string;
   day: string;
   start: string;
@@ -187,7 +205,7 @@ interface Kept {
   note: string | null;
 }
 
-function keptOf(r: HealthRecord): Kept {
+export function keptOf(r: HealthRecord): Kept {
   const p = r.payload;
   return {
     id: r.externalId, day: String(p.date), start: String(p.start), end: String(p.end), sport: String(p.sport), minutes: Number(p.minutes),
@@ -195,7 +213,7 @@ function keptOf(r: HealthRecord): Kept {
   };
 }
 
-const KIND_WORDS: Record<Activity['kind'], string> = { running: 'carrera', walking: 'caminata', other: 'actividad con pulso alto' };
+export const KIND_WORDS: Record<Activity['kind'], string> = { running: 'carrera', walking: 'caminata', other: 'actividad con pulso alto' };
 
 async function activitiesText({ store, workouts }: TrainingDeps, orgId: string, args: Record<string, unknown>): Promise<string> {
   const from = dayOf(args.from, 'from');

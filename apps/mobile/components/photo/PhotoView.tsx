@@ -9,15 +9,20 @@ import {
   type GoalVerdict,
   type HeadlinesBlock,
   type ListBlock,
+  type GaugesBlock,
   type ListItemState,
   type PhotoPoint,
+  type ReadingsBlock,
   type SeriesBlock,
+  type SpansBlock,
   type TableBlock,
 } from '@ghostaff/shared';
 import { createContext, type ReactNode, useContext, useState } from 'react';
 import { type LayoutChangeEvent, Pressable, Text, View } from 'react-native';
 import Svg, { Circle, Line, Polyline, Rect, Text as SvgText } from 'react-native-svg';
 import { verdictTones } from '@/components/photo/verdict';
+import { GaugesChart, ReadingsChart, readingsHeight, SpansChart } from '@/components/photo/widget/PanelCharts';
+import { useWidgetInk } from '@/components/photo/widget/WidgetTile';
 import { TableGrid } from '@/components/TableGrid';
 import { shortTime } from '@/lib/chat';
 import { shortDate } from '@/lib/format';
@@ -168,7 +173,7 @@ function SeriesView({ b }: { b: SeriesBlock }) {
     <Card testID="photo-series">
       <View className="flex-row items-baseline justify-between">
         <Text className="mr-2 flex-1 text-footnote text-muted">{b.title}</Text>
-        <Text className="font-display-medium text-title3 text-ink">{withUnit(last[1], b.unit)}</Text>
+        <Text className="font-display-medium text-title3 text-ink">{b.said ?? withUnit(last[1], b.unit)}</Text>
       </View>
       <View onLayout={onLayout} style={{ height: h, marginTop: 6 }}>
         {w > 0 ? (
@@ -280,9 +285,36 @@ export function BlockView({ block, marked = 'la resaltada' }: { block: Block; ma
       return <TableView b={block} />;
     case 'cohorts':
       return <CohortsView b={block} />;
+    case 'gauges':
+    case 'readings':
+    case 'spans':
+      return <PanelView b={block} />;
     default:
       return null;
   }
+}
+
+/** Rings, rows and stages: the same pieces as in their tiles, with room for all of them. */
+function PanelView({ b }: { b: GaugesBlock | ReadingsBlock | SpansBlock }) {
+  const [w, onLayout] = useWidth();
+  const ink = useWidgetInk({ style: 'plain', color: b.look?.color ?? 'blue' });
+  const height = b.kind === 'gauges' ? 150 : b.kind === 'readings' ? readingsHeight(b) : 240;
+  return (
+    <Card testID={`block-${b.kind}`}>
+      <Text accessibilityRole="header" className="mb-2 text-footnote font-semibold text-ink">
+        {b.title}
+      </Text>
+      <View onLayout={onLayout} style={{ height }}>
+        {w <= 0 ? null : b.kind === 'gauges' ? (
+          <GaugesChart b={b} width={w} height={height} ink={ink} />
+        ) : b.kind === 'readings' ? (
+          <ReadingsChart b={b} height={height} ink={ink} />
+        ) : (
+          <SpansChart b={b} width={w} height={height} ink={ink} />
+        )}
+      </View>
+    </Card>
+  );
 }
 
 /** An amount the Spanish way with its cents: bars compare prices, where 4,25 and 4,20 differ. */

@@ -70,3 +70,12 @@ export function firstLine(text: string | null): string {
   const line = (text ?? '').split('\n').map((l) => l.replace(/^[#>*\-•\s]+/, '').replace(/\*\*/g, '').trim()).find(Boolean);
   return line ?? 'Hecho.';
 }
+
+/** The day `n` days after an AAAA-MM-DD one. */
+export const shiftDay = (day: string, n: number): string => new Date(Date.parse(`${day}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
+
+/** The seven days of a day's week, from Monday. */
+export function weekOf(day: string): string[] {
+  const monday = shiftDay(day, -((new Date(`${day}T00:00:00Z`).getUTCDay() + 6) % 7));
+  return Array.from({ length: 7 }, (_, i) => shiftDay(monday, i));
+}

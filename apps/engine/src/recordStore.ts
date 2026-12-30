@@ -235,6 +235,30 @@ export function supabaseRecordStore(db: SupabaseClient): RecordSyncStore & Recor
       const { error } = await db.from('agent_photos').delete().eq('agent_id', agentId);
       if (error) throw error;
     },
+    async photoDayShas(orgId) {
+      // Read in pages: a year of a few agents is past what one answer brings.
+      const out = new Map<string, string>();
+      for (let from = 0; ; from += PAGE) {
+        const { data, error } = await db.from('agent_photo_days').select('agent_id, day, sha').eq('org_id', orgId).order('agent_id').order('day').range(from, from + PAGE - 1);
+        if (error) throw error;
+        for (const r of data) out.set(`${r.agent_id}/${r.day}`, r.sha);
+        if (data.length < PAGE) return out;
+      }
+    },
+    async setPhotoDay(p) {
+      const { error } = await db
+        .from('agent_photo_days')
+        .upsert({ agent_id: p.agentId, org_id: p.orgId, day: p.day, blocks: p.blocks, skipped: p.skipped, sha: p.sha, error: null, updated_at: p.updatedAt });
+      if (error) throw error;
+    },
+    async failPhotoDay(orgId, agentId, day, sha, why) {
+      const { error } = await db.from('agent_photo_days').upsert({ agent_id: agentId, org_id: orgId, day, sha, error: why });
+      if (error) throw error;
+    },
+    async removePhotoDay(agentId, day) {
+      const { error } = await db.from('agent_photo_days').delete().eq('agent_id', agentId).eq('day', day);
+      if (error) throw error;
+    },
     async trays(orgId) {
       const { data, error } = await db
         .from('trays')

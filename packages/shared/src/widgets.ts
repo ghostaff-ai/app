@@ -16,7 +16,7 @@ export type WidgetStyle = (typeof WIDGET_STYLES)[number];
 export const WIDGET_COLORS = ['violet', 'blue', 'teal', 'pink', 'sky', 'ink'] as const;
 export type WidgetColor = (typeof WIDGET_COLORS)[number];
 
-export const WIDGET_CHARTS = ['path', 'ring', 'progress', 'figure', 'lines', 'bars', 'area', 'horizontal', 'heatmap', 'table', 'list', 'headlines'] as const;
+export const WIDGET_CHARTS = ['path', 'ring', 'progress', 'figure', 'lines', 'bars', 'area', 'horizontal', 'heatmap', 'table', 'list', 'headlines', 'rings', 'rows', 'stages'] as const;
 export type WidgetChart = (typeof WIDGET_CHARTS)[number];
 
 /** How a block is drawn among the widgets. Every key optional: what is missing comes from further down. */
@@ -71,6 +71,9 @@ const CHARTS: Record<BlockKind, readonly WidgetChart[]> = {
   bars: ['bars', 'horizontal'],
   table: ['table'],
   cohorts: ['lines', 'heatmap'],
+  gauges: ['rings'],
+  readings: ['rows'],
+  spans: ['stages'],
 };
 
 /** The charts a kind's data can be drawn as, its usual one first. */

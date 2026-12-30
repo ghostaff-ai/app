@@ -61,6 +61,15 @@ descartadas: [Seguidores por ciudad]   # written by Ghostaff on «Ahora no»; ne
 
 Limits: 12 blocks, 200 points a series, 20 items a list, 200 characters a text, 40 KB a file (20 until PR 5, which keeps archived blocks in it). A block that breaks them, or of a type Ghostaff doesn't draw, is skipped and named; the rest show. A goal's verdict (above, on or below its path) is computed by Ghostaff from `base`, `desde`, `objetivo` and `fecha`, never written by the agent.
 
+## Days (2026-12-30)
+
+Jaime, on the health agent's panel: «me gusta además que pasemos a esa división por días en los widget porque puede ser una nueva vista que los agentes puedan también utilizar».
+
+- **Three more kinds of block, for any agent:** `medidores` (one to three rings, each with its value or a dash and what it waits for), `desglose` (what a figure is made of, a row per part, with its level or how it moved) and `tramos` (a stretch of time split among lanes). A `serie` may carry its usual range (`normal`) and what to say large (`destacado`, `nota`). Drawn with react-native-svg, already in the app: no new library.
+- **A panel per day** is a file of its own, `agentes/<slug>/dias/AAAA-MM-DD.yaml`, in the photo's format with only `bloques`. The sync projects it to `agent_photo_days`, the newest 400 of each agent. The photo stays for what doesn't depend on the day.
+- **In the app**, over the agent's widgets: the week, arrows to the day before and after, and that day's widgets. A day without a panel can't be picked. People's widget settings apply by title, so an agent keeps the same titles every day; changing them by hand from a day isn't offered yet.
+- **Chat agents** write one with `photo_day_write`; runner agents, with git. None starts one unless asked.
+
 ## Tasks
 
 **PR 1, the photo on the agent's page**

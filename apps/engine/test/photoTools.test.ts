@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { PHOTO_VIEW, PHOTO_WRITE, photoLines, photoTools } from '../src/photo';
-import type { PhotoRow, RecordRepo } from '../src/recordSync';
+import { PHOTO_DAY_VIEW, PHOTO_DAY_WRITE, PHOTO_VIEW, PHOTO_WRITE, photoLines, photoTools } from '../src/photo';
+import type { PhotoDayRow, PhotoRow, RecordRepo } from '../src/recordSync';
 
 // A chat agent's photo tools (docs/plans/ongoing/agent-photo.md, PR 2).
 
@@ -28,10 +28,40 @@ function repo(files: Record<string, string> = {}, opts: { moves?: number } = {})
 
 function deps() {
   const set: PhotoRow[] = [];
-  return { set, d: { setPhoto: async (p: PhotoRow) => void set.push(p), setSettings: async () => {}, memberName: async () => 'Ana', now: () => new Date('2026-11-28T10:00:00Z') } };
+  const days: PhotoDayRow[] = [];
+  return { set, days, d: { setPhoto: async (p: PhotoRow) => void set.push(p), setPhotoDay: async (d: PhotoDayRow) => void days.push(d), setSettings: async () => {}, memberName: async () => 'Ana', now: () => new Date('2026-11-28T10:00:00Z') } };
 }
 
 const ctx = { orgId: 'org-1', agentId: 'a-cuentas', agentName: 'Cuentas', slug: 'cuentas', userId: 'u-ana' };
+
+describe('a panel per day', () => {
+  it('is kept in its own file, shown at once, and read back', async () => {
+    const { days, d } = deps();
+    const { r, commits } = repo();
+    const t = photoTools(d, r, ctx);
+    expect(await t.run(PHOTO_DAY_WRITE, { day: '2026-11-27', yaml: GOOD })).toMatchObject({ isError: false, content: expect.stringContaining('Guardado el panel del 2026-11-27') });
+    expect(commits[0]!.files[0]!.path).toBe('agentes/cuentas/dias/2026-11-27.yaml');
+    expect(days).toMatchObject([{ agentId: 'a-cuentas', day: '2026-11-27', blocks: [{ title: 'Activos' }] }]);
+    expect((await t.run(PHOTO_DAY_VIEW, { day: '2026-11-27' })).content).toContain('titulo: Activos');
+    expect((await t.run(PHOTO_DAY_VIEW, { day: '2026-11-26' })).content).toContain('No tienes panel');
+    // The same again leaves no empty commit behind.
+    await t.run(PHOTO_DAY_WRITE, { day: '2026-11-27', yaml: GOOD });
+    expect(commits).toHaveLength(1);
+  });
+
+  it.each([
+    [{ day: '2026-11-31', yaml: GOOD }, 'fecha'],
+    [{ yaml: GOOD }, 'fecha'],
+    [{ day: '2026-12-05', yaml: GOOD }, 'aún no ha llegado'],
+    [{ day: '2026-11-27', yaml: 'bloques: []' }, 'ningún bloque'],
+    [{ day: '2026-11-27', yaml: 'bloques: [{ tipo: cifra }]' }, 'bloque 1'],
+  ])('refuses %j and keeps nothing', async (input, why) => {
+    const { days, d } = deps();
+    const { r, commits } = repo();
+    expect(await photoTools(d, r, ctx).run(PHOTO_DAY_WRITE, input)).toMatchObject({ isError: true, content: expect.stringContaining(why) });
+    expect([...days, ...commits]).toEqual([]);
+  });
+});
 
 describe('photoTools', () => {
   it('reads the photo, or says there is none yet', async () => {
@@ -101,7 +131,7 @@ describe('photoTools', () => {
   it('changes nothing outside Ghostaff, so asks for no approval', () => {
     const t = photoTools(deps().d, repo().r, ctx);
     expect(t.writes(PHOTO_WRITE)).toBe(false);
-    expect(t.specs.map((s) => s.name)).toEqual([PHOTO_VIEW, PHOTO_WRITE]);
+    expect(t.specs.map((s) => s.name)).toEqual([PHOTO_VIEW, PHOTO_WRITE, PHOTO_DAY_VIEW, PHOTO_DAY_WRITE]);
   });
 
   it('tells the agent the format, never to invent a figure, and to propose a photo before making one', () => {

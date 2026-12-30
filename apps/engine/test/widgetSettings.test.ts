@@ -43,7 +43,7 @@ function record(files: Record<string, string>, opts: { moves?: number } = {}) {
 
 function deps() {
   const saved: Array<[string, WidgetSettings, string | null]> = [];
-  return { saved, d: { setPhoto: async () => {}, setSettings: async (a: string, s: WidgetSettings, sha: string | null) => void saved.push([a, s, sha]), memberName: async () => 'Ana' } };
+  return { saved, d: { setPhoto: async () => {}, setPhotoDay: async () => {}, setSettings: async (a: string, s: WidgetSettings, sha: string | null) => void saved.push([a, s, sha]), memberName: async () => 'Ana' } };
 }
 
 describe('changeWidgets', () => {

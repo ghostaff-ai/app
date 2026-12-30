@@ -726,6 +726,54 @@ export type Database = {
                     }
                 ];
             };
+            "agent_photo_days": {
+                Row: {
+                    "agent_id": string;
+                    "blocks": NonNullable<Json>;
+                    "day": string;
+                    "error": string | null;
+                    "org_id": string;
+                    "sha": string;
+                    "skipped": NonNullable<Json>;
+                    "updated_at": string;
+                };
+                ComputedFields: never;
+                Insert: {
+                    "agent_id": string;
+                    "blocks"?: NonNullable<Json>;
+                    "day": string;
+                    "error"?: string | null;
+                    "org_id": string;
+                    "sha": string;
+                    "skipped"?: NonNullable<Json>;
+                    "updated_at"?: string;
+                };
+                Update: {
+                    "agent_id"?: string;
+                    "blocks"?: NonNullable<Json>;
+                    "day"?: string;
+                    "error"?: string | null;
+                    "org_id"?: string;
+                    "sha"?: string;
+                    "skipped"?: NonNullable<Json>;
+                    "updated_at"?: string;
+                };
+                Relationships: [
+                    {
+                        foreignKeyName: "agent_photo_days_agent_id_org_id_fkey";
+                        columns: [
+                            "agent_id",
+                            "org_id"
+                        ];
+                        isOneToOne: false;
+                        referencedRelation: "agents";
+                        referencedColumns: [
+                            "id",
+                            "org_id"
+                        ];
+                    }
+                ];
+            };
             "agent_photos": {
                 Row: {
                     "agent_id": string;

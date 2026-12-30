@@ -1,4 +1,4 @@
-import { isMap as isYamlMap, isNode, isSeq, parse, parseDocument } from 'yaml';
+import { isMap as isYamlMap, isNode, isSeq, parse, parseDocument, stringify } from 'yaml';
 import { type Block, BLOCK_LIMITS, type BlockRef, blockTitle } from '../blocks';
 import { PHOTO_LIMITS, type PhotoProposal, type SkippedBlock } from '../photo';
 import { blockTypesFormat, optText, readBlock, readBlocks } from './blocks';
@@ -14,6 +14,19 @@ import { WIDGET_SETTINGS_FILE } from './widgetSettings';
 export const AGENT_PHOTO_FILE = 'foto.yaml';
 
 export const agentPhotoPath = (slug: string) => `agentes/${slug}/${AGENT_PHOTO_FILE}`;
+
+/** Where an agent keeps its panel of each day, `agentes/<slug>/dias/AAAA-MM-DD.yaml`: the same format, only `bloques`. */
+const PHOTO_DAYS_DIR = 'dias';
+
+export const photoDayPath = (slug: string, day: string) => `agentes/${slug}/${PHOTO_DAYS_DIR}/${day}.yaml`;
+
+/** The agent and the day of a file inside `agentes/`, or null when it isn't a day's panel. */
+export function photoDayOf(pathInAgents: string): { slug: string; day: string } | null {
+  const m = /^([^/]+)\/dias\/(\d{4}-\d{2}-\d{2})\.yaml$/.exec(pathInAgents);
+  if (!m) return null;
+  const at = new Date(`${m[2]}T00:00:00Z`);
+  return !Number.isNaN(at.getTime()) && at.toISOString().slice(0, 10) === m[2] ? { slug: m[1]!, day: m[2]! } : null;
+}
 
 export interface ReadPhoto {
   blocks: Block[];
@@ -85,6 +98,17 @@ export function readPhoto(raw: string): ReadPhoto {
     }
   }
   return { blocks, proposal, declined, archived, skipped, updatedAt };
+}
+
+/** A day's panel as its file, from blocks Ghostaff worked out itself. Every text in quotes, so an hour or a date stays text. */
+export const writePhotoDay = (bloques: Record<string, unknown>[]): string => stringify({ bloques }, { lineWidth: 0, defaultStringType: 'QUOTE_DOUBLE', defaultKeyType: 'PLAIN' });
+
+/** When an agent keeps a panel per day, for any agent. Spanish, as every prompt the agents read. */
+export function photoDaysFormat(): string[] {
+  return [
+    'Además de tu foto puedes tener un panel por día, si tu trabajo se mira día a día (la caja, las visitas, la salud): la gente pasa de un día a otro en tu ficha, encima de tu foto. ' +
+      'Cada día lleva `actualizado` y `bloques`, con los mismos tipos. Usa los mismos títulos todos los días y pon solo lo de ese día; lo que no depende del día va en tu foto. Empiézalo solo si te lo piden o lo aceptan.',
+  ];
 }
 
 /** How a photo is written, for any agent: its format and its blocks. Spanish, as every prompt the agents read. */
@@ -199,6 +223,8 @@ export function photoGuide(slug: string): string {
   return [
     `Tu foto: \`${path}\` en el registro. Es lo que la gente ve de ti en tu ficha de Ghostaff: bloques que eliges tú y Ghostaff dibuja. Solo tú la escribes.`,
     ...photoFormat(),
+    ...photoDaysFormat(),
+    `El panel de cada día va en \`${photoDayPath(slug, 'AAAA-MM-DD')}\`.`,
     'Un bloque mal escrito no se ve; el resto sí. Actualiza sus datos en cada ejecución con lo que te dan tus conexiones.',
     'Si aún no tienes foto (el fichero no existe), no te la hagas por tu cuenta: créala con `bloques: []` y, en `propuesta`, lo primero que mostrarías en ella. Cuando la acepten o la descarten, propón la siguiente.',
     'Si te piden en el chat un widget, un gráfico o un bloque nuevo, o cambiar uno que ya tienes, hazlo directamente en `bloques` en esa misma ejecución y dilo en una frase. Si no tienes el dato, dilo y no inventes nada.',

@@ -17,6 +17,7 @@ import { forgetOldReports, tellReports } from './messageReports';
 import { supabaseEventWakeStore, supabaseOutsideEventsStore } from './outsideEvents';
 import { ownSpaceAsPerson, supabaseHealthIngestStore } from './healthIngest';
 import { type HealthReadDeps, healthToolsOf, supabaseHealthReadStore } from './healthTools';
+import { healthPanelSource } from './healthPanel';
 import { supabaseWorkoutStore } from './healthTraining';
 import { GoogleAuth } from 'google-auth-library';
 import { supabaseAskStore } from './accountAsks';
@@ -403,7 +404,7 @@ const financeToolsFor = financeToolsOf(
 // The space's kept health history (healthTools.ts, wearables.md Readers): read-only tools for every agent of a personal
 // space with nobody but its person in it (health.agents_may_read), in the chat, a draft's trial and runs.
 const healthIngestStore = supabaseHealthIngestStore(admin);
-const healthRead: HealthReadDeps = { store: supabaseHealthReadStore(admin), workouts: supabaseWorkoutStore(admin, healthIngestStore) };
+const healthRead: Required<HealthReadDeps> = { store: supabaseHealthReadStore(admin), workouts: supabaseWorkoutStore(admin, healthIngestStore) };
 const healthToolsFor = (orgId: string) => healthToolsOf(healthRead, orgId);
 const jobs = {
   runner,
@@ -457,6 +458,7 @@ const chatDeps: ChatDeps = {
   mailToolsFor: (orgId, place) => mailboxTools(mailboxes, orgId, place),
   financeToolsFor,
   healthToolsFor,
+  healthPanel: healthPanelSource(healthRead),
   guides: guideStore,
   decisions: {
     open: (a) => openDecision(recordSync, a),
@@ -471,6 +473,7 @@ const chatDeps: ChatDeps = {
   // Each agent's photo (photo.ts, agent-photo.md): written into the record and projected at once, as the sync does.
   photos: {
     setPhoto: (p) => recordSync.store.setPhoto(p),
+    setPhotoDay: (d) => recordSync.store.setPhotoDay(d),
     setSettings: (agentId, settings, sha) => recordSync.store.setPhotoSettings(agentId, settings, sha),
     memberName,
     proposalFrom: (agentId, messageId) => markProposalOrigin(admin, agentId, messageId),

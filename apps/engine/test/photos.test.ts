@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { WidgetSettings } from '@ghostaff/shared';
 import { writeWidgetSettings } from '@ghostaff/shared/record';
 import { gitBlobSha } from '../src/memory';
-import { type KnownWidgetSettings, type PhotoRow, projectPhotos, type RecordChange, type RecordRepo, type RecordSyncStore } from '../src/recordSync';
+import { type KnownWidgetSettings, type PhotoDayRow, type PhotoRow, projectPhotos, type RecordChange, type RecordRepo, type RecordSyncStore } from '../src/recordSync';
 
 // Each agent's photo from its record into `agent_photos` (docs/plans/ongoing/agent-photo.md).
 
@@ -27,7 +27,10 @@ function repo(files: Record<string, string>, opts: { treeFails?: boolean } = {})
   } as unknown as RecordRepo & { reads: string[] };
 }
 
-function store(known: Record<string, string> = {}, settings: Record<string, KnownWidgetSettings> = {}) {
+function store(known: Record<string, string> = {}, settings: Record<string, KnownWidgetSettings> = {}, knownDays: Record<string, string> = {}) {
+  const days: PhotoDayRow[] = [];
+  const daysGone: string[] = [];
+  const daysFailed: string[] = [];
   const set: PhotoRow[] = [];
   const settingsSet: Array<[string, WidgetSettings, string | null]> = [];
   const failed: Array<[string, string]> = [];
@@ -43,9 +46,27 @@ function store(known: Record<string, string> = {}, settings: Record<string, Know
     setPhoto: async (p: PhotoRow) => void set.push(p),
     failPhoto: async (_o: string, agentId: string, _sha: string, why: string) => void failed.push([agentId, why]),
     removePhoto: async (agentId: string) => void removed.push(agentId),
+    photoDayShas: async () => new Map(Object.entries(knownDays)),
+    setPhotoDay: async (d: PhotoDayRow) => void days.push(d),
+    failPhotoDay: async (_o: string, agentId: string, day: string) => void daysFailed.push(`${agentId}/${day}`),
+    removePhotoDay: async (agentId: string, day: string) => void daysGone.push(`${agentId}/${day}`),
   } as unknown as RecordSyncStore;
-  return { s, set, failed, removed, settingsSet };
+  return { s, set, failed, removed, settingsSet, days, daysGone, daysFailed };
 }
+
+describe('an agent’s days', () => {
+  it('reads the days that changed, says which it can’t read, and takes out the ones that are gone', async () => {
+    const files = { 'agentes/producto/dias/2026-11-26.yaml': GOOD, 'agentes/producto/dias/2026-11-27.yaml': 'bloques: [', 'agentes/producto/dias/2026-11-25.yaml': GOOD, 'agentes/producto/dias/2026-02-31.yaml': GOOD, 'agentes/otro/dias/2026-11-26.yaml': GOOD };
+    const r = repo(files);
+    const same = (await r.tree('agentes', 'head1')).find((f) => f.path.endsWith('2026-11-25.yaml'))!.sha;
+    const db = store({}, {}, { 'a-prod/2026-11-25': same, 'a-prod/2026-11-20': 'old' });
+    const notes = await projectPhotos(db.s, r, 'org-1', 'head1', NOW);
+    expect(db.days.map((d) => [d.agentId, d.day, d.blocks.length])).toEqual([['a-prod', '2026-11-26', 1]]);
+    expect(db.daysFailed).toEqual(['a-prod/2026-11-27']);
+    expect(db.daysGone).toEqual(['a-prod/2026-11-20']);
+    expect(notes).toContain('producto: day 2026-11-26, 1 blocks, 1 skipped');
+  });
+});
 
 describe('projectPhotos', () => {
   it('reads an agent’s photo into its row, the blocks it can draw and the ones it skipped', async () => {

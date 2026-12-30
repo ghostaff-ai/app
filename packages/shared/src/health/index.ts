@@ -5,3 +5,4 @@ export * from './events';
 export * from './pulse';
 export * from './training';
 export * from './manual';
+export * from './panel';
