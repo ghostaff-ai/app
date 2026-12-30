@@ -9,6 +9,7 @@ import {
   type GoalVerdict,
   type HeadlinesBlock,
   type ListBlock,
+  type ListItem,
   type GaugesBlock,
   type ListItemState,
   type PhotoPoint,
@@ -207,10 +208,21 @@ function HeadlinesView({ b }: { b: HeadlinesBlock }) {
   ];
   return (
     <Card testID="photo-headlines">
+      {b.headline ? <Text className="mb-2 font-display text-title3 text-ink">{b.headline}</Text> : null}
+      {b.stats?.length ? (
+        <View className="mb-2 flex-row gap-4">
+          {b.stats.map((s, i) => (
+            <View key={i} className="shrink">
+              <Text className="font-display text-title3 text-ink">{s.value}</Text>
+              <Text className="text-caption text-muted">{s.label}</Text>
+            </View>
+          ))}
+        </View>
+      ) : null}
       {rows
         .filter((r): r is [string, string] => !!r[1])
         .map(([label, said], i) => (
-          <View key={label} className={`flex-row py-1.5 ${i > 0 ? 'border-t border-line' : ''}`}>
+          <View key={label} className={`flex-row py-1.5 ${i > 0 || b.headline || b.stats?.length ? 'border-t border-line' : ''}`}>
             <Text className="w-[72px] pt-0.5 text-caption font-semibold text-muted">{label}</Text>
             <Text className="flex-1 text-base leading-[21px] text-ink">{said}</Text>
           </View>
@@ -218,6 +230,10 @@ function HeadlinesView({ b }: { b: HeadlinesBlock }) {
     </Card>
   );
 }
+
+/** What a list's item says under its title: its detail, who asks for it, how far along it is and the day it is due. */
+const listItemUnder = (it: ListItem): string =>
+  [it.detail, it.by ? `Lo pide ${it.by}` : null, it.progress ? `${it.progress[0]} de ${it.progress[1]}` : null, it.due ? shortDate(it.due) : null].filter(Boolean).join(' · ');
 
 const STATES: Record<ListItemState, string> = { waiting: 'Te espera', done: 'Hecho', planned: 'Previsto', failed: 'Falló' };
 
@@ -231,7 +247,7 @@ function ListView({ b }: { b: ListBlock }) {
         <View key={i} className={`flex-row items-center py-2 ${i > 0 ? 'border-t border-line' : ''}`}>
           <View className="mr-2 flex-1">
             <Text className="text-base text-ink">{it.title}</Text>
-            {it.detail ? <Text className="text-footnote text-muted">{it.detail}</Text> : null}
+            {listItemUnder(it) ? <Text className="text-footnote text-muted">{listItemUnder(it)}</Text> : null}
           </View>
           {it.state ? (
             <Text className="text-caption font-semibold" style={{ color: tone(it.state) }}>

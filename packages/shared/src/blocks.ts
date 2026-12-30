@@ -37,6 +37,8 @@ export interface FigureBlock extends WithLook {
   /** The change against the last period, as a fraction: 0.06 is +6 %. */
   change: number | null;
   period: string | null;
+  /** How it got here, oldest first: drawn small under the number. Absent when the agent keeps no history. */
+  points?: PhotoPoint[];
 }
 
 export interface SeriesBlock extends WithLook {
@@ -45,6 +47,8 @@ export interface SeriesBlock extends WithLook {
   unit: string | null;
   shape: 'lines' | 'bars';
   points: PhotoPoint[];
+  /** The period before, one value per point: drawn faint behind, and what the last one is compared with. */
+  previous?: number[];
   /** What is usual for this measure, low to high: drawn as a band behind it. Absent when not said. */
   normal?: [number, number];
   /** What to say large instead of the last value, and under it instead of the last change: a whole day's pulse is its range. */
@@ -52,9 +56,19 @@ export interface SeriesBlock extends WithLook {
   note?: string;
 }
 
-/** What the agent did last, in three lines: did, found, changes. */
+/** One number of what a run did («12», «vídeos revisados»). `tone` says whether it is good news or worth a look. */
+export interface HeadlineStat {
+  value: string;
+  label: string;
+  tone: Tone | null;
+}
+
+/** What the agent did last: the one thing to know, a few numbers of it, and three lines (did, found, changes). */
 export interface HeadlinesBlock extends WithLook {
   kind: 'headlines';
+  /** The one sentence to read if nothing else is. Absent on photos written before it existed. */
+  headline?: string | null;
+  stats?: HeadlineStat[];
   did: string | null;
   found: string | null;
   changes: string | null;
@@ -65,7 +79,19 @@ export type ListItemState = 'waiting' | 'done' | 'planned' | 'failed';
 export interface ListBlock extends WithLook {
   kind: 'list';
   title: string;
-  items: { title: string; detail: string | null; state: ListItemState | null }[];
+  items: ListItem[];
+}
+
+export interface ListItem {
+  title: string;
+  detail: string | null;
+  state: ListItemState | null;
+  /** The day it is due (`YYYY-MM-DD`). */
+  due?: string | null;
+  /** Who asks for it or waits for it: a person or an agent, by name. */
+  by?: string | null;
+  /** How far along it is: done and total («3 de 5 clips»). */
+  progress?: [number, number] | null;
 }
 
 /** A few values side by side, one of them marked (the one the agent proposes, or yours). */
@@ -82,6 +108,16 @@ export interface TableBlock extends WithLook {
   title: string;
   header: string[];
   rows: string[][];
+  /** The column that is each row's figure, with its values: drawn as a bar beside it. */
+  measure?: TableColumn;
+  /** The column that says how each row moved, as fractions (0.08 is +8 %): drawn as ▲ or ▼. */
+  delta?: TableColumn;
+}
+
+/** A column of a table read as numbers, one per row. */
+export interface TableColumn {
+  column: number;
+  values: number[];
 }
 
 /**
@@ -98,6 +134,8 @@ export interface CohortsBlock extends WithLook {
   cohorts: { label: string; values: number[] }[];
   /** The label of the cohort to set apart, as written in `cohorts`. */
   highlight: string | null;
+  /** What the table says, in a few words («dic aguanta mejor»). */
+  note?: string | null;
 }
 
 /** What a value says, in the app's colours: good (green), nothing apart (the widget's colour) or worth a look (orange). */
@@ -162,7 +200,7 @@ export type Block = GoalBlock | FigureBlock | SeriesBlock | HeadlinesBlock | Lis
 export type BlockKind = Block['kind'];
 
 /** What one block may hold. A block over them is skipped and named. */
-export const BLOCK_LIMITS = { text: 200, points: 200, items: 20, bars: 12, columns: 5, rows: 12, cohorts: 12, periods: 24, gauges: 3, readings: 8, lanes: 5, spans: 200 } as const;
+export const BLOCK_LIMITS = { text: 200, points: 200, items: 20, bars: 12, columns: 5, rows: 12, cohorts: 12, periods: 24, stats: 3, gauges: 3, readings: 8, lanes: 5, spans: 200 } as const;
 
 /** Which block a person touched: two may share a title (a figure and its series), not a title and a kind. */
 export interface BlockRef {
@@ -199,6 +237,42 @@ const SHAPES: Record<BlockKind, (b: Record<string, unknown>) => boolean> = {
     isList(b.spans, (s) => isMap(s) && isNumber(s.minutes) && !!(b.lanes as unknown[])[s.lane as number]) && (b.spans as unknown[]).length > 0,
 };
 
+const isText = (v: unknown) => typeof v === 'string';
+const isPoint = (p: unknown) => Array.isArray(p) && isText(p[0]) && isNumber(p[1]);
+const isDay = (v: unknown) => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v);
+const isColumn = (v: unknown, b: Record<string, unknown>) => isMap(v) && Number.isInteger(v.column) && isList(v.values, isNumber) && (v.values as unknown[]).length === (b.rows as unknown[]).length;
+const isProgress = (v: unknown) => Array.isArray(v) && v.length === 2 && v.every((n) => Number.isInteger(n)) && v[1] >= 1 && v[0] >= 0 && v[0] <= v[1];
+
+type Fits = (v: unknown, b: Record<string, unknown>) => boolean;
+
+/** What each kind may carry beyond its first shape (widget-content.md), and the shape each must have to be drawn from. */
+const EXTRAS: Partial<Record<BlockKind, Record<string, Fits>>> = {
+  headlines: { headline: isText, stats: (v) => isList(v, (s) => isMap(s) && isText(s.value) && isText(s.label)) },
+  figure: { points: (v) => isList(v, isPoint) && (v as unknown[]).length > 1 },
+  series: { previous: (v, b) => isList(v, isNumber) && (v as unknown[]).length === (b.points as unknown[]).length },
+  table: { measure: isColumn, delta: isColumn },
+  cohorts: { note: isText },
+};
+const ITEM_EXTRAS: Record<string, Fits> = { due: isDay, by: isText, progress: isProgress };
+
+/** `b` without those of `extras` it carries in a shape that can't be drawn from; itself when all fit. An absent or null one is left as it is. */
+function without(b: Record<string, unknown>, extras: Record<string, Fits>): Record<string, unknown> {
+  const off = Object.keys(extras).filter((k) => b[k] !== undefined && b[k] !== null && !extras[k]!(b[k], b));
+  if (!off.length) return b;
+  const kept = { ...b };
+  for (const k of off) delete kept[k];
+  return kept;
+}
+
+/** A stored block with only the extras this app can draw from: one it can't read is dropped, and the block draws as it did before it had it. */
+function tidied(kind: BlockKind, b: Record<string, unknown>): Record<string, unknown> {
+  const extras = EXTRAS[kind];
+  const out = extras ? without(b, extras) : b;
+  if (kind !== 'list') return out;
+  const items = (out.items as Record<string, unknown>[]).map((it) => without(it, ITEM_EXTRAS));
+  return items.some((it, i) => it !== (out.items as unknown[])[i]) ? { ...out, items } : out;
+}
+
 /** Whether a word names a block the app draws. */
 export const isBlockKind = (v: unknown): v is BlockKind => typeof v === 'string' && Object.prototype.hasOwnProperty.call(SHAPES, v);
 
@@ -208,7 +282,7 @@ export function drawableBlock(v: unknown): Block | null {
   const kind = String(v.kind);
   // Own keys only: a kind named like Object's own («constructor») is no kind.
   const fits = Object.prototype.hasOwnProperty.call(SHAPES, kind) ? SHAPES[kind as BlockKind] : undefined;
-  return fits && fits(v) ? (v as unknown as Block) : null;
+  return fits && fits(v) ? (tidied(kind as BlockKind, v) as unknown as Block) : null;
 }
 
 /** Stored blocks (a decision's, a photo's, a message's), only those this app can draw. Anything but a list is none. */

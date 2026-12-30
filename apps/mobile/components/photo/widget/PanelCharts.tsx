@@ -2,7 +2,7 @@ import type { Gauge, GaugesBlock, Reading, ReadingsBlock, SpansBlock, Tone } fro
 import { View } from 'react-native';
 import Svg, { Circle, Line, Path, Rect } from 'react-native-svg';
 import { formatNumber } from '@/components/photo/PhotoView';
-import { Caption, type Ink, Words } from '@/components/photo/widget/WidgetBody';
+import { Caption, type Ink, Words } from '@/components/photo/widget/kit';
 
 // The pieces of a daily panel (widget-look.md): measures as rings, what each is made of as rows, and a stretch of time
 // split in stages. Drawn in a tile and, with more room, in the widget opened whole.

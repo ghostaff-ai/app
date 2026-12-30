@@ -6,7 +6,9 @@ import {
   type FigureBlock,
   type GoalBlock,
   type HeadlinesBlock,
+  type HeadlineStat,
   type ListBlock,
+  type ListItem,
   type ListItemState,
   type GaugesBlock,
   type PhotoPoint,
@@ -15,6 +17,7 @@ import {
   type SeriesBlock,
   type SpansBlock,
   type TableBlock,
+  type TableColumn,
   type Tone,
 } from '../blocks';
 import type { SkippedBlock } from '../photo';
@@ -57,6 +60,10 @@ function num(v: unknown, field: string): number {
 
 const optNum = (v: unknown, field: string): number | null => (v === undefined || v === null ? null : num(v, field));
 
+/** Whether the agent wrote a key at all: an empty one is as good as none. */
+const given = (v: unknown): boolean => v !== undefined && v !== null && v !== '' && !(Array.isArray(v) && v.length === 0);
+const own = <T>(m: Record<string, T>, k: unknown): T | undefined => (typeof k === 'string' && Object.prototype.hasOwnProperty.call(m, k) ? m[k] : undefined);
+
 /** A label written as a YAML date (`2026-10`, `2026-10-01`) is read as its day; any other as text. */
 const label = (v: unknown, field: string): string => (v instanceof Date ? day(v, field) : text(v, field));
 
@@ -93,7 +100,7 @@ function goal(b: Map): GoalBlock {
 }
 
 function figure(b: Map): FigureBlock {
-  return {
+  const f: FigureBlock = {
     kind: 'figure',
     title: text(b.titulo, 'titulo'),
     value: num(b.valor, 'valor'),
@@ -101,6 +108,12 @@ function figure(b: Map): FigureBlock {
     change: optNum(b.cambio, 'cambio'),
     period: optText(b.periodo, 'periodo'),
   };
+  if (given(b.historia)) {
+    const history = points(b.historia, 'historia', false);
+    if (history.length < 2) throw new Error('historia necesita al menos dos puntos');
+    f.points = history;
+  }
+  return f;
 }
 
 function series(b: Map): SeriesBlock {
@@ -109,6 +122,10 @@ function series(b: Map): SeriesBlock {
   const pts = points(b.puntos, 'puntos', false);
   if (!pts.length) throw new Error('una serie necesita puntos');
   const block: SeriesBlock = { kind: 'series', title: text(b.titulo, 'titulo'), unit: optText(b.unidad, 'unidad'), shape: forma === 'barras' ? 'bars' : 'lines', points: pts };
+  if (given(b.anterior)) {
+    if (!Array.isArray(b.anterior) || b.anterior.length !== pts.length) throw new Error(`anterior debe tener un valor por punto (${pts.length})`);
+    block.previous = b.anterior.map((v, i) => num(v, `anterior[${i}]`));
+  }
   const said = optText(b.destacado, 'destacado');
   const note = optText(b.nota, 'nota');
   if (said) block.said = said;
@@ -120,9 +137,25 @@ function series(b: Map): SeriesBlock {
   return { ...block, normal: [lo, hi] };
 }
 
+function stats(v: unknown): HeadlineStat[] {
+  if (!Array.isArray(v)) throw new Error('cifras debe ser una lista de mapas con valor y etiqueta');
+  if (v.length > BLOCK_LIMITS.stats) throw new Error(`unos titulares tienen como mucho ${BLOCK_LIMITS.stats} cifras`);
+  return v.map((x, i) => {
+    if (!isMap(x)) throw new Error(`cifras[${i}] debe ser un mapa con valor y etiqueta`);
+    const value = typeof x.valor === 'number' ? cell(x.valor, `cifras[${i}].valor`) : text(x.valor, `cifras[${i}].valor`);
+    return { value, label: text(x.etiqueta, `cifras[${i}].etiqueta`), tone: word(given(x.tono) ? x.tono : null, TONES, `cifras[${i}].tono`) };
+  });
+}
+
 function headlines(b: Map): HeadlinesBlock {
   const h: HeadlinesBlock = { kind: 'headlines', did: optText(b.hizo, 'hizo'), found: optText(b.encontro, 'encontro'), changes: optText(b.cambia, 'cambia') };
-  if (!h.did && !h.found && !h.changes) throw new Error('unos titulares necesitan hizo, encontro o cambia');
+  const headline = optText(b.titular, 'titular');
+  if (headline) h.headline = headline;
+  if (given(b.cifras)) {
+    if (!headline) throw new Error('las cifras de unos titulares necesitan su titular');
+    h.stats = stats(b.cifras);
+  }
+  if (!h.headline && !h.did && !h.found && !h.changes) throw new Error('unos titulares necesitan titular, hizo, encontro o cambia');
   return h;
 }
 
@@ -138,9 +171,22 @@ function list(b: Map): ListBlock {
       if (!isMap(e)) throw new Error(`elementos[${i}] debe ser un mapa`);
       const estado = e.estado === undefined || e.estado === null ? null : STATES[String(e.estado)];
       if (estado === undefined) throw new Error(`elementos[${i}].estado debe ser ${Object.keys(STATES).join(', ')}`);
-      return { title: text(e.titulo, `elementos[${i}].titulo`), detail: optText(e.detalle, `elementos[${i}].detalle`), state: estado };
+      const item: ListItem = { title: text(e.titulo, `elementos[${i}].titulo`), detail: optText(e.detalle, `elementos[${i}].detalle`), state: estado };
+      if (given(e.fecha)) item.due = day(e.fecha, `elementos[${i}].fecha`);
+      if (given(e.pide)) item.by = text(e.pide, `elementos[${i}].pide`);
+      if (given(e.avance)) item.progress = progress(e.avance, `elementos[${i}].avance`);
+      return item;
     }),
   };
+}
+
+/** How far along: `[hechos, total]`, whole numbers, done never past the total. */
+function progress(v: unknown, field: string): [number, number] {
+  if (!Array.isArray(v) || v.length !== 2) throw new Error(`${field} debe ser [hechos, total]`);
+  const done = num(v[0], field);
+  const total = num(v[1], field);
+  if (!Number.isInteger(done) || !Number.isInteger(total) || total < 1 || done < 0 || done > total) throw new Error(`${field} debe ser [hechos, total], con hechos entre 0 y total`);
+  return [done, total];
 }
 
 function bars(b: Map): BarsBlock {
@@ -159,6 +205,8 @@ function bars(b: Map): BarsBlock {
   };
 }
 
+const sameLabel = (a: string, b: string) => a.toLocaleLowerCase('es') === b.toLocaleLowerCase('es');
+
 /** A cell: text or a number, or empty. */
 function cell(v: unknown, field: string): string {
   if (v === null || v === undefined) return '';
@@ -174,18 +222,39 @@ function table(b: Map): TableBlock {
   if (!Array.isArray(b.filas) || !b.filas.length) throw new Error('una tabla necesita filas');
   if (b.filas.length > BLOCK_LIMITS.rows) throw new Error(`una tabla tiene como mucho ${BLOCK_LIMITS.rows} filas`);
   const header = b.columnas.map((c, i) => text(c, `columnas[${i}]`));
-  return {
+  const filas: unknown[][] = b.filas.map((r, i) => {
+    if (!Array.isArray(r) || r.length !== header.length) throw new Error(`filas[${i}] debe tener ${header.length} celdas`);
+    return r;
+  });
+  /** A column named by its header, whose cells are all numbers. */
+  const numbers = (named: unknown, field: string): TableColumn => {
+    const name = text(named, field);
+    const column = header.findIndex((h) => sameLabel(h, name));
+    if (column < 0) throw new Error(`${field} «${name}» no es ninguna columna`);
+    if (column === 0) throw new Error(`${field} no puede ser la primera columna, que nombra cada fila`);
+    return { column, values: filas.map((r, i) => num(r[column], `filas[${i}][${column}] (la columna de ${field})`)) };
+  };
+  const measure = given(b.barra) ? numbers(b.barra, 'barra') : undefined;
+  const delta = given(b.cambio) ? numbers(b.cambio, 'cambio') : undefined;
+  if (measure && measure.values.some((v) => v < 0)) throw new Error('la columna de barra no puede tener valores negativos');
+  if (measure && delta && measure.column === delta.column) throw new Error('barra y cambio deben ser columnas distintas');
+  const t: TableBlock = {
     kind: 'table',
     title: text(b.titulo, 'titulo'),
     header,
-    rows: b.filas.map((r, i) => {
-      if (!Array.isArray(r) || r.length !== header.length) throw new Error(`filas[${i}] debe tener ${header.length} celdas`);
-      return r.map((c, j) => cell(c, `filas[${i}][${j}]`));
-    }),
+    // A change is kept as its words too («+8 %»), for where the table is drawn plain.
+    rows: filas.map((r, i) => r.map((c, j) => (delta && j === delta.column ? percentChange(delta.values[i]!) : cell(c, `filas[${i}][${j}]`)))),
   };
+  if (measure) t.measure = measure;
+  if (delta) t.delta = delta;
+  return t;
 }
 
-const sameLabel = (a: string, b: string) => a.toLocaleLowerCase('es') === b.toLocaleLowerCase('es');
+/** A change as people read it: 0.08 is «+8 %», -0.031 «-3,1 %». */
+export function percentChange(fraction: number): string {
+  const n = Math.round(Math.abs(fraction) * 1000) / 10;
+  return `${fraction < 0 ? '-' : '+'}${String(n).replace('.', ',')} %`;
+}
 
 function cohorts(b: Map): CohortsBlock {
   if (!Array.isArray(b.filas) || !b.filas.length) throw new Error('unas cohortes necesitan filas');
@@ -203,7 +272,7 @@ function cohorts(b: Map): CohortsBlock {
   const destacar = b.destacar === undefined || b.destacar === null || b.destacar === '' ? null : label(b.destacar, 'destacar');
   const highlight = destacar === null ? null : rows.find((r) => sameLabel(r.label, destacar));
   if (highlight === undefined) throw new Error(`destacar «${destacar}» no es ninguna cohorte de filas`);
-  return {
+  const c: CohortsBlock = {
     kind: 'cohorts',
     title: text(b.titulo, 'titulo'),
     unit: optText(b.unidad, 'unidad'),
@@ -211,6 +280,9 @@ function cohorts(b: Map): CohortsBlock {
     cohorts: rows,
     highlight: highlight?.label ?? null,
   };
+  const note = optText(b.nota, 'nota');
+  if (note) c.note = note;
+  return c;
 }
 
 const TONES: Record<string, Tone> = { bien: 'good', normal: 'normal', atencion: 'watch' };
@@ -352,14 +424,19 @@ export function blockTypesFormat(): string[] {
   const L = BLOCK_LIMITS;
   return [
     '- `meta`: titulo, unidad, base, desde, objetivo, fecha (cuándo alcanzarlo) y serie [[AAAA-MM-DD, valor], …]. Ghostaff calcula si vas por encima o por debajo del camino.',
-    '- `cifra`: titulo, valor, unidad, cambio (fracción frente al periodo anterior: 0.06 es +6 %) y periodo.',
-    `- \`serie\`: titulo, unidad, forma (lineas o barras) y puntos [[fecha o etiqueta, valor], …], hasta ${L.points}. Con \`normal\` [mínimo, máximo] se dibuja detrás la franja de lo habitual. \`destacado\` y \`nota\` dicen en grande y debajo otra cosa que el último valor y su cambio (de un día entero, «52–158 lpm»).`,
-    '- `titulares`: hizo, encontro y cambia, una frase cada uno, de lo último que has hecho.',
-    `- \`lista\`: titulo y elementos (hasta ${L.items}), cada uno con titulo, detalle y estado (espera, hecho, previsto o fallo).`,
+    '- `cifra`: titulo, valor, unidad, cambio (fracción frente al periodo anterior: 0.06 es +6 %) y periodo. Si guardas cómo ha ido, historia [[fecha o etiqueta, valor], …], de dos puntos o más: se dibuja pequeña bajo la cifra.',
+    `- \`serie\`: titulo, unidad, forma (lineas o barras) y puntos [[fecha o etiqueta, valor], …], hasta ${L.points}. Si tienes el periodo anterior, anterior [valor, …], uno por punto: se dibuja detrás y la cifra se compara con él. Con \`normal\` [mínimo, máximo] se dibuja detrás la franja de lo habitual. \`destacado\` y \`nota\` dicen en grande y debajo otra cosa que el último valor y su cambio (de un día entero, «52–158 lpm»).`,
+    `- \`titulares\`: de lo último que has hecho. titular (lo único que hay que saber, una frase con su dato: «El vídeo de mus a ciegas triplica al resto: 41.200 vistas en 48 h»), ` +
+      `cifras (hasta ${L.stats}, solo con titular: lo que hiciste en números, cada una con valor, etiqueta y, si acaso, tono: ${Object.keys(TONES).join(', ')}), y hizo, encontro y cambia, una frase cada uno. ` +
+      'La hora, lo que te espera de las personas y cuándo vuelves a trabajar los pone Ghostaff: no los escribas.',
+    `- \`lista\`: titulo y elementos (hasta ${L.items}), cada uno con titulo, detalle, estado (espera, hecho, previsto o fallo; espera es lo que espera a una persona) y, cuando los sepas, ` +
+      'fecha (AAAA-MM-DD, el día que vence), pide (quién lo pide o lo espera) y avance ([hechos, total]). Deja los hechos en la lista mientras sean de esta semana: se cuentan.',
     `- \`barras\`: titulo, unidad y barras (de 2 a ${L.bars}), cada una con etiqueta, valor (cero o más) y \`marcada: true\` en la que quieras resaltar.`,
-    `- \`tabla\`: titulo, columnas (hasta ${L.columns}) y filas (hasta ${L.rows}), cada fila con tantas celdas como columnas.`,
+    `- \`tabla\`: titulo, columnas (hasta ${L.columns}) y filas (hasta ${L.rows}), cada fila con tantas celdas como columnas. Para un ranking, barra (el nombre de la columna que es la cifra de cada fila, ` +
+      'con números en sus celdas) la dibuja como barra y ordena las filas por ella, y cambio (el de la columna con cuánto se movió, en fracciones: 0.08 es +8 %) como ▲ o ▼.',
     `- \`cohortes\`: titulo, unidad (casi siempre %), periodo (mes o semana), destacar (la cohorte a resaltar; si no, la más reciente) y filas (hasta ${L.cohorts}, de la más antigua a la más reciente), ` +
-      `cada una con cohorte (su etiqueta, «oct 2026») y valores (el de cada periodo desde que empezó: 0, 1, 2…, hasta ${L.periods}). Por ejemplo, de cada mes de alta, qué parte sigue activa cada mes después.`,
+      `cada una con cohorte (su etiqueta, «oct 2026») y valores (el de cada periodo desde que empezó: 0, 1, 2…, hasta ${L.periods}). Por ejemplo, de cada mes de alta, qué parte sigue activa cada mes después. ` +
+      'nota, si hay algo que decir de ella en pocas palabras («dic aguanta mejor»).',
     `- \`medidores\`: titulo y medidores (de 1 a ${L.gauges}), anillos que se llenan hasta su máximo: etiqueta, valor (null si aún no hay dato), maximo, unidad, texto (lo que pone dentro si no es el número: «7 h 20»), detalle, tono (${Object.keys(TONES).join(', ')}) y color.`,
     `- \`desglose\`: titulo, comparado (con qué: «frente a tus 30 noches») y filas (hasta ${L.readings}), de qué está hecha una cifra: etiqueta, valor, y nivel (1 bajo, 2 medio, 3 bueno) o cambio (${Object.keys(MOVES).join(', ')}) con su tono.`,
     `- \`tramos\`: titulo, inicio ("HH:MM"), carriles (hasta ${L.lanes}: nombre y detalle) y tramos [[carril, minutos], …] seguidos, hasta ${L.spans}: las fases de una noche, los turnos de un día.`,

@@ -1,4 +1,4 @@
-import { chartsFor, MAX_PINNED, sizesFor, type Widget, type WidgetChart, type WidgetColor, type WidgetSize, type WidgetStyle } from '@ghostaff/shared';
+import { chartsFor, MAX_PINNED, sizesFor, type Widget, type WidgetChart, type WidgetColor, type WidgetSize, type WidgetStyle, widgetTitle } from '@ghostaff/shared';
 import type { WidgetPatch } from '@ghostaff/shared/record';
 import { useEffect, useState } from 'react';
 import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, Switch, Text, View } from 'react-native';
@@ -179,7 +179,7 @@ export function WidgetEditSheet({
                   {width > 0 ? <WidgetTile widget={preview} width={previewW} height={previewH} /> : null}
                 </View>
 
-                <Field testID="widget-edit-name" label="Título" placeholder={widget.ref.title} value={draft.name} onChangeText={(name) => setDraft((d) => ({ ...d!, name }))} maxLength={200} editable={!busy} />
+                <Field testID="widget-edit-name" label="Título" placeholder={widgetTitle(widget.block)} value={draft.name} onChangeText={(name) => setDraft((d) => ({ ...d!, name }))} maxLength={200} editable={!busy} />
 
                 <Text className="mb-2 mt-5 text-footnote font-medium text-ink">Estilo</Text>
                 <View accessibilityRole="radiogroup" accessibilityLabel="Estilo" className="flex-row gap-2.5">

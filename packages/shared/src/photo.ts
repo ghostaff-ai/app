@@ -98,3 +98,30 @@ export function goalVerdict(g: GoalBlock): GoalVerdict | null {
   if (gained < -tolerance) return 'behind';
   return 'on';
 }
+
+/** How a goal is moving: what it gains a day, what it needs a day from now on, and where it ends at this pace. */
+export interface GoalPace {
+  /** Gained a day since `from`, towards the target (negative when it moves away). */
+  perDay: number;
+  /** What each day left has to bring to arrive; null once the day has passed. */
+  neededPerDay: number | null;
+  daysLeft: number;
+  /** Where it stands on `by` if it keeps this pace. */
+  forecast: number;
+}
+
+/**
+ * A goal's pace at its last point, as a straight line from where it started: null while there is nothing to measure
+ * (no day gone by since `from`). For goals that go down too, `perDay` and `neededPerDay` are positive when it moves
+ * towards the target.
+ */
+export function goalPace(g: GoalBlock): GoalPace | null {
+  const last = g.points[g.points.length - 1];
+  if (!last || g.target === g.base) return null;
+  const gone = (dayMs(last[0]) - dayMs(g.from)) / 86_400_000;
+  if (!(gone > 0)) return null;
+  const way = Math.sign(g.target - g.base);
+  const daysLeft = Math.max(0, Math.round((dayMs(g.by) - dayMs(last[0])) / 86_400_000));
+  const perDay = (last[1] - g.base) / gone;
+  return { perDay: perDay * way, neededPerDay: daysLeft > 0 ? ((g.target - last[1]) / daysLeft) * way : null, daysLeft, forecast: last[1] + perDay * daysLeft };
+}

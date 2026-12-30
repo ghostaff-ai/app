@@ -1,4 +1,4 @@
-import { describeError } from '@ghostaff/shared';
+import { describeError, nextStart } from '@ghostaff/shared';
 import { useUnsaid } from '@/components/chat/ChatError';
 import type { Agent, ChatMessage } from '@ghostaff/shared';
 import { agentJob, answerPhotoProposal } from '@ghostaff/shared/services';
@@ -108,6 +108,11 @@ export const AgentPage = memo(function AgentPage({
     () => overview.waiting.filter((d) => !proposing || !d.proposal).map((d) => <DecisionCard key={d.id} decision={d} onPress={() => router.push(decisionHref(d))} />),
     [overview.waiting, proposing],
   );
+  // What its widgets tell that only the page knows. When it next starts is worked out as the page reads, not on a clock.
+  const around = useMemo(
+    () => ({ runs: overview.ended, waiting: overview.waiting.length, nextRun: nextStart(agent.schedule) }),
+    [overview.ended, overview.waiting.length, agent.schedule],
+  );
   const answer = async (a: 'add' | 'decline') => {
     if (!proposal || !engine) return;
     setAnswering(true);
@@ -162,6 +167,7 @@ export const AgentPage = memo(function AgentPage({
         answering={answering}
         answerError={answerError}
         onChanged={reloadOverview}
+        around={around}
       />
 
       {cards.length > 0 ? (

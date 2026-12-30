@@ -6,7 +6,7 @@
 // words its sheet shows («Martes y viernes, 8:30»). A line it cannot say plainly is null, and the screen
 // says only that it has its own timetable. Routines, which people make, are fields and have describeWhen.
 
-import { ALL_WEEKDAYS, clock, DAY_NAMES, describeWhen, type Weekday } from './routines';
+import { ALL_WEEKDAYS, clock, DAY_NAMES, DEFAULT_TIMEZONE, describeWhen, instantOf, partsIn, type Weekday } from './routines';
 
 /** Routines' two shapes, plus several times a day: every N hours between two hours, on some weekdays. */
 export const SCHEDULE_KINDS = ['days', 'monthly', 'hours'] as const;
@@ -196,4 +196,45 @@ export function describeSchedule(cron: string | null): string | null {
   } catch {
     return null;
   }
+}
+
+/** How far ahead nextStart looks: a yearly line starts within it. */
+const LOOK_AHEAD_DAYS = 370;
+
+/**
+ * When a cron line next starts after `now`, Madrid time, or null for none (no line, or one this cannot read). As cron
+ * does, a line with both a day of the month and weekdays starts on either.
+ */
+export function nextStart(cron: string | null, now: Date = new Date()): Date | null {
+  if (!cron) return null;
+  const f = cron.trim().split(/\s+/);
+  if (f.length !== 5) return null;
+  let minutes: number[] | null, hours: number[] | null, monthDays: number[] | null, months: number[] | null, weekdays: number[] | null;
+  try {
+    minutes = values(f[0]!, 0, 59);
+    hours = values(f[1]!, 0, 23);
+    monthDays = values(f[2]!, 1, 31);
+    months = values(f[3]!, 1, 12);
+    weekdays = values(f[4]!, 0, 7)?.map((d) => d % 7) ?? null;
+  } catch {
+    return null;
+  }
+  const all = (n: number) => Array.from({ length: n }, (_, i) => i);
+  const today = partsIn(now, DEFAULT_TIMEZONE);
+  for (let d = 0; d <= LOOK_AHEAD_DAYS; d++) {
+    const day = new Date(Date.UTC(today.year, today.month - 1, today.day + d));
+    if (months && !months.includes(day.getUTCMonth() + 1)) continue;
+    const onMonthDay = monthDays?.includes(day.getUTCDate());
+    const onWeekday = weekdays?.includes(day.getUTCDay());
+    if (monthDays && weekdays ? !onMonthDay && !onWeekday : onMonthDay === false || onWeekday === false) continue;
+    for (const h of hours ?? all(24)) {
+      // Today's hours already gone can't hold the next start.
+      if (d === 0 && h < today.hour) continue;
+      for (const m of minutes ?? all(60)) {
+        const at = instantOf(day.getUTCFullYear(), day.getUTCMonth() + 1, day.getUTCDate(), h, m, DEFAULT_TIMEZONE);
+        if (at.getTime() > now.getTime()) return at;
+      }
+    }
+  }
+  return null;
 }

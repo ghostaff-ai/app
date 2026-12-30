@@ -110,6 +110,9 @@ export function defaultLook(block: Block, index: number, firstGoal: boolean): Re
 
 const first = <T>(ok: (v: T) => boolean, ...vs: Array<T | undefined>): T | undefined => vs.find((v): v is T => v !== undefined && ok(v));
 
+/** What a widget is called until people name it: its block's title, and «Última ejecución» for the headlines, which have none. */
+export const widgetTitle = (block: Block): string => (block.kind === 'headlines' ? 'Última ejecución' : blockTitle(block));
+
 /** One block's widget: people's look, then the agent's, then the default; a size its chart can't take moves to the nearest it can. */
 function resolve(block: Block, index: number, firstGoal: boolean, entry: WidgetEntry | undefined): Widget {
   const def = defaultLook(block, index, firstGoal);
@@ -123,7 +126,7 @@ function resolve(block: Block, index: number, firstGoal: boolean, entry: WidgetE
   return {
     block,
     ref: { title: blockTitle(block), kind: block.kind },
-    name: name || blockTitle(block),
+    name: name || widgetTitle(block),
     size,
     chart,
     style: first(any, entry?.style, agent.style) ?? def.style,

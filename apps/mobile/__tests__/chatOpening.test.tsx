@@ -67,6 +67,7 @@ jest.mock('@ghostaff/shared/services', () => {
       listWaysIn: read('ways', []),
       getAgentPhoto: read('photo', null),
       listAgentRuns: read('runs', []),
+      listEndedRuns: read('ended', []),
       listWorkingAgents: read('working', new Set()),
       listCollections: read('collections', []),
       listOpenDecisions: read('decisions', []),

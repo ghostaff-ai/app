@@ -3731,6 +3731,16 @@ export async function listAgentRuns(client: Db, agentId: string, since: Date, li
   return rowsAs<AgentRunRow>()(data).map(agentRunFromRow);
 }
 
+/**
+ * One agent's last runs that ended, well or badly, newest first: when it last worked, for how long, and how its last
+ * few went, on its «Última ejecución» widget (widget-content.md). Only what the person may see (row-level security).
+ */
+export async function listEndedRuns(client: Db, agentId: string, limit = 7): Promise<AgentRun[]> {
+  const { data, error } = await client.from('agent_runs').select(RUN_COLUMNS).eq('agent_id', agentId).in('state', ['done', 'failed']).order('started_at', { ascending: false }).limit(limit);
+  if (error) throw error;
+  return rowsAs<AgentRunRow>()(data).map(agentRunFromRow);
+}
+
 /** How many of the organisation's newest runs `listLatestRuns` reads to find each agent's last. */
 export const LATEST_RUNS_SCAN = 300;
 

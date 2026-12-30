@@ -69,6 +69,18 @@ it('counts what is done with its widgets, never which or what was written', asyn
   await waitFor(() => expect(counted()[1]).toEqual(['o', 'widget_asked', { what: 'create' }]));
 });
 
+it('tells its last-run widget when it last worked and what waits, which only the page knows', async () => {
+  const headlines: Block = { kind: 'headlines', did: 'Revisó', found: null, changes: null, headline: 'Todo cuadra' };
+  const end = new Date(Date.now() - 3 * 86_400_000);
+  const ended = [{ id: 'r', state: 'done', startedAt: new Date(end.getTime() - 240_000).toISOString(), finishedAt: end.toISOString() }];
+  const o = { ...overview(false), ended, photo: { ...overview(false).photo, blocks: [headlines], settings: { order: [], widgets: [{ kind: 'headlines', title: 'Titulares', size: 'large' }] } } } as unknown as AgentOverview;
+  await draw({ overview: o, agent: { ...agent, schedule: '30 7 * * *' } as unknown as Agent });
+  expect(screen.getByTestId('widget-aside')).toHaveTextContent(/· 4 min$/);
+  expect(screen.getByTestId('widget-waiting')).toHaveTextContent('2 decisiones te esperan');
+  // 07:30 in Madrid, said in the clock of whoever reads it: the hour depends on the machine, the half past doesn't.
+  expect(screen.getByText(/^próxima (hoy|mañana) \d\d:30$/)).toBeOnTheScreen();
+});
+
 describe('mounted out of sight beside the chat', () => {
   const page = (over: Partial<Parameters<typeof AgentPage>[0]>) => (
     <AgentPage agent={agent} level="talk" overview={kept} messages={none} send={send} chatError={null} refreshKey={null} {...over} />
