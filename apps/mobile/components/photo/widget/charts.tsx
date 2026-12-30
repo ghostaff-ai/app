@@ -1,5 +1,5 @@
 import { View } from 'react-native';
-import Svg, { Circle, Defs, LinearGradient, Path, Polyline, Stop } from 'react-native-svg';
+import Svg, { Circle, Defs, LinearGradient, Path, Polyline, Rect, Stop } from 'react-native-svg';
 import { type Ink, useGradient, Words } from '@/components/photo/widget/kit';
 
 // The small charts a tile draws (widget-look.md, widget-content.md), each scaled to the box it is given.
@@ -8,10 +8,29 @@ import { type Ink, useGradient, Words } from '@/components/photo/widget/kit';
  * A line, and under it a fade of its colour when `area`, scaled to the box. `previous`, one value per point, is the
  * period before: a faint dashed line on the same scale.
  */
-export function LineChart({ values, previous, width, height, ink, area, dot = true }: { values: number[]; previous?: number[]; width: number; height: number; ink: Ink; area: boolean; dot?: boolean }) {
+export function LineChart({
+  values,
+  previous,
+  normal,
+  width,
+  height,
+  ink,
+  area,
+  dot = true,
+}: {
+  values: number[];
+  previous?: number[];
+  /** What is usual, low to high: a band behind the line. */
+  normal?: [number, number];
+  width: number;
+  height: number;
+  ink: Ink;
+  area: boolean;
+  dot?: boolean;
+}) {
   const id = useGradient();
   const pad = 4;
-  const all = previous ? [...values, ...previous] : values;
+  const all = [...values, ...(previous ?? []), ...(normal ?? [])];
   const lo = Math.min(...all);
   const hi = Math.max(...all);
   const n = values.length;
@@ -27,6 +46,7 @@ export function LineChart({ values, previous, width, height, ink, area, dot = tr
           <Stop offset="1" stopColor={ink.accent} stopOpacity={0} />
         </LinearGradient>
       </Defs>
+      {normal ? <Rect testID="widget-normal" x={0} y={y(normal[1])} width={width} height={Math.max(2, y(normal[0]) - y(normal[1]))} rx={6} fill={ink.accent} fillOpacity={0.12} /> : null}
       {previous ? <Polyline testID="widget-previous" points={line(previous)} fill="none" stroke={ink.muted} strokeOpacity={0.7} strokeWidth={1.6} strokeDasharray="3 4" strokeLinejoin="round" /> : null}
       {area ? <Path d={`M${x(0)},${height} L${pts.replace(/ /g, ' L')} L${x(n - 1)},${height} Z`} fill={`url(#${id})`} /> : null}
       <Polyline points={pts} fill="none" stroke={ink.accent} strokeWidth={2.6} strokeLinejoin="round" strokeLinecap="round" />

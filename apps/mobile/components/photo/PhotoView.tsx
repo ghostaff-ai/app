@@ -10,15 +10,20 @@ import {
   type HeadlinesBlock,
   type ListBlock,
   type ListItem,
+  type GaugesBlock,
   type ListItemState,
   type PhotoPoint,
+  type ReadingsBlock,
   type SeriesBlock,
+  type SpansBlock,
   type TableBlock,
 } from '@ghostaff/shared';
 import { createContext, type ReactNode, useContext, useState } from 'react';
 import { type LayoutChangeEvent, Pressable, Text, View } from 'react-native';
 import Svg, { Circle, Line, Polyline, Rect, Text as SvgText } from 'react-native-svg';
 import { verdictTones } from '@/components/photo/verdict';
+import { GaugesChart, ReadingsChart, readingsHeight, SpansChart } from '@/components/photo/widget/PanelCharts';
+import { useWidgetInk } from '@/components/photo/widget/WidgetTile';
 import { TableGrid } from '@/components/TableGrid';
 import { shortTime } from '@/lib/chat';
 import { shortDate } from '@/lib/format';
@@ -169,18 +174,18 @@ function SeriesView({ b }: { b: SeriesBlock }) {
     <Card testID="photo-series">
       <View className="flex-row items-baseline justify-between">
         <Text className="mr-2 flex-1 text-footnote text-muted">{b.title}</Text>
-        <Text className="font-display-medium text-title3 text-ink">{withUnit(last[1], b.unit)}</Text>
+        <Text className="font-display-medium text-title3 text-ink">{b.said ?? withUnit(last[1], b.unit)}</Text>
       </View>
       <View onLayout={onLayout} style={{ height: h, marginTop: 6 }}>
         {w > 0 ? (
           <Svg width={w} height={h}>
             {b.shape === 'bars'
               ? b.points.map((p, i) => (
-                  <Rect key={i} x={pad + i * step + step * 0.15} y={y(p[1])} width={step * 0.7} height={Math.max(1, y(lo) - y(p[1]))} rx={3} fill={i === n - 1 ? c.ink : c.muted} fillOpacity={i === n - 1 ? 1 : 0.35} />
+                  <Rect key={i} x={pad + i * step + step * 0.15} y={y(p[1])} width={step * 0.7} height={Math.max(1, y(lo) - y(p[1]))} rx={3} fill={c.mark} fillOpacity={i === n - 1 ? 1 : 0.28} />
                 ))
               : [
-                  <Polyline key="l" points={b.points.map((p, i) => `${pad + i * step},${y(p[1])}`).join(' ')} fill="none" stroke={c.ink} strokeWidth={2.2} strokeLinejoin="round" />,
-                  <Circle key="c" cx={pad + (n - 1) * step} cy={y(last[1])} r={3.5} fill={c.ink} />,
+                  <Polyline key="l" points={b.points.map((p, i) => `${pad + i * step},${y(p[1])}`).join(' ')} fill="none" stroke={c.mark} strokeWidth={2.2} strokeLinejoin="round" />,
+                  <Circle key="c" cx={pad + (n - 1) * step} cy={y(last[1])} r={3.5} fill={c.mark} />,
                 ]}
             <SvgText x={pad} y={h - 2} fontSize={12} fill={c.muted}>
               {pointLabel(b.points[0]!)}
@@ -296,9 +301,36 @@ export function BlockView({ block, marked = 'la resaltada' }: { block: Block; ma
       return <TableView b={block} />;
     case 'cohorts':
       return <CohortsView b={block} />;
+    case 'gauges':
+    case 'readings':
+    case 'spans':
+      return <PanelView b={block} />;
     default:
       return null;
   }
+}
+
+/** Rings, rows and stages: the same pieces as in their tiles, with room for all of them. */
+function PanelView({ b }: { b: GaugesBlock | ReadingsBlock | SpansBlock }) {
+  const [w, onLayout] = useWidth();
+  const ink = useWidgetInk({ style: 'plain', color: b.look?.color ?? 'blue' });
+  const height = b.kind === 'gauges' ? 150 : b.kind === 'readings' ? readingsHeight(b) : 240;
+  return (
+    <Card testID={`block-${b.kind}`}>
+      <Text accessibilityRole="header" className="mb-2 text-footnote font-semibold text-ink">
+        {b.title}
+      </Text>
+      <View onLayout={onLayout} style={{ height }}>
+        {w <= 0 ? null : b.kind === 'gauges' ? (
+          <GaugesChart b={b} width={w} height={height} ink={ink} />
+        ) : b.kind === 'readings' ? (
+          <ReadingsChart b={b} height={height} ink={ink} />
+        ) : (
+          <SpansChart b={b} width={w} height={height} ink={ink} />
+        )}
+      </View>
+    </Card>
+  );
 }
 
 /** An amount the Spanish way with its cents: bars compare prices, where 4,25 and 4,20 differ. */
@@ -307,7 +339,7 @@ const amount = (n: number, unit: string | null) => {
   return unit ? `${s} ${unit}` : s;
 };
 
-/** A few values side by side; a marked bar is ink, as a series marks its last point, the rest muted. */
+/** A few values side by side; a marked bar is solid, as a series marks its last point, the rest a tint of it. */
 function BarsView({ b, marked }: { b: BarsBlock; marked: string }) {
   const top = Math.max(...b.bars.map((x) => x.value), 0);
   return (
@@ -328,7 +360,7 @@ function BarsView({ b, marked }: { b: BarsBlock; marked: string }) {
             </Text>
             <View className="mx-2 h-3 flex-1 justify-center">
               <View
-                className={`h-3 rounded ${x.marked ? 'bg-ink' : 'bg-muted opacity-35'}`}
+                className={`h-3 rounded ${x.marked ? 'bg-mark' : 'bg-mark opacity-[0.28]'}`}
                 style={{ width: `${top > 0 ? Math.max(2, (x.value / top) * 100) : 2}%` }}
               />
             </View>
@@ -358,14 +390,14 @@ function TableView({ b }: { b: TableBlock }) {
   );
 }
 
-/** The cohort drawn in the accent: the one the agent names, else the newest. */
+/** The cohort that is marked: the one the agent names, else the newest. */
 export const highlightedCohort = (b: CohortsBlock) => b.cohorts.find((c) => c.label === b.highlight) ?? b.cohorts[b.cohorts.length - 1]!;
 
 /** «mes 3», or «3» when the agent didn't say what a step is. */
 const step = (b: CohortsBlock, i: number) => (b.period ? `${b.period} ${i}` : String(i));
 
 /**
- * Cohorts as lines, one per cohort, from period 0: the highlighted one in the accent and on top, the
+ * Cohorts as lines, one per cohort, from period 0: the highlighted one marked and on top, the
  * rest muted, with the label of the highlighted and of the oldest where their lines end.
  */
 function CohortsView({ b }: { b: CohortsBlock }) {
@@ -396,7 +428,7 @@ function CohortsView({ b }: { b: CohortsBlock }) {
       key={i}
       points={k.values.map((v, j) => `${x(j)},${y(v)}`).join(' ')}
       fill="none"
-      stroke={k === top ? c.accent : c.muted}
+      stroke={k === top ? c.mark : c.muted}
       strokeOpacity={k === top ? 1 : 0.4}
       strokeWidth={k === top ? 2.6 : 1.5}
       strokeLinejoin="round"
@@ -418,7 +450,7 @@ function CohortsView({ b }: { b: CohortsBlock }) {
             {/* A cohort of one period has no line to draw yet: its dot. */}
             {b.cohorts.map((k, i) => (k === top || k.values.length > 1 ? null : <Circle key={`d${i}`} cx={x(0)} cy={y(k.values[0]!)} r={2.5} fill={c.muted} fillOpacity={0.6} />))}
             {line(top, -1)}
-            <Circle cx={end(top.values).x} cy={end(top.values).y} r={3.5} fill={c.accent} />
+            <Circle cx={end(top.values).x} cy={end(top.values).y} r={3.5} fill={c.mark} />
             {labelled.map((k, i) => (
               <SvgText key={k.label} x={end(k.values).x + 6} y={inside(ys[i]!)} fontSize={12} fill={k === top ? c.ink : c.muted} fontWeight={k === top ? '600' : '400'}>
                 {k.label}

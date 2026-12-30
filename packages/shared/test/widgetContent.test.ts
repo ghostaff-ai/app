@@ -18,7 +18,7 @@ tipo: titulares
 titular: El vídeo de mus a ciegas triplica al resto
 cifras:
   - { valor: 12, etiqueta: vídeos revisados }
-  - { valor: +18 %, etiqueta: alcance 7 días, tono: bueno }
+  - { valor: +18 %, etiqueta: alcance 7 días, tono: bien }
 hizo: Revisó TikTok
 `),
     ).toEqual({
@@ -43,8 +43,8 @@ hizo: Revisó TikTok
     const cifra = '{ valor: 1, etiqueta: a }';
     expect(() => one(`{ tipo: titulares, titular: x, cifras: [${[cifra, cifra, cifra, cifra].join(', ')}] }`)).toThrow(/como mucho 3 cifras/);
     expect(() => one('{ tipo: titulares, titular: x, cifras: [{ valor: 1 }] }')).toThrow(/cifras\[0\]\.etiqueta/);
-    expect(() => one('{ tipo: titulares, titular: x, cifras: [{ valor: 1, etiqueta: a, tono: rojo }] }')).toThrow(/bueno o atencion/);
-    expect(() => one('{ tipo: titulares, titular: x, cifras: [{ valor: 1, etiqueta: a, tono: constructor }] }')).toThrow(/bueno o atencion/);
+    expect(() => one('{ tipo: titulares, titular: x, cifras: [{ valor: 1, etiqueta: a, tono: rojo }] }')).toThrow(/bien, normal, atencion/);
+    expect(() => one('{ tipo: titulares, titular: x, cifras: [{ valor: 1, etiqueta: a, tono: constructor }] }')).toThrow(/bien, normal, atencion/);
     expect(() => one('{ tipo: titulares, hizo: x, cifras: [{ valor: 1, etiqueta: a }] }')).toThrow(/necesitan su titular/);
   });
 

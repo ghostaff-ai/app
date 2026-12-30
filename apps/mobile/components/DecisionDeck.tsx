@@ -16,18 +16,19 @@ import {
 } from 'react-native';
 import { FocusCard } from '@/components/decision/FocusCard';
 import { FocusTheme } from '@/components/FocusTheme';
-import { CARD_GHOST_BOX, GlowingGhost } from '@/components/ghost/GlowingGhost';
-import { answeredLabel, barOf, canSwipe, type Choice, SWIPE_DISTANCE, swipeRight } from '@/lib/deck';
+import { useCardPalette } from '@/components/decision/look';
+import { CARD_GHOST, CardGhost } from '@/components/ghost/CardGhost';
+import { answeredLabel, canSwipe, type Choice, SWIPE_DISTANCE, swipeRight } from '@/lib/deck';
 import { newTouch, onMedia } from '@/lib/mediaTouch';
 import { selection, tap } from '@/lib/haptics';
 import type { AnswerWords, DeckMove } from '@/lib/hooks/useDecisions';
 import { askerOf, type GhostLook } from '@/lib/team';
-import { DARK } from '@/lib/theme';
+import { PALETTES, useScheme } from '@/lib/theme';
 import { useReducedMotion } from '@/lib/motion';
 
 // The decision deck (empresa-equipo-decision.md, decisions 6–9; it replaces three-tabs.md decision 7's
-// stacked card and card-screen.md decision 3's «Ver detalles»): the top card in focus, whole, with the
-// round buttons floating over it. Swipe right takes the pick, left leaves it for tomorrow at 8:00 (never
+// stacked card and card-screen.md decision 3's «Ver detalles»): the top card in focus, whole, in the
+// colour of what it asks (decision-card-colours.md), the next one's colour behind it as it goes. Swipe right takes the pick, left leaves it for tomorrow at 8:00 (never
 // «no»: a swipe reads as throwing away), and a pull down from the top of the scroll passes it to the end
 // of today's queue. A rule, a high-stakes card, an agent's action and a photo's proposal can't be swiped
 // sideways (lib/deck.ts, canSwipe); every card can be passed. «Deshacer» after each move.
@@ -100,7 +101,7 @@ export function DecisionDeck({
   /** The cards the person wrote to their agent about. */
   asked?: ReadonlySet<string>;
   onMove: (d: Decision, kind: DeckMove['kind'], option?: string, words?: AnswerWords) => void;
-  /** «Deshacer» after a move: it takes the hint's place under the buttons. */
+  /** «Deshacer» after a move, over the answers. */
   toast?: ReactNode;
   error?: string | null;
   top: number;
@@ -110,6 +111,8 @@ export function DecisionDeck({
 }) {
   const card = cards[0];
   const reduced = useReducedMotion();
+  const scheme = useScheme();
+  const paletteOf = useCardPalette();
   const [learned, learn] = useGesturesLearned();
   const pan = useRef(new Animated.ValueXY()).current;
   // The fold: 0 the card whole, 1 gone into its ghost; the ghost it folds into, shown over the deck; its eyes.
@@ -172,8 +175,8 @@ export function DecisionDeck({
       void Promise.all([windowBox(ghostRef.current), windowBox(cardRef.current)]).then(([g, c]) => {
         const { w } = size.current;
         const x = g && c ? g.x - c.x + g.w / 2 : w / 2;
-        const y = g && c ? g.y - c.y + g.h / 2 : top + 44 + CARD_GHOST_BOX / 2;
-        setFolding({ look: askerOf(d), x, y: Math.max(y, top + CARD_GHOST_BOX / 2), done: moved });
+        const y = g && c ? g.y - c.y + g.h / 2 : top + 44 + CARD_GHOST / 2;
+        setFolding({ look: askerOf(d), x, y: Math.max(y, top + CARD_GHOST / 2), done: moved });
       });
       return;
     }
@@ -223,6 +226,11 @@ export function DecisionDeck({
   if (!card) return null;
   const swipes = canSwipe(card);
   const more = cards.length > 1;
+  const palette = paletteOf(card);
+  const next = cards[1];
+  const behind = next ? paletteOf(next) : PALETTES[scheme];
+  // On the move its corners round, so it reads as a card over the next one's colour.
+  const corner = pan.x.interpolate({ inputRange: [-SWIPE_DISTANCE, 0, SWIPE_DISTANCE], outputRange: [36, 0, 36], extrapolate: 'clamp' });
   const rotate = pan.x.interpolate({ inputRange: [-300, 0, 300], outputRange: ['-6deg', '0deg', '6deg'] });
   const okHint = pan.x.interpolate({ inputRange: [0, SWIPE_DISTANCE], outputRange: [0, 1], extrapolate: 'clamp' });
   const laterHint = pan.x.interpolate({ inputRange: [-SWIPE_DISTANCE, 0], outputRange: [1, 0], extrapolate: 'clamp' });
@@ -230,6 +238,7 @@ export function DecisionDeck({
   const shrink = 1 - FOLDED_SCALE;
   const toGhost = folding ? { x: (folding.x - size.current.w / 2) * shrink, y: (folding.y - size.current.h / 2) * shrink } : { x: 0, y: 0 };
   const foldStyle = {
+    borderRadius: fold.interpolate({ inputRange: [0, 0.2, 1], outputRange: [0, 60, 120] }),
     opacity: fold.interpolate({ inputRange: [0, 0.6, 1], outputRange: [1, 0.7, 0] }),
     transform: [
       { translateX: fold.interpolate({ inputRange: [0, 1], outputRange: [0, toGhost.x] }) },
@@ -239,7 +248,7 @@ export function DecisionDeck({
   };
   const hint = learned || !gestures
     ? null
-    : [swipes ? `Desliza a la derecha para «${barOf(card).right.label}», a la izquierda para mañana` : null, more ? 'Baja para pasar a la siguiente' : null]
+    : [swipes ? `Desliza a la derecha para «${swipeRight(card)?.label}», a la izquierda para mañana` : null, more ? 'Baja para pasar a la siguiente' : null]
         .filter(Boolean)
         .join(' · ') || null;
 
@@ -255,11 +264,11 @@ export function DecisionDeck({
           learn();
           goRef.current('next');
         }}
-        tintColor={DARK.muted}
-        colors={[DARK.ink]}
-        progressBackgroundColor={DARK.card}
+        tintColor={palette.muted}
+        colors={[palette.ink]}
+        progressBackgroundColor={palette.card}
         title="Suelta para pasar a la siguiente"
-        titleColor={DARK.muted}
+        titleColor={palette.muted}
       />
     ) : undefined;
 
@@ -271,7 +280,7 @@ export function DecisionDeck({
   const onAction = (e: AccessibilityActionEvent) => goRef.current(e.nativeEvent.actionName === 'next' ? 'next' : 'later');
 
   return (
-    <FocusTheme>
+    <FocusTheme palette={behind}>
       <Animated.View
         key={card.id}
         testID="deck-card"
@@ -279,9 +288,9 @@ export function DecisionDeck({
         onLayout={(e) => {
           size.current = { w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height };
         }}
-        style={[{ flex: 1 }, foldStyle]}
+        style={[{ flex: 1, overflow: 'hidden' }, foldStyle]}
       >
-        <Animated.View ref={cardRef} style={{ flex: 1, transform: [{ translateX: pan.x }, { translateY: pan.y }, { rotate }] }}>
+        <Animated.View ref={cardRef} style={{ flex: 1, overflow: 'hidden', borderRadius: corner, transform: [{ translateX: pan.x }, { translateY: pan.y }, { rotate }] }}>
           <FocusCard
             card={card}
             asked={!!asked?.has(card.id)}
@@ -302,11 +311,15 @@ export function DecisionDeck({
             onAction={onAction}
             ghostRef={ghostRef}
           />
-          <Animated.View pointerEvents="none" style={{ position: 'absolute', top: top + 56, left: 24, opacity: okHint }} className="rounded-full bg-accent px-3 py-1.5">
-            <Text className="text-footnote font-semibold text-on-accent">{barOf(card).right.label}</Text>
+          <Animated.View pointerEvents="none" style={{ position: 'absolute', top: top + 2, left: 56, maxWidth: '70%', opacity: okHint, backgroundColor: palette.accent }} className="rounded-full px-4 py-2">
+            <Text numberOfLines={1} className="text-[15px] font-semibold" style={{ color: palette.onAccent }}>
+              {swipeRight(card)?.label}
+            </Text>
           </Animated.View>
-          <Animated.View pointerEvents="none" style={{ position: 'absolute', top: top + 56, right: 24, opacity: laterHint }} className="rounded-full bg-sunk px-3 py-1.5">
-            <Text className="text-footnote font-semibold text-ink">Más tarde</Text>
+          <Animated.View pointerEvents="none" style={{ position: 'absolute', top: top + 2, right: 20, opacity: laterHint, backgroundColor: palette.card }} className="rounded-full px-4 py-2">
+            <Text className="text-[15px] font-semibold" style={{ color: palette.ink }}>
+              Mañana a las 8:00
+            </Text>
           </Animated.View>
         </Animated.View>
       </Animated.View>
@@ -316,9 +329,9 @@ export function DecisionDeck({
           pointerEvents="none"
           accessibilityElementsHidden
           importantForAccessibility="no-hide-descendants"
-          style={{ position: 'absolute', left: folding.x - CARD_GHOST_BOX / 2, top: folding.y - CARD_GHOST_BOX / 2, opacity: ghostShown }}
+          style={{ position: 'absolute', left: folding.x - CARD_GHOST / 2, top: folding.y - CARD_GHOST / 2, opacity: ghostShown }}
         >
-          <GlowingGhost ghost={folding.look.ghost} appearance={folding.look.appearance} size={CARD_GHOST_BOX} happy={happy} />
+          <CardGhost ghost={folding.look.ghost} appearance={folding.look.appearance} happy={happy} />
         </Animated.View>
       ) : null}
     </FocusTheme>
@@ -348,15 +361,15 @@ export function DeckToast({ move, onUndo, onClose }: { move: DeckMove; onUndo: (
               : 'Rechazado'
             : `Respondida: ${answeredLabel(move.decision, { answer: move.kind, option: move.option })}`;
   return (
-    <View accessibilityLiveRegion="polite" className="mt-3 flex-row items-center rounded-2xl bg-accent py-1 pl-4 pr-1">
-      <Text className="flex-1 text-[15px] text-on-accent" numberOfLines={1}>
+    <View accessibilityLiveRegion="polite" className="flex-row items-center rounded-2xl bg-ink py-1 pl-4 pr-1">
+      <Text className="flex-1 text-[15px] text-surface" numberOfLines={1}>
         {what}
       </Text>
       {final ? (
         <View className="min-h-11" />
       ) : (
         <Pressable testID="deck-undo" accessibilityRole="button" onPress={onUndo} hitSlop={6} className="min-h-11 justify-center px-3 active:opacity-60">
-          <Text className="text-[15px] font-semibold text-on-accent">Deshacer</Text>
+          <Text className="text-[15px] font-semibold text-surface">Deshacer</Text>
         </Pressable>
       )}
     </View>

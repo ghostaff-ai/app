@@ -5,9 +5,10 @@
 // the agent's message. The card and the deck are one decision: answering either
 // answers both. The record wins, as for every decision.
 
-import { type AutonomyLevel, type DecisionPart, isDecisionPart, isDecisionQuotePart, type MessagePart } from '@ghostaff/shared';
+import { type AutonomyLevel, type DecisionPart, FACE_WORDS, isDecisionPart, isDecisionQuotePart, type MessagePart } from '@ghostaff/shared';
 import {
   BLOCK_TYPES,
+  PIDE,
   decisionBlocksFormat,
   decisionGuide,
   decisionProblems,
@@ -74,17 +75,23 @@ export function decisionToolSpec(): ToolSpec {
       `or 2 to ${MAX_OPTIONS} \`opciones\` with \`recomienda\` set to the id of the one you would pick. ` +
       'Mark `importancia: alta` only when getting it wrong is costly to undo. All text in Spanish. ' +
       'When there is nothing to choose but something only a person can do (test on their phone, rebuild a release, sign something) or an open question only they can answer, set `pendiente: true` instead: one button, «Hecho» unless `recomienda` names another; they mark it done or answer in their own words. ' +
-      'When a picture decides it faster than words, draw it in `bloques`: prices or amounts compared as `barras`, a trend as `serie`, two or three numbers as `cifra`, a comparison of several columns as `tabla`; never a figure you do not have. ' +
+      'Say in `pide` what you ask of them. ' +
+      'The first drawing in `bloques` shows as soon as it opens, so draw what decides it whenever you have the figures: prices or amounts compared as `barras`, a trend as `serie`, two or three numbers as `cifra`, a comparison of several columns as `tabla`; never a figure you do not have. ' +
       'After it, say in one line that it waits for their answer, and do not act on it until they answer, unless what you are told of how much you decide alone says otherwise for that `tipo`.\n' +
       decisionGuide(),
     input_schema: {
       type: 'object',
       properties: {
-        pregunta: { type: 'string', description: 'The question, 12 words at most, ending in «?».' },
-        contexto: { type: 'string', description: 'What shows when it opens, 40 words at most: what is going on and why it matters.' },
+        pregunta: { type: 'string', description: `The question, ${FACE_WORDS.question} words at most, ending in «?».` },
+        contexto: { type: 'string', description: `What shows when it opens, ${FACE_WORDS.context} words at most: what is going on and why it matters.` },
         detalle: { type: 'string', description: 'The whole explanation, read only by who scrolls down: the figures, where they come from, the risk and whether it can be undone.' },
         medios: { type: 'array', items: { type: 'string' }, description: mediaFormat() },
         tipo: { type: 'string', description: 'The class of decision in kebab-case (precio, publicar-post, cambiar-proveedor…). Reuse one you used before.' },
+        pide: {
+          type: 'string',
+          enum: Object.keys(PIDE),
+          description: 'What you ask of them, which gives the card its colour: choose between ways (rumbo), approve something thought out or done (visto-bueno), or money. Always, but in a `pendiente` or with `importancia`.',
+        },
         recomienda: { type: 'string', description: 'Yes-or-no: your pick as a short verb phrase («Subir a 4,20 €»). With options: the id of your pick.' },
         con_si: { type: 'string', description: 'Yes-or-no only: what you do with the OK, one sentence.' },
         con_no: { type: 'string', description: 'Yes-or-no only: what happens with the no, one sentence.' },
@@ -200,6 +207,8 @@ export function decisionFromInput(input: unknown, who: { propone: string; area: 
   const vence = str(i.vence, 10);
   if (vence) d.vence = vence;
   if (i.importancia === 'alta') d.importancia = 'alta';
+  const pide = str(i.pide, 40);
+  if (pide) d.pide = pide;
   // Only the blocks the app can draw are written; the others are named back to the agent (proposeDecision).
   const { keep } = sortBlocks(i.bloques);
   if (keep.length) d.bloques = keep;

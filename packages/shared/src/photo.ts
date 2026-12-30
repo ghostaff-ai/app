@@ -41,6 +41,21 @@ export interface AgentPhoto {
   settings: WidgetSettings;
 }
 
+/** An agent's panel of one day (agent-photo.md, «Days»): the same blocks as its photo, for the app to move between days. */
+export interface AgentPhotoDay {
+  agentId: string;
+  /** AAAA-MM-DD. */
+  day: string;
+  blocks: Block[];
+  skipped: SkippedBlock[];
+  updatedAt: string;
+  /** Why its last version could not be read: the blocks are those of the last good one. */
+  error: string | null;
+}
+
+/** The most days of an agent the app shows and the sync keeps, the newest: a year and a bit. */
+export const MAX_PHOTO_DAYS = 400;
+
 /** `bytesWithArchived`: archiving drops the oldest archived blocks past this, so what is put away never fills the agent's file. */
 export const PHOTO_LIMITS = { blocks: 12, fileBytes: 40_000, declined: 30, archived: 30, bytesWithArchived: 30_000 } as const;
 

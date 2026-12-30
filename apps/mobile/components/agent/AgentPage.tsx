@@ -8,6 +8,7 @@ import { Platform, ScrollView, Text, View } from 'react-native';
 import { AgentCollections } from '@/components/collection/CollectionView';
 import { DecisionCard } from '@/components/DecisionCard';
 import { GhostViewer } from '@/components/ghost/GhostViewer';
+import { DayPanel } from '@/components/photo/DayPanel';
 import { usePageScroll } from '@/components/photo/widget/pageScroll';
 import { Widgets } from '@/components/photo/Widgets';
 import { StageTag } from '@/components/team/StageTag';
@@ -147,6 +148,7 @@ export const AgentPage = memo(function AgentPage({
         </>
       ) : null}
 
+      <DayPanel agentId={agent.id} agentName={agent.name} settings={photo?.settings} refreshKey={refreshKey} />
       <Widgets
         photo={photo}
         agentId={agent.id}

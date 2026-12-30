@@ -1,4 +1,4 @@
-import type { AgentRun, GoalVerdict, PhotoPoint } from '@ghostaff/shared';
+import type { AgentRun, GoalVerdict, PhotoPoint, WidgetColor } from '@ghostaff/shared';
 import { createContext, useContext, useId } from 'react';
 import { Text, type TextProps, View } from 'react-native';
 import { formatNumber } from '@/components/photo/PhotoView';
@@ -21,6 +21,8 @@ export interface Ink {
   track: string;
   /** On a filled tile everything is white: a verdict's own colours would vanish. */
   filled: boolean;
+  /** Every widget colour, to tell several things apart in one tile; null on a coloured fill, where all is white. */
+  hues: Record<WidgetColor, string> | null;
   /** The app's colours for a goal's verdict on a card: green ahead, orange behind. */
   ahead: VerdictTone;
   behind: VerdictTone;

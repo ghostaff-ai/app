@@ -9,7 +9,7 @@ import { DRESSED_BASE_BOX, DRESSED_BASE_HAPPY, DRESSED_BASE_PICTURE, partPicture
 // in one frame: the bare base's picture (bundled), then the picture of each part it wears (downloaded from the
 // bucket, scripts/ghost-stills.mjs), the head's over the body's. The whole outfit fits the box, so a tall hat makes the
 // ghost a little smaller, as the six ghosts' pictures fit their props. A part without a picture, or one still to come,
-// leaves the base without it. `happy` fades in the smiling eyes (GlowingGhost's answered card, the working face).
+// leaves the base without it. `happy` fades in the smiling eyes (CardGhost's answered card, the working face).
 
 type Props = {
   ghost: GhostId;

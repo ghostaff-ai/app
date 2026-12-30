@@ -29,6 +29,7 @@ import { adjustLines, builderLines, draftTools } from './agentDrafts';
 import { DIGESTS_READ, type GeneralDigest, type GeneralStore, generalTools, heardBlock } from './generalDigest';
 import { bodyOf, type ContextStore, CONVERSATION_TOOL, conversationTools, type ConversationSummary, filesBrought, personOf, stampOf, summarizeIfLong, summaryTurn, windowOf } from './context';
 import { GUIDE_TOOL, GUIDE_TOOLS, guideResumable, type GuideStore, proposeGuide } from './guides';
+import { type HealthPanelSource, healthPanelTools } from './healthPanel';
 import { healthTools } from './healthTools';
 import { cut, editableOf, previewOf } from './actions';
 import { Refusal } from './connections';
@@ -50,7 +51,8 @@ import { COMPANY_MEMORY_FILES, COMPANY_STORE, companyMemoryLines, type MemoryDep
 import { BLOCKS_LINE, BLOCKS_TOOL, BLOCKS_TOOLS, drawBlocks } from './messageBlocks';
 import { citeSources, type QuestionStore, SOURCES_LINE, SOURCES_TOOL, SOURCES_TOOLS } from './recordSources';
 import { KEYS_LINES, keyKnowledgeTools } from './keyKnowledge';
-import { PHOTO_WRITE, type PhotoDeps, photoLines, photoTools } from './photo';
+import { writePhotoDay } from '@ghostaff/shared/record';
+import { PHOTO_WRITE, type PhotoDeps, photoLines, photoTools, savePhotoDay } from './photo';
 import { type AutonomyStore, levelOf, readAutonomy } from './autonomy';
 import { type MandateStore, WORK_TOOL, WORK_TOOLS, type WorkContext, workProposal, type WorkProposal } from './workProposals';
 import { type TrayDeps, trayLines, trayTools } from './trays';
@@ -340,6 +342,8 @@ export interface ChatDeps {
    * every agent there does: they are not a connected account, so restrictTo never applies. Without it no agent reads health.
    */
   healthToolsFor?(orgId: string): Promise<AgentTools>;
+  /** A day of that history as a panel (healthPanel.ts), for the agents of the same space that have a photo. */
+  healthPanel?: HealthPanelSource;
   /** An agent starting a guide to get an access (guides.ts); without it agents cannot. */
   guides?: GuideStore;
   /** An agent asking a person to decide (decisionAsks.ts); without it agents ask in their text. */
@@ -1689,6 +1693,12 @@ async function orgReach(deps: ChatDeps, orgId: string) {
     // Its photo, in the same record (agent-photo.md PR 2).
     const photo = !!deps.photos && !!record && !!who.slug;
     if (deps.photos && record && who.slug) mine = mergeTools(mine, photoTools(deps.photos, record, { orgId, agentId: who.id, agentName: who.name, slug: who.slug, userId }));
+    // Its panel of a day of its person's health, worked out and saved here (healthPanel.ts).
+    if (deps.healthPanel && health.specs.length && deps.photos && record && who.slug) {
+      const { photos } = deps;
+      const ctx = { orgId, agentId: who.id, agentName: who.name, slug: who.slug, userId };
+      mine = mergeTools(mine, healthPanelTools(deps.healthPanel, (day, bloques) => savePhotoDay(photos, record, ctx, day, writePhotoDay(bloques)), orgId));
+    }
     // Its trays, in the same record (sede-and-trays.md, PR 2).
     const trays = !!deps.trays && !!record && !!who.slug;
     if (deps.trays && record && who.slug) mine = mergeTools(mine, trayTools(deps.trays, record, { orgId, agentId: who.id, agentName: who.name, slug: who.slug, userId }, (name) => levelOf(deps.autonomy, who.id, `tray:${name}`)));

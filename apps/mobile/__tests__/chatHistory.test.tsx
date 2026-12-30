@@ -77,7 +77,7 @@ jest.mock('@/components/chat/Composer', () => {
 jest.mock('@/lib/share/incoming', () => ({ useIncomingShare: () => ({ share: null, clear: () => {} }), refusedLine: () => '' }));
 // The last two live in settings.ts, which loads after the fake is asked for: given here.
 jest.mock('@ghostaff/shared/services', () => ({
-  ...require('@/test/fakeServices').fakeServices({
+  ...require('@/test/fakeServices').fakeServices({ listAgentPhotoDays: async () => [],
     listAgents: async () => [{ id: 'dir', orgId: 'o', name: 'Dirección', slug: 'direccion', ghost: 'base', isMain: true, accounts: null, role: 'main' }],
     listMembers: async () => [{ userId: 'ana', displayName: 'Ana', role: 'owner' }],
     myAgentLevels: () => mockLevels(),

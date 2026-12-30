@@ -9,7 +9,7 @@
 // refuses the fast-forward and the next tick tries again on the new head.
 
 import { createHash } from 'node:crypto';
-import type { Block, PhotoProposal, SkippedBlock, WidgetSettings } from '@ghostaff/shared';
+import { type Block, MAX_PHOTO_DAYS, type PhotoProposal, type SkippedBlock, type WidgetSettings } from '@ghostaff/shared';
 import {
   AGENT_PHOTO_FILE,
   agentInstructionsPath,
@@ -28,6 +28,8 @@ import {
   MAX_INSTRUCTIONS,
   planSync,
   readDecision,
+  photoDayOf,
+  photoDayPath,
   readPhoto,
   readWidgetSettings,
   type RecordFile,
@@ -72,6 +74,17 @@ export interface OrgWithoutRecord {
 export interface KnownWidgetSettings {
   settings: WidgetSettings;
   sha: string | null;
+}
+
+/** An agent's panel of one day as the sync writes it (`agent_photo_days`). */
+export interface PhotoDayRow {
+  orgId: string;
+  agentId: string;
+  day: string;
+  blocks: Block[];
+  skipped: SkippedBlock[];
+  sha: string;
+  updatedAt: string;
 }
 
 /** An agent's photo as the sync writes it (`agent_photos`). */
@@ -132,6 +145,14 @@ export interface RecordSyncStore extends TrayStore, CollectionStore, PlanStore {
   failPhoto(orgId: string, agentId: string, sha: string, error: string): Promise<void>;
   /** Its file is gone from the record. */
   removePhoto(agentId: string): Promise<void>;
+  /** The blob each day's panel was last read from, by `<agent id>/<day>` (agent-photo.md, «Days»). */
+  photoDayShas(orgId: string): Promise<Map<string, string>>;
+  /** A day's panel read from its file, replacing the last. */
+  setPhotoDay(day: PhotoDayRow): Promise<void>;
+  /** Its file could not be read: say why and keep the last good blocks. */
+  failPhotoDay(orgId: string, agentId: string, day: string, sha: string, error: string): Promise<void>;
+  /** Its file is gone from the record. */
+  removePhotoDay(agentId: string, day: string): Promise<void>;
   /** The organisation's rows of `external_parties`, pending ones included. */
   externalParties(orgId: string): Promise<ExternalSyncRow[]>;
   /** What the record holds of `externos/`, into the rows. */
@@ -406,11 +427,48 @@ export async function projectPhotos(store: RecordSyncStore, repo: RecordRepo, or
         notes.push(`${a.slug}: photo not read (${why})`);
       }
     }
+    notes.push(...(await projectPhotoDays(store, repo, orgId, ref, agents, blobs, now)));
     notes.push(...(await guardWidgetSettings(store, repo, orgId, ref, agents, blobs)));
     return notes;
   } catch (e) {
     return [`photos not read: ${e instanceof Error ? e.message : String(e)}`];
   }
+}
+
+/** Each agent's `agentes/<slug>/dias/*.yaml` into `agent_photo_days`, its newest MAX_PHOTO_DAYS, as its photo is. */
+async function projectPhotoDays(store: RecordSyncStore, repo: RecordRepo, orgId: string, ref: string, agents: InstructedAgent[], blobs: Map<string, string>, now: Date): Promise<string[]> {
+  const known = await store.photoDayShas(orgId);
+  const idOf = new Map(agents.map((a) => [a.slug, a.id]));
+  const files = new Map<string, { slug: string; id: string; day: string; sha: string }[]>();
+  for (const [path, sha] of blobs) {
+    const at = photoDayOf(path);
+    const id = at && idOf.get(at.slug);
+    if (at && id) files.set(id, [...(files.get(id) ?? []), { ...at, id, sha }]);
+  }
+  const kept = [...files.values()].flatMap((days) => days.sort((a, b) => b.day.localeCompare(a.day)).slice(0, MAX_PHOTO_DAYS));
+  const notes: string[] = [];
+  for (const f of kept) {
+    if (known.get(`${f.id}/${f.day}`) === f.sha) continue;
+    const raw = await repo.file(photoDayPath(f.slug, f.day), ref);
+    if (raw === null) continue;
+    try {
+      const read = readPhoto(raw);
+      await store.setPhotoDay({ orgId, agentId: f.id, day: f.day, blocks: read.blocks, skipped: read.skipped, sha: f.sha, updatedAt: read.updatedAt ?? now.toISOString() });
+      notes.push(`${f.slug}: day ${f.day}, ${read.blocks.length} blocks${read.skipped.length ? `, ${read.skipped.length} skipped` : ''}`);
+    } catch (e) {
+      const why = (e instanceof Error ? e.message : String(e)).slice(0, 500);
+      await store.failPhotoDay(orgId, f.id, f.day, f.sha, why);
+      notes.push(`${f.slug}: day ${f.day} not read (${why})`);
+    }
+  }
+  const there = new Set(kept.map((f) => `${f.id}/${f.day}`));
+  for (const key of known.keys()) {
+    if (there.has(key)) continue;
+    const cut = key.lastIndexOf('/');
+    await store.removePhotoDay(key.slice(0, cut), key.slice(cut + 1));
+    notes.push(`day ${key.slice(cut + 1)} gone`);
+  }
+  return notes;
 }
 
 /**

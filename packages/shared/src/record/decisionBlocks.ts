@@ -22,8 +22,8 @@ export function readDecisionBlocks(raw: unknown): { blocks: Block[]; skipped: Sk
 /** How the blocks are written, for an agent asking a decision. Spanish, as every prompt the agents read. */
 export function decisionBlocksFormat(): string {
   return [
-    `\`bloques\` (opcional, hasta ${DECISION_BLOCKS}): lo que dibujas para que se decida en un minuto, debajo de la pregunta. Los dibuja la app; nunca HTML.`,
-    'Cuándo: precios o importes comparados → `barras` (marcada la que propones); una evolución → `serie`; dos o tres números → `cifra`; una comparación con varias columnas → `tabla`. Si el contexto ya lo dice en una frase, no dibujes nada.',
+    `\`bloques\` (opcional, hasta ${DECISION_BLOCKS}): lo que dibujas para que se decida en un minuto. El primero se ve arriba, bajo el contexto (si no hay \`medios\`): pon ahí el que decide; los demás, al deslizar. Los dibuja la app; nunca HTML.`,
+    'Cuándo: precios o importes comparados → `barras` (marcada la que propones); una evolución → `serie`; dos o tres números → `cifra`; una comparación con varias columnas → `tabla`. Si no hay ninguna cifra que comparar o seguir, no dibujes nada.',
     ...blockTypesFormat(),
     'Nunca inventes una cifra: si no la tienes, no la dibujes.',
   ].join('\n');

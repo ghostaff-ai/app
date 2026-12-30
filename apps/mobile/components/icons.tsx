@@ -12,6 +12,7 @@ export { ArrowClockwiseIcon as ArrowClockwise } from 'phosphor-react-native/src/
 export { ArrowCounterClockwiseIcon as ArrowCounterClockwise } from 'phosphor-react-native/src/icons/ArrowCounterClockwise';
 export { ArrowDownIcon as ArrowDown } from 'phosphor-react-native/src/icons/ArrowDown';
 export { ArrowsClockwiseIcon as ArrowsClockwise } from 'phosphor-react-native/src/icons/ArrowsClockwise';
+export { ArrowsSplitIcon as ArrowsSplit } from 'phosphor-react-native/src/icons/ArrowsSplit';
 export { ArrowsOutSimpleIcon as ArrowsOutSimple } from 'phosphor-react-native/src/icons/ArrowsOutSimple';
 export { ArrowUpIcon as ArrowUp } from 'phosphor-react-native/src/icons/ArrowUp';
 export { ArrowUUpLeftIcon as ArrowUUpLeft } from 'phosphor-react-native/src/icons/ArrowUUpLeft';
@@ -37,6 +38,7 @@ export { CheckCircleIcon as CheckCircle } from 'phosphor-react-native/src/icons/
 export { ChecksIcon as Checks } from 'phosphor-react-native/src/icons/Checks';
 export { ClockIcon as Clock } from 'phosphor-react-native/src/icons/Clock';
 export { CloudSlashIcon as CloudSlash } from 'phosphor-react-native/src/icons/CloudSlash';
+export { CoinsIcon as Coins } from 'phosphor-react-native/src/icons/Coins';
 export { CopyIcon as Copy } from 'phosphor-react-native/src/icons/Copy';
 export { CursorTextIcon as CursorText } from 'phosphor-react-native/src/icons/CursorText';
 export { DiceFiveIcon as DiceFive } from 'phosphor-react-native/src/icons/DiceFive';
@@ -52,6 +54,7 @@ export { FunnelSimpleIcon as FunnelSimple } from 'phosphor-react-native/src/icon
 export { GearSixIcon as GearSix } from 'phosphor-react-native/src/icons/GearSix';
 export { GitBranchIcon as GitBranch } from 'phosphor-react-native/src/icons/GitBranch';
 export { GlobeIcon as Globe } from 'phosphor-react-native/src/icons/Globe';
+export { HandPalmIcon as HandPalm } from 'phosphor-react-native/src/icons/HandPalm';
 export { HandshakeIcon as Handshake } from 'phosphor-react-native/src/icons/Handshake';
 export { HashIcon as Hash } from 'phosphor-react-native/src/icons/Hash';
 export { HeadphonesIcon as Headphones } from 'phosphor-react-native/src/icons/Headphones';
@@ -82,7 +85,9 @@ export { PushPinIcon as PushPin } from 'phosphor-react-native/src/icons/PushPin'
 export { RowsIcon as Rows } from 'phosphor-react-native/src/icons/Rows';
 export { SealCheckIcon as SealCheck } from 'phosphor-react-native/src/icons/SealCheck';
 export { ShareFatIcon as ShareFat } from 'phosphor-react-native/src/icons/ShareFat';
+export { ShieldWarningIcon as ShieldWarning } from 'phosphor-react-native/src/icons/ShieldWarning';
 export { SidebarSimpleIcon as SidebarSimple } from 'phosphor-react-native/src/icons/SidebarSimple';
+export { SignatureIcon as Signature } from 'phosphor-react-native/src/icons/Signature';
 export { SignOutIcon as SignOut } from 'phosphor-react-native/src/icons/SignOut';
 export { SmileyIcon as Smiley } from 'phosphor-react-native/src/icons/Smiley';
 export { SparkleIcon as Sparkle } from 'phosphor-react-native/src/icons/Sparkle';

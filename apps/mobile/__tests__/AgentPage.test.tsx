@@ -23,7 +23,7 @@ jest.mock('@/lib/hooks/useConnections', () => ({ useEngine: () => ({ url: 'e' })
 jest.mock('@/lib/layout', () => ({ ...jest.requireActual('@/lib/layout'), useIsDesktop: () => false }));
 const mockTrack = jest.fn(async (..._: unknown[]) => {});
 jest.mock('@ghostaff/shared/services', () =>
-  require('@/test/fakeServices').fakeServices({ answerPhotoProposal: async () => {}, movePhotoBlock: async () => {}, trackEvent: (...a: unknown[]) => mockTrack(...a) }),
+  require('@/test/fakeServices').fakeServices({ listAgentPhotoDays: async () => [], answerPhotoProposal: async () => {}, movePhotoBlock: async () => {}, trackEvent: (...a: unknown[]) => mockTrack(...a) }),
 );
 jest.mock('@/lib/supabase', () => ({ supabase: {} }));
 

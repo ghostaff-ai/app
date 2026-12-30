@@ -43,7 +43,7 @@ import type {
   PendingInvitation,
   Profile,
 } from '../models';
-import { ACTION_KIND, PROPOSAL_KIND } from '../models';
+import { ACTION_KIND, ASKS_FOR, PROPOSAL_KIND } from '../models';
 import { parseStepItems } from '../steps';
 import { type ChatMessage, type ChatThread, type DocumentPart, isDecisionQuotePart, type MessagePart, type OrgMember, type Reaction, waveformToDigits } from '../chat';
 import { isTeamDuty, type Routine, type RoutineWhen, type Weekday } from '../routines';
@@ -55,7 +55,7 @@ import type { SpaceGrowth } from '../growth';
 import { isWayKey, WAY_ANSWERS, type WayAnswer, type WayInRow, type WayKey } from '../waysIn';
 import { type Block, blockTitle, drawableBlock, drawableBlocks } from '../blocks';
 import { playableMedia } from '../media';
-import type { AgentPhoto, PhotoProposal, SkippedBlock } from '../photo';
+import { type AgentPhoto, type AgentPhotoDay, MAX_PHOTO_DAYS, type PhotoProposal, type SkippedBlock } from '../photo';
 import type { Tray, TrayAction, TrayItem, TrayItemContent } from '../trays';
 import type { Episode, EpisodeAudio, EpisodeComment, EpisodeProgress, EpisodeSection, Program } from '../programs';
 import type { Collection, CollectionItem, CollectionItemContent, CollectionStage } from '../collections';
@@ -119,6 +119,7 @@ export interface DecisionRow {
   recommended_option: string | null;
   high_stakes: boolean | null;
   to_do?: boolean | null;
+  asks_for?: string | null;
   /** Absent from a select made before the column (an app that doesn't ask for it). */
   blocks?: unknown;
   media?: unknown;
@@ -167,6 +168,7 @@ export function decisionFromRow(r: DecisionRow): Decision {
     recommendedOption: r.recommended_option ?? null,
     highStakes: !!r.high_stakes,
     toDo: !!r.to_do,
+    asksFor: ASKS_FOR.find((a) => a === r.asks_for) ?? null,
     ownerSigns: !!r.owner_signs,
     blocks: drawableBlocks(r.blocks),
     media: playableMedia(r.media),
@@ -191,7 +193,7 @@ export function decisionFromRow(r: DecisionRow): Decision {
 }
 
 const DECISION_COLUMNS =
-  'id, org_id, record_id, source_path, area, kind, question, context, proposed_by, created_on, rule_proposal, recommendation, if_yes, if_no, quote, sources, due_on, options, recommended_option, high_stakes, to_do, blocks, media, detail, agent_id, agent:agents(id, name, ghost, appearance), answer, answer_option, answered_by_name, answered_at, answer_note, answer_text, answer_source, written_back_at, closed_at, origin_message, owner_signs';
+  'id, org_id, record_id, source_path, area, kind, question, context, proposed_by, created_on, rule_proposal, recommendation, if_yes, if_no, quote, sources, due_on, options, recommended_option, high_stakes, to_do, asks_for, blocks, media, detail, agent_id, agent:agents(id, name, ghost, appearance), answer, answer_option, answered_by_name, answered_at, answer_note, answer_text, answer_source, written_back_at, closed_at, origin_message, owner_signs';
 
 interface MembershipWithOrg {
   role: MembershipRole;
@@ -2937,6 +2939,22 @@ export async function getAgentPhoto(client: Db, agentId: string): Promise<AgentP
   const { data, error } = await client.from('agent_photos').select(AGENT_PHOTO_COLUMNS).eq('agent_id', agentId).maybeSingle();
   if (error) throw error;
   return data ? agentPhotoFromRow(rowAs<AgentPhotoRow>()(data)) : null;
+}
+
+/** The days an agent has a panel of, newest first (agent-photo.md, «Days»). */
+export async function listAgentPhotoDays(client: Db, agentId: string): Promise<string[]> {
+  const { data, error } = await client.from('agent_photo_days').select('day').eq('agent_id', agentId).order('day', { ascending: false }).limit(MAX_PHOTO_DAYS);
+  if (error) throw error;
+  return data.map((r) => r.day);
+}
+
+/** An agent's panel of one day; null when it has none. */
+export async function getAgentPhotoDay(client: Db, agentId: string, day: string): Promise<AgentPhotoDay | null> {
+  const { data, error } = await client.from('agent_photo_days').select('agent_id, day, blocks, skipped, updated_at, error').eq('agent_id', agentId).eq('day', day).maybeSingle();
+  if (error) throw error;
+  if (!data) return null;
+  const r = rowAs<{ agent_id: string; day: string; blocks: unknown; skipped: SkippedBlock[]; updated_at: string; error: string | null }>()(data);
+  return { agentId: r.agent_id, day: r.day, blocks: drawableBlocks(r.blocks), skipped: r.skipped, updatedAt: r.updated_at, error: r.error };
 }
 
 export interface PhotoProposalRow {

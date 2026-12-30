@@ -7,7 +7,7 @@ import { clearCache, setCacheOwner } from '@/lib/cache';
 import { connection } from '@/lib/connection';
 import { inboxChanged, useDeck } from '@/lib/hooks/useDecisions';
 
-// The deck in focus (empresa-equipo-decision.md, decisions 6–9): the top card whole, round buttons,
+// The deck in focus (empresa-equipo-decision.md, decisions 6–9): the top card whole, its answers,
 // «Más tarde», a pull down passing it to the end of today's queue, and «Deshacer».
 const d = (id: string, more: Partial<Decision> = {}): Decision => ({
   id,
@@ -66,8 +66,8 @@ jest.mock('@/lib/hooks/useCardOrigin', () => ({ useCardOrigin: () => ({ view: nu
 jest.mock('@/lib/keyboard', () => {
   const { Pressable, View } = require('react-native');
   return {
-    KeyboardFloat: ({ children, footer, refreshControl, clear }: { children: unknown; footer: unknown; refreshControl?: { props: { onRefresh: () => void } }; clear?: boolean }) => (
-      <View testID={clear ? 'float-clear' : 'float-backed'}>
+    KeyboardFloat: ({ children, footer, refreshControl, shrunk }: { children: unknown; footer: unknown; refreshControl?: { props: { onRefresh: () => void } }; shrunk?: boolean }) => (
+      <View testID={shrunk ? 'float-shrunk' : 'float-whole'}>
         {refreshControl ? <Pressable testID="deck-pull" onPress={refreshControl.props.onRefresh} /> : null}
         {children}
         {footer}
@@ -96,15 +96,20 @@ describe('the deck in focus', () => {
     expect(onClose).toHaveBeenCalled();
   });
 
-  it('floats its buttons over the page with no band behind them', async () => {
+  it('folds the answers to their words while the person writes', async () => {
     await render(<DecisionDeck cards={[d('a')]} onMove={jest.fn()} top={0} onClose={jest.fn()} />);
-    expect(screen.getByTestId('float-clear')).toBeTruthy();
+    expect(screen.getByTestId('float-whole')).toBeTruthy();
+    await tapCardMic(screen.getByTestId('card-mic'));
+    expect(screen.getByTestId('float-shrunk')).toBeTruthy();
+    expect(screen.getByTestId('choice-ok')).toHaveTextContent('Subir');
+    expect(screen.queryByText('Más margen.')).toBeNull();
   });
 
   it('leaves a card for tomorrow with «Más tarde»', async () => {
     const onMove = jest.fn();
     const card = d('a');
     await render(<DecisionDeck cards={[card]} onMove={onMove} top={0} onClose={jest.fn()} />);
+    expect(within(screen.getByTestId('deck-later')).getByText('Mañana a las 8:00')).toBeTruthy();
     await fireEvent.press(screen.getByTestId('deck-later'));
     await waitFor(() => expect(onMove).toHaveBeenCalledWith(card, 'later', undefined, undefined));
   });
@@ -134,8 +139,8 @@ describe('the deck in focus', () => {
     expect(screen.getByTestId('asker-line')).toHaveTextContent('Finanzas');
     expect(screen.queryByTestId('pick-line')).toBeNull();
     expect(screen.queryByTestId('choice-no')).toBeNull();
-    expect(screen.getByText('Cuando esté hecho')).toBeTruthy();
-    expect(screen.queryByText('Con el no')).toBeNull();
+    expect(screen.getByTestId('card-look')).toHaveTextContent('Te toca a ti');
+    expect(within(screen.getByTestId('choice-ok')).getByText('Subo la versión a beta.')).toBeTruthy();
     await fireEvent.press(screen.getByTestId('choice-ok'));
     await waitFor(() => expect(onMove).toHaveBeenCalledWith(todo, 'ok', undefined, {}));
   });

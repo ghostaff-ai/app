@@ -1,5 +1,5 @@
 // Writes assets/ghosts/<id>-happy.png from each ghost's picture: the same ghost with
-// smiling eyes, for the answered card's ghost (components/ghost/GlowingGhost.tsx,
+// smiling eyes, for the answered card's ghost (components/ghost/CardGhost.tsx,
 // app-design.md decision 26). Run it after a ghost's picture changes:
 //   node apps/mobile/scripts/ghost-happy.mjs
 //

@@ -52,9 +52,11 @@ export function SeriesBody({ b, chart, width, height, ink, small }: { b: SeriesB
   const head = (
     <View>
       <Big ink={ink} size={small ? 28 : 30}>
-        {withUnit(last[1], b.unit)}
+        {b.said ?? withUnit(last[1], b.unit)}
       </Big>
-      {change ? (
+      {b.note ? (
+        <Caption ink={ink}>{b.note}</Caption>
+      ) : change ? (
         <View className="flex-row items-center gap-1.5">
           <Caption ink={ink} strong>
             {changeWords(change.fraction)}
@@ -67,8 +69,8 @@ export function SeriesBody({ b, chart, width, height, ink, small }: { b: SeriesB
     </View>
   );
   if (chart === 'figure') return <View className="flex-1 justify-end">{head}</View>;
-  // A small tile draws only the last stretch, as many points as it has room for, and no axis.
-  const keep = Math.max(2, Math.floor(width / (chart === 'bars' ? 14 : 8)));
+  // Columns, and a small tile's line, draw only the last stretch, as many points as they have room for; a wide line, all of it.
+  const keep = chart === 'bars' ? Math.max(2, Math.floor(width / 14)) : small ? Math.max(2, Math.floor(width / 8)) : b.points.length;
   const points = b.points.slice(-keep);
   const axis = !small && points.length > 1;
   const chartH = Math.max(24, height - (small ? 52 : 56) - (axis ? 16 : 0));
@@ -79,7 +81,7 @@ export function SeriesBody({ b, chart, width, height, ink, small }: { b: SeriesB
         {chart === 'bars' ? (
           <Columns values={points.map((p) => p[1])} labels={null} marked={[points.length - 1]} width={width} height={chartH} ink={ink} />
         ) : (
-          <LineChart values={points.map((p) => p[1])} previous={b.previous?.slice(-keep)} width={width} height={chartH} ink={ink} area={chart === 'area'} dot={!small} />
+          <LineChart values={points.map((p) => p[1])} previous={b.previous?.slice(-keep)} normal={b.normal} width={width} height={chartH} ink={ink} area={chart === 'area'} dot={!small} />
         )}
         {axis ? (
           <View className="flex-row justify-between" style={{ height: 16 }}>

@@ -4,6 +4,7 @@ import { GoalBody } from '@/components/photo/widget/GoalBody';
 import { HeadlinesBody } from '@/components/photo/widget/HeadlinesBody';
 import type { Ink, WidgetAround } from '@/components/photo/widget/kit';
 import { ListBody } from '@/components/photo/widget/ListBody';
+import { GaugesChart, ReadingsChart, SpansChart } from '@/components/photo/widget/PanelCharts';
 import { durationLabel, tellList, whenLabel } from '@/lib/widgetWords';
 
 // What a widget shows inside its tile (widget-look.md, widget-content.md): each kind drawn as the chart chosen for it,
@@ -40,6 +41,9 @@ export function tileAside(widget: Widget, around: WidgetAround, now: Date = new 
     case 'figure':
     case 'series':
     case 'goal':
+    case 'gauges':
+    case 'readings':
+    case 'spans':
       return null;
   }
 }
@@ -67,5 +71,11 @@ export function WidgetBody({ widget, width, height, ink }: { widget: Widget; wid
       return <ListBody b={b} height={height} ink={ink} large={large} />;
     case 'headlines':
       return <HeadlinesBody b={b} width={width} height={height} ink={ink} large={large} />;
+    case 'gauges':
+      return <GaugesChart b={b} width={width} height={height} ink={ink} />;
+    case 'readings':
+      return <ReadingsChart b={b} height={height} ink={ink} />;
+    case 'spans':
+      return <SpansChart b={b} width={width} height={height} ink={ink} />;
   }
 }

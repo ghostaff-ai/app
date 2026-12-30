@@ -1,4 +1,4 @@
-import type { BlockKind, Widget } from '@ghostaff/shared';
+import { type BlockKind, type Widget, WIDGET_COLORS, type WidgetColor } from '@ghostaff/shared';
 import { useId } from 'react';
 import { Text, View } from 'react-native';
 import Svg, { Circle, Defs, LinearGradient, RadialGradient, Rect, Stop } from 'react-native-svg';
@@ -20,18 +20,27 @@ const KIND_ICON: Record<BlockKind, IconComponent> = {
   bars: ChartBar,
   table: Table,
   cohorts: UsersThree,
+  gauges: Target,
+  readings: ListBullets,
+  spans: ChartBar,
 };
+
+const huesOf = (scheme: 'light' | 'dark') => Object.fromEntries(WIDGET_COLORS.map((k) => [k, WIDGET_TONES[scheme][k].accent])) as Record<WidgetColor, string>;
 
 /** The colours a widget is drawn in, for the phone's light or dark. */
 export function useWidgetInk(widget: Pick<Widget, 'style' | 'color'>): Ink & { background: 'card' | 'wash' | 'fill'; from: string; to: string; shadow: string; onAccent: string } {
   const c = usePalette();
-  const tones = WIDGET_TONES[c === PALETTES.dark ? 'dark' : 'light'][widget.color];
+  const scheme = c === PALETTES.dark ? 'dark' : 'light';
+  const tones = WIDGET_TONES[scheme][widget.color];
   if (widget.style === 'fill') {
-    return { ink: '#FFFFFF', muted: '#FFFFFF', accent: '#FFFFFF', accentText: '#FFFFFF', pill: 'rgba(0,0,0,0.2)', track: 'rgba(255,255,255,0.26)', filled: true, ahead: verdictTones(c, 'ahead'), behind: verdictTones(c, 'behind'), background: 'fill', from: tones.fill[0], to: tones.fill[1], shadow: tones.shadow, onAccent: '#FFFFFF' };
+    // On «tinta», nearly black, colours still tell things apart: the ones of the dark theme. On any other fill, all white.
+    const night = widget.color === 'ink';
+    const over = night ? PALETTES.dark : c;
+    return { ink: '#FFFFFF', muted: '#FFFFFF', accent: '#FFFFFF', accentText: '#FFFFFF', pill: 'rgba(0,0,0,0.2)', track: 'rgba(255,255,255,0.26)', filled: true, hues: night ? huesOf('dark') : null, ahead: verdictTones(over, 'ahead'), behind: verdictTones(over, 'behind'), background: 'fill', from: tones.fill[0], to: tones.fill[1], shadow: tones.shadow, onAccent: '#FFFFFF' };
   }
   // After dark the accents are light: what sits on them is the page's colour, not white.
   const onAccent = c === PALETTES.dark ? c.surface : '#FFFFFF';
-  const common = { onAccent, ink: c.ink, muted: c.muted, accent: tones.accent, accentText: tones.text, track: c.sunk, filled: false, ahead: verdictTones(c, 'ahead'), behind: verdictTones(c, 'behind'), shadow: c === PALETTES.dark ? '#000000' : '#16151E' };
+  const common = { onAccent, ink: c.ink, muted: c.muted, accent: tones.accent, accentText: tones.text, track: c.sunk, filled: false, hues: huesOf(scheme), ahead: verdictTones(c, 'ahead'), behind: verdictTones(c, 'behind'), shadow: c === PALETTES.dark ? '#000000' : '#16151E' };
   if (widget.style === 'tint') return { ...common, muted: mutedOnWash(c), pill: c.card, track: `${tones.accent}26`, background: 'wash', from: tones.wash[0], to: tones.wash[1] };
   return { ...common, background: 'card', from: c.card, to: c.card };
 }

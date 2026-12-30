@@ -1,5 +1,5 @@
 import { type ReactElement, type ReactNode, type RefObject, useEffect, useState } from 'react';
-import { type NativeScrollEvent, type NativeSyntheticEvent, type RefreshControlProps, ScrollView, View } from 'react-native';
+import { type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent, type RefreshControlProps, ScrollView, View } from 'react-native';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { usePalette } from './theme';
@@ -37,7 +37,7 @@ export function KeyboardFloat({
   footer,
   refreshControl,
   onScroll,
-  clear,
+  shrunk,
   onRoom,
   scrollRef,
 }: {
@@ -45,8 +45,8 @@ export function KeyboardFloat({
   footer: ReactNode;
   refreshControl?: ReactElement<RefreshControlProps>;
   onScroll?: (e: NativeSyntheticEvent<NativeScrollEvent>) => void;
-  /** No backdrop behind the footer: the page shows around its buttons (keyboard.native.tsx). */
-  clear?: boolean;
+  /** The footer has its buttons folded for a while (keyboard.native.tsx). */
+  shrunk?: boolean;
   /** The height the page shows in, and how much of its bottom the footer covers. */
   onRoom?: (room: Room) => void;
   /** To scroll the page from a button in it. */
@@ -55,10 +55,17 @@ export function KeyboardFloat({
   const insets = useSafeAreaInsets();
   const c = usePalette();
   const [footerHeight, setFooterHeight] = useState(0);
+  // As it is now: writing, it can be taller than it was at rest, and the page's end still has to clear it.
+  const [now, setNow] = useState(0);
+  const covered = Math.max(footerHeight, now);
   const [height, setHeight] = useState(0);
   useEffect(() => {
     if (height && footerHeight) onRoom?.({ height, footer: footerHeight });
   }, [height, footerHeight, onRoom]);
+  const measured = (e: LayoutChangeEvent) => {
+    setNow(e.nativeEvent.layout.height);
+    if (!shrunk) setFooterHeight(e.nativeEvent.layout.height);
+  };
   return (
     <View style={{ flex: 1 }}>
       <ScrollView
@@ -68,16 +75,16 @@ export function KeyboardFloat({
         testID="focus-scroll"
         onLayout={(e) => setHeight(e.nativeEvent.layout.height)}
         keyboardShouldPersistTaps="handled"
-        contentContainerStyle={{ paddingBottom: footerHeight }}
+        contentContainerStyle={{ paddingBottom: covered }}
         refreshControl={refreshControl}
         onScroll={onScroll}
         scrollEventThrottle={16}
       >
         {children}
       </ScrollView>
-      <View pointerEvents="box-none" style={{ position: 'absolute', left: 0, right: 0, bottom: 0 }} onLayout={(e) => setFooterHeight(e.nativeEvent.layout.height)}>
-        {clear ? null : <Fade />}
-        <View pointerEvents="box-none" style={{ paddingBottom: Math.max(insets.bottom, 12), backgroundColor: clear ? undefined : c.surface }}>
+      <View pointerEvents="box-none" style={{ position: 'absolute', left: 0, right: 0, bottom: 0 }} onLayout={measured}>
+        <Fade />
+        <View pointerEvents="box-none" style={{ paddingBottom: Math.max(insets.bottom, 12), backgroundColor: c.surface }}>
           {footer}
         </View>
       </View>

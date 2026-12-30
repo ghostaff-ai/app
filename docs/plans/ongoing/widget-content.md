@@ -27,7 +27,7 @@ Jaime, 2026-12-30: «siento que los widgets siguen luciendo antiguos… donde po
 
 | Kind | New keys in `foto.yaml` | What the tile draws with them |
 |---|---|---|
-| titulares | `titular`, `cifras` (up to 3: `valor`, `etiqueta`, `tono: bueno \| atencion`) | Named «Última ejecución». The headline large, its figures in cells, the three lines, and from Ghostaff: when it ended and how long it took (or that the last one failed), what waits for you (orange), a mark per run of the last seven, when it next starts |
+| titulares | `titular`, `cifras` (up to 3: `valor`, `etiqueta`, `tono: bien \| normal \| atencion`) | Named «Última ejecución». The headline large, its figures in cells, the three lines, and from Ghostaff: when it ended and how long it took (or that the last one failed), what waits for you (orange), a mark per run of the last seven, when it next starts |
 | lista | per item `fecha`, `pide`, `avance: [hechos, total]` | Done of total in segments; what waits for a person set apart with who asks; the rest by due day, what is late in red; what is done counted, not listed |
 | meta | none | The path also draws where it ends at this pace; large, what it gains a day against what it needs, and the forecast |
 | cifra | `historia` | Its history small under the number |
