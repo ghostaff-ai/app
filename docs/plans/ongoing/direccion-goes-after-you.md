@@ -2,7 +2,7 @@
 
 **Priority:** high — step 4 of [direccion-knows-you.md](../ideas/direccion-knows-you.md). Jaime (2026-11-30): people «no saben lo que quieren»; Dirección has to lead them towards what it still lacks
 **Gate:** none
-**Next:** PR 4 (growth): two bars («Lo que sabe», «Lo que hace solo») on «Lo que Dirección sabe de ti», one level from both, a small level mark on Dirección's ghost that opens that screen, and the «+1» line naming which bar moved; then the beta checks. PRs 1–3 landed: #177, #180, #181
+**Next:** land PR 4 (growth, `feat/direccion-growth`: built, see «How the level is counted»), then the beta checks. PRs 1–3 landed: #177, #180, #181
 
 ## What Jaime wants (2026-11-30)
 
@@ -91,6 +91,17 @@ Jaime: «el objetivo de ambos es automatizar, pero para eso necesitamos datos; q
 - **Lo que hace solo** (the automation): routines and check-ins running, agents hired below Dirección, decisions it may take alone (rules signed, the autonomy ladder), work done without anyone asking.
 - **The first feeds the second**: what Dirección learns turns into a proposal to automate («ya sé que facturas por Gmail: ¿te preparo cada lunes las pendientes?»). Proposing a way in (piece 3) is how «sabe» grows; proposing a routine is how «hace solo» grows.
 - How each is shown: decision 8 below (two bars on «Lo que Dirección sabe de ti», one level from both).
+
+### How the level is counted (PR 4, 2026-12-30; the weights are Claude's proposal, waiting for Jaime's word)
+
+- **Everything counts one**, and only what is there now: `space_growth` counts it, `growth.ts` makes it bars and a level. No stored points, so nothing to farm and nothing to keep in step.
+  - **Lo que sabe:** notes in the space's memory (the interview's answers and what is sent to Dirección end up there), outside accounts that work, ways in someone did by hand.
+  - **Lo que hace solo:** agents besides Dirección, scheduled tasks and questions running, kinds of decision an agent takes without waiting.
+- **Each step of a bar takes one more thing than the last** (1, 3, 6, 10…), and the level is one plus the steps of both. So the first things show at once, and a long memory alone doesn't run away with the level.
+- **Each person counts what they may see**, so two members of a company may read different levels: a number never tells of an agent hidden from them.
+- **Where:** the two bars are on top of «Cerebro» (`/empresa/memoria`, «Lo que sabe Dirección» in Empresa), which already is the screen of what Dirección knows, not on a second one. The mark on its ghost in the chat and the «+1» line open it.
+- **Hiding it** is each person's, in all their spaces: «Nivel de Dirección» in Tu cuenta, or asking Dirección (`settings_show_growth`).
+- **Left out:** «work done without anyone asking» (it only grows with time, so it would level up by waiting), the level-up sheet and what each level unlocks (they need Jaime's list of promises), and quick answers on the push (native).
 
 ### A person and a company grow differently (Jaime, 2026-12-01, open)
 

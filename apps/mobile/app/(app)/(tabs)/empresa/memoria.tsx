@@ -5,15 +5,17 @@ import { useCallback, useState } from 'react';
 import { RefreshControl, Text, View } from 'react-native';
 import { Brain, FolderSimple, WarningCircle } from '@/components/icons';
 import { Button, ErrorText, Field, ListRow, ListSection, Loading, Notice, RowIcon, ScreenTitle } from '@/components/ui';
+import { GrowthBars } from '@/components/growth/GrowthBars';
 import { KeyKnowledgeSection } from '@/components/memory/KeyKnowledgeSection';
 import { memoryDay, useAskCerebro, useCerebro, useKeyKnowledge } from '@/lib/hooks/useMemory';
+import { useGrowth } from '@/lib/hooks/useGrowth';
 import { DESKTOP_CONTENT_MAX_WIDTH, useIsDesktop } from '@/lib/layout';
 import { useActiveOrg } from '@/lib/org/ActiveOrgContext';
 import { useTabStackScreenTop } from '@/lib/tabs';
 import { usePullRefresh } from '@/lib/hooks/usePullRefresh';
 import { KeyboardScroll } from '@/components/KeyboardScroll';
 
-// «Cerebro», in Empresa (agent-memory.md decisions 9–13): how much the organisation's record holds,
+// «Cerebro», in Empresa (agent-memory.md decisions 9–13): Dirección's level and its two bars (GrowthBars), how much the organisation's record holds,
 // what the memory learned last (the organisation's notes and every agent's, lessons included), and
 // the ways into the saved notes and the whole record. Every member sees it; row-level security
 // leaves out the agents a person may not see. «Pregunta» (decision 17) asks the main agent in its
@@ -33,6 +35,8 @@ export default function Cerebro() {
   const pull = usePullRefresh(reload);
   const asking = useAskCerebro(active?.id ?? null);
   const keys = useKeyKnowledge(active?.id ?? null);
+  // Apart from the rest: failing to read it costs only its bars.
+  const { counts, reload: reloadGrowth } = useGrowth(active?.id ?? null);
   const [question, setQuestion] = useState('');
   const [askError, setAskError] = useState<string | null>(null);
   /** Asks the main agent and opens its chat, where the message is on its way; whether it did. */
@@ -58,7 +62,8 @@ export default function Cerebro() {
     useCallback(() => {
       void reload();
       void reloadKeys();
-    }, [reload, reloadKeys]),
+      void reloadGrowth();
+    }, [reload, reloadKeys, reloadGrowth]),
   );
 
   if (loading && !home) return <Loading />;
@@ -88,6 +93,7 @@ export default function Cerebro() {
       refreshControl={<RefreshControl {...pull} />}
     >
       <ScreenTitle subtitle={active ? `Lo que tu equipo sabe de ${active.name}` : undefined}>Cerebro</ScreenTitle>
+      {counts ? <GrowthBars name={asking.main?.name ?? MAIN_AGENT_NAME} counts={counts} /> : null}
       <View className="mt-3" testID="cerebro-summary">
         <Text className="font-display text-title2 text-ink">{plural(summary.files, 'archivo', 'archivos')}</Text>
         <Text className="mt-1 text-base text-muted">

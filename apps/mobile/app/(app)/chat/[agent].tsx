@@ -30,6 +30,8 @@ import { useActionError } from '@/lib/hooks/useActionError';
 import { useGoToMessage } from '@/lib/hooks/useGoToMessage';
 import { useGuideCards } from '@/lib/hooks/useGuideCards';
 import { ChatError } from '@/components/chat/ChatError';
+import { GrowthLine } from '@/components/growth/GrowthLine';
+import { useGrowth, useGrowthGain } from '@/lib/hooks/useGrowth';
 import { useMessageActions } from '@/lib/hooks/useMessageActions';
 import { useQuickPicks } from '@/lib/hooks/useQuickPicks';
 import { useEngine } from '@/lib/hooks/useConnections';
@@ -270,6 +272,10 @@ export default function Chat() {
   const lastKey = lastMessage ? `${lastMessage.id}:${lastMessage.state}` : loading ? null : '';
   // Dirección's proposals of ways in (direccion-goes-after-you.md): how each was answered, read as the chat moves.
   const { rows: wayRows, reload: reloadWays, answer: answerWay } = useWaysIn(isMain ? orgId : null);
+  // Dirección's level, on its ghost and in the «+1» line (decision 8), counted again as the chat moves.
+  const { growth, answered: growthAnswered, reload: reloadGrowth } = useGrowth(isMain ? orgId : null);
+  const lastFromPerson = useMemo(() => [...messages].reverse().find((m) => m.authorKind === 'person')?.id ?? null, [messages]);
+  const gain = useGrowthGain(isMain ? orgId : null, growth, growthAnswered, lastFromPerson);
   useWhenChatMoves(
     agentId,
     lastKey,
@@ -277,7 +283,8 @@ export default function Chat() {
       if (!isMain) return;
       void reloadInterview();
       void reloadWays();
-    }, [isMain, reloadInterview, reloadWays]),
+      void reloadGrowth();
+    }, [isMain, reloadInterview, reloadWays, reloadGrowth]),
   );
   const waysIn = useMemo<WayInControls | undefined>(
     () =>
@@ -412,6 +419,7 @@ export default function Chat() {
           </View>
           <ChatDock onHeight={setDock}>
             <ChatError texts={[error, actionError]} />
+            <GrowthLine gain={gain} />
             {!desktop && canTalk && overview.photo?.proposal ? (
               <OtherSideBar
                 testID="widget-proposal-bar"
@@ -466,9 +474,10 @@ export default function Chat() {
           fullScreenGestureEnabled: false,
           headerTitle: () => {
             const subtitle = typingNow ?? atWork ?? interviewing ?? agentSubtitle(agent, desktop);
+            const face = <AgentFace ghost={agent.ghost} appearance={agent.appearance} size={28} />;
             const title = (
               <>
-                <AgentFace ghost={agent.ghost} appearance={agent.appearance} size={28} />
+                {growth ? null : face}
                 <View className="ml-2 flex-shrink">
                   <Text className="font-display text-base text-ink" numberOfLines={1}>
                     {agent.name}
@@ -482,7 +491,7 @@ export default function Chat() {
               </>
             );
             // Its name opens the agent's sheet, as a WhatsApp group's does its info: how it is set and who is in its chat.
-            return (
+            const name = (
               <Pressable
                 testID="chat-agent"
                 accessibilityRole="button"
@@ -491,10 +500,33 @@ export default function Chat() {
                 onPress={() => router.push(`/agente/${agent.id}/ajustes${chatId ? `?thread=${chatId}` : ''}`)}
                 hitSlop={8}
                 className="flex-row items-center active:opacity-60"
-                style={{ maxWidth: titleMax }}
+                style={{ maxWidth: growth ? titleMax - 36 : titleMax, flexShrink: 1 }}
               >
                 {title}
               </Pressable>
+            );
+            if (!growth) return name;
+            // Dirección's ghost carries its level, and opens what it comes from (direccion-goes-after-you.md, decision 8).
+            return (
+              <View className="flex-row items-center" style={{ maxWidth: titleMax }}>
+                <Pressable
+                  testID="chat-level"
+                  accessibilityRole="button"
+                  accessibilityLabel={`${agent.name}, nivel ${growth.level}`}
+                  accessibilityHint="Abre de dónde sale su nivel"
+                  onPress={() => router.push('/empresa/memoria')}
+                  hitSlop={{ top: 8, bottom: 8, left: 8 }}
+                  className="active:opacity-60"
+                >
+                  {face}
+                  <View className="absolute -bottom-1 -right-1 min-w-4 items-center rounded-full bg-card px-1">
+                    <Text className="text-ink" style={{ fontSize: 12, lineHeight: 14 }} maxFontSizeMultiplier={1.2}>
+                      {growth.level}
+                    </Text>
+                  </View>
+                </Pressable>
+                {name}
+              </View>
             );
           },
           headerRight: () => (

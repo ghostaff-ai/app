@@ -50,6 +50,8 @@ import { cleanExternalParty, getExternalParty, invalidExternalParty, listExterna
 import {
   agentsEveryMemberSees,
   getAgentInstructions,
+  getSpaceGrowth,
+  showGrowth,
   updateAgent,
   createAgent,
   createCheckIn,
@@ -1475,6 +1477,28 @@ export const SETTING_TOOLS: SettingTool[] = [
     },
   },
   {
+    name: 'settings_show_growth',
+    description:
+      'Propose showing or hiding your level for the person who asked, who approves it themselves: the number on your ghost, its two bars in Cerebro («Lo que sabe», «Lo que hace solo») and the «+1» line in your chat, in all their spaces and for nobody else. Only when they ask («quita lo del nivel», «vuelve a ponerlo»).',
+    input_schema: { type: 'object', properties: { shown: { type: 'boolean' } }, required: ['shown'] },
+    writes: true,
+    step: 'Preparando si ves mi nivel',
+    async describe(ctx, input) {
+      if (!ctx.userId) throw new SettingError('Si se ve mi nivel lo elige cada persona: solo lo cambio cuando me lo pide ella.');
+      const { now, next } = await growthChange(ctx, input);
+      const word = (shown: boolean) => (shown ? 'se ve' : 'no se ve');
+      return { label: next ? 'Mostrarte mi nivel' : 'Dejar de mostrarte mi nivel', preview: `Ahora: ${word(now)}\nDespués: ${word(next)}`, decider: 'requester' };
+    },
+    async run(ctx, input) {
+      const { next } = await growthChange(ctx, input);
+      await showGrowth(ctx.client, next);
+      return next ? 'Mi nivel se ve.' : 'Mi nivel ya no se ve.';
+    },
+    async current(ctx, input) {
+      return { shown: (await growthChange(ctx, input)).now };
+    },
+  },
+  {
     name: 'settings_create_aviso',
     description:
       "Propose an aviso: a named notification of an agent's that always reaches the phone of whoever wants it, with its label and the agent's name («Releaser · Release publicada»), never your words. Propose it when a person asks to be told when something happens («avísame cuando publiques una release»). The person who asked approves it. Once it exists, the agent fires it by ending a message with `<aviso>key</aviso>`. key: up to 40 lowercase letters, digits and hyphens («release-publicada»); label: what the phone shows, up to 60 characters («Release publicada»).",
@@ -1564,6 +1588,7 @@ export const PERSON_TOOL_NAMES = [
   'settings_read_notifications',
   'settings_notifications',
   'settings_questions_a_day',
+  'settings_show_growth',
   'settings_set_logo',
   'settings_create_aviso',
   'settings_delete_aviso',
@@ -1885,6 +1910,14 @@ async function questionsChange(ctx: SettingsContext, input: Record<string, unkno
   const now = await getQuestionsADay(ctx.client, [ctx.orgId]);
   if (now === null) throw new SettingError('En esta organización no hay un límite de preguntas al día.');
   return { now, next };
+}
+
+/** settings_show_growth's input, checked, beside what the person has now. */
+async function growthChange(ctx: SettingsContext, input: Record<string, unknown>) {
+  if (ctx.onlySelf) throw new SettingError(`Si se ve el nivel de ${MAIN_AGENT_NAME} se cambia con ${MAIN_AGENT_NAME}.`);
+  const next = input.shown;
+  if (typeof next !== 'boolean') throw new SettingError('shown tiene que ser true o false.');
+  return { now: (await getSpaceGrowth(ctx.client, ctx.orgId)).shown, next };
 }
 
 /** The chat's silence that still holds, if any. */
@@ -2255,6 +2288,8 @@ export const DATABASE_FUNCTIONS: Record<string, FunctionReach> = {
   create_agent: { reach: 'agent', tool: 'settings_create_agent' },
   update_agent: { reach: 'agent', tool: 'settings_update_agent' },
   adjustable_agent: { reach: 'not_a_setting' },
+  space_growth: { reach: 'not_a_setting' },
+  show_growth: { reach: 'agent', tool: 'settings_show_growth' },
   settle_agent_instructions: { reach: 'not_a_setting' },
   adjust_agent: { reach: 'never', why: 'a person opens «Ajustar con …»; the main agent then proposes changes there' },
   update_agent_draft: { reach: 'draft', tool: 'agent_draft_update' },
