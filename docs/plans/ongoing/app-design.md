@@ -28,7 +28,7 @@ The direction is **«A calm desk»**: one ghost greets you with one sentence; un
 
 **The decision**
 
-5. **Five fixed parts:** the question, one quoted source, the sources, «Con el sí / Con el no», and the agent's recommendation. They are optional fields in por-decidir (`recomienda`, `con_si`, `con_no`, `cita`, `fuentes`, plus `vence`), added to [Órdago's README](https://github.com/ordago-app/business/blob/main/por-decidir/README.md) on 2026-11-17; `contexto` stays required and folds behind «Todo el contexto».
+5. **Five fixed parts:** the question, one quoted source, the sources, «Con el sí / Con el no», and the agent's recommendation. They are optional fields in por-decidir (`recomienda`, `con_si`, `con_no`, `cita`, `fuentes`, plus `vence`), added to [Órdago's README](https://github.com/ordago-app/business/blob/main/por-decidir/README.md) on 2026-11-17; `contexto` stays required. *(How they are laid out now: [decision-card-colours.md](decision-card-colours.md).)*
 6. The main button **names the action** (`recomienda`), next to «No» and «Preguntar».
 7. **No swipe** to answer. **Reversed on 2026-11-23**: swipe right takes the pick, left is «later», never «no» ([three-tabs.md](../../decisions/three-tabs.md), decision 7).
 8. An answer can be **taken back for 30 seconds**, until the agent has it, only by whoever gave it (founder, 2026-12-24; before, until the next sync wrote it into the record).

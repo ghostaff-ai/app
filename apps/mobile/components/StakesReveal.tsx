@@ -1,5 +1,5 @@
 import { Text, View } from 'react-native';
-import { Button } from '@/components/ui';
+import { AnswerButton } from '@/components/decision/AnswerButton';
 import type { Choice } from '@/lib/deck';
 
 // A high-stakes decision hides the agent's pick until the person has chosen
@@ -25,12 +25,11 @@ export function StakesReveal({
     <View testID="stakes-reveal" accessibilityLiveRegion="polite">
       <Text className="text-center text-[15px] leading-[22px] text-ink">
         Elegiste <Text className="font-semibold">{chosen.label}</Text>. {agent} recomendaba{' '}
-        <Text className="font-semibold">{pick.label}</Text>
-        {pick.if ? `: ${pick.if}` : '.'}
+        <Text className="font-semibold">{pick.label}</Text>.
       </Text>
-      <View className="mt-3 gap-2.5">
-        <Button testID="stakes-keep" label={`Quedarme con «${chosen.label}»`} busy={busy} onPress={onKeep} />
-        <Button testID="stakes-switch" label={`Cambiar a «${pick.label}»`} variant="secondary" disabled={busy} onPress={onSwitch} />
+      <View className="mt-3 gap-[9px]">
+        <AnswerButton testID="stakes-keep" answer={{ key: 'keep', label: `Quedarme con «${chosen.label}»`, if: chosen.if, primary: true }} busy={!!busy} disabled={!!busy} onPress={onKeep} />
+        <AnswerButton testID="stakes-switch" answer={{ key: 'switch', label: `Cambiar a «${pick.label}»`, if: pick.if, primary: false }} busy={false} disabled={!!busy} onPress={onSwitch} />
       </View>
     </View>
   );

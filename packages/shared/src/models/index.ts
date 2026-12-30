@@ -114,6 +114,13 @@ export interface DecisionAgent {
   appearance?: AgentAppearance | null;
 }
 
+/**
+ * What a decision asks of the person (por-decidir `pide`): a course to choose, an approval, or money. It gives the card
+ * its colour and icon. The other looks come from what the card is: a rule, `highStakes`, `toDo`.
+ */
+export const ASKS_FOR = ['course', 'approval', 'money'] as const;
+export type AsksFor = (typeof ASKS_FOR)[number];
+
 export interface Decision {
   id: string;
   orgId: string;
@@ -153,6 +160,8 @@ export interface Decision {
    * question. One button, `recommendation` its words; answered OK (done) or in words.
    */
   toDo?: boolean;
+  /** What it asks of the person, when the agent said. */
+  asksFor?: AsksFor | null;
   /** It carries an agent's standing rule: only an owner answers it (agent_mandates, `owner_signs`). */
   ownerSigns?: boolean;
   /** It waits for the reader's next morning: past the questions of their day (services/questionsADay.ts). */

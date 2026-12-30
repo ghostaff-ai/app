@@ -2768,6 +2768,7 @@ export type Database = {
                     "answered_by": string | null;
                     "answered_by_name": string | null;
                     "area": string;
+                    "asks_for": string | null;
                     "blocks": Json | null;
                     "closed_at": string | null;
                     "context": string;
@@ -2813,6 +2814,7 @@ export type Database = {
                     "answered_by"?: string | null;
                     "answered_by_name"?: string | null;
                     "area": string;
+                    "asks_for"?: string | null;
                     "blocks"?: Json | null;
                     "closed_at"?: string | null;
                     "context": string;
@@ -2856,6 +2858,7 @@ export type Database = {
                     "answered_by"?: string | null;
                     "answered_by_name"?: string | null;
                     "area"?: string;
+                    "asks_for"?: string | null;
                     "blocks"?: Json | null;
                     "closed_at"?: string | null;
                     "context"?: string;
@@ -6669,6 +6672,7 @@ export type Database = {
                     "answered_by": string | null;
                     "answered_by_name": string | null;
                     "area": string;
+                    "asks_for": string | null;
                     "blocks": Json | null;
                     "closed_at": string | null;
                     "context": string;
@@ -9542,6 +9546,7 @@ export type Database = {
                     "answered_by": string | null;
                     "answered_by_name": string | null;
                     "area": string;
+                    "asks_for": string | null;
                     "blocks": Json | null;
                     "closed_at": string | null;
                     "context": string;

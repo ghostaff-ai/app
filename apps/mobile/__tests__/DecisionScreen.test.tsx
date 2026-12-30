@@ -1,7 +1,10 @@
-import type { Decision } from '@ghostaff/shared';
+import type { Block, Decision } from '@ghostaff/shared';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
 import { tapCardMic } from '@/test/cardMic';
 import { zoomFrom } from '@/lib/zoom';
+import { StyleSheet } from 'react-native';
+import { cardPalette } from '@/lib/palette';
+import type { Room } from '@/lib/room';
 import DecisionScreen from '@/app/(app)/decision/[id]';
 
 const base: Decision = {
@@ -60,8 +63,8 @@ jest.mock('@/lib/hooks/useCardOrigin', () => ({ useCardOrigin: () => ({ view: nu
 jest.mock('@/lib/keyboard', () => {
   const { View } = require('react-native');
   return {
-    KeyboardFloat: ({ children, footer }: { children: unknown; footer?: unknown }) => (
-      <View>
+    KeyboardFloat: ({ children, footer, onRoom }: { children: unknown; footer?: unknown; onRoom?: (r: Room) => void }) => (
+      <View testID="keyboard-room" onLayout={(e: { nativeEvent: Room }) => onRoom?.(e.nativeEvent)}>
         <View testID="keyboard-page">{children}</View>
         <View testID="keyboard-footer">{footer}</View>
       </View>
@@ -116,9 +119,10 @@ describe('DecisionScreen', () => {
     const { rerender } = await render(<DecisionScreen />);
     const face = within(screen.getByTestId('card-face'));
     const more = within(screen.getByTestId('card-detail'));
-    for (const text of [base.question, 'El extracto no dice quién.', 'Lo apunto como gasto de Ghostaff.']) expect(face.getByText(text)).toBeTruthy();
-    expect(face.getByTestId('card-media')).toBeTruthy();
-    expect(within(screen.getByTestId('keyboard-footer')).getByTestId('card-more')).toHaveTextContent('Saber más');
+    for (const text of [base.question, 'El extracto no dice quién.']) expect(face.getByText(text)).toBeTruthy();
+    const evidence = within(face.getByTestId('card-evidence'));
+    expect(evidence.getByTestId('card-media')).toBeTruthy();
+    expect(evidence.getByTestId('card-more')).toHaveTextContent('Saber más');
     for (const text of ['La explicación entera.', 'PORKBUN LLC · ghostaff.ai renewal · 49,00 EUR', 'Extracto bunq, 12/11', 'Cómo surgió']) {
       expect(more.getByText(text)).toBeTruthy();
       expect(face.queryByText(text)).toBeNull();
@@ -130,29 +134,36 @@ describe('DecisionScreen', () => {
     expect(within(screen.getByTestId('card-detail')).getByText(long)).toBeTruthy();
   });
 
-  it('keeps everything about it in the one page, and takes the pick with «Sí»', async () => {
+  it('says what each answer does on its own button, once, and takes the pick with the first', async () => {
     await render(<DecisionScreen />);
     const page = within(screen.getByTestId('keyboard-page'));
     expect(page.getByText(base.question)).toBeTruthy();
-    // «Sí» says yes to the agent's pick, which goes with what the yes does, not on a line of its own.
-    expect(page.queryByText(/Te recomiendo/)).toBeNull();
-    expect(page.getByText('Lo pagó la empresa')).toBeTruthy();
     expect(page.getByText('PORKBUN LLC · ghostaff.ai renewal · 49,00 EUR')).toBeTruthy();
     expect(page.getByText('Extracto bunq, 12/11')).toBeTruthy();
-    expect(page.getByText('Lo apunto como gasto de Ghostaff.')).toBeTruthy();
-    expect(page.getByText('Te pregunto quién lo pagó.')).toBeTruthy();
     expect(page.getByText('El extracto no dice quién.')).toBeTruthy();
     expect(page.getByText('6 de 10 OK seguidos sin corregir a Finanzas en esto.')).toBeTruthy();
     expect(screen.queryByText(/Ver (más|detalles)/)).toBeNull();
 
     const footer = within(screen.getByTestId('keyboard-footer'));
-    expect(footer.getByTestId('choice-ok')).toHaveTextContent('Sí');
-    expect(footer.getByLabelText('Sí: Lo pagó la empresa')).toBeTruthy();
+    expect(within(footer.getByTestId('choice-ok')).getByText('Lo pagó la empresa')).toBeTruthy();
+    expect(within(footer.getByTestId('choice-no')).getByText('Te pregunto quién lo pagó.')).toBeTruthy();
+    expect(screen.getAllByText('Lo apunto como gasto de Ghostaff.')).toHaveLength(1);
+    expect(footer.getByLabelText('Lo pagó la empresa. Lo apunto como gasto de Ghostaff.')).toBeTruthy();
+    // Opened on its own there is nowhere to come back from tomorrow.
+    expect(screen.queryByTestId('deck-later')).toBeNull();
     await fireEvent.press(footer.getByTestId('choice-ok'));
     await waitFor(() => expect(mockAnswer).toHaveBeenCalledWith({ answer: 'ok' }));
   });
 
-  it('draws what the agent drew under the question: bars with the one it proposes, a table, a figure', async () => {
+  it('is in the colour of what it asks, said at the top', async () => {
+    mockCurrent = { decision: { ...base, asksFor: 'money' }, streak: 6 };
+    await render(<DecisionScreen />);
+    expect(screen.getByTestId('card-look')).toHaveTextContent('Dinero');
+    const button = () => StyleSheet.flatten(screen.getByTestId('card-look').parent?.parent?.parent?.props.style);
+    expect(button()).toMatchObject({ backgroundColor: cardPalette('light', 'teal').surface });
+  });
+
+  it('draws the first of what the agent drew where it is seen at once, and the rest under «Saber más»', async () => {
     mockCurrent = {
       decision: {
         ...base,
@@ -166,7 +177,9 @@ describe('DecisionScreen', () => {
     };
     await render(<DecisionScreen />);
     const page = within(screen.getByTestId('keyboard-page'));
-    expect(page.getByTestId('block-bars')).toBeTruthy();
+    expect(within(screen.getByTestId('card-evidence')).getByTestId('block-bars')).toBeTruthy();
+    expect(within(screen.getByTestId('card-detail')).getByTestId('block-table')).toBeTruthy();
+    expect(screen.getAllByTestId('block-bars')).toHaveLength(1);
     expect(page.getByLabelText('Tú, con el sí: 4,2 €, la que te propone')).toBeTruthy();
     expect(page.getByLabelText('Horno Real: 4,65 €')).toBeTruthy();
     expect(page.getByText('Proveedores de harina')).toBeTruthy();
@@ -175,9 +188,11 @@ describe('DecisionScreen', () => {
     expect(page.getByText('Margen')).toBeTruthy();
   });
 
-  it('draws nothing when the agent drew nothing', async () => {
+  it('draws nothing when the agent drew nothing, and still leads to the rest', async () => {
     await render(<DecisionScreen />);
     expect(screen.queryByTestId('decision-blocks')).toBeNull();
+    expect(screen.queryByTestId('card-evidence')).toBeNull();
+    expect(within(screen.getByTestId('card-face')).getByTestId('card-more')).toBeTruthy();
   });
 
   it('answers «No» from the bar', async () => {
@@ -264,17 +279,16 @@ describe('DecisionScreen', () => {
     expect(screen.queryByTestId('card-mic')).toBeNull();
   });
 
-  it('keeps three buttons with three options: the pick, «Otra» opening the rest, and write', async () => {
+  it('shows every option as its own button, with what it does', async () => {
     const options = [
       { id: 'lun', text: 'El lunes' },
       { id: 'mar', text: 'El martes' },
-      { id: 'mie', text: 'El miércoles' },
+      { id: 'mie', text: 'El miércoles', if: 'Sale con el mercado.' },
     ];
     mockCurrent = { decision: { ...base, options, recommendedOption: 'mar' }, streak: 0 };
     await render(<DecisionScreen />);
-    expect(screen.getByTestId('choice-mar')).toHaveTextContent('El martes');
-    expect(screen.queryByTestId('choice-lun')).toBeNull();
-    await fireEvent.press(screen.getByTestId('choice-other'));
+    for (const [id, text] of [['lun', 'El lunes'], ['mar', 'El martes']]) expect(screen.getByTestId(`choice-${id}`)).toHaveTextContent(text!);
+    expect(within(screen.getByTestId('choice-mie')).getByText('Sale con el mercado.')).toBeTruthy();
     await fireEvent.press(screen.getByTestId('choice-mie'));
     await waitFor(() => expect(mockAnswer).toHaveBeenCalledWith({ option: 'mie' }));
   });
@@ -282,12 +296,45 @@ describe('DecisionScreen', () => {
   it('marks no pick on a high-stakes card, and shows the pick before keeping another choice', async () => {
     mockCurrent = { decision: { ...base, highStakes: true }, streak: 0 };
     await render(<DecisionScreen />);
-    expect(screen.queryByTestId('pick-line')).toHaveTextContent(/Importante: elige tú primero/);
+    expect(screen.queryByTestId('pick-line')).toHaveTextContent(/Elige tú primero/);
     await fireEvent.press(screen.getByTestId('choice-no'));
     expect(screen.getByTestId('stakes-reveal')).toBeTruthy();
     expect(mockAnswer).not.toHaveBeenCalled();
     await fireEvent.press(screen.getByTestId('stakes-keep'));
     await waitFor(() => expect(mockAnswer).toHaveBeenCalledWith({ answer: 'no' }));
+  });
+
+  it('does not give the pick of a high-stakes card away in what the agent drew', async () => {
+    const blocks: Block[] = [{ kind: 'bars', title: 'Precio', unit: '€', bars: [{ label: 'Harinas Sol', value: 26, marked: false }, { label: 'Molino Viejo', value: 24, marked: true }] }];
+    mockCurrent = { decision: { ...base, highStakes: true, blocks }, streak: 0 };
+    const { rerender } = await render(<DecisionScreen />);
+    expect(screen.queryByLabelText(/la que te propone/)).toBeNull();
+    mockCurrent = { decision: { ...base, blocks }, streak: 0 };
+    await rerender(<DecisionScreen />);
+    expect(screen.getByLabelText(/la que te propone/)).toBeTruthy();
+  });
+
+  it('folds answers that would cover the page, and says what each does in it', async () => {
+    const options = [
+      { id: 'lun', text: 'El lunes', if: 'Sale con el resumen.' },
+      { id: 'mar', text: 'El martes', if: 'Sale solo.' },
+      { id: 'mie', text: 'El miércoles', if: 'Sale con el mercado.' },
+    ];
+    mockCurrent = { decision: { ...base, options, recommendedOption: 'mar' }, streak: 0 };
+    await render(<DecisionScreen />);
+    expect(screen.queryByTestId('outcomes')).toBeNull();
+    await fireEvent(screen.getByTestId('keyboard-room'), 'layout', { nativeEvent: { height: 600, footer: 520 } });
+    expect(within(screen.getByTestId('choice-mie')).queryByText('Sale con el mercado.')).toBeNull();
+    expect(within(screen.getByTestId('outcomes')).getByText('Sale con el mercado.')).toBeTruthy();
+    await fireEvent.press(screen.getByTestId('choice-mie'));
+    await waitFor(() => expect(mockAnswer).toHaveBeenCalledWith({ option: 'mie' }));
+  });
+
+  it('keeps what each answer did readable once it is answered', async () => {
+    mockCurrent = { decision: { ...base, answer: { answer: 'no', byName: 'Ana', at: '2026-11-18T10:00:00Z' } as never }, streak: 0 };
+    await render(<DecisionScreen />);
+    expect(within(screen.getByTestId('outcomes')).getByText('Lo apunto como gasto de Ghostaff.')).toBeTruthy();
+    expect(within(screen.getByTestId('outcomes')).getByText('Te pregunto quién lo pagó.')).toBeTruthy();
   });
 
   it('lets only an owner answer an agent\'s rule: a member reads it, with no buttons', async () => {
@@ -313,7 +360,7 @@ describe('DecisionScreen', () => {
   it('signs a rule only with its text, in the words as edited', async () => {
     mockCurrent = { decision: { ...base, kind: 'regla', ruleProposal: 'Nunca más de 50 €' }, streak: 0 };
     await render(<DecisionScreen />);
-    expect(screen.getByTestId('choice-ok')).toHaveTextContent('Firmar');
+    expect(screen.getByTestId('choice-ok')).toHaveTextContent(/^Firmar la regla/);
     await fireEvent.changeText(screen.getByTestId('rule-text'), '  ');
     expect(screen.getByTestId('choice-ok').props.accessibilityState.disabled).toBe(true);
     await fireEvent.changeText(screen.getByTestId('rule-text'), 'Nunca más de 40 €');

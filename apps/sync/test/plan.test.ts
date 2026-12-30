@@ -70,6 +70,13 @@ describe('planSync', () => {
     expect(planSync({ orgId: 'org', files: [{ id: 'seo-titulo', yaml: yaml() }], existing: [], commit: 'abc', now }).upserts[0]).toMatchObject({ to_do: false });
   });
 
+  it('carries what it asks for, and nothing for a value it does not know', () => {
+    const asks = (more: string) => planSync({ orgId: 'org', files: [{ id: 'seo-titulo', yaml: yaml(more) }], existing: [], commit: 'abc', now }).upserts[0]?.asks_for;
+    expect(asks('pide: dinero\n')).toBe('money');
+    expect(asks('pide: permiso\n')).toBeNull();
+    expect(asks('')).toBeNull();
+  });
+
   it('writes empty parts when the file has none', () => {
     const plan = planSync({ orgId: 'org', files: [{ id: 'seo-titulo', yaml: yaml() }], existing: [], commit: 'abc', now });
     expect(plan.upserts[0]).toMatchObject({ recommendation: null, sources: [], due_on: null });
@@ -102,6 +109,10 @@ describe('planSync', () => {
       expect(problems(long)[0]!.reason).toMatch(/`con_si` tiene 30 palabras y el máximo es 15.*no se ve uno de sus `medios`/);
       expect(problems(long + 'respuesta:\n  decision: no\n  por: Jaime\n  fecha: 2026-11-09 09:57\n')).toEqual([]);
       expect(problems(yaml())).toEqual([]);
+      // The limit it was written under: 40 words of context, not the 20 an agent is asked for now.
+      const context = (n: number) => yaml().replace(/^contexto: .*$/m, `contexto: ${'a '.repeat(n).trim()}`);
+      expect(problems(context(40))).toEqual([]);
+      expect(problems(context(60))[0]!.reason).toMatch(/`contexto` tiene 60 palabras y el máximo es 40/);
     });
   });
 

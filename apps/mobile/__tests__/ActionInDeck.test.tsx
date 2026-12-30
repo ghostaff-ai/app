@@ -45,7 +45,7 @@ jest.mock('expo-haptics', () => ({
 }));
 
 describe('an action in the deck', () => {
-  it('shows what it will do, open, with «No» and «Aprobar» floating over it', async () => {
+  it('shows what it will do, open, with «Aprobar» and «No» under it', async () => {
     const onMove = jest.fn();
     await render(<DecisionDeck cards={[card]} onMove={onMove} top={0} onClose={jest.fn()} />);
     expect(screen.getByText('texto: Hola a todos')).toBeTruthy();

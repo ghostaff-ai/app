@@ -41,7 +41,7 @@ export function CardMediaView({ card, media, height = MEDIA_HEIGHT }: { card: Me
   }, [load]);
 
   return (
-    <View testID="card-media" className="mt-6 gap-4" onStartShouldSetResponderCapture={claimTouch}>
+    <View testID="card-media" className="gap-4" onStartShouldSetResponderCapture={claimTouch}>
       {media.map((m, i) =>
         m.kind === 'instagram' ? (
           <InstagramPlayer key={m.url} url={instagramPlayer(m.url)} page={m.url} />

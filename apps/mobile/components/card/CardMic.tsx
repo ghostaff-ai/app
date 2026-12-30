@@ -9,9 +9,9 @@ import { holdMove, holdRelease } from '@/lib/hold';
 import { useEngine } from '@/lib/hooks/useConnections';
 import { claimTouch } from '@/lib/mediaTouch';
 import { useVoiceNote } from '@/lib/hooks/useVoiceNote';
-import { DARK, usePalette } from '@/lib/theme';
+import type { Palette } from '@/lib/palette';
 
-// A card's note, spoken (docs/plans/ongoing/card-media.md, Álvaro 2026-12-12): the mic between the answers works as
+// A card's note, spoken (docs/plans/ongoing/card-media.md, Álvaro 2026-12-12): the mic beside the answers works as
 // the chat's (lib/hold.ts): hold to record and let go to stop, slide up to lock, slide left to cancel. The words
 // come back as text into the card's note box, where the person sees them before answering. A tap opens the box to
 // type instead. Nothing of the audio is kept. While it records, its bar takes the box's place (`live`), so nothing
@@ -31,6 +31,7 @@ export function useCardMic({
   open,
   hasWords,
   label,
+  palette: c,
 }: {
   orgId: string;
   onText: (text: string) => void;
@@ -39,8 +40,9 @@ export function useCardMic({
   hasWords: boolean;
   /** Who hears it: «Hablar a Orgánico». */
   label: string;
+  /** The colours of the card it is on. The hook runs outside the card's own theme, so it can't read them itself. */
+  palette: Palette;
 }): { mic: ReactNode; bar: ReactNode; live: boolean } {
-  const c = usePalette();
   const engine = useEngine();
   const [mode, setMode] = useState<Mode>('idle');
   const modeRef = useRef<Mode>('idle');
@@ -147,13 +149,13 @@ export function useCardMic({
         accessibilityActions={[{ name: 'activate' }, { name: 'longpress' }]}
         onAccessibilityAction={(e) => (e.nativeEvent.actionName === 'longpress' ? begin(true) : tapRef.current())}
         // Held, it grows by a scale, which takes no room: nothing around it moves.
-        className={`h-14 w-14 items-center justify-center rounded-full ${holding ? 'bg-accent' : open ? 'bg-raised' : 'bg-sunk'}`}
-        style={[{ transform: [{ scale: holding ? 64 / 56 : 1 }] }, Platform.OS === 'web' ? ({ cursor: 'pointer', userSelect: 'none', touchAction: 'none' } as object) : null]}
+        className={`h-[60px] w-[60px] items-center justify-center rounded-full ${holding || open ? 'bg-accent' : 'bg-raised'}`}
+        style={[{ transform: [{ scale: holding ? 68 / 60 : 1 }] }, Platform.OS === 'web' ? ({ cursor: 'pointer', userSelect: 'none', touchAction: 'none' } as object) : null]}
       >
         {sending ? (
           <ActivityIndicator color={c.ink} />
         ) : (
-          <Icon icon={Microphone} size={24} color={holding ? c.onAccent : c.ink} weight={holding ? 'fill' : 'regular'} />
+          <Icon icon={Microphone} size={24} color={holding || open ? c.onAccent : c.ink} weight={holding ? 'fill' : 'regular'} />
         )}
         {hasWords && !open && !holding ? <View className="absolute right-3 top-3 h-2.5 w-2.5 rounded-full bg-chat-accent" /> : null}
       </View>
@@ -173,14 +175,14 @@ export function useCardMic({
           }}
           className="h-12 w-12 items-center justify-center rounded-full active:opacity-60"
         >
-          <Icon icon={Trash} size={24} color={DARK.muted} />
+          <Icon icon={Trash} size={24} color={c.muted} />
         </Pressable>
         <View className="h-3 w-3 rounded-full bg-no" />
         <Text className="text-lg text-ink" style={{ fontVariant: ['tabular-nums'] }} accessibilityLabel={`Grabando, ${clock(voice.seconds)}`}>
           {clock(voice.seconds)}
         </Text>
         <View className="h-6 flex-1">
-          <LiveWave levels={voice.live} colour={DARK.muted} />
+          <LiveWave levels={voice.live} colour={c.muted} />
         </View>
         <Pressable
           testID="card-mic-done"
@@ -202,18 +204,18 @@ export function useCardMic({
           {clock(voice.seconds)}
         </Text>
         <Animated.View className="flex-1 flex-row items-center justify-center" style={{ transform: [{ translateX: slide }] }}>
-          <Icon icon={CaretLeft} size={14} color={DARK.muted} />
+          <Icon icon={CaretLeft} size={14} color={c.muted} />
           <Text className="ml-1 text-footnote text-muted">Desliza para cancelar</Text>
         </Animated.View>
         {/* Slide up to lock: said in the bar, where it doesn't cover anything. */}
         <View className="flex-row items-center gap-0.5" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-          <Icon icon={LockSimple} size={16} color={DARK.muted} />
-          <Icon icon={CaretUp} size={12} color={DARK.muted} />
+          <Icon icon={LockSimple} size={16} color={c.muted} />
+          <Icon icon={CaretUp} size={12} color={c.muted} />
         </View>
       </View>
     ) : sending ? (
       <View testID="card-mic-sending" className="mb-3 h-16 flex-row items-center justify-center gap-2 rounded-full bg-card">
-        <ActivityIndicator color={DARK.muted} />
+        <ActivityIndicator color={c.muted} />
         <Text className="text-footnote text-muted">Pasando a texto…</Text>
       </View>
     ) : voice.held ? (
