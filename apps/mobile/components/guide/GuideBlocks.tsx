@@ -102,7 +102,8 @@ function ChoiceBlock({ block, onAnswer, off }: { block: Extract<GuideBlock, { ty
   );
 }
 
-export function CopyValueBlock({ label, value }: { label: string; value: string }) {
+/** A value to copy; `code`, for a command or an address, in small fixed-width letters. A long one with no spaces breaks, so «Copiar» stays in. */
+export function CopyValueBlock({ label, value, code }: { label: string; value: string; code?: boolean }) {
   const [copied, setCopied] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => () => {
@@ -123,7 +124,7 @@ export function CopyValueBlock({ label, value }: { label: string; value: string 
     <View className="mt-4">
       <Text className="text-footnote font-medium text-ink">{label}</Text>
       <View className="mt-2 flex-row items-center gap-2 rounded-xl bg-sunk py-1 pl-4 pr-1">
-        <Text selectable className="flex-1 py-2 text-base text-ink">
+        <Text selectable className={`min-w-0 flex-1 break-words py-2 text-ink ${code ? 'font-mono text-footnote' : 'text-base'}`}>
           {value}
         </Text>
         <Pressable

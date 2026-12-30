@@ -235,6 +235,22 @@ export function ConnectionsList() {
           </ListSection>
         ) : null}
 
+        {/* Google Cloud, once an agent works with it (customer-cloud-access.md); before that it is in «Añadir conexión». */}
+        {agents.some((a) => a.googleAccess !== 'off') ? (
+          <ListSection header="Datos">
+            <ListRow
+              testID="open-google-cloud"
+              leading={<ConnectorLogo id="google" name="Google Cloud" size={36} />}
+              title="Google Cloud"
+              subtitle="Lo que tus agentes leen y escriben en él"
+              chevron={!desktop}
+              selected={desktop ? open === 'google-cloud' : undefined}
+              href="/empresa/conexiones/google-cloud"
+              replace={replace}
+            />
+          </ListSection>
+        ) : null}
+
         {keys.length > 0 ? (
           <ListSection header="Claves" footer="Claves y contraseñas de servicios sin botón para entrar. Se guardan cifradas y nadie puede volver a verlas.">
             {keys.map((k) => (

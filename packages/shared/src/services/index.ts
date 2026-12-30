@@ -50,6 +50,7 @@ import { isTeamDuty, type Routine, type RoutineWhen, type Weekday } from '../rou
 import type { AgentDraft, RoutineDraft } from '../agentDrafts';
 import { INTERVIEW_STATUSES, type InterviewStatus, type SpaceInterview } from '../interview';
 import { checkInOf, isCheckInKey, type CheckInKey } from '../checkIns';
+import type { GoogleAccessFound, GoogleNeed, GoogleResource } from '../googleResources';
 import type { SpaceGrowth } from '../growth';
 import { isWayKey, WAY_ANSWERS, type WayAnswer, type WayInRow, type WayKey } from '../waysIn';
 import { type Block, blockTitle, drawableBlock, drawableBlocks } from '../blocks';
@@ -1851,6 +1852,53 @@ export async function voiceNoteUrl(client: Db, path: string): Promise<string> {
  */
 export async function getCloudAccount(engine: EngineAccess, orgId: string, agentId?: string): Promise<{ email: string }> {
   return callEngine(engine, 'POST', '/cloud-account', agentId ? { orgId, agentId } : { orgId }, ENGINE_TIMEOUT_MS.slow);
+}
+
+/** The project the runs' queries are launched in, and what the agents need in Google Cloud, as this person may see it. */
+export async function getGoogleCloud(client: Db, orgId: string): Promise<{ project: string | null; resources: GoogleResource[] }> {
+  const [settings, rows] = await Promise.all([
+    client.from('google_settings').select('project').eq('org_id', orgId).maybeSingle(),
+    client.from('google_resources').select('id, agent_id, resource, needs, why, access, checked_at').eq('org_id', orgId).order('resource').limit(500),
+  ]);
+  if (settings.error) throw settings.error;
+  if (rows.error) throw rows.error;
+  return {
+    project: settings.data?.project ?? null,
+    resources: rows.data.map((r) => ({
+      id: r.id,
+      agentId: r.agent_id,
+      resource: r.resource,
+      needs: r.needs as GoogleNeed,
+      why: r.why,
+      access: r.access as GoogleAccessFound | null,
+      checkedAt: r.checked_at,
+    })),
+  };
+}
+
+/** Names the project the runs' queries are launched in and billed to; null for none. Owners only. */
+export async function setGoogleProject(client: Db, orgId: string, project: string | null): Promise<void> {
+  // The generated argument leaves out that it takes null.
+  const { error } = await client.rpc('set_google_project', { target_org: orgId, google_project: project as string });
+  if (error) throw error;
+}
+
+/** Adds what an agent needs, or with no agent, something to check; the same again changes what it is needed for. Owners only. */
+export async function addGoogleResource(client: Db, orgId: string, r: { resource: string; needs: GoogleNeed; agentId?: string | null; why?: string | null }): Promise<string> {
+  const { data, error } = await client.rpc('add_google_resource', { target_org: orgId, resource: r.resource, needs: r.needs, ...(r.agentId ? { target_agent: r.agentId } : {}), ...(r.why ? { why: r.why } : {}) });
+  if (error) throw error;
+  return data;
+}
+
+/** Owners only. What the customer granted in Google Cloud stays: they take it away there. */
+export async function removeGoogleResource(client: Db, id: string): Promise<void> {
+  const { error } = await client.rpc('remove_google_resource', { target_resource: id });
+  if (error) throw error;
+}
+
+/** Asks Google about every resource, as the account each agent uses, and keeps the answers; the projects its account sees. Owners only. */
+export async function checkGoogleCloud(engine: EngineAccess, orgId: string): Promise<{ projects: string[]; unsure: number }> {
+  return callEngine(engine, 'POST', '/google-cloud/check', { orgId }, ENGINE_TIMEOUT_MS.slow);
 }
 
 // Agents. Members read the agents they may see (not those set to «none» for
