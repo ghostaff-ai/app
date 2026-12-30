@@ -4,7 +4,7 @@
 // functions, which only an owner passes. The record's `externos/` is the master:
 // a change lands in the database first and the engine's sync writes it there.
 
-import type { SupabaseClient } from '@supabase/supabase-js';
+import { type Db, rowAs, rowsAs } from '../db';
 import { DEPARTMENTS, type Department, EXTERNAL_KINDS, type ExternalKind, type ExternalParty, type ExternalPartyInput } from '../models';
 import { normalizeLink } from './links';
 
@@ -51,7 +51,7 @@ export function externalPartyFromRow(r: ExternalPartyRow): ExternalParty {
 }
 
 /** The input as it will be saved: trimmed, the website with its scheme, empty optional fields as null. */
-export function cleanExternalParty(input: ExternalPartyInput): ExternalPartyInput {
+export function cleanExternalParty(input: ExternalPartyInput): Required<ExternalPartyInput> {
   const opt = (v: string | null | undefined) => (v?.trim() ? v.trim() : null);
   return {
     kind: input.kind,
@@ -78,16 +78,16 @@ export function invalidExternalParty(input: ExternalPartyInput): string | null {
 }
 
 /** The organisation's list, by name; a party being removed is already gone. */
-export async function listExternalParties(client: SupabaseClient, orgId: string): Promise<ExternalParty[]> {
-  const { data, error } = await client.from('external_parties').select(COLUMNS).eq('org_id', orgId).order('name').returns<ExternalPartyRow[]>();
+export async function listExternalParties(client: Db, orgId: string): Promise<ExternalParty[]> {
+  const { data, error } = await client.from('external_parties').select(COLUMNS).eq('org_id', orgId).order('name');
   if (error) throw error;
-  return (data ?? []).map(externalPartyFromRow);
+  return rowsAs<ExternalPartyRow>()(data).map(externalPartyFromRow);
 }
 
-export async function getExternalParty(client: SupabaseClient, id: string): Promise<ExternalParty | null> {
-  const { data, error } = await client.from('external_parties').select(COLUMNS).eq('id', id).maybeSingle<ExternalPartyRow>();
+export async function getExternalParty(client: Db, id: string): Promise<ExternalParty | null> {
+  const { data, error } = await client.from('external_parties').select(COLUMNS).eq('id', id).maybeSingle();
   if (error) throw error;
-  return data ? externalPartyFromRow(data) : null;
+  return data ? externalPartyFromRow(rowAs<ExternalPartyRow>()(data)) : null;
 }
 
 /**
@@ -95,7 +95,7 @@ export async function getExternalParty(client: SupabaseClient, id: string): Prom
  * proposal the owner approved. Returns its id.
  */
 export async function saveExternalParty(
-  client: SupabaseClient,
+  client: Db,
   orgId: string,
   id: string | null,
   input: ExternalPartyInput,
@@ -119,7 +119,7 @@ export async function saveExternalParty(
 }
 
 /** As an owner: gone from the list at once, and from the record on the next sync. */
-export async function removeExternalParty(client: SupabaseClient, id: string): Promise<void> {
+export async function removeExternalParty(client: Db, id: string): Promise<void> {
   const { error } = await client.rpc('remove_external_party', { party: id });
   if (error) throw error;
 }

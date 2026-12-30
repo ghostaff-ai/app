@@ -1,4 +1,4 @@
-import type { SupabaseClient } from '@supabase/supabase-js';
+import { type Db, rowsAs } from '../db';
 import type { MembershipRole, MyOrganization } from '../models';
 
 // A person deleting their account, and bringing it back (docs/plans/ongoing/leave-and-export.md). The
@@ -6,14 +6,14 @@ import type { MembershipRole, MyOrganization } from '../models';
 // here is only what a screen says before asking.
 
 /** The day the signed-in person's account is deleted for good; null when it isn't being. */
-export async function myAccountClosing(client: SupabaseClient): Promise<string | null> {
+export async function myAccountClosing(client: Db): Promise<string | null> {
   const { data, error } = await client.rpc('my_account_closing');
   if (error) throw error;
   return (data as string | null) ?? null;
 }
 
 /** Deletes the signed-in person's account in 30 days; only within ten minutes of signing in. Returns the day. */
-export async function deleteMyAccount(client: SupabaseClient): Promise<string> {
+export async function deleteMyAccount(client: Db): Promise<string> {
   const { data, error } = await client.rpc('delete_my_account');
   if (error) throw error;
   return data as string;
@@ -23,7 +23,7 @@ export async function deleteMyAccount(client: SupabaseClient): Promise<string> {
 export const needsFreshSignIn = (e: unknown): boolean => (e as { hint?: unknown } | null)?.hint === 'reauthenticate';
 
 /** Brings the account back. Returns the spaces that don't come back with it: their names, null for one already gone. */
-export async function keepMyAccount(client: SupabaseClient): Promise<(string | null)[]> {
+export async function keepMyAccount(client: Db): Promise<(string | null)[]> {
   const { data, error } = await client.rpc('keep_my_account');
   if (error) throw error;
   return (data as (string | null)[] | null) ?? [];
@@ -39,17 +39,17 @@ export interface AccountSpaces {
 }
 
 /** What deleting the account does to each of the person's spaces, as start_account_closing decides it. */
-export async function accountSpaces(client: SupabaseClient, userId: string, spaces: MyOrganization[]): Promise<AccountSpaces> {
+export async function accountSpaces(client: Db, userId: string, spaces: MyOrganization[]): Promise<AccountSpaces> {
   if (!spaces.length) return { alone: [], onlyOwner: [], shared: [] };
-  const { data, error } = await client
+  const { data: read, error } = await client
     .from('memberships')
     .select('org_id, user_id, role')
     .in(
       'org_id',
       spaces.map((s) => s.id),
-    )
-    .returns<{ org_id: string; user_id: string; role: MembershipRole }[]>();
+    );
   if (error) throw error;
+  const data = rowsAs<{ org_id: string; user_id: string; role: MembershipRole }>()(read);
   // A space they are no longer in shows nobody, and would look like one they are alone in.
   const still = spaces.filter((s) => (data ?? []).some((m) => m.org_id === s.id && m.user_id === userId));
   const others = (s: MyOrganization) => (data ?? []).filter((m) => m.org_id === s.id && m.user_id !== userId);
@@ -62,13 +62,13 @@ export async function accountSpaces(client: SupabaseClient, userId: string, spac
 }
 
 /** An owner takes someone out of the organisation: at once, and what was theirs to look after passes to that owner. */
-export async function removeMember(client: SupabaseClient, orgId: string, userId: string): Promise<void> {
+export async function removeMember(client: Db, orgId: string, userId: string): Promise<void> {
   const { error } = await client.rpc('remove_member', { target_org: orgId, target_user: userId });
   if (error) throw error;
 }
 
 /** The signed-in person leaves the organisation. Refused to its only owner. */
-export async function leaveOrganization(client: SupabaseClient, orgId: string): Promise<void> {
+export async function leaveOrganization(client: Db, orgId: string): Promise<void> {
   const { error } = await client.rpc('leave_organization', { target_org: orgId });
   if (error) throw error;
 }
@@ -77,13 +77,13 @@ export async function leaveOrganization(client: SupabaseClient, orgId: string): 
 export const isOutAlready = (e: unknown): boolean => (e as { message?: unknown } | null)?.message === 'not a member of this organisation';
 
 /** An owner makes someone an owner, or a member again. */
-export async function setMemberRole(client: SupabaseClient, orgId: string, userId: string, role: MembershipRole): Promise<void> {
+export async function setMemberRole(client: Db, orgId: string, userId: string, role: MembershipRole): Promise<void> {
   const { error } = await client.rpc('set_member_role', { target_org: orgId, target_user: userId, new_role: role });
   if (error) throw error;
 }
 
 /** Closes an organisation in 30 days: an owner, typing its name. Everyone is out at once. Returns the day it is deleted. */
-export async function closeOrganization(client: SupabaseClient, orgId: string, typedName: string): Promise<string> {
+export async function closeOrganization(client: Db, orgId: string, typedName: string): Promise<string> {
   const { data, error } = await client.rpc('close_organization', { target_org: orgId, typed_name: typedName });
   if (error) throw error;
   return data as string;
@@ -93,7 +93,7 @@ export async function closeOrganization(client: SupabaseClient, orgId: string, t
 export const isItsName = (typed: string, name: string): boolean => typed.trim().toLowerCase() === name.trim().toLowerCase();
 
 /** Any of its owners brings a closing organisation back as it was. */
-export async function reopenOrganization(client: SupabaseClient, orgId: string): Promise<void> {
+export async function reopenOrganization(client: Db, orgId: string): Promise<void> {
   const { error } = await client.rpc('reopen_organization', { target_org: orgId });
   if (error) throw error;
 }
@@ -105,7 +105,7 @@ export interface ClosingOrganization extends Pick<MyOrganization, 'id' | 'name' 
 }
 
 /** The closing organisations the signed-in person was in, the first to go first. */
-export async function myClosingOrganizations(client: SupabaseClient): Promise<ClosingOrganization[]> {
+export async function myClosingOrganizations(client: Db): Promise<ClosingOrganization[]> {
   const { data, error } = await client.rpc('my_closing_organizations');
   if (error) throw error;
   type Row = { id: string; name: string; kind: ClosingOrganization['kind']; logo_path: string | null; closes_on: string; role: MembershipRole };
@@ -113,7 +113,7 @@ export async function myClosingOrganizations(client: SupabaseClient): Promise<Cl
 }
 
 /** The address that downloads everything an organisation has, in one ZIP, for 7 days. Whoever has it can open it. */
-export async function exportAddress(client: SupabaseClient, engineUrl: string, orgId: string): Promise<string> {
+export async function exportAddress(client: Db, engineUrl: string, orgId: string): Promise<string> {
   const { data, error } = await client.rpc('create_export_link', { target_org: orgId });
   if (error) throw error;
   return `${engineUrl}/exports/${data as string}`;

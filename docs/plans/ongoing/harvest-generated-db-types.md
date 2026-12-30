@@ -2,7 +2,7 @@
 
 **Priority:** medium — 44 hand-written `.returns<T>()` casts trust that a row looks like its type
 **Gate:** none
-**Next:** generate `packages/shared/src/database.types.ts` with `supabase gen types typescript --local` and type the client with it
+**Next:** the engine's stores and `apps/sync` move from `SupabaseClient` and `.returns<T>()` to `Db` and `rowsAs`/`rowAs`, one file at a time; then the guard (`apps/engine/test/dbCasts.test.ts`) covers them too. The types, the check in CI and `packages/shared` are done (2026-12-30)
 
 ## Goal
 
@@ -22,6 +22,11 @@ No generated types: rows are cast with `.returns<T>()`, 24 times in `packages/sh
 Pattern, ported. Generate into `packages/shared`; `createClient<Database>` in the app, engine and sync; move the
 services off the casts one domain at a time. The `Row-level security (pgTAP)` lane, which already starts the
 database, regenerates and fails on a diff (drift check), so a migration lands with its types.
+
+**Found building it (2026-12-30):** a typed client is not enough. `.returns<T>()`, `.overrideTypes<T>()` and
+`.maybeSingle<T>()` replace the result type, supabase-js's own «no such column» with it, so a renamed column would still
+pass. `rowsAs<T>()` and `rowAs<T>()` (`packages/shared/src/db.ts`) compare the row with T column by column instead. What
+they can't check: what is inside a json column, whether that column may be null, and which few texts a column holds.
 
 ## Class
 

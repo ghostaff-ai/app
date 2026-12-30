@@ -120,6 +120,8 @@ jobs:
         # Its ports are in the range Linux gives outgoing connections, so one could hold a port it needs.
         run: sudo sysctl -w net.ipv4.ip_local_reserved_ports=54320-54329
       - run: pnpm exec supabase start -x imgproxy,postgres-meta,studio,edge-runtime,logflare,vector,supavisor
+      # A migration lands with the types it gives (packages/shared/src/database.types.ts).
+      - run: pnpm db:types --check
       - run: pnpm db:test
       # The engine's stores against that Postgres; it fails, rather than skips, without one.
       - run: pnpm test:db

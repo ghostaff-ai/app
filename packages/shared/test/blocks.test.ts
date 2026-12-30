@@ -7,6 +7,7 @@ import { photoForOlderApps } from '../src/photo';
 import { BLOCK_TYPES, blockTypesFormat, readBlock, readBlocks } from '../src/record/blocks';
 import { drawableProposal, listPhotoProposals } from '../src/services';
 import { photoFormat, readPhoto } from '../src/record/photo';
+import { answers } from './answers';
 
 // The catalogue of blocks (sede-and-trays.md, decision 7): one reader for a photo, a decision and a
 // chat message, and what the app keeps of what is stored.
@@ -181,7 +182,7 @@ describe('the proposals Decisiones shows', () => {
       select: (cols: string) => (asked.push(`select ${cols}`), query),
       eq: () => query,
       not: (col: string) => (asked.push(`not ${col}`), query),
-      returns: async () => ({ data: rows, error: null }),
+      then: answers(() => ({ data: rows, error: null })),
     };
     const levels = [
       { agent_id: 'a1', level: 'talk' },

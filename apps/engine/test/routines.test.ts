@@ -11,6 +11,7 @@ import { composePrompt, type RunnerAgent, type RunnerStore } from '../src/runner
 import { type PastProposal, type TeamReport, type TeamStore } from '../src/teamReview';
 import { type AgentTools, NO_TOOLS } from '../src/tools';
 import { aiSecretName, MemoryVault } from '../src/vault';
+import { answers } from './answers';
 
 type WriterRequest = Parameters<Writer>[0];
 
@@ -760,7 +761,7 @@ describe("Dirección's reviews of the team (agent-sheet.md, slice 3)", () => {
 
   it('may not raise what an agent decides alone past the step its streak earned', async () => {
     const outs: Array<{ content: unknown; isError?: boolean }> = [];
-    const query = { select: () => query, eq: () => query, order: () => query, returns: async () => ({ data: [{ id: FINANZAS, org_id: ORG, name: 'Finanzas', department: 'finanzas', member_default: 'read' }], error: null }) };
+    const query = { select: () => query, eq: () => query, order: () => query, then: answers(() => ({ data: [{ id: FINANZAS, org_id: ORG, name: 'Finanzas', department: 'finanzas', member_default: 'read' }], error: null })) };
     const reader = {
       from: () => query,
       rpc: async (fn: string) => ({ data: fn === 'list_agent_autonomy' ? [{ agent_id: FINANZAS, kind: 'tray:piezas', title: 'Piezas', level: null, current: true }] : [FINANZAS], error: null }),

@@ -1,7 +1,7 @@
 // The phone's side of a browser hand-off (docs/plans/ready/browser-live-view.md): read, join and end the row, and
 // the private Realtime channel `handoff:<id>` the runner streams the tab over. The wire protocol is in ../handoffs.
 
-import type { SupabaseClient } from '@supabase/supabase-js';
+import { type Db, rowAs } from '../db';
 import {
   type EndMessage,
   type FocusMessage,
@@ -41,24 +41,24 @@ function handoffFromRow(r: HandoffRow): Handoff {
 }
 
 /** A hand-off by its id, through its own policy (only the person asked sees it): null when it isn't theirs or isn't there. */
-export async function readHandoff(client: SupabaseClient, id: string): Promise<Handoff | null> {
-  const { data, error } = await client.from('browser_handoffs').select(COLUMNS).eq('id', id).maybeSingle<HandoffRow>();
+export async function readHandoff(client: Db, id: string): Promise<Handoff | null> {
+  const { data, error } = await client.from('browser_handoffs').select(COLUMNS).eq('id', id).maybeSingle();
   if (error) throw error;
-  return data ? handoffFromRow(data) : null;
+  return data ? handoffFromRow(rowAs<HandoffRow>()(data)) : null;
 }
 
 /** The person takes the tab: `waiting` becomes `live` (15 minutes of control); refused when it isn't theirs or is over. */
-export async function joinHandoff(client: SupabaseClient, id: string): Promise<Handoff> {
-  const { data, error } = await client.rpc('join_browser_handoff', { target: id }).single<HandoffRow>();
+export async function joinHandoff(client: Db, id: string): Promise<Handoff> {
+  const { data, error } = await client.rpc('join_browser_handoff', { target: id }).single();
   if (error) throw error;
-  return handoffFromRow(data);
+  return handoffFromRow(rowAs<HandoffRow>()(data));
 }
 
 /** The person hands it back: «Listo» (`done`) or «No puedo» (`done: false`, with an optional reason). */
-export async function endHandoff(client: SupabaseClient, id: string, o: { done: boolean; reason?: string }): Promise<Handoff> {
-  const { data, error } = await client.rpc('end_browser_handoff', { target: id, done: o.done, why: o.reason ?? null }).single<HandoffRow>();
+export async function endHandoff(client: Db, id: string, o: { done: boolean; reason?: string }): Promise<Handoff> {
+  const { data, error } = await client.rpc('end_browser_handoff', { target: id, done: o.done, why: o.reason ?? null }).single();
   if (error) throw error;
-  return handoffFromRow(data);
+  return handoffFromRow(rowAs<HandoffRow>()(data));
 }
 
 /** How often `hello` is repeated while no frame has arrived since joining: a broadcast may be lost, or come before the runner listens. */
@@ -71,7 +71,7 @@ const HELLO_RETRY_MS = 2000;
  * closes the channel.
  */
 export function openHandoffRelay(
-  client: SupabaseClient,
+  client: Db,
   id: string,
   on: { frame: (f: FrameMessage) => void; focus: (f: FocusMessage) => void; trouble: (kind: RealtimeTrouble) => void },
 ): {
