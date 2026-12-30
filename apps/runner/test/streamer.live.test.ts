@@ -23,7 +23,8 @@ describe.skipIf(!process.env.CHROMIUM_PATH)('streaming a real tab', () => {
       link.emit('hello', { width: 390, height: 844, dpr: 3 });
       const frame = (await link.next('frame')) as FrameMessage;
       expect(frame).toMatchObject({ seq: 1, width: 390, height: 844 });
-      expect(frame.jpeg.length).toBeGreaterThan(0);
+      // Two pixels of the frame per CSS pixel: the screencast's own frames have one, and look blurred on a phone.
+      expect(jpegSize(frame.jpeg)).toEqual({ width: 780, height: 1688 });
 
       link.emit('input', { kind: 'tap', x: 100, y: 60 });
       expect((await link.next('focus')) as FocusMessage).toEqual({ editable: true, password: false });
@@ -61,6 +62,16 @@ describe.skipIf(!process.env.CHROMIUM_PATH)('streaming a real tab', () => {
     }
   }, 30_000);
 });
+
+/** A JPEG's size in pixels, from its start-of-frame marker. */
+function jpegSize(base64: string): { width: number; height: number } {
+  const bytes = Buffer.from(base64, 'base64');
+  for (let at = 2; at < bytes.length; at += 2 + bytes.readUInt16BE(at + 2)) {
+    const marker = bytes[at + 1]!;
+    if (marker >= 0xc0 && marker <= 0xc2) return { width: bytes.readUInt16BE(at + 7), height: bytes.readUInt16BE(at + 5) };
+  }
+  throw new Error('not a JPEG');
+}
 
 /** A RelayLink whose phone is the test: it emits the phone's events and awaits the runner's. */
 class LoopbackLink implements RelayLink {
