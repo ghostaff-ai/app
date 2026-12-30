@@ -37,6 +37,8 @@ export interface FigureBlock extends WithLook {
   /** The change against the last period, as a fraction: 0.06 is +6 %. */
   change: number | null;
   period: string | null;
+  /** How it got here, oldest first: drawn small under the number. Absent when the agent keeps no history. */
+  points?: PhotoPoint[];
 }
 
 export interface SeriesBlock extends WithLook {
@@ -45,11 +47,23 @@ export interface SeriesBlock extends WithLook {
   unit: string | null;
   shape: 'lines' | 'bars';
   points: PhotoPoint[];
+  /** The period before, one value per point: drawn faint behind, and what the last one is compared with. */
+  previous?: number[];
 }
 
-/** What the agent did last, in three lines: did, found, changes. */
+/** One number of what a run did («12», «vídeos revisados»). `tone` says whether it is good news or worth a look. */
+export interface HeadlineStat {
+  value: string;
+  label: string;
+  tone: 'good' | 'watch' | null;
+}
+
+/** What the agent did last: the one thing to know, a few numbers of it, and three lines (did, found, changes). */
 export interface HeadlinesBlock extends WithLook {
   kind: 'headlines';
+  /** The one sentence to read if nothing else is. Absent on photos written before it existed. */
+  headline?: string | null;
+  stats?: HeadlineStat[];
   did: string | null;
   found: string | null;
   changes: string | null;
@@ -60,7 +74,19 @@ export type ListItemState = 'waiting' | 'done' | 'planned' | 'failed';
 export interface ListBlock extends WithLook {
   kind: 'list';
   title: string;
-  items: { title: string; detail: string | null; state: ListItemState | null }[];
+  items: ListItem[];
+}
+
+export interface ListItem {
+  title: string;
+  detail: string | null;
+  state: ListItemState | null;
+  /** The day it is due (`YYYY-MM-DD`). */
+  due?: string | null;
+  /** Who asks for it or waits for it: a person or an agent, by name. */
+  by?: string | null;
+  /** How far along it is: done and total («3 de 5 clips»). */
+  progress?: [number, number] | null;
 }
 
 /** A few values side by side, one of them marked (the one the agent proposes, or yours). */
@@ -77,6 +103,16 @@ export interface TableBlock extends WithLook {
   title: string;
   header: string[];
   rows: string[][];
+  /** The column that is each row's figure, with its values: drawn as a bar beside it. */
+  measure?: TableColumn;
+  /** The column that says how each row moved, as fractions (0.08 is +8 %): drawn as ▲ or ▼. */
+  delta?: TableColumn;
+}
+
+/** A column of a table read as numbers, one per row. */
+export interface TableColumn {
+  column: number;
+  values: number[];
 }
 
 /**
@@ -93,6 +129,8 @@ export interface CohortsBlock extends WithLook {
   cohorts: { label: string; values: number[] }[];
   /** The label of the cohort to set apart, as written in `cohorts`. */
   highlight: string | null;
+  /** What the table says, in a few words («dic aguanta mejor»). */
+  note?: string | null;
 }
 
 /** Every block the app draws. A kind an older app doesn't know is left out by drawableBlocks, never a crash. */
@@ -101,7 +139,7 @@ export type Block = GoalBlock | FigureBlock | SeriesBlock | HeadlinesBlock | Lis
 export type BlockKind = Block['kind'];
 
 /** What one block may hold. A block over them is skipped and named. */
-export const BLOCK_LIMITS = { text: 200, points: 200, items: 20, bars: 12, columns: 5, rows: 12, cohorts: 12, periods: 24 } as const;
+export const BLOCK_LIMITS = { text: 200, points: 200, items: 20, bars: 12, columns: 5, rows: 12, cohorts: 12, periods: 24, stats: 3 } as const;
 
 /** Which block a person touched: two may share a title (a figure and its series), not a title and a kind. */
 export interface BlockRef {

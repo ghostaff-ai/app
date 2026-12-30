@@ -8,6 +8,7 @@ import { ProposalView } from '@/components/photo/ProposalView';
 import { withChange } from '@/components/photo/widget/grid';
 import { WidgetDetail } from '@/components/photo/widget/WidgetDetail';
 import { WidgetEditSheet } from '@/components/photo/widget/WidgetEditSheet';
+import { NOTHING_AROUND, type WidgetAround, WidgetAroundProvider } from '@/components/photo/widget/kit';
 import { WidgetGrid } from '@/components/photo/widget/WidgetGrid';
 import type { PageScroll } from '@/components/photo/widget/pageScroll';
 import { WidgetBeingMade } from '@/components/photo/WidgetBeingMade';
@@ -37,6 +38,7 @@ export function Widgets({
   onEdited,
   onDragging,
   page,
+  around,
 }: {
   photo: AgentPhoto | null;
   agentId: string;
@@ -59,6 +61,8 @@ export function Widgets({
   onDragging?: (dragging: boolean) => void;
   /** The page around, which moves under one carried to its edge. */
   page?: PageScroll;
+  /** What the page knows that a widget tells: its agent's runs, what waits from it, when it next starts. */
+  around?: WidgetAround;
 }) {
   const engine = useEngine();
   const [sheet, setSheet] = useState<WidgetSheetFor | null>(null);
@@ -179,18 +183,20 @@ export function Widgets({
       ))}
       {editing ? <Text className="mb-3 ml-1 text-footnote text-muted">Toca uno para cambiar cómo se ve. Arrástralo para moverlo.</Text> : null}
       {widgets.length ? (
-        <WidgetGrid
-          widgets={widgets}
-          editing={editing}
-          changing={changingOf}
-          onOpen={setDetail}
-          onHold={canEdit ? (w) => setSheet({ kind: 'menu', block: w.block }) : undefined}
-          onEdit={setEditingOne}
-          onRemove={archive}
-          onReorder={(order) => quietly({ op: 'order', order: order.map((w) => w.ref) })}
-          onDragging={onDragging}
-          page={page}
-        />
+        <WidgetAroundProvider value={around ?? NOTHING_AROUND}>
+          <WidgetGrid
+            widgets={widgets}
+            editing={editing}
+            changing={changingOf}
+            onOpen={setDetail}
+            onHold={canEdit ? (w) => setSheet({ kind: 'menu', block: w.block }) : undefined}
+            onEdit={setEditingOne}
+            onRemove={archive}
+            onReorder={(order) => quietly({ op: 'order', order: order.map((w) => w.ref) })}
+            onDragging={onDragging}
+            page={page}
+          />
+        </WidgetAroundProvider>
       ) : !proposal && !making.length && !photo?.error ? (
         <View className="items-center rounded-2xl bg-card px-5 py-6">
           <Text className="text-center text-base text-muted">{canEdit ? `Dile a ${agentName} qué quieres tener siempre a la vista.` : `${agentName} aún no tiene widgets.`}</Text>

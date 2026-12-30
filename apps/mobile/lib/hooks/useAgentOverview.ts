@@ -1,5 +1,5 @@
 import type { AgentPhoto, AgentRun } from '@ghostaff/shared';
-import { getAgentPhoto, listAgentRuns, listWorkingAgents } from '@ghostaff/shared/services';
+import { getAgentPhoto, listAgentRuns, listEndedRuns, listWorkingAgents } from '@ghostaff/shared/services';
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { useInbox } from '@/lib/hooks/useDecisions';
 import { supabase } from '@/lib/supabase';
@@ -18,6 +18,8 @@ export type AgentOverview = ReturnType<typeof useAgentOverview>;
 export function useAgentOverview(orgId: string | null, agentId: string | undefined) {
   const inbox = useInbox(orgId);
   const [runs, setRuns] = useState<AgentRun[]>([]);
+  // Its last runs however they ended: what its «Última ejecución» widget says of them.
+  const [ended, setEnded] = useState<AgentRun[]>([]);
   const [working, setWorking] = useState(false);
   const [photo, setPhoto] = useState<AgentPhoto | null>(null);
   const { reload: reloadInbox } = inbox;
@@ -30,18 +32,20 @@ export function useAgentOverview(orgId: string | null, agentId: string | undefin
     void reloadInbox();
     const since = new Date(Date.now() - RECENT_DAYS * 86_400_000);
     // Both are extras on top of the page: on an error it shows without them.
-    const [recent, busy, kept] = await Promise.all([
+    const [recent, last, busy, kept] = await Promise.all([
       listAgentRuns(supabase, agentId, since).catch(() => [] as AgentRun[]),
+      listEndedRuns(supabase, agentId).catch(() => [] as AgentRun[]),
       listWorkingAgents(supabase, orgId).catch(() => new Set<string>()),
       getAgentPhoto(supabase, agentId).catch(() => null),
     ]);
     if (current.current !== agentId) return;
     setRuns(unlessSame(recent));
+    setEnded(unlessSame(last));
     setWorking(busy.has(agentId));
     setPhoto(unlessSame(kept));
   }, [orgId, agentId, reloadInbox]);
 
   const { decisions } = inbox;
   const waiting = useMemo(() => decisions.filter((d) => !d.answer && d.agent?.id === agentId), [decisions, agentId]);
-  return useMemo(() => ({ waiting, runs, working, photo, reload }), [waiting, runs, working, photo, reload]);
+  return useMemo(() => ({ waiting, runs, ended, working, photo, reload }), [waiting, runs, ended, working, photo, reload]);
 }

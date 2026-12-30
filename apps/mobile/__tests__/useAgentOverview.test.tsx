@@ -14,6 +14,7 @@ const mockSlow: Record<string, Promise<void>> = {};
 jest.mock('@ghostaff/shared/services', () =>
   require('@/test/fakeServices').fakeServices({
     listAgentRuns: async () => JSON.parse(JSON.stringify(mockRuns)),
+    listEndedRuns: async () => JSON.parse(JSON.stringify(mockRuns)),
     getAgentPhoto: async (_c: unknown, agentId: string) => (await mockSlow[agentId], JSON.parse(JSON.stringify(mockPhoto && { ...mockPhoto, agentId }))),
     listWorkingAgents: async () => new Set<string>(),
   }),

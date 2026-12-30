@@ -1,6 +1,6 @@
 import { createClient } from '@supabase/supabase-js';
 import { describe, expect, it } from 'vitest';
-import { LATEST_RUNS_SCAN, listLatestRuns } from '../src/services';
+import { LATEST_RUNS_SCAN, listEndedRuns, listLatestRuns } from '../src/services';
 
 // The news on Equipo's cards (empresa-equipo-decision.md, decision 12): each agent's last run with something to tell, in one query.
 
@@ -60,5 +60,15 @@ describe('listLatestRuns', () => {
     expect(q.get('started_at')).toBe('gte.2026-12-02T00:00:00.000Z');
     expect(q.get('order')).toBe('started_at.desc');
     expect(q.get('limit')).toBe(String(LATEST_RUNS_SCAN));
+  });
+});
+
+describe('listEndedRuns', () => {
+  it('asks for one agent’s last runs that ended, well or badly, newest first', async () => {
+    const { client, sent } = fakeClient([{ ...run('r2', 'a', '2026-12-09T09:00:00Z'), state: 'failed', summary: null }, run('r1', 'a', '2026-12-08T09:00:00Z')]);
+    const ended = await listEndedRuns(client, 'a');
+    expect(ended.map((r) => [r.id, r.state])).toEqual([['r2', 'failed'], ['r1', 'done']]);
+    const q = sent[0]!.searchParams;
+    expect([q.get('agent_id'), q.get('state'), q.get('order'), q.get('limit')]).toEqual(['eq.a', 'in.(done,failed)', 'started_at.desc', '7']);
   });
 });
