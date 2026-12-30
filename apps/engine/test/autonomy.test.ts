@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { AUTONOMY_UNREAD, autonomyLines, levelOf, readAutonomy, resumedAutonomyLines, supabaseAutonomyStore } from '../src/autonomy';
+import { answers } from './answers';
 
 // What an agent is told of how much it decides alone (approvals-and-autonomy.md PR 2).
 
@@ -38,7 +39,7 @@ describe('what an agent is told of how much it decides alone', () => {
   });
 
   it('a level this engine does not know is a failed read, never passed over', async () => {
-    const q = { select: () => q, eq: () => q, order: () => q, returns: async () => ({ data: [{ kind: 'tray:radar', level: 'someday' }], error: null }) };
+    const q = { select: () => q, eq: () => q, order: () => q, then: answers(() => ({ data: [{ kind: 'tray:radar', level: 'someday' }], error: null })) };
     await expect(supabaseAutonomyStore({ from: () => q } as never).levels('a')).rejects.toThrow('unknown autonomy level someday');
   });
 

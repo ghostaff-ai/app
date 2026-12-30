@@ -12,8 +12,7 @@
 // turn that fails hands the ask over the same way (messages_notify), and so does a helper moved off its boss with
 // asks waiting (agents_hand_over_asks).
 
-import type { SupabaseClient } from '@supabase/supabase-js';
-import { tellsNothing } from '@ghostaff/shared/services';
+import { type Db, rowsAs, tellsNothing } from '@ghostaff/shared/services';
 import { type ChatDeps, speakUnasked } from './chat';
 import { log, nameOnly } from './log';
 import { NOTHING_NEW } from './runner';
@@ -135,12 +134,12 @@ interface DueRow {
 }
 
 /** The store over Supabase with the service role. */
-export function supabaseBossWakeStore(admin: SupabaseClient): BossWakeStore {
+export function supabaseBossWakeStore(admin: Db): BossWakeStore {
   return {
     async due(limit) {
       const { data, error } = await admin.rpc('boss_wakes_due', { max_rows: limit });
       if (error) throw error;
-      return ((data ?? []) as DueRow[]).map((r) => ({
+      return rowsAs<DueRow>()(data).map((r) => ({
         id: r.message_id,
         threadId: r.thread_id,
         helperName: r.helper_name,
@@ -158,8 +157,7 @@ export function supabaseBossWakeStore(admin: SupabaseClient): BossWakeStore {
         .update({ boss_woken_at: new Date().toISOString(), boss_wake: 'boss' })
         .in('id', ids)
         .is('boss_woken_at', null)
-        .select('id')
-        .returns<{ id: string }[]>();
+        .select('id');
       if (error) throw error;
       return (data ?? []).map((r) => r.id);
     },

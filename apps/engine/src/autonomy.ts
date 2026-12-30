@@ -5,7 +5,7 @@
 // read is every agent told something, to be careful.
 
 import { autonomyLevel, type AutonomyLevel } from '@ghostaff/shared';
-import type { SupabaseClient } from '@supabase/supabase-js';
+import type { Db } from '@ghostaff/shared/services';
 import { log, nameOnly } from './log';
 
 export interface ChosenLevel {
@@ -95,15 +95,14 @@ export function resumedAutonomyLines(levels: ChosenLevel[] | null): string[] {
 }
 
 /** The database side, with the service role. */
-export function supabaseAutonomyStore(admin: SupabaseClient): AutonomyStore {
+export function supabaseAutonomyStore(admin: Db): AutonomyStore {
   return {
     async levels(agentId) {
       const { data, error } = await admin
         .from('agent_autonomy')
         .select('kind, level')
         .eq('agent_id', agentId)
-        .order('kind')
-        .returns<{ kind: string; level: string }[]>();
+        .order('kind');
       if (error) throw error;
       return (data ?? []).map((r) => {
         const level = autonomyLevel(r.level);

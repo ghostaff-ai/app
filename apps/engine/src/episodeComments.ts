@@ -5,7 +5,7 @@
 // was said in the thread, so the agent knows what they talk about.
 
 import type { EpisodeSection, ForwardPart, MessagePart, SaidBeforePart } from '@ghostaff/shared';
-import type { SupabaseClient } from '@supabase/supabase-js';
+import { type Db, rowAs, rowsAs } from '@ghostaff/shared/services';
 import { answerWaiting, type ChatDeps } from './chat';
 import { Refusal } from './connections';
 import { linksIn } from './links';
@@ -126,22 +126,33 @@ interface CommentRow {
   deleted_at: string | null;
 }
 
-export function supabaseEpisodeCommentStore(admin: SupabaseClient): EpisodeCommentStore {
+interface EpisodeRow {
+  number: number;
+  title: string;
+  summary: string;
+  published_on: string;
+  script_path: string | null;
+  audios: { lang: string; sections?: EpisodeSection[] }[];
+  programs: { name: string };
+}
+
+export function supabaseEpisodeCommentStore(admin: Db): EpisodeCommentStore {
   const COLUMNS = 'id, org_id, episode_id, author_kind, author_user, author_name, body, at_ms, lang, parent_id, created_at, deleted_at';
   return {
     async comment(id) {
-      const { data: c, error } = await admin.from('episode_comments').select(COLUMNS).eq('id', id).eq('author_kind', 'person').maybeSingle<CommentRow>();
+      const { data, error } = await admin.from('episode_comments').select(COLUMNS).eq('id', id).eq('author_kind', 'person').maybeSingle();
       if (error) throw error;
+      const c = rowAs<CommentRow>()(data);
       if (!c) return null;
       const [episode, waiting, root, answers] = await Promise.all([
         admin
           .from('episodes')
           .select('number, title, summary, published_on, script_path, audios, programs(name)')
           .eq('id', c.episode_id)
-          .single<{ number: number; title: string; summary: string; published_on: string; script_path: string | null; audios: { lang: string; sections?: EpisodeSection[] }[]; programs: { name: string } }>(),
-        admin.from('episode_comments').select('id, author_agent, passed').eq('answers', id).eq('state', 'working').returns<{ id: string; author_agent: string | null; passed: string | null }[]>(),
+          .single(),
+        admin.from('episode_comments').select('id, author_agent, passed').eq('answers', id).eq('state', 'working'),
         // Read apart from the answers, so that a long thread doesn't lose what it is about.
-        c.parent_id ? admin.from('episode_comments').select(COLUMNS).eq('id', c.parent_id).maybeSingle<CommentRow>() : Promise.resolve({ data: null, error: null }),
+        c.parent_id ? admin.from('episode_comments').select(COLUMNS).eq('id', c.parent_id).maybeSingle() : Promise.resolve({ data: null, error: null }),
         c.parent_id
           ? admin
               .from('episode_comments')
@@ -152,13 +163,13 @@ export function supabaseEpisodeCommentStore(admin: SupabaseClient): EpisodeComme
               .lt('created_at', c.created_at)
               .order('created_at', { ascending: false })
               .limit(12)
-              .returns<CommentRow[]>()
-          : Promise.resolve({ data: [] as CommentRow[], error: null }),
+          : Promise.resolve({ data: [], error: null }),
       ]);
       for (const r of [episode, waiting, root, answers]) if (r.error) throw r.error;
-      const e = episode.data!;
-      const about = root.data ?? c;
-      const thread = [...(root.data && !root.data.deleted_at ? [root.data] : []), ...(answers.data ?? []).reverse()];
+      const e = rowAs<EpisodeRow>()(episode.data!);
+      const parent = root.data ? rowAs<CommentRow>()(root.data) : null;
+      const about = parent ?? c;
+      const thread = [...(parent && !parent.deleted_at ? [parent] : []), ...rowsAs<CommentRow>()(answers.data).reverse()];
       return {
         id: c.id,
         orgId: c.org_id,
@@ -177,7 +188,7 @@ export function supabaseEpisodeCommentStore(admin: SupabaseClient): EpisodeComme
           sections: e.audios.find((a) => a.lang === about.lang)?.sections ?? [],
         },
         thread: thread.map((t) => ({ authorName: t.author_name, person: t.author_kind === 'person', body: t.body })),
-        waiting: (waiting.data ?? []).flatMap((w) => (w.author_agent ? [{ id: w.id, agentId: w.author_agent, passed: w.passed !== null }] : [])),
+        waiting: rowsAs<{ id: string; author_agent: string | null; passed: string | null }>()(waiting.data).flatMap((w) => (w.author_agent ? [{ id: w.id, agentId: w.author_agent, passed: w.passed !== null }] : [])),
       };
     },
     async pass(waitingId, parts) {

@@ -14,3 +14,17 @@ describe('the shared services', () => {
     expect(casts, 'use rowsAs<T>()(data) or rowAs<T>()(data) from packages/shared/src/db.ts').toEqual([]);
   });
 });
+
+// The engine moves to Db one file at a time (docs/plans/ongoing/harvest-generated-db-types.md): a file that has, reads as
+// the services do.
+describe('the engine’s files that take a Db', () => {
+  it('read no rows by supabase-js’s own casts either', () => {
+    const src = fileURLToPath(new URL('../src', import.meta.url));
+    const moved = readdirSync(src, { recursive: true, encoding: 'utf8' })
+      .filter((f) => f.endsWith('.ts'))
+      .filter((f) => /\bDb\b[^;]*from '@ghostaff\/shared\/services'/.test(readFileSync(`${src}/${f}`, 'utf8')));
+    expect(moved.length).toBeGreaterThan(10);
+    const casts = moved.filter((f) => /\.(returns|overrideTypes|maybeSingle|single)</.test(readFileSync(`${src}/${f}`, 'utf8')));
+    expect(casts, 'use rowsAs<T>()(data) or rowAs<T>()(data) from @ghostaff/shared/services').toEqual([]);
+  });
+});

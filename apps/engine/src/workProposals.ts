@@ -12,7 +12,7 @@
 
 import { decisionProblems, kebab, readDecision, type RecordDecision, writeDecision } from '@ghostaff/shared/record';
 import { RULE_KIND } from '@ghostaff/shared';
-import type { SupabaseClient } from '@supabase/supabase-js';
+import { type Db, rowsAs } from '@ghostaff/shared/services';
 import { log, nameOnly } from './log';
 import type { RecordReader } from './recordTools';
 import { type AgentTools, step, type ToolSpec } from './tools';
@@ -283,7 +283,7 @@ export async function readRules(store: MandateStore | undefined, orgId: string, 
 }
 
 /** The database side, with the service role. */
-export function supabaseMandateStore(admin: SupabaseClient): MandateStore {
+export function supabaseMandateStore(admin: Db): MandateStore {
   return {
     async keep(m) {
       const { data, error } = await admin.rpc('keep_agent_mandate', {
@@ -300,7 +300,7 @@ export function supabaseMandateStore(admin: SupabaseClient): MandateStore {
     async rules(orgId) {
       const { data, error } = await admin.rpc('agent_rules_in_force', { target_org: orgId });
       if (error) throw error;
-      return ((data ?? []) as { agent_id: string; rule: string; signed_text: string; signed_by_name: string | null; signed_at: string }[]).map((r) => ({
+      return rowsAs<{ agent_id: string; rule: string; signed_text: string; signed_by_name: string | null; signed_at: string }>()(data).map((r) => ({
         agentId: r.agent_id,
         rule: r.rule,
         text: r.signed_text,
@@ -313,20 +313,19 @@ export function supabaseMandateStore(admin: SupabaseClient): MandateStore {
       const { data, error } = await admin
         .from('agent_mandates')
         .select('decision_id, agent_id, brief')
-        .in('decision_id', decisionIds)
-        .returns<{ decision_id: string; agent_id: string; brief: string | null }[]>();
+        .in('decision_id', decisionIds);
       if (error) throw error;
       return (data ?? []).map((r) => ({ decisionId: r.decision_id, agentId: r.agent_id, brief: r.brief }));
     },
     async asked(orgId, since) {
       const { data, error } = await admin.rpc('asked_agent_work', { target_org: orgId, since: since.toISOString() });
       if (error) throw error;
-      return ((data ?? []) as { agent_id: string; source_path: string; source_quote: string }[]).map((r) => ({ agentId: r.agent_id, path: r.source_path, quote: r.source_quote }));
+      return rowsAs<{ agent_id: string; source_path: string; source_quote: string }>()(data).map((r) => ({ agentId: r.agent_id, path: r.source_path, quote: r.source_quote }));
     },
     async approved() {
       const { data, error } = await admin.rpc('approved_agent_work');
       if (error) throw error;
-      return ((data ?? []) as { decision_id: string; agent_id: string; brief: string; approved_by: string }[]).map((r) => ({
+      return rowsAs<{ decision_id: string; agent_id: string; brief: string; approved_by: string }>()(data).map((r) => ({
         decisionId: r.decision_id,
         agentId: r.agent_id,
         brief: r.brief,

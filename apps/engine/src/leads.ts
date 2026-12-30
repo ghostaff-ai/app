@@ -6,7 +6,7 @@
 // Nobody signs this, so it is guarded by what it costs a sender: a field a person never sees (`website`), and limits
 // per sender and for everyone, counted in memory per instance like the other limits (NoteLimiter).
 
-import type { SupabaseClient } from '@supabase/supabase-js';
+import type { Db } from '@ghostaff/shared/services';
 import { log } from './log';
 import type { NoteLimiter } from './transcribe';
 
@@ -235,10 +235,10 @@ export async function handleLead(deps: Required<LeadsDeps>, req: Request): Promi
  * The store over Supabase, with the service role, for the organisation `orgSlug` names. `afterPost` sends the pushes
  * now rather than at the next tick.
  */
-export function supabaseLeadsStore(admin: SupabaseClient, orgSlug: string, afterPost?: () => void): LeadsStore {
+export function supabaseLeadsStore(admin: Db, orgSlug: string, afterPost?: () => void): LeadsStore {
   return {
     async receive(lead) {
-      const { data: org, error: orgError } = await admin.from('organizations').select('id').eq('slug', orgSlug).maybeSingle<{ id: string }>();
+      const { data: org, error: orgError } = await admin.from('organizations').select('id').eq('slug', orgSlug).maybeSingle();
       if (orgError) throw orgError;
       if (!org) throw new Error(`LEADS_ORG names no organisation: ${orgSlug}`);
       const { data, error } = await admin.rpc('receive_lead', {
@@ -264,7 +264,7 @@ export function supabaseLeadsStore(admin: SupabaseClient, orgSlug: string, after
 }
 
 /** Deletes the leads past their 180 days (forget_old_leads); how many. */
-export async function forgetOldLeads(admin: SupabaseClient): Promise<number> {
+export async function forgetOldLeads(admin: Db): Promise<number> {
   const { data, error } = await admin.rpc('forget_old_leads');
   if (error) throw error;
   return data as number;

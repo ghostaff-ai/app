@@ -2,7 +2,7 @@
 
 **Priority:** medium — 44 hand-written `.returns<T>()` casts trust that a row looks like its type
 **Gate:** none
-**Next:** the engine's stores and `apps/sync` move from `SupabaseClient` and `.returns<T>()` to `Db` and `rowsAs`/`rowAs`, one file at a time; then the guard (`apps/engine/test/dbCasts.test.ts`) covers them too. The types, the check in CI and `packages/shared` are done (2026-12-30)
+**Next:** the rest of the engine and `apps/sync` move from `SupabaseClient` and `.returns<T>()` to `Db` and `rowsAs`/`rowAs`, a few files at a time (`brokers.ts` first needs the fix in «Found moving the engine»); the guard (`apps/engine/test/dbCasts.test.ts`) already holds every engine file that takes a `Db`. The types, the check in CI and `packages/shared` are done (2026-12-30), and eleven engine files (2026-12-30, agent desarrollo)
 
 ## Goal
 
@@ -28,10 +28,20 @@ database, regenerates and fails on a diff (drift check), so a migration lands wi
 pass. `rowsAs<T>()` and `rowAs<T>()` (`packages/shared/src/db.ts`) compare the row with T column by column instead. What
 they can't check: what is inside a json column, whether that column may be null, and which few texts a column holds.
 
+**Found moving the engine (2026-12-30):** where a cast only restated the row the query reads, dropping it is the
+whole change: the typed client already gives that row, from the schema. `rowAs`/`rowsAs` are for rows of a narrower
+type (a json column's shape, the few texts a column holds) and for what a function returns. Moved: `autonomy.ts`,
+`bossWakes.ts`, `claudeLimits.ts`, `covers.ts`, `episodeComments.ts`, `leads.ts`, `lessons.ts`, `messageReports.ts`,
+`photo.ts`, `wordsExpire.ts`, `workProposals.ts`. Left for later: `cardMedia.ts` (its select is built at run time, so
+nothing is inferred) and `cloudAccounts.ts` (one query over either of two tables). `brokers.ts` stops at its upsert into
+`connections`: the generator makes `for_agents` required on insert, though a trigger fills it
+(`20261216100000_ai_account_for_agents.sql`); either the insert names it, or `db.ts`'s `Writable` makes such columns
+optional.
+
 ## Class
 
 Pre-approved by AGENTS.md § Approval (2026-12-22): no running cost and nothing a person sees.
 
 ## Fence
 
-`packages/shared/src/database.types.ts` (new), `packages/shared/src/services/*.ts`, `apps/engine/src/*Store.ts`, `apps/engine/src/recordStore.ts`, `apps/sync/src/cli.ts`, the database job in `.github/workflows/ci.yml`, `package.json` (a `db:types` script).
+`packages/shared/src/database.types.ts` (new), `packages/shared/src/services/*.ts`, `apps/engine/src/*.ts` (the stores, wherever they are), `apps/engine/test/dbCasts.test.ts`, `apps/sync/src/cli.ts`, the database job in `.github/workflows/ci.yml`, `package.json` (a `db:types` script).

@@ -15,7 +15,7 @@
 // nothing written.
 
 import { LESSONS_FILE, MAX_LESSON_CHARS, MAX_LESSONS } from '@ghostaff/shared';
-import type { SupabaseClient } from '@supabase/supabase-js';
+import { type Db, rowsAs } from '@ghostaff/shared/services';
 import type { ChatDeps } from './chat';
 import { type ContextStore, jsonIn, writeOnce } from './context';
 import { log, nameOnly, redact } from './log';
@@ -502,12 +502,12 @@ interface ClaimedRow {
 }
 
 /** The queue over Supabase (20261217300000_lesson_reviews.sql, 20261217500000_lesson_messages.sql). */
-export function supabaseLessonStore(admin: SupabaseClient): LessonStore {
+export function supabaseLessonStore(admin: Db): LessonStore {
   return {
     async toCheck(orgs) {
       const { data, error } = await admin.rpc('lesson_messages_to_check', { only_orgs: orgs });
       if (error) throw error;
-      return ((data ?? []) as Array<{ message_id: string; words: string; stopped: boolean }>).map((r) => ({ id: r.message_id, words: r.words, stopped: r.stopped }));
+      return rowsAs<{ message_id: string; words: string; stopped: boolean }>()(data).map((r) => ({ id: r.message_id, words: r.words, stopped: r.stopped }));
     },
     async settle(corrections, others) {
       const { error } = await admin.rpc('queue_lesson_messages', { corrections, others });
@@ -516,12 +516,12 @@ export function supabaseLessonStore(admin: SupabaseClient): LessonStore {
     async queue(orgs) {
       const { data, error } = await admin.rpc('queue_lesson_reviews', { only_orgs: orgs });
       if (error) throw error;
-      return ((data ?? []) as Array<{ org_id: string; agent_id: string; model: string | null }>).map((r) => ({ orgId: r.org_id, agentId: r.agent_id, model: r.model }));
+      return rowsAs<{ org_id: string; agent_id: string; model: string | null }>()(data).map((r) => ({ orgId: r.org_id, agentId: r.agent_id, model: r.model }));
     },
     async claim(agentId) {
       const { data, error } = await admin.rpc('claim_lesson_reviews', { target_agent: agentId });
       if (error) throw error;
-      const rows = (data ?? []) as ClaimedRow[];
+      const rows = rowsAs<ClaimedRow>()(data);
       const r = rows[0];
       if (!r) return null;
       return {
@@ -552,7 +552,7 @@ export function supabaseLessonStore(admin: SupabaseClient): LessonStore {
         .in('state', ['kept', 'full'])
         .order('finished_at', { ascending: false })
         .limit(1)
-        .maybeSingle<{ state: string }>();
+        .maybeSingle();
       if (error) throw error;
       return data?.state === 'full';
     },
