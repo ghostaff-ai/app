@@ -107,10 +107,13 @@ describe('health events', () => {
     expect(healthEvent('whoop', { ...whoopSleep(), startsAt: null })).toBeNull();
   });
 
-  it('only Whoop gives events today', () => {
+  it('which makers give which events', () => {
     expect(EVENT_KINDS).toEqual(['sleep', 'workout']);
     expect(eventKindsOf('whoop')).toEqual(['sleep', 'workout']);
-    expect(eventKindsOf('veepoo')).toEqual([]);
-    expect(makersWith('sleep')).toEqual(['whoop']);
+    expect(eventKindsOf('veepoo')).toEqual(['sleep']);
+    expect(eventKindsOf('manual')).toEqual(['workout']);
+    expect(eventKindsOf('garmin')).toEqual([]);
+    expect(makersWith('sleep')).toEqual(['whoop', 'veepoo']);
+    expect(makersWith('workout')).toEqual(['whoop', 'manual']);
   });
 });

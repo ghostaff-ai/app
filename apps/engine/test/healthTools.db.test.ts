@@ -5,6 +5,8 @@
 import { randomUUID } from 'node:crypto';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { supabaseHealthIngestStore } from '../src/healthIngest';
+import { supabaseWorkoutStore } from '../src/healthTraining';
 import { healthToolsOf, type HealthReadStore, supabaseHealthReadStore } from '../src/healthTools';
 
 const url = process.env.SUPABASE_TEST_URL;
@@ -130,12 +132,30 @@ describe.skipIf(!url || !key)('the agents\' health reads, on Postgres', () => {
     expect(await store.events(mine, 'sleep', '2026-11-01T00:00:00.000Z', '2026-12-31T00:00:00.000Z', 100)).toEqual([]);
   });
 
-  it('samples: the day\'s blocks by time, only time, pulse and steps, never another space\'s', async () => {
+  it('kept workouts: only the space\'s own, listed by their local day, and deleted by id', async () => {
+    const workouts = supabaseWorkoutStore(admin, supabaseHealthIngestStore(admin));
+    const tools = await healthToolsOf({ store, workouts }, mine);
+    const saved = await tools.run('health_workout_save', { day: '2026-12-21', start: '16:00', end: '16:10', sport: 'carrera', distance_m: 1500 });
+    expect(saved).toMatchObject({ isError: false, content: expect.stringContaining('pulso medio 75') });
+    const [kept] = await workouts.kept(mine, '2026-12-21', '2026-12-21', 10);
+    expect(kept).toMatchObject({ kind: 'workout', payload: { sport: 'carrera', minutes: 10, steps: 130, distance_m: 1500 } });
+    expect(await workouts.kept(mine, '2026-12-22', '2026-12-31', 10)).toEqual([]);
+    expect(await workouts.kept(theirs, '2026-12-01', '2026-12-31', 10)).toEqual([]);
+    expect((await store.metrics(mine, '2026-12-21', '2026-12-21', ['workout_minutes'], 10)).map((m) => m.value)).toEqual([10]);
+    expect(await workouts.remove(theirs, kept!.externalId)).toBeNull();
+    const gone = await tools.run('health_workout_delete', { id: kept!.externalId });
+    expect(gone.isError).toBe(false);
+    expect(await store.metrics(mine, '2026-12-21', '2026-12-21', ['workout_minutes'], 10)).toEqual([]);
+    // The other tests see the space as it was.
+    ok(await admin.schema('health').from('sources').delete().eq('org_id', mine).eq('provider', 'manual'));
+  });
+
+  it('samples: the day\'s blocks by time, only time, pulse, steps and distance, never another space\'s', async () => {
     expect(await store.samples(mine, '2026-12-21', 100)).toEqual([
-      { sourceId: mySource, time: '16:00', hr: 70, steps: 120 },
-      { sourceId: mySource, time: '16:05', hr: 80, steps: 10 },
+      { sourceId: mySource, time: '16:00', hr: 70, steps: 120, distance: null },
+      { sourceId: mySource, time: '16:05', hr: 80, steps: 10, distance: null },
     ]);
-    expect(await store.samples(mine, '2026-12-20', 100)).toEqual([{ sourceId: mySource, time: '16:00', hr: 60, steps: null }]);
+    expect(await store.samples(mine, '2026-12-20', 100)).toEqual([{ sourceId: mySource, time: '16:00', hr: 60, steps: null, distance: null }]);
     expect(await store.samples(theirs, '2026-12-21', 100)).toEqual([]);
   });
 

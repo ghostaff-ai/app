@@ -70,6 +70,14 @@ const sample = (date: string, time: string, fields: Record<string, unknown> = {}
   payload: { date, time, heart_rate_bpm: 62, steps: 120, calories_kcal: 4.1, distance_m: 85, raw: { a: 1 }, ...fields },
 });
 
+const sleep = (fields: Record<string, unknown> = {}) => ({
+  kind: 'sleep',
+  externalId: 'sleep:2026-12-31T00:10',
+  startsAt: '2026-12-30T23:10:00Z',
+  endsAt: '2026-12-31T06:30:00Z',
+  payload: { date: '2026-12-31', time: '07:30', start: '2026-12-31 00:10', end: '2026-12-31 07:30', deep_minutes: 90, light_minutes: 240, rem_minutes: 80, awake_minutes: 30, ...fields },
+});
+
 const rr = (date: string, time: string, rrMs: number[], block = 0) => ({
   kind: 'rr',
   externalId: `rr:${date}T${time}`,
@@ -186,7 +194,11 @@ describe('POST /health/ingest (healthIngest.ts)', () => {
     ['a consent version too long', body([], { consentVersion: 'v'.repeat(41) })],
     ['records not a list', body([], { records: {} })],
     ['a record not an object', body([3])],
-    ['an unknown kind', body([{ ...good, kind: 'sleep' }])],
+    ['an unknown kind', body([{ ...good, kind: 'cycle' }])],
+    ['a sleep without its minutes', body([sleep({ rem_minutes: undefined })])],
+    ['a sleep that ends before it starts', body([sleep({ start: '2026-12-31 09:00' })])],
+    ['a sleep of another day than its end', body([sleep({ date: '2026-12-30' })])],
+    ['a sleep with negative minutes', body([sleep({ deep_minutes: -1 })])],
     ['an empty externalId', body([{ ...good, externalId: '' }])],
     ['an externalId over 200 characters', body([{ ...good, externalId: 'x'.repeat(201) }])],
     ['startsAt missing', body([{ ...good, startsAt: undefined }])],

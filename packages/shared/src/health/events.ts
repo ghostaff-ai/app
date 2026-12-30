@@ -1,12 +1,14 @@
 // A band's events, sleeps and workouts, in one shape whatever the maker (docs/plans/ongoing/wearables.md, Readers):
 // what `health_events` reads back. Each comes from one stored record (`health.records`) of a maker that has them;
-// only Whoop does today. Veepoo's bridge sends samples and RR blocks, not sleeps nor workouts.
+// Whoop, Veepoo's bridge (sleeps) and the workouts a person had their agent keep (`manual`).
 //
 // Times are the record's own local time, «YYYY-MM-DD HH:MM», and its day the one its daily metrics count it for
 // (whoop.ts): a sleep the day it ends, a workout the day it starts. Values use the daily metrics' names and units
 // (METRICS); a value the maker didn't give is left out, never a 0.
 
+import { MANUAL_PROVIDER } from './manual';
 import type { HealthRecord, MetricName } from './metrics';
+import { veepooSleep } from './veepoo';
 
 export const EVENT_KINDS = ['sleep', 'workout'] as const;
 export type EventKind = (typeof EVENT_KINDS)[number];
@@ -36,9 +38,9 @@ const MINUTE = 60_000;
 const ZONES = ['zone_zero_milli', 'zone_one_milli', 'zone_two_milli', 'zone_three_milli', 'zone_four_milli', 'zone_five_milli'];
 
 /** The event kinds each maker's records give. */
-const MAKER_KINDS: Record<string, readonly EventKind[]> = { whoop: EVENT_KINDS };
+const MAKER_KINDS: Record<string, readonly EventKind[]> = { whoop: EVENT_KINDS, veepoo: ['sleep'], [MANUAL_PROVIDER]: ['workout'] };
 
-/** Which event kinds a maker's stored records give; none for a maker without them (Veepoo). */
+/** Which event kinds a maker's stored records give; none for a maker without them. */
 export function eventKindsOf(provider: string): readonly EventKind[] {
   return MAKER_KINDS[provider] ?? [];
 }
@@ -147,8 +149,44 @@ function whoopWorkout(r: HealthRecord): HealthEvent | null {
   };
 }
 
+function bandSleep(r: HealthRecord): HealthEvent | null {
+  const s = veepooSleep(r);
+  if (!s) return null;
+  const asleep = s.deep + s.light + s.rem;
+  return {
+    kind: 'sleep',
+    source: 'veepoo',
+    day: s.end.slice(0, 10),
+    start: s.start,
+    end: s.end,
+    scored: true,
+    values: {
+      sleep_minutes: asleep,
+      in_bed_minutes: asleep + s.awake,
+      light_sleep_minutes: s.light,
+      deep_sleep_minutes: s.deep,
+      rem_sleep_minutes: s.rem,
+      awake_minutes: s.awake,
+    },
+  };
+}
+
+function keptWorkout(r: HealthRecord): HealthEvent | null {
+  const p = r.payload;
+  if (typeof p.date !== 'string' || typeof p.start !== 'string' || typeof p.end !== 'string') return null;
+  const values: HealthEvent['values'] = {};
+  put(values, 'workout_minutes', num(p.minutes));
+  put(values, 'distance_m', num(p.distance_m));
+  put(values, 'steps', num(p.steps));
+  put(values, 'avg_hr_bpm', num(p.avg_hr_bpm));
+  put(values, 'max_hr_bpm', num(p.max_hr_bpm));
+  return { kind: 'workout', source: MANUAL_PROVIDER, day: p.date, start: p.start, end: p.end, scored: true, ...(typeof p.sport === 'string' ? { sport: p.sport } : {}), values };
+}
+
 /** The event a stored record is, or null when it is none (another kind, a maker without events, no start). */
 export function healthEvent(provider: string, record: HealthRecord): HealthEvent | null {
+  if (provider === 'veepoo') return record.kind === 'sleep' ? bandSleep(record) : null;
+  if (provider === MANUAL_PROVIDER) return record.kind === 'workout' ? keptWorkout(record) : null;
   if (provider !== 'whoop') return null;
   if (record.kind === 'sleep') return whoopSleep(record);
   if (record.kind === 'workout') return whoopWorkout(record);

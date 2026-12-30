@@ -1,20 +1,24 @@
 // The agents' health tools (docs/plans/ongoing/wearables.md, Readers): a person's kept health history, read from
-// `health.*` with the engine's service role. Only reading, so no approval: they change nothing anywhere.
+// `health.*` with the engine's service role. No approval: they read, or keep a workout its person tells them, in that person's own history.
 //
 // - health_sources: which bands, since when, which days.
 // - health_metrics: the daily metrics (METRICS' names) of a range of days.
-// - health_events: sleeps and workouts, from the makers that have them (events.ts: Whoop).
+// - health_events: sleeps and workouts, from the makers that have them (events.ts).
 // - health_samples: one day's blocks of a band that sends them (Veepoo's 5-minute samples), for «¿cómo ha ido mi
 //   pulso esta tarde?».
+// - and, where workouts can be kept, the day's summary and the training ones (healthTraining.ts).
 //
 // Who gets them is decided by the database (health.agents_may_read): only a personal space whose one member is the
 // person it belongs to, asked when they are offered and again on every call. They are not a connected account, so
 // restrictTo never takes them from an agent: every agent of that space works for that one person.
 //
+// The pulse a band makes up lying still (`phantomPulse`) is shown as no pulse.
+//
 // Every read names the organisation; nothing here can reach another one's rows.
 
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { EVENT_KINDS, type EventKind, eventKindsOf, type HealthEvent, healthEvent, type HealthRecord, makersWith, METRICS, type MetricName } from '@ghostaff/shared/health';
+import { EVENT_KINDS, type EventKind, eventKindsOf, type HealthEvent, healthEvent, type HealthRecord, makersWith, MANUAL_PROVIDER, METRICS, type MetricName, realPulse } from '@ghostaff/shared/health';
+import { runTraining, TRAINING_SPECS, type WorkoutStore } from './healthTraining';
 import { fitted, validDay } from './finance';
 import { log, nameOnly } from './log';
 import { type AgentTools, NO_TOOLS, step, ToolError, type ToolSpec, WORKING } from './tools';
@@ -65,6 +69,8 @@ export interface SampleRow {
   time: string;
   hr: number | null;
   steps: number | null;
+  /** Metres. */
+  distance: number | null;
 }
 
 /** Reads of one organisation's kept health, as the engine. Each list is in order and at most `max + 1` long. */
@@ -82,6 +88,8 @@ export interface HealthReadStore {
 
 export interface HealthReadDeps {
   store: HealthReadStore;
+  /** Where the workouts a person confirms are kept; without it, only the tools that read. */
+  workouts?: WorkoutStore;
 }
 
 const METRIC_NAMES = Object.keys(METRICS) as MetricName[];
@@ -165,15 +173,18 @@ const named = (s: HealthSource) => (s.device ? `${s.provider} ${s.device.model}`
  * history. Built per reply or run; every call asks the database again.
  */
 export async function healthToolsOf(deps: HealthReadDeps, orgId: string): Promise<AgentTools> {
-  const { store } = deps;
+  const { store, workouts } = deps;
   if (!(await store.mayRead(orgId))) return NO_TOOLS;
   const sources = await store.sources(orgId);
   if (!sources.length) return NO_TOOLS;
-  const known = new Set(SPECS.map((s) => s.name));
-  const which = sources.map(named).join(', ');
+  const specs = workouts ? [...SPECS, ...TRAINING_SPECS] : SPECS;
+  const training = new Set(TRAINING_SPECS.map((s) => s.name));
+  const known = new Set(specs.map((s) => s.name));
+  const bands = sources.filter((s) => s.provider !== MANUAL_PROVIDER);
+  const whose = bands.length ? `${bands.length > 1 ? 'tus pulseras' : 'tu pulsera'} (${bands.map(named).join(', ')})` : 'tus entrenamientos';
   return {
-    specs: SPECS,
-    accounts: [`Salud: el histórico guardado de ${sources.length > 1 ? 'tus pulseras' : 'tu pulsera'} (${which}), solo leer (herramientas health_*)`],
+    specs,
+    accounts: [`Salud: el histórico guardado de ${whose}, ${workouts ? 'leer, y guardar los entrenamientos que te confirme' : 'solo leer'} (herramientas health_*)`],
     accountProviders: [''],
     stepFor: (name) => (known.has(name) ? step(STEP) : WORKING),
     writes: (name) => !known.has(name),
@@ -185,6 +196,7 @@ export async function healthToolsOf(deps: HealthReadDeps, orgId: string): Promis
       const args = input as Record<string, unknown>;
       try {
         if (!(await store.mayRead(orgId))) return { content: NO_LONGER, isError: true };
+        if (workouts && training.has(name)) return { content: await runTraining({ store, workouts }, orgId, name, args), isError: false };
         if (name === 'health_sources') return { content: sourcesText(await store.sources(orgId)), isError: false };
         if (name === 'health_metrics') return { content: await metricsText(store, orgId, sources, args), isError: false };
         if (name === 'health_events') return { content: await eventsText(store, orgId, sources, args), isError: false };
@@ -247,7 +259,7 @@ function timeArg(raw: unknown, field: string): string | null {
 
 function sourcesText(sources: HealthSource[]): string {
   if (!sources.length) return 'Este espacio ya no guarda datos de salud de ninguna pulsera.';
-  const how = (s: HealthSource) => (s.provider === 'veepoo' ? 'enviado por su app puente' : s.connected ? 'sincronizado desde Conexiones' : 'importado de una exportación');
+  const how = (s: HealthSource) => (s.provider === 'veepoo' ? 'enviado por su app puente' : s.provider === MANUAL_PROVIDER ? 'lo que la persona ha confirmado a sus agentes' : s.connected ? 'sincronizado desde Conexiones' : 'importado de una exportación');
   const lines = sources.map((s) => {
     const what = s.device ? `${s.provider}: pulsera ${s.device.model} (firmware ${s.device.firmware})` : s.provider;
     const days = s.firstDay && s.lastDay ? `datos del ${s.firstDay} al ${s.lastDay}` : 'sin datos diarios todavía';
@@ -342,7 +354,10 @@ async function samplesText(store: HealthReadStore, orgId: string, sources: Healt
   const toTime = timeArg(args.to_time, 'to_time');
   if (fromTime && toTime && fromTime > toTime) throw new ToolError('`from_time` no puede ser después de `to_time`.');
   const read = await store.samples(orgId, day, MAX_SAMPLES);
-  const rows = read.slice(0, MAX_SAMPLES).filter((s) => (!fromTime || s.time >= fromTime) && (!toTime || s.time <= toTime));
+  // Told over the whole day, so a short stretch asked for reads the same as the day.
+  const kept = read.slice(0, MAX_SAMPLES);
+  const real = [...new Set(kept.map((s) => s.sourceId))].flatMap((id) => realPulse(kept.filter((s) => s.sourceId === id)));
+  const rows = real.filter((s) => (!fromTime || s.time >= fromTime) && (!toTime || s.time <= toTime));
   const span = fromTime || toTime ? ` de ${fromTime ?? '00:00'} a ${toTime ?? '23:59'}` : '';
   if (!rows.length) return `No hay bloques de la pulsera guardados el ${day}${span}.`;
   const byId = new Map(sources.map((s) => [s.id, s]));
@@ -471,16 +486,16 @@ export function supabaseHealthReadStore(admin: SupabaseClient): HealthReadStore 
       const rows = await paged(max, (a, b) =>
         health()
           .from('records')
-          .select('source_id, time:payload->>time, hr:payload->heart_rate_bpm, steps:payload->steps')
+          .select('source_id, time:payload->>time, hr:payload->heart_rate_bpm, steps:payload->steps, distance:payload->distance_m')
           .eq('org_id', orgId)
           .eq('kind', 'sample')
           .eq('payload->>date', day)
           .order('payload->>time')
           .order('id')
           .range(a, b)
-          .returns<{ source_id: string; time: string; hr: unknown; steps: unknown }[]>(),
+          .returns<{ source_id: string; time: string; hr: unknown; steps: unknown; distance: unknown }[]>(),
       );
-      return rows.map((r) => ({ sourceId: r.source_id, time: r.time, hr: numOrNull(r.hr), steps: numOrNull(r.steps) }));
+      return rows.map((r) => ({ sourceId: r.source_id, time: r.time, hr: numOrNull(r.hr), steps: numOrNull(r.steps), distance: numOrNull(r.distance) }));
     },
   };
 }

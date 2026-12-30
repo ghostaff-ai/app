@@ -6,10 +6,16 @@
 //   `steps`, `calories_kcal`, `distance_m`.
 // - `rr`: one block of beat-to-beat intervals a minute: `rr_ms`, in the order the band
 //   measured them, and `block`, the band's own number for it.
+// - `sleep`: one stretch of sleep, counted the day it ends: `start` and `end` (local, «YYYY-MM-DD HH:MM») and its
+//   minutes, `deep_minutes`, `light_minutes`, `rem_minutes` and `awake_minutes`.
 //
 // Per day:
 // - `avg_hr_bpm` (rounded) and `max_hr_bpm` from the samples' non-zero heart rates (0 is
-//   «not worn»);
+//   «not worn»), without the pulse the band makes up lying still (pulse.ts);
+// - the sleep minutes: the day's longest stretch and those within two hours of it. A nap further away is an event,
+//   not part of the night;
+// - `resting_hr_bpm`: the lowest half hour (six readings in a row) from 00:00 to waking up, from two hours of
+//   readings on;
 // - `steps`, `distance_m` and `energy_kj` (`calories_kcal` × 4.184, to 0.1) summed over the
 //   samples that have them;
 // - `hrv_ms` (to 0.1): the RMSSD of successive RR intervals from 00:00 to 06:59, like
@@ -22,6 +28,7 @@
 // A field that isn't a number is skipped, never read as 0.
 
 import { type DailyMetric, dailyMetric, type HealthRecord, type MetricName } from './metrics';
+import { mean, type PulseBlock, realPulse } from './pulse';
 
 const KCAL_TO_KJ = 4.184;
 const RR_MIN_MS = 300;
@@ -60,9 +67,77 @@ function groupByDay(records: HealthRecord[], kind: HealthRecord['kind']): Map<st
   return out;
 }
 
+/** The day's blocks by time, with only the pulse that is real. */
+function pulseBlocks(samples: HealthRecord[]): PulseBlock[] {
+  const blocks = samples
+    .filter((s) => minuteOf(s) !== null)
+    .map((s) => ({ time: s.payload.time as string, hr: num(s.payload.heart_rate_bpm) || null, steps: num(s.payload.steps) ?? null }))
+    .sort((a, b) => a.time.localeCompare(b.time));
+  return realPulse(blocks);
+}
+
+const SLEEP_FIELDS = ['deep_minutes', 'light_minutes', 'rem_minutes', 'awake_minutes'] as const;
+const LOCAL = /^\d{4}-\d{2}-\d{2} ([01]\d|2[0-3]):[0-5]\d$/;
+/** How far from the night's longest stretch another one still belongs to it. */
+const SAME_NIGHT_MS = 2 * 3_600_000;
+const RESTING_READINGS = 6;
+const RESTING_MIN_READINGS = 24;
+
+export interface VeepooSleep {
+  start: string;
+  end: string;
+  deep: number;
+  light: number;
+  rem: number;
+  awake: number;
+}
+
+/** A `sleep` record's stretch, or null when it can't be read. */
+export function veepooSleep(r: HealthRecord): VeepooSleep | null {
+  const { start, end } = r.payload;
+  if (r.kind !== 'sleep' || typeof start !== 'string' || typeof end !== 'string' || !LOCAL.test(start) || !LOCAL.test(end) || end <= start) return null;
+  const [deep, light, rem, awake] = SLEEP_FIELDS.map((f) => num(r.payload[f]));
+  if (deep === undefined || light === undefined || rem === undefined || awake === undefined) return null;
+  return { start, end, deep, light, rem, awake };
+}
+
+const at = (local: string) => Date.parse(`${local.replace(' ', 'T')}:00Z`);
+
+function sleepMetrics(day: string, records: HealthRecord[], samples: HealthRecord[]): DailyMetric[] {
+  const all = records.map(veepooSleep).filter((s): s is VeepooSleep => s !== null);
+  if (all.length === 0) return [];
+  const longest = all.reduce((a, b) => (at(b.end) - at(b.start) > at(a.end) - at(a.start) ? b : a));
+  // One that overlaps the longest is the same sleep read before it ended.
+  const night = all.filter(
+    (s) => s === longest || (s.start >= longest.end && at(s.start) - at(longest.end) <= SAME_NIGHT_MS) || (s.end <= longest.start && at(longest.start) - at(s.end) <= SAME_NIGHT_MS),
+  );
+  const total = (f: 'deep' | 'light' | 'rem' | 'awake') => night.reduce((sum, s) => sum + s[f], 0);
+  const asleep = total('deep') + total('light') + total('rem');
+  const inBed = asleep + total('awake');
+  const out = [
+    dailyMetric(day, 'sleep_minutes', asleep),
+    dailyMetric(day, 'deep_sleep_minutes', total('deep')),
+    dailyMetric(day, 'light_sleep_minutes', total('light')),
+    dailyMetric(day, 'rem_sleep_minutes', total('rem')),
+    dailyMetric(day, 'awake_minutes', total('awake')),
+    dailyMetric(day, 'in_bed_minutes', inBed),
+  ];
+  if (inBed > 0) out.push(dailyMetric(day, 'sleep_efficiency_pct', round1((100 * asleep) / inBed)));
+  const asleepSince = night.map((s) => s.start).sort()[0]!;
+  const awakeAt = night.map((s) => s.end).sort().at(-1)!;
+  const beats = pulseBlocks(samples)
+    .filter((b) => b.hr !== null && `${day} ${b.time}` >= asleepSince && `${day} ${b.time}` < awakeAt)
+    .map((b) => b.hr!);
+  if (beats.length >= RESTING_MIN_READINGS) {
+    const halfHours = beats.slice(RESTING_READINGS - 1).map((_, i) => mean(beats.slice(i, i + RESTING_READINGS)));
+    out.push(dailyMetric(day, 'resting_hr_bpm', Math.round(Math.min(...halfHours))));
+  }
+  return out;
+}
+
 function sampleMetrics(day: string, samples: HealthRecord[]): DailyMetric[] {
   const out: DailyMetric[] = [];
-  const beats = samples.map((s) => num(s.payload.heart_rate_bpm)).filter((n): n is number => n !== undefined && n > 0);
+  const beats = pulseBlocks(samples).map((b) => b.hr).filter((n): n is number => n !== null);
   if (beats.length > 0) {
     out.push(dailyMetric(day, 'avg_hr_bpm', Math.round(beats.reduce((a, b) => a + b, 0) / beats.length)));
     out.push(dailyMetric(day, 'max_hr_bpm', Math.max(...beats)));
@@ -113,7 +188,9 @@ function nightRmssd(blocks: HealthRecord[]): number | undefined {
 
 export function veepooDailyMetrics(records: HealthRecord[]): DailyMetric[] {
   const out: DailyMetric[] = [];
-  for (const [day, samples] of groupByDay(records, 'sample')) out.push(...sampleMetrics(day, samples));
+  const samplesByDay = groupByDay(records, 'sample');
+  for (const [day, samples] of samplesByDay) out.push(...sampleMetrics(day, samples));
+  for (const [day, sleeps] of groupByDay(records, 'sleep')) out.push(...sleepMetrics(day, sleeps, samplesByDay.get(day) ?? []));
   for (const [day, blocks] of groupByDay(records, 'rr')) {
     const hrv = nightRmssd(blocks);
     if (hrv !== undefined) out.push(dailyMetric(day, 'hrv_ms', hrv));

@@ -11,7 +11,7 @@
 // call's records, until the next call touching that day recomputes it. The bridge posts one batch at a time.
 
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { type DailyMetric, type HealthRecord, veepooDailyMetrics } from '@ghostaff/shared/health';
+import { type DailyMetric, type HealthRecord, veepooDailyMetrics, veepooSleep } from '@ghostaff/shared/health';
 import { Refusal } from './connections';
 import { log } from './log';
 import type { AsPerson } from './settings';
@@ -22,10 +22,10 @@ export const MAX_INGEST_RECORDS = 2000;
 
 const PROVIDERS = ['veepoo'] as const;
 type Provider = (typeof PROVIDERS)[number];
-const KINDS = ['sample', 'rr', 'device'] as const;
+const KINDS = ['sample', 'rr', 'sleep', 'device'] as const;
 type IngestKind = (typeof KINDS)[number];
 /** The kinds that carry a day, and so the days whose metrics a call recomputes. */
-const DAY_KINDS: readonly IngestKind[] = ['sample', 'rr'];
+const DAY_KINDS: readonly IngestKind[] = ['sample', 'rr', 'sleep'];
 
 const SAMPLE_NUMBERS = ['heart_rate_bpm', 'steps', 'calories_kcal', 'distance_m'] as const;
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
@@ -108,7 +108,14 @@ function parseRecord(raw: unknown, i: number): HealthRecord {
     if (!Number.isInteger(payload.block) || (payload.block as number) < 0) throw bad(`${at}.payload.block must be a whole number of 0 or more`);
     if (!Array.isArray(payload.rr_ms) || !payload.rr_ms.every(isNumber)) throw bad(`${at}.payload.rr_ms must be a list of numbers`);
   }
-  return { kind, externalId, startsAt, endsAt, payload };
+  const record: HealthRecord = { kind, externalId, startsAt, endsAt, payload };
+  if (kind === 'sleep') {
+    const sleep = veepooSleep(record);
+    if (!sleep) throw bad(`${at}.payload must have start and end (YYYY-MM-DD HH:MM, end after start) and deep_minutes, light_minutes, rem_minutes and awake_minutes`);
+    if ([sleep.deep, sleep.light, sleep.rem, sleep.awake].some((m) => m < 0)) throw bad(`${at}.payload's minutes must be 0 or more`);
+    if (payload.date !== sleep.end.slice(0, 10) || payload.time !== sleep.end.slice(11)) throw bad(`${at}.payload.date and time must be its end's`);
+  }
+  return record;
 }
 
 /** The body, checked whole before anything is read or written: every problem is a 400 naming its field, too many records a 413. */
