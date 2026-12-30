@@ -1,4 +1,4 @@
--- An agent's panel of each day (20261230300000_agent_photo_days.sql): whoever may see the agent reads it, nobody else
+-- An agent's panel of each day (20261231100000_agent_photo_days.sql): whoever may see the agent reads it, nobody else
 -- does, another organisation never does, and only the engine writes it.
 begin;
 select plan(8);
