@@ -370,7 +370,7 @@ function runClaude(
       uid: ids.uid,
       gid: ids.gid,
       cwd,
-      env: agentEnv(claude, ids.home, google, pastRuns, held, tokens, !!spec.ai, spec.slug, !!spec.browser),
+      env: agentEnv(claude, ids.home, google, pastRuns, held, tokens, !!spec.ai, spec.slug),
       stdio: ['pipe', 'pipe', 'inherit'],
     });
     let last = '';

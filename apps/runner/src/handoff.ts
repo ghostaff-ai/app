@@ -26,6 +26,12 @@ const HOLD_WAIT_MS = 30_000;
  * runner stops waiting on its own, should the engine never say the hand-off ended.
  */
 const MAX_HANDOFF_MS = 41 * 60_000;
+/**
+ * How long the agent's side may wait for the call, past the longest hand-off, so the person's time runs out first. It is
+ * the server's `timeout` in the run's MCP config (browser.ts), which both sides read: our harness (harness/mcp.ts, else 15
+ * minutes) and Claude Code, whose limit on a silent call to an HTTP server is 5 minutes whatever `MCP_TOOL_TIMEOUT` says.
+ */
+export const HANDOFF_CALL_MS = MAX_HANDOFF_MS + 4 * 60_000;
 /** How long reading the tab's URL and title may take: a page that hangs must not keep the outcome from the agent. */
 const PAGE_WAIT_MS = 2_000;
 /**

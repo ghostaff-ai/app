@@ -6,6 +6,7 @@
 
 import { MCP_SERVER_NAME } from './accountTools';
 import { EMULATOR_CALL_MS, EMULATOR_SERVER_NAME } from './emulator';
+import { HANDOFF_CALL_MS } from './handoff';
 
 /** The browser's MCP server: its tools reach Claude Code as `mcp__playwright__…`. */
 export const BROWSER_SERVER_NAME = 'playwright';
@@ -35,12 +36,15 @@ interface LocalServer {
   token: string;
 }
 
-/** The run's MCP config (`--mcp-config`): the accounts' tools, the browser and the Android phone, those it has. */
+/**
+ * The run's MCP config (`--mcp-config`): the accounts' tools, the browser and the Android phone, those it has. With a
+ * browser, the accounts' server also has `necesito_persona`, whose call lasts as long as the person's turn.
+ */
 export function mcpServersConfig(account: LocalServer | null, browser: { outputDir: string; cdpUrl: string; gateUrl: string } | null, emulator: LocalServer | null = null): string {
   const local = (s: LocalServer) => ({ type: 'http', url: s.url, headers: { Authorization: `Bearer ${s.token}` } });
   return JSON.stringify({
     mcpServers: {
-      ...(account ? { [MCP_SERVER_NAME]: local(account) } : {}),
+      ...(account ? { [MCP_SERVER_NAME]: { ...local(account), ...(browser ? { timeout: HANDOFF_CALL_MS } : {}) } } : {}),
       ...(browser ? { [BROWSER_SERVER_NAME]: browserServer(browser.outputDir, browser.cdpUrl, browser.gateUrl) } : {}),
       ...(emulator ? { [EMULATOR_SERVER_NAME]: { ...local(emulator), timeout: EMULATOR_CALL_MS } } : {}),
     },
