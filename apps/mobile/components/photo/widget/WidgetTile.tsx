@@ -5,7 +5,7 @@ import Svg, { Circle, Defs, LinearGradient, RadialGradient, Rect, Stop } from 'r
 import { ChartBar, ChartLine, Hash, Icon, type IconComponent, ListBullets, Newspaper, PushPin, Table, Target, UsersThree } from '@/components/icons';
 import { verdictTones } from '@/components/photo/verdict';
 import { useAround } from '@/components/photo/widget/kit';
-import { type Ink, TILE_TEXT_GROWTH, tileAside, tileName, WidgetBody } from '@/components/photo/widget/WidgetBody';
+import { type Ink, TILE_TEXT_GROWTH, tileAside, WidgetBody } from '@/components/photo/widget/WidgetBody';
 import { mutedOnWash, PALETTES, usePalette, WIDGET_GLOW, WIDGET_TONES } from '@/lib/theme';
 
 // One widget as a tile (widget-look.md): its frame in its style — Claro, a card with its colour as an accent; Tinte,
@@ -65,12 +65,11 @@ const GAP = 6;
 export function WidgetTile({ widget, width, height }: { widget: Widget; width: number; height: number }) {
   const ink = useWidgetInk(widget);
   const filled = ink.background === 'fill';
-  const name = tileName(widget);
   const aside = tileAside(widget, useAround());
   return (
     <View
       testID="widget-tile"
-      accessibilityLabel={name}
+      accessibilityLabel={widget.name}
       style={{
         width,
         height,
@@ -89,7 +88,7 @@ export function WidgetTile({ widget, width, height }: { widget: Widget; width: n
             <Icon icon={KIND_ICON[widget.block.kind]} size={12} color={ink.onAccent} weight="bold" />
           </View>
           <Text maxFontSizeMultiplier={TILE_TEXT_GROWTH} className="flex-1 text-footnote font-semibold" style={{ color: ink.muted }} numberOfLines={1}>
-            {name}
+            {widget.name}
           </Text>
           {aside ? (
             <Text testID="widget-aside" maxFontSizeMultiplier={TILE_TEXT_GROWTH} className="max-w-[55%] text-caption font-semibold" style={{ color: ink.accentText }} numberOfLines={1}>

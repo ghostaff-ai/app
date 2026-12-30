@@ -11,7 +11,7 @@ import { shortDate } from '@/lib/format';
 const share = (g: GoalBlock, v: number) => (g.target === g.base ? 1 : Math.min(1, Math.max(0, (v - g.base) / (g.target - g.base))));
 
 /** A pace as a figure: «187/día». */
-const perDay = (n: number) => `${formatNumber(Math.round(n * 10) / 10)}/día`;
+const perDay = (n: number) => `${formatNumber(n)}/día`;
 
 /** How far the stats under the path push the chart up. */
 const STATS_HEIGHT = 56;
@@ -92,12 +92,15 @@ export function GoalBody({ b, chart, width, height, ink, size }: { b: GoalBlock;
   const chartH = Math.max(30, height - 62 - (stats ? STATS_HEIGHT : 0));
   const t0 = Date.parse(b.from);
   const t1 = Date.parse(b.by);
-  const values = [b.base, b.target, ...b.points.map((p) => p[1]), ...(ahead ? [ahead.forecast] : [])];
+  // The scale is the goal's own: a forecast far past it (two good days at the start) is drawn at the chart's edge, not
+  // allowed to flatten everything else.
+  const values = [b.base, b.target, ...b.points.map((p) => p[1])];
   const lo = Math.min(...values);
   const hi = Math.max(...values);
   const pad = 6;
   const x = (day: string) => pad + (t1 > t0 ? ((Date.parse(day) - t0) / (t1 - t0)) * (width - 2 * pad) : 0);
   const y = (v: number) => (hi === lo ? chartH / 2 : pad + (1 - (v - lo) / (hi - lo)) * (chartH - 2 * pad));
+  const forecastAt = ahead ? Math.min(hi, Math.max(lo, ahead.forecast)) : 0;
   const pts = b.points.map((p) => `${x(p[0])},${y(p[1])}`);
   return (
     <View className="flex-1 justify-between">
@@ -111,17 +114,17 @@ export function GoalBody({ b, chart, width, height, ink, size }: { b: GoalBlock;
         </Defs>
         <Line x1={x(b.from)} y1={y(b.base)} x2={x(b.by)} y2={y(b.target)} stroke={ink.muted} strokeOpacity={0.6} strokeWidth={1.4} strokeDasharray="4 5" />
         <Path d={`M${x(b.points[0]![0])},${chartH} L${pts.join(' L')} L${x(now[0])},${chartH} Z`} fill={`url(#${id})`} />
-        {ahead ? <Line testID="widget-forecast" x1={x(now[0])} y1={y(now[1])} x2={x(b.by)} y2={y(ahead.forecast)} stroke={ink.accent} strokeWidth={2.2} strokeDasharray="0.1 6" strokeLinecap="round" /> : null}
+        {ahead ? <Line testID="widget-forecast" x1={x(now[0])} y1={y(now[1])} x2={x(b.by)} y2={y(forecastAt)} stroke={ink.accent} strokeWidth={2.2} strokeDasharray="0.1 6" strokeLinecap="round" /> : null}
         <Polyline points={pts.join(' ')} fill="none" stroke={ink.accent} strokeWidth={3} strokeLinejoin="round" strokeLinecap="round" />
         <Circle cx={x(now[0])} cy={y(now[1])} r={5} fill={ink.filled ? ink.accent : '#FFFFFF'} stroke={ink.accent} strokeWidth={2.6} />
-        {ahead ? <Circle cx={x(b.by)} cy={y(ahead.forecast)} r={3} fill={ink.accent} /> : null}
+        {ahead ? <Circle cx={x(b.by)} cy={y(forecastAt)} r={3} fill={ink.accent} /> : null}
         <Circle cx={x(b.by)} cy={y(b.target)} r={4.5} fill="none" stroke={ink.ink} strokeWidth={1.6} />
       </Svg>
       {stats ? (
         <View className="flex-row gap-2" style={{ height: STATS_HEIGHT - 8 }}>
           <StatCell ink={ink} value={perDay(stats.perDay)} label="ritmo actual" />
-          <StatCell ink={ink} value={perDay(stats.neededPerDay ?? 0)} label="hace falta" />
-          <StatCell ink={ink} value={withUnit(Math.round(stats.forecast), b.unit)} label={`previsto ${shortDate(b.by)}`} />
+          <StatCell ink={ink} value={perDay(Math.max(0, stats.neededPerDay ?? 0))} label="hace falta" />
+          <StatCell ink={ink} value={withUnit(stats.forecast, b.unit)} label={`previsto ${shortDate(b.by)}`} />
         </View>
       ) : null}
     </View>

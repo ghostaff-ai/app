@@ -1,4 +1,4 @@
-import { blockTitle, type Widget } from '@ghostaff/shared';
+import type { Widget } from '@ghostaff/shared';
 import { BarsBody, CohortsBody, FigureBody, SeriesBody, TableBody } from '@/components/photo/widget/DataBody';
 import { GoalBody } from '@/components/photo/widget/GoalBody';
 import { HeadlinesBody } from '@/components/photo/widget/HeadlinesBody';
@@ -12,12 +12,6 @@ import { durationLabel, tellList, whenLabel } from '@/lib/widgetWords';
 
 export { type Ink, TILE_TEXT_GROWTH } from '@/components/photo/widget/kit';
 
-/** «Titulares» is what the block was first called; among the widgets it says what it is. */
-const LAST_RUN = 'Última ejecución';
-
-/** A widget's name on its tile: people's, else the agent's. */
-export const tileName = (widget: Widget): string => (widget.block.kind === 'headlines' && widget.name === blockTitle(widget.block) ? LAST_RUN : widget.name);
-
 /**
  * What a tile says beside its name, in a few words: when its agent last worked and for how long, how much of a list is done, what a table of cohorts says. Null for a kind with nothing to add there.
  */
@@ -29,6 +23,8 @@ export function tileAside(widget: Widget, around: WidgetAround, now: Date = new 
       if (!last) return null;
       const took = durationLabel(last.startedAt, last.finishedAt);
       const when = whenLabel(new Date(last.finishedAt ?? last.startedAt), now);
+      // What the tile tells is of its last run that went well: one that failed since is said, not passed off as it.
+      if (last.state === 'failed') return `falló ${when}`;
       return took ? `${when} · ${took}` : when;
     }
     case 'list': {

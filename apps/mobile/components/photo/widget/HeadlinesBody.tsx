@@ -19,7 +19,7 @@ const linesOf = (text: string, fontSize: number, width: number) => Math.max(1, M
 
 function useStatColor(ink: Ink) {
   const c = usePalette();
-  return (tone: HeadlineStat['tone']) => (ink.filled || !tone ? ink.ink : tone === 'good' ? c.okText : c.waitingText);
+  return (tone: HeadlineStat['tone']) => (ink.filled || !tone ? ink.ink : tone === 'good' ? c.okText : tone === 'watch' ? c.waitingText : ink.ink);
 }
 
 /** What waits for the person from this agent, in the app's orange wherever it is drawn. */
@@ -140,6 +140,8 @@ export function HeadlinesBody({ b, width, height, ink, large, now = new Date() }
   // The headline is what was found, said better: its line gives way first when they don't all fit.
   const fit = Math.max(0, Math.floor(room / LINE));
   const shown = lines.length <= fit ? lines : (b.headline ? lines.filter(([label]) => label !== 'Encontró') : lines).slice(0, fit);
+  // With no headline above them the lines are what there is to read: each takes the rows the tile leaves it.
+  const rowsEach = b.headline || !shown.length ? 1 : Math.max(1, Math.floor((room / shown.length - 20) / 18));
   return (
     <View className="flex-1" style={{ gap: GAP }}>
       {b.headline ? (
@@ -160,7 +162,7 @@ export function HeadlinesBody({ b, width, height, ink, large, now = new Date() }
             <View className="mt-1 h-2 w-2 rounded-full" style={{ backgroundColor: ink.accent }} />
             <View className="flex-1">
               <Label color={ink.accentText}>{label}</Label>
-              <Words className="text-footnote" style={{ color: ink.ink }} numberOfLines={1}>
+              <Words className="text-footnote" style={{ color: ink.ink }} numberOfLines={rowsEach}>
                 {said}
               </Words>
             </View>

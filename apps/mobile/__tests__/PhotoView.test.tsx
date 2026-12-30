@@ -150,6 +150,17 @@ describe('the blocks added for a photo, a decision and a message (sede-and-trays
   });
 });
 
+describe('what a block may say beyond its first shape (widget-content.md)', () => {
+  it('writes the headline and its figures over the three lines, and under each item who asks, how far it is and its day', async () => {
+    await render(<BlockView block={{ kind: 'headlines', did: 'Revisó', found: null, changes: null, headline: 'Todo cuadra', stats: [{ value: '12', label: 'facturas', tone: 'good' }] }} />);
+    expect(screen.getByText('Todo cuadra')).toBeOnTheScreen();
+    expect(screen.getByText('12')).toBeOnTheScreen();
+    expect(screen.getByText('facturas')).toBeOnTheScreen();
+    await render(<BlockView block={{ kind: 'list', title: 'Pendientes', items: [{ title: 'Grabar', detail: 'en casa', state: null, by: 'Captación', progress: [3, 5], due: '2026-12-28' }] }} />);
+    expect(screen.getByText('en casa · Lo pide Captación · 3 de 5 · 28 dic')).toBeOnTheScreen();
+  });
+});
+
 describe('photoRows', () => {
   it('puts figures two to a row and every other block on its own', () => {
     const rows = photoRows([figure('a', 1), figure('b', 2), figure('c', 3), goal]);

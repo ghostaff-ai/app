@@ -238,10 +238,12 @@ export function CohortsBody({ b, chart, width, height, ink }: { b: CohortsBlock;
 function Ranking({ b, measure, width, height, ink }: { b: TableBlock; measure: NonNullable<TableBlock['measure']>; width: number; height: number; ink: Ink }) {
   const rows = Math.max(1, Math.floor(height / 26));
   const hi = Math.max(1e-9, ...measure.values);
+  // A ranking is by its figure, whatever order the agent wrote the rows in.
+  const ranked = b.rows.map((r, at) => ({ r, at })).sort((x, y) => measure.values[y.at]! - measure.values[x.at]! || x.at - y.at);
   return (
     <View className="flex-1 justify-center">
-      {b.rows.slice(0, rows).map((r, i) => {
-        const moved = b.delta?.values[i];
+      {ranked.slice(0, rows).map(({ r, at }, i) => {
+        const moved = b.delta?.values[at];
         return (
           <View key={i} testID="widget-ranking-row" className="flex-row items-center gap-2" style={{ height: 26 }}>
             <View
@@ -278,14 +280,14 @@ function Ranking({ b, measure, width, height, ink }: { b: TableBlock; measure: N
               <View
                 className="h-full rounded-full"
                 style={{
-                  width: `${(measure.values[i]! / hi) * 100}%`,
+                  width: `${(measure.values[at]! / hi) * 100}%`,
                   backgroundColor: ink.accent,
                   opacity: i === 0 ? 1 : 0.55,
                 }}
               />
             </View>
             <Words className="text-footnote font-semibold" style={{ color: ink.ink, minWidth: 40, textAlign: 'right' }} numberOfLines={1}>
-              {formatNumber(measure.values[i]!)}
+              {formatNumber(measure.values[at]!)}
             </Words>
             {moved !== undefined ? (
               <Words

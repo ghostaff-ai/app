@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
-import type { GoalBlock } from '../src/blocks';
+import { drawableBlock, type GoalBlock } from '../src/blocks';
+import { arrangeWidgets } from '../src/widgets';
 import { goalPace } from '../src/photo';
 import { blockTypesFormat, percentChange, readBlock } from '../src/record/blocks';
 import { nextStart } from '../src/schedule';
@@ -44,6 +45,13 @@ hizo: Revisó TikTok
     expect(() => one('{ tipo: titulares, titular: x, cifras: [{ valor: 1 }] }')).toThrow(/cifras\[0\]\.etiqueta/);
     expect(() => one('{ tipo: titulares, titular: x, cifras: [{ valor: 1, etiqueta: a, tono: rojo }] }')).toThrow(/bueno o atencion/);
     expect(() => one('{ tipo: titulares, titular: x, cifras: [{ valor: 1, etiqueta: a, tono: constructor }] }')).toThrow(/bueno o atencion/);
+    expect(() => one('{ tipo: titulares, hizo: x, cifras: [{ valor: 1, etiqueta: a }] }')).toThrow(/necesitan su titular/);
+  });
+
+  it('is called «Última ejecución» among the widgets until people name it, and keeps its ref', () => {
+    const [w] = arrangeWidgets([one('{ tipo: titulares, hizo: x }')]);
+    expect([w!.name, w!.ref.title]).toEqual(['Última ejecución', 'Titulares']);
+    expect(arrangeWidgets([w!.block], { order: [], widgets: [{ kind: 'headlines', title: 'Titulares', name: 'Novedades' }] })[0]!.name).toBe('Novedades');
   });
 });
 
@@ -79,6 +87,7 @@ describe('cifra and serie', () => {
     expect(one('{ tipo: serie, titulo: Ingresos, puntos: [[L, 1], [M, 2]], anterior: [3, 4] }')).toMatchObject({ previous: [3, 4] });
     expect(() => one('{ tipo: serie, titulo: Ingresos, puntos: [[L, 1], [M, 2]], anterior: [3] }')).toThrow(/un valor por punto \(2\)/);
     expect(() => one('{ tipo: serie, titulo: Ingresos, puntos: [[L, 1], [M, 2]], anterior: [3, x] }')).toThrow(/anterior\[1\] debe ser un número/);
+    expect(one('{ tipo: serie, titulo: Ingresos, puntos: [[L, 1], [M, 2]], anterior: [] }')).not.toHaveProperty('previous');
   });
 });
 
@@ -115,6 +124,22 @@ describe('tabla', () => {
 describe('cohortes', () => {
   it('reads what the table says in a few words', () => {
     expect(one('{ tipo: cohortes, titulo: R, filas: [{ cohorte: oct, valores: [100, 40] }], nota: dic aguanta mejor }')).toMatchObject({ note: 'dic aguanta mejor' });
+  });
+});
+
+describe('what is stored, written by an engine that may be newer', () => {
+  it('drops an extra it can’t draw from and keeps the block, and leaves alone what fits', () => {
+    expect(drawableBlock({ kind: 'headlines', did: 'x', found: null, changes: null, headline: 3, stats: { a: 1 } })).toEqual({ kind: 'headlines', did: 'x', found: null, changes: null });
+    expect(drawableBlock({ kind: 'headlines', did: 'x', stats: [null] })).toEqual({ kind: 'headlines', did: 'x' });
+    expect(drawableBlock({ kind: 'figure', title: 'Caja', value: 1, points: [['lun', 1]] })).toEqual({ kind: 'figure', title: 'Caja', value: 1 });
+    expect(drawableBlock({ kind: 'series', title: 'S', points: [['L', 1], ['M', 2]], previous: [1] })).toEqual({ kind: 'series', title: 'S', points: [['L', 1], ['M', 2]] });
+    expect(drawableBlock({ kind: 'table', title: 'T', header: ['a', 'b'], rows: [['x', '1']], measure: { column: 1 }, delta: { column: 1, values: [0.1, 0.2] } })).toEqual({ kind: 'table', title: 'T', header: ['a', 'b'], rows: [['x', '1']] });
+    expect(drawableBlock({ kind: 'cohorts', title: 'C', cohorts: [{ label: 'oct', values: [1] }], note: { a: 1 } })).toEqual({ kind: 'cohorts', title: 'C', cohorts: [{ label: 'oct', values: [1] }] });
+    expect(drawableBlock({ kind: 'list', title: 'L', items: [{ title: 'a', due: 20261228, by: 'Ana', progress: [1, 0] }] })).toEqual({ kind: 'list', title: 'L', items: [{ title: 'a', by: 'Ana' }] });
+    const whole = { kind: 'list', title: 'L', items: [{ title: 'a', due: '2026-12-28', by: null, progress: [1, 2] }] };
+    expect(drawableBlock(whole)).toBe(whole);
+    const table = { kind: 'table', title: 'T', header: ['a', 'b'], rows: [['x', '1']], measure: { column: 1, values: [1] } };
+    expect(drawableBlock(table)).toBe(table);
   });
 });
 
@@ -165,8 +190,10 @@ describe('when an agent next starts', () => {
     expect(nextStart('0 9 2 * 0', at('2026-12-30T12:00:00Z'))).toEqual(at('2027-01-02T08:00:00Z'));
   });
 
-  it('crosses the night the clocks change', () => {
+  it('crosses the nights the clocks change', () => {
     expect(nextStart('30 7 * * *', at('2026-03-28T12:00:00Z'))).toEqual(at('2026-03-29T05:30:00Z'));
+    expect(nextStart('30 7 * * *', at('2026-10-24T12:00:00Z'))).toEqual(at('2026-10-25T06:30:00Z'));
+    expect(nextStart('* * * * *', at('2026-12-30T22:58:30Z'))).toEqual(at('2026-12-30T22:59:00Z'));
   });
 
   it('is none without a line or with one it cannot read', () => {

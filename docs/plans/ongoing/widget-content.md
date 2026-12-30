@@ -27,19 +27,20 @@ Jaime, 2026-12-30: «siento que los widgets siguen luciendo antiguos… donde po
 
 | Kind | New keys in `foto.yaml` | What the tile draws with them |
 |---|---|---|
-| titulares | `titular`, `cifras` (up to 3: `valor`, `etiqueta`, `tono: bueno \| atencion`) | Named «Última ejecución». The headline large, its figures in cells, the three lines, and from Ghostaff: when it ended and how long it took, what waits for you (orange), a mark per run of the last seven, when it next starts |
+| titulares | `titular`, `cifras` (up to 3: `valor`, `etiqueta`, `tono: bueno \| atencion`) | Named «Última ejecución». The headline large, its figures in cells, the three lines, and from Ghostaff: when it ended and how long it took (or that the last one failed), what waits for you (orange), a mark per run of the last seven, when it next starts |
 | lista | per item `fecha`, `pide`, `avance: [hechos, total]` | Done of total in segments; what waits for a person set apart with who asks; the rest by due day, what is late in red; what is done counted, not listed |
 | meta | none | The path also draws where it ends at this pace; large, what it gains a day against what it needs, and the forecast |
 | cifra | `historia` | Its history small under the number |
 | serie | `anterior` (one value per point) | The period before, dashed behind, and the change against it; the first and last labels |
 | barras | none | A marked bar's value over it and the line of the mean |
-| tabla | `barra`, `cambio` (a column's name each, its cells numbers) | A ranking: place, name, bar, figure, ▲▼ |
+| tabla | `barra`, `cambio` (a column's name each, its cells numbers) | A ranking, ordered by the figure: place, name, bar, figure, ▲▼ |
 | cohortes | `nota` | Each number in its cell of the heat map, and the note beside the title |
 
 ## Where it is
 
 - The keys and their strict reading: `packages/shared/src/blocks.ts`, `record/blocks.ts` (`blockTypesFormat` tells every agent). A goal's pace: `goalPace` in `photo.ts`. When a cron line next starts, Madrid time: `nextStart` in `schedule.ts`. The agent's last runs however they ended: `listEndedRuns`.
 - The tiles: `apps/mobile/components/photo/widget/`, a file per kind (`HeadlinesBody`, `ListBody`, `GoalBody`, `DataBody`), their parts in `kit.tsx` and `charts.tsx`, their words in `lib/widgetWords.ts`. What the page knows reaches them through `WidgetAroundProvider` (`AgentPage` → `Widgets`).
+- A stored block whose extra can't be drawn from (an engine newer than the app) loses that extra in `drawableBlock`, not the block.
 - The widget opened whole (`PhotoView`) shows the headline, the figures and each item's date, who asks and progress as words.
 
 ## Left out

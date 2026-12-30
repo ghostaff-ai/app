@@ -56,7 +56,7 @@ function num(v: unknown, field: string): number {
 const optNum = (v: unknown, field: string): number | null => (v === undefined || v === null ? null : num(v, field));
 
 /** Whether the agent wrote a key at all: an empty one is as good as none. */
-const given = (v: unknown): boolean => v !== undefined && v !== null && v !== '';
+const given = (v: unknown): boolean => v !== undefined && v !== null && v !== '' && !(Array.isArray(v) && v.length === 0);
 const own = <T>(m: Record<string, T>, k: unknown): T | undefined => (typeof k === 'string' && Object.prototype.hasOwnProperty.call(m, k) ? m[k] : undefined);
 
 /** A label written as a YAML date (`2026-10`, `2026-10-01`) is read as its day; any other as text. */
@@ -142,7 +142,10 @@ function headlines(b: Map): HeadlinesBlock {
   const h: HeadlinesBlock = { kind: 'headlines', did: optText(b.hizo, 'hizo'), found: optText(b.encontro, 'encontro'), changes: optText(b.cambia, 'cambia') };
   const headline = optText(b.titular, 'titular');
   if (headline) h.headline = headline;
-  if (given(b.cifras)) h.stats = stats(b.cifras);
+  if (given(b.cifras)) {
+    if (!headline) throw new Error('las cifras de unos titulares necesitan su titular');
+    h.stats = stats(b.cifras);
+  }
   if (!h.headline && !h.did && !h.found && !h.changes) throw new Error('unos titulares necesitan titular, hizo, encontro o cambia');
   return h;
 }
@@ -323,16 +326,16 @@ export function blockTypesFormat(): string[] {
   const L = BLOCK_LIMITS;
   return [
     '- `meta`: titulo, unidad, base, desde, objetivo, fecha (cuándo alcanzarlo) y serie [[AAAA-MM-DD, valor], …]. Ghostaff calcula si vas por encima o por debajo del camino.',
-    '- `cifra`: titulo, valor, unidad, cambio (fracción frente al periodo anterior: 0.06 es +6 %) y periodo. Si guardas cómo ha ido, historia [[fecha o etiqueta, valor], …]: se dibuja pequeña bajo la cifra.',
+    '- `cifra`: titulo, valor, unidad, cambio (fracción frente al periodo anterior: 0.06 es +6 %) y periodo. Si guardas cómo ha ido, historia [[fecha o etiqueta, valor], …], de dos puntos o más: se dibuja pequeña bajo la cifra.',
     `- \`serie\`: titulo, unidad, forma (lineas o barras) y puntos [[fecha o etiqueta, valor], …], hasta ${L.points}. Si tienes el periodo anterior, anterior [valor, …], uno por punto: se dibuja detrás y la cifra se compara con él.`,
     `- \`titulares\`: de lo último que has hecho. titular (lo único que hay que saber, una frase con su dato: «El vídeo de mus a ciegas triplica al resto: 41.200 vistas en 48 h»), ` +
-      `cifras (hasta ${L.stats}, lo que hiciste en números, cada una con valor, etiqueta y, si acaso, tono: bueno o atencion), y hizo, encontro y cambia, una frase cada uno. ` +
+      `cifras (hasta ${L.stats}, solo con titular: lo que hiciste en números, cada una con valor, etiqueta y, si acaso, tono: bueno o atencion), y hizo, encontro y cambia, una frase cada uno. ` +
       'La hora, lo que te espera de las personas y cuándo vuelves a trabajar los pone Ghostaff: no los escribas.',
     `- \`lista\`: titulo y elementos (hasta ${L.items}), cada uno con titulo, detalle, estado (espera, hecho, previsto o fallo; espera es lo que espera a una persona) y, cuando los sepas, ` +
       'fecha (AAAA-MM-DD, el día que vence), pide (quién lo pide o lo espera) y avance ([hechos, total]). Deja los hechos en la lista mientras sean de esta semana: se cuentan.',
     `- \`barras\`: titulo, unidad y barras (de 2 a ${L.bars}), cada una con etiqueta, valor (cero o más) y \`marcada: true\` en la que quieras resaltar.`,
     `- \`tabla\`: titulo, columnas (hasta ${L.columns}) y filas (hasta ${L.rows}), cada fila con tantas celdas como columnas. Para un ranking, barra (el nombre de la columna que es la cifra de cada fila, ` +
-      'con números en sus celdas) la dibuja como barra, y cambio (el de la columna con cuánto se movió, en fracciones: 0.08 es +8 %) como ▲ o ▼.',
+      'con números en sus celdas) la dibuja como barra y ordena las filas por ella, y cambio (el de la columna con cuánto se movió, en fracciones: 0.08 es +8 %) como ▲ o ▼.',
     `- \`cohortes\`: titulo, unidad (casi siempre %), periodo (mes o semana), destacar (la cohorte a resaltar; si no, la más reciente) y filas (hasta ${L.cohorts}, de la más antigua a la más reciente), ` +
       `cada una con cohorte (su etiqueta, «oct 2026») y valores (el de cada periodo desde que empezó: 0, 1, 2…, hasta ${L.periods}). Por ejemplo, de cada mes de alta, qué parte sigue activa cada mes después. ` +
       'nota, si hay algo que decir de ella en pocas palabras («dic aguanta mejor»).',

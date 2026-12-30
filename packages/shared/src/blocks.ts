@@ -171,6 +171,42 @@ const SHAPES: Record<BlockKind, (b: Record<string, unknown>) => boolean> = {
     (b.cohorts as unknown[]).length > 0,
 };
 
+const isText = (v: unknown) => typeof v === 'string';
+const isPoint = (p: unknown) => Array.isArray(p) && isText(p[0]) && isNumber(p[1]);
+const isDay = (v: unknown) => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v);
+const isColumn = (v: unknown, b: Record<string, unknown>) => isMap(v) && Number.isInteger(v.column) && isList(v.values, isNumber) && (v.values as unknown[]).length === (b.rows as unknown[]).length;
+const isProgress = (v: unknown) => Array.isArray(v) && v.length === 2 && v.every((n) => Number.isInteger(n)) && v[1] >= 1 && v[0] >= 0 && v[0] <= v[1];
+
+type Fits = (v: unknown, b: Record<string, unknown>) => boolean;
+
+/** What each kind may carry beyond its first shape (widget-content.md), and the shape each must have to be drawn from. */
+const EXTRAS: Partial<Record<BlockKind, Record<string, Fits>>> = {
+  headlines: { headline: isText, stats: (v) => isList(v, (s) => isMap(s) && isText(s.value) && isText(s.label)) },
+  figure: { points: (v) => isList(v, isPoint) && (v as unknown[]).length > 1 },
+  series: { previous: (v, b) => isList(v, isNumber) && (v as unknown[]).length === (b.points as unknown[]).length },
+  table: { measure: isColumn, delta: isColumn },
+  cohorts: { note: isText },
+};
+const ITEM_EXTRAS: Record<string, Fits> = { due: isDay, by: isText, progress: isProgress };
+
+/** `b` without those of `extras` it carries in a shape that can't be drawn from; itself when all fit. An absent or null one is left as it is. */
+function without(b: Record<string, unknown>, extras: Record<string, Fits>): Record<string, unknown> {
+  const off = Object.keys(extras).filter((k) => b[k] !== undefined && b[k] !== null && !extras[k]!(b[k], b));
+  if (!off.length) return b;
+  const kept = { ...b };
+  for (const k of off) delete kept[k];
+  return kept;
+}
+
+/** A stored block with only the extras this app can draw from: one it can't read is dropped, and the block draws as it did before it had it. */
+function tidied(kind: BlockKind, b: Record<string, unknown>): Record<string, unknown> {
+  const extras = EXTRAS[kind];
+  const out = extras ? without(b, extras) : b;
+  if (kind !== 'list') return out;
+  const items = (out.items as Record<string, unknown>[]).map((it) => without(it, ITEM_EXTRAS));
+  return items.some((it, i) => it !== (out.items as unknown[])[i]) ? { ...out, items } : out;
+}
+
 /** Whether a word names a block the app draws. */
 export const isBlockKind = (v: unknown): v is BlockKind => typeof v === 'string' && Object.prototype.hasOwnProperty.call(SHAPES, v);
 
@@ -180,7 +216,7 @@ export function drawableBlock(v: unknown): Block | null {
   const kind = String(v.kind);
   // Own keys only: a kind named like Object's own («constructor») is no kind.
   const fits = Object.prototype.hasOwnProperty.call(SHAPES, kind) ? SHAPES[kind as BlockKind] : undefined;
-  return fits && fits(v) ? (v as unknown as Block) : null;
+  return fits && fits(v) ? (tidied(kind as BlockKind, v) as unknown as Block) : null;
 }
 
 /** Stored blocks (a decision's, a photo's, a message's), only those this app can draw. Anything but a list is none. */

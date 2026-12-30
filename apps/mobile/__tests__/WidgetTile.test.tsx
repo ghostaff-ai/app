@@ -2,7 +2,7 @@ import { type AgentRun, arrangeWidgets, type Block, chartsFor, sizesFor, type Wi
 import { render, screen, within as inside } from '@testing-library/react-native';
 import type { ReactElement } from 'react';
 import { type WidgetAround, WidgetAroundProvider } from '@/components/photo/widget/kit';
-import { tileAside, tileName } from '@/components/photo/widget/WidgetBody';
+import { tileAside } from '@/components/photo/widget/WidgetBody';
 import { WidgetTile } from '@/components/photo/widget/WidgetTile';
 
 // Every kind, in every chart its data can be drawn as, at every size that chart takes and in each style: drawn, never
@@ -30,7 +30,7 @@ describe('a widget’s tile', () => {
           for (const style of ['plain', 'tint', 'fill'] as const) {
             const it: Widget = { ...w, chart, size, style };
             await render(<WidgetTile widget={it} width={size === 'small' ? 160 : 340} height={size === 'large' ? 340 : 160} />);
-            expect(screen.getByText(tileName(w))).toBeOnTheScreen();
+            expect(screen.getByText(w.name)).toBeOnTheScreen();
           }
         });
       }
@@ -78,10 +78,11 @@ describe('a tile with more to tell', () => {
 
   it('names the last run by what it is, with when it ended and how long it took', async () => {
     const w = tile(headlines, { size: 'large' });
-    expect(tileName(w)).toBe('Última ejecución');
-    expect(tileName({ ...w, name: 'Novedades' })).toBe('Novedades');
+    expect(w.name).toBe('Última ejecución');
     expect(tileAside(w, around, now)).toBe('hoy 07:42 · 4 min');
     expect(tileAside(w, { ...around, runs: [] }, now)).toBeNull();
+    // One that failed since is said: the tile below tells of an earlier run.
+    expect(tileAside(w, { ...around, runs: [run('r4', 'failed', morning, morningEnd), ...around.runs] }, now)).toBe('falló hoy 07:42');
   });
 
   it('draws the last run large: its headline, its figures, its lines, what waits, how its runs went and when it starts again', async () => {
@@ -116,7 +117,7 @@ describe('a tile with more to tell', () => {
     items: [
       { title: 'Calendario de enero', detail: null, state: 'planned', due: '2027-01-03' },
       { title: 'Pagar IVA', detail: null, state: 'done' },
-      { title: 'Aprobar presupuesto', detail: 'desde ayer', state: 'waiting', by: 'Captación' },
+      { title: 'Aprobar presupuesto', detail: 'desde ayer', state: 'waiting', by: 'Captación', due: '2026-12-30' },
       { title: 'Responder a los creadores', detail: null, state: 'planned', due: '2026-12-28' },
       { title: 'Grabar clips', detail: null, state: null, progress: [3, 5] },
     ],
@@ -126,7 +127,7 @@ describe('a tile with more to tell', () => {
     await within(<WidgetTile widget={tile(list, { size: 'large' })} width={350} height={350} />);
     expect(screen.getByTestId('widget-aside')).toHaveTextContent('1 de 5');
     expect(screen.getByLabelText('1 de 5')).toBeOnTheScreen();
-    expect(within2(screen.getByTestId('widget-list-waiting'))).toEqual(['Aprobar presupuesto', 'Lo pide Captación · desde ayer']);
+    expect(within2(screen.getByTestId('widget-list-waiting'))).toEqual(['Aprobar presupuesto', 'Lo pide Captación · desde ayer', 'hoy']);
     expect(screen.getAllByTestId('widget-list-row').map((r) => within2(r)[0])).toEqual(['Responder a los creadores', 'Calendario de enero', 'Grabar clips']);
     expect(screen.getByTestId('widget-late')).toHaveTextContent('vencida 28 dic');
     expect(screen.getByText('dom 3')).toBeOnTheScreen();
@@ -139,7 +140,7 @@ describe('a tile with more to tell', () => {
     await within(<WidgetTile widget={tile(list, { size: 'medium' })} width={350} height={169} />);
     const rows = screen.getAllByTestId('widget-list-row').map((r) => within2(r)[0]);
     expect(rows[0]).toBe('Aprobar presupuesto');
-    expect(screen.getByText('te espera')).toBeOnTheScreen();
+    expect(screen.getByText('hoy')).toBeOnTheScreen();
     expect(screen.getByText(`y ${4 - rows.length} más`)).toBeOnTheScreen();
   });
 
@@ -189,5 +190,34 @@ describe('a tile with more to tell', () => {
     await render(<WidgetTile widget={tile(cohorts, { chart: 'heatmap' })} width={350} height={169} />);
     expect(screen.getAllByTestId('widget-cohort-value').map((n) => n.props.children)).toEqual(['100', '60', '45', '100', '70']);
     expect(screen.getByTestId('widget-aside')).toHaveTextContent('nov aguanta mejor');
+  });
+
+  it('gives the three lines the room there is when no headline stands above them', async () => {
+    const long = 'Revisó las cuentas de todo el trimestre, una por una, y las cruzó con el banco hasta que cuadraron';
+    await render(<WidgetTile widget={tile({ kind: 'headlines', did: long, found: 'Dos facturas duplicadas', changes: null }, { size: 'large' })} width={350} height={350} />);
+    expect(screen.getByText(long).props.numberOfLines).toBeGreaterThan(2);
+  });
+
+  it('never calls late what is done, and says when what waits is due', async () => {
+    const done: Block = { kind: 'list', title: 'Hecho', items: [{ title: 'Pagar IVA', detail: null, state: 'done', due: '2026-12-20' }, { title: 'Firmar', detail: null, state: 'waiting', due: '2026-12-28' }] };
+    await render(<WidgetTile widget={tile({ ...done, items: [done.items[0]!] }, { size: 'medium' })} width={350} height={169} />);
+    expect(screen.getByText('Pagar IVA')).toBeOnTheScreen();
+    expect(screen.queryByTestId('widget-late')).toBeNull();
+    await render(<WidgetTile widget={tile(done, { size: 'medium' })} width={350} height={169} />);
+    expect(screen.getByTestId('widget-late')).toHaveTextContent('vencida 28 dic');
+  });
+
+  it('keeps a goal’s path on its own scale when the forecast runs far past the target, and never asks for less than nothing', async () => {
+    const g: Block = { ...goal, base: 1000, target: 2000, by: '2027-06-30', points: [['2026-12-01', 1000], ['2026-12-02', 2400]] };
+    await render(<WidgetTile widget={tile(g, { size: 'large', chart: 'path' })} width={350} height={350} />);
+    const line = screen.getByTestId('widget-forecast');
+    expect(line.props.y2).toBeGreaterThanOrEqual(0);
+    expect(screen.getByText('0/día')).toBeOnTheScreen();
+  });
+
+  it('ranks a table by its figure, whatever order its rows came in', async () => {
+    const table: Block = { kind: 'table', title: 'Vídeos', header: ['Vídeo', 'Vistas'], rows: [['Señas', '11000'], ['Mus a ciegas', '41200']], measure: { column: 1, values: [11000, 41200] } };
+    await render(<WidgetTile widget={tile(table)} width={350} height={169} />);
+    expect(screen.getAllByTestId('widget-ranking-row').map((r) => within2(r)[1])).toEqual(['Mus a ciegas', 'Señas']);
   });
 });

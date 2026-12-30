@@ -50,7 +50,8 @@ function Mark({ item, ink }: { item: ListItem; ink: Ink }) {
 
 function Due({ item, ink, today }: { item: ListItem; ink: Ink; today: string }) {
   const c = usePalette();
-  if (!item.due) return null;
+  // What is done is never late.
+  if (!item.due || item.state === 'done') return null;
   const due = dueChip(item.due, today);
   if (due.late) {
     return (
@@ -106,12 +107,12 @@ function Row({ item, ink, today, line }: { item: ListItem; ink: Ink; today: stri
         {item.title}
       </Words>
       {item.progress ? <Segments done={item.progress[0]} total={item.progress[1]} ink={ink} width={Math.min(44, item.progress[1] * 9)} /> : null}
-      {waiting ? (
+      {item.due && item.state !== 'done' ? (
+        <Due item={item} ink={ink} today={today} />
+      ) : waiting ? (
         <Words className="text-caption font-bold" style={{ color: ink.filled ? ink.ink : c.waitingText }} numberOfLines={1}>
           te espera
         </Words>
-      ) : item.due ? (
-        <Due item={item} ink={ink} today={today} />
       ) : item.detail ? (
         <Words className="max-w-[40%] text-caption" style={{ color: ink.muted }} numberOfLines={1}>
           {item.detail}
@@ -122,7 +123,7 @@ function Row({ item, ink, today, line }: { item: ListItem; ink: Ink; today: stri
 }
 
 /** What waits for a person, set apart: who asks for it under its title. */
-function WaitingRow({ item, ink }: { item: ListItem; ink: Ink }) {
+function WaitingRow({ item, ink, today }: { item: ListItem; ink: Ink; today: string }) {
   const c = usePalette();
   const under = [item.by ? `Lo pide ${item.by}` : null, item.detail].filter(Boolean).join(' · ');
   return (
@@ -154,6 +155,7 @@ function WaitingRow({ item, ink }: { item: ListItem; ink: Ink }) {
           </Words>
         ) : null}
       </View>
+      <Due item={item} ink={ink} today={today} />
     </View>
   );
 }
@@ -204,7 +206,7 @@ export function ListBody({ b, height, ink, large, today = todayIso() }: { b: Lis
             <Label color={ink.filled ? ink.ink : c.waitingText}>Te espera</Label>
           </View>
           {waiting.map((it, i) => (
-            <WaitingRow key={i} item={it} ink={ink} />
+            <WaitingRow key={i} item={it} ink={ink} today={today} />
           ))}
         </>
       ) : null}

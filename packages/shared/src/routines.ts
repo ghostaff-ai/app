@@ -102,7 +102,7 @@ export function describeWhen(w: RoutineWhen): string {
 }
 
 /** The wall-clock parts of an instant in a zone. */
-function partsIn(at: Date, timeZone: string) {
+export function partsIn(at: Date, timeZone: string) {
   const parts = new Intl.DateTimeFormat('en-GB', {
     timeZone,
     year: 'numeric',
@@ -128,7 +128,7 @@ function partsIn(at: Date, timeZone: string) {
 }
 
 /** The instant a wall-clock time in a zone is (around a change of hour, the first that matches). */
-function instantOf(year: number, month: number, day: number, hour: number, minute: number, timeZone: string): Date {
+export function instantOf(year: number, month: number, day: number, hour: number, minute: number, timeZone: string): Date {
   const wanted = Date.UTC(year, month - 1, day, hour, minute);
   let guess = wanted;
   for (let i = 0; i < 3; i++) {
