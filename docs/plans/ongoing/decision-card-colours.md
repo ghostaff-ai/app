@@ -20,9 +20,9 @@ It replaces, in [empresa-equipo-decision.md](empresa-equipo-decision.md), decisi
 
 - **The agent says it in `pide`** (`rumbo`, `visto-bueno`, `dinero`), a closed list, documented in Órdago's `por-decidir/README.md`; `decisions.asks_for` in the database. The other three looks come from what the card already says: a rule, `importancia: alta`, `pendiente`. Without `pide`, options read as «Elegir rumbo» and a yes-or-no as «Dar el visto bueno», so older decisions and older apps keep working (`components/decision/look.ts`).
 - **High stakes wins over money**: «Con cuidado» changes how you answer, so it has to be seen.
-- **Context is 20 words for what an agent writes now**; an older decision still shows up to 40 (`decisionFace.ts`).
+- **Context is 20 words for what an agent writes now**; an older decision still shows up to 40, and its agent isn't told it is too long (`decisionFace.ts`, `sync.ts`).
 - **The colours are computed from the palette**, not written by hand (`cardPalette` in `lib/palette.ts`), and `contrast.test.ts` checks every word and icon on every look, by day and after dark.
-- **The answers fold to their names** while you read below the face or write, so they never cover the page.
+- **The answers fold to their names** while you read below the face or write, so they never cover the page. On a small phone, or with large text, they are folded from the start and what each does is under «Saber más», as it is on a card already answered.
 - **The trays stay dark**: they are for watching pieces, where the dark serves the video.
 
 ## Progress

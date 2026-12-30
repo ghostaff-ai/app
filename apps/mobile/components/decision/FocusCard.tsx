@@ -1,6 +1,6 @@
 import { describeError, type Decision, RULE_KIND } from '@ghostaff/shared';
 import { type ReactElement, type ComponentRef, type ReactNode, type Ref, useEffect, useRef, useState } from 'react';
-import { type AccessibilityActionEvent, type AccessibilityActionInfo, type NativeScrollEvent, type NativeSyntheticEvent, Pressable, type RefreshControlProps, Text, View } from 'react-native';
+import { type AccessibilityActionEvent, type AccessibilityActionInfo, type NativeScrollEvent, type NativeSyntheticEvent, Pressable, type RefreshControlProps, ScrollView, Text, View } from 'react-native';
 import { AskBox } from '@/components/card/AskBox';
 import { useCardMic } from '@/components/card/CardMic';
 import { AnswerButton } from '@/components/decision/AnswerButton';
@@ -18,6 +18,9 @@ import { useActiveOrg } from '@/lib/org/ActiveOrgContext';
 import { askerOf } from '@/lib/team';
 import { chatOf } from '@/lib/writeAboutCard';
 
+/** The part of the page the footer may cover before its answers fold. */
+const TALL = 2 / 3;
+
 /** The «×» of a card in focus. */
 export function FocusClose({ onPress }: { onPress: () => void }) {
   return (
@@ -31,7 +34,8 @@ export function FocusClose({ onPress }: { onPress: () => void }) {
 // what it asks, by day or after dark as the phone says, with that said at the top; everything about it in one scroll
 // (CardBody); and always in reach of the thumb, its answers, one under another with what each does, and under them
 // «Más tarde», with when it comes back, and the mic. While the person reads on or writes, the answers fold to their
-// words. The same view in the deck (DecisionDeck, which adds the gestures) and on a card's own screen (DecisionView, CardView).
+// words; a footer that would still leave the page little room folds too, and what each answer does goes to the page
+// (`tall`). The same view in the deck (DecisionDeck, which adds the gestures) and on a card's own screen (DecisionView, CardView).
 
 export function FocusCard({
   card,
@@ -103,6 +107,12 @@ export function FocusCard({
   // Where what is under «Saber más» starts; once the page has moved toward it, the answers fold to leave it room.
   const fold = useRef(0);
   const [down, setDown] = useState(false);
+  // Three long answers on a small phone, or large text: folded for good, or they'd cover what they answer.
+  const [tall, setTall] = useState(false);
+  const measured = (r: Room) => {
+    setRoom(r);
+    if (r.footer > r.height * TALL) setTall(true);
+  };
   const alive = useRef(true);
   useEffect(
     () => () => {
@@ -151,11 +161,12 @@ export function FocusCard({
     onScroll?.(e);
   };
   const off = !!busy || sending;
-  const folded = down || writing;
+  const folded = down || writing || tall;
   const { mic, bar: micBar, live } = useCardMic({
     orgId: card.orgId,
     open: writing,
     hasWords: !!note.trim(),
+    palette,
     label: `Hablar a ${name}`,
     onTap: () => setWriting((w) => !w),
     onText: (t) => {
@@ -164,24 +175,47 @@ export function FocusCard({
     },
   });
 
+  // Their last resort: they scroll on their own. Cut through the third button, so it shows there is more.
+  const capped = answers.length > 2 && writing ? 140 : tall && room ? room.height * 0.4 : null;
+  const buttons = answers.map((a) => (
+    <AnswerButton
+      key={a.key}
+      answer={a}
+      folded={folded}
+      busy={busy === a.key}
+      disabled={off || (isRule && a.answer === 'ok' && !signed.trim())}
+      hint={inWords && !card.toDo && a.primary ? `Es lo que te recomienda ${name}` : undefined}
+      onPress={() => choose(a)}
+    />
+  ));
+
   const footer = (
     <View className="px-5" style={{ maxWidth: 560, width: '100%', alignSelf: 'center' }}>
       {/* Over the answers, so they stay where they are as it comes and goes. */}
       {toast ? <View className="mb-2.5">{toast}</View> : null}
-      {/* While the mic records, its bar takes the box's place; the box stays mounted, words and all. */}
-      {live && !held && canWrite ? micBar : null}
+      {live && !held && canWrite && !writing ? micBar : null}
       {writing && canWrite ? (
-        <View className="mb-3" style={live && !held ? { display: 'none' } : undefined}>
-          <AskBox
-            card={card}
-            text={note}
-            onText={setNote}
-            disabled={!!busy}
-            onBusy={setSending}
-            autoFocus
-            {...(inWords ? { onSend: () => send(IN_WORDS) } : {})}
-          />
-          {note.trim() && canAnswer ? (
+        <View className="mb-3">
+          {/* The mic beside the box: with the keyboard up there is no room for a row of its own. */}
+          <View className="flex-row items-end gap-2.5">
+            <View className="flex-1">
+              {/* While the mic records, its bar takes the box's place; the box stays mounted, words and all. */}
+              {live && !held ? <View className="-mb-3">{micBar}</View> : null}
+              <View style={live && !held ? { display: 'none' } : undefined}>
+                <AskBox
+                  card={card}
+                  text={note}
+                  onText={setNote}
+                  disabled={!!busy}
+                  onBusy={setSending}
+                  autoFocus
+                  {...(inWords ? { onSend: () => send(IN_WORDS) } : {})}
+                />
+              </View>
+            </View>
+            {held ? null : mic}
+          </View>
+          {note.trim() && canAnswer && !live ? (
             <Text testID="note-hint" className="mt-2 text-center text-footnote text-muted">
               {inWords
                 ? 'Envíalo y esa es tu respuesta, o elige abajo y se lo lleva con ella.'
@@ -211,20 +245,16 @@ export function FocusCard({
               Elige tú primero. Luego te digo qué haría yo.
             </Text>
           ) : null}
-          {answers.map((a) => (
-            <AnswerButton
-              key={a.key}
-              answer={a}
-              folded={folded}
-              busy={busy === a.key}
-              disabled={off || (isRule && a.answer === 'ok' && !signed.trim())}
-              hint={inWords && !card.toDo && a.primary ? `Es lo que te recomienda ${name}` : undefined}
-              onPress={() => choose(a)}
-            />
-          ))}
+          {capped ? (
+            <ScrollView testID="answers-scroll" nestedScrollEnabled keyboardShouldPersistTaps="handled" style={{ maxHeight: capped, flexGrow: 0 }} contentContainerStyle={{ gap: 9 }}>
+              {buttons}
+            </ScrollView>
+          ) : (
+            buttons
+          )}
         </View>
       ) : null}
-      {held ? null : (
+      {held || (writing && canWrite) ? null : (
         <View className="flex-row items-center justify-center gap-2.5">
           {onLater && (canAnswer || notMine) ? (
             <Pressable
@@ -232,10 +262,10 @@ export function FocusCard({
               accessibilityRole="button"
               accessibilityLabel="Más tarde, mañana a las 8:00"
               onPress={off ? undefined : onLater}
-              className="h-[60px] flex-1 flex-row items-center justify-center gap-3 rounded-full bg-raised active:opacity-70"
+              className="min-h-[60px] flex-1 flex-row items-center justify-center gap-3 rounded-full bg-raised py-2 active:opacity-70"
             >
               <Icon icon={Clock} size={24} weight="regular" />
-              <View>
+              <View className="shrink">
                 <Text className="text-[17px] font-semibold leading-[21px] text-ink">Más tarde</Text>
                 <Text className="text-footnote text-muted">Mañana a las 8:00</Text>
               </View>
@@ -244,7 +274,7 @@ export function FocusCard({
           {canWrite ? mic : null}
         </View>
       )}
-      {hint ? <Text className="mt-2 text-center text-caption text-muted">{hint}</Text> : null}
+      {hint && !writing ? <Text className="mt-2 text-center text-caption text-muted">{hint}</Text> : null}
     </View>
   );
 
@@ -252,15 +282,15 @@ export function FocusCard({
     <FocusTheme palette={palette}>
       <View style={{ paddingTop: top }} className="flex-row items-center justify-between pl-2 pr-5">
         <FocusClose onPress={onClose} />
-        <View className="flex-row items-center gap-2">
-          <View testID="card-look" className="h-9 flex-row items-center gap-1.5 rounded-full bg-accent pl-3 pr-3.5">
+        <View className="shrink flex-row items-center gap-2">
+          <View testID="card-look" className="min-h-9 shrink flex-row items-center gap-1.5 rounded-full bg-accent py-1 pl-3 pr-3.5">
             <Icon icon={look.icon} size={20} color={palette.onAccent} weight="bold" />
-            <Text className="text-[15px] font-semibold text-on-accent">{look.label}</Text>
+            <Text numberOfLines={1} className="shrink text-[15px] font-semibold text-on-accent">{look.label}</Text>
           </View>
           {right}
         </View>
       </View>
-      <KeyboardFloat shrunk={folded} footer={footer} refreshControl={refreshControl} onScroll={scrolled} onRoom={setRoom} scrollRef={page}>
+      <KeyboardFloat shrunk={down || writing} footer={footer} refreshControl={refreshControl} onScroll={scrolled} onRoom={measured} scrollRef={page}>
         <View style={{ maxWidth: 560, width: '100%', alignSelf: 'center' }}>
           <CardBody
             card={card}
@@ -269,6 +299,7 @@ export function FocusCard({
             onSigned={canAnswer ? setSigned : undefined}
             streak={streak}
             answered={answered}
+            outcomes={canAnswer && !tall ? undefined : answers}
             actions={actions}
             onAction={onAction}
             ghostRef={ghostRef}

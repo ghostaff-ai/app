@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { Text } from 'react-native';
 import { useCardMic } from '@/components/card/CardMic';
 import type { RecordedNote } from '@/lib/hooks/useVoiceNote';
+import { DARK } from '@/lib/palette';
 import { tapCardMic } from '@/test/cardMic';
 
 // A card's note, spoken: what is said comes back as text into the box (docs/plans/ongoing/card-media.md).
@@ -23,7 +24,7 @@ jest.mock('@/lib/hooks/useVoiceNote', () => ({
 function Card() {
   const [note, setNote] = useState('Ojo:');
   const [open, setOpen] = useState(false);
-  const { mic, bar, live } = useCardMic({ orgId: 'o1', open, hasWords: !!note, label: 'Hablar a Orgánico', onTap: () => setOpen((o) => !o), onText: (t) => setNote((n) => `${n} ${t}`) });
+  const { mic, bar, live } = useCardMic({ orgId: 'o1', open, hasWords: !!note, label: 'Hablar a Orgánico', palette: DARK, onTap: () => setOpen((o) => !o), onText: (t) => setNote((n) => `${n} ${t}`) });
   return (
     <>
       {live ? null : <Text testID="box">caja</Text>}

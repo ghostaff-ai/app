@@ -5,10 +5,11 @@ import type { ComponentRef, ReactNode, Ref } from 'react';
 import { type AccessibilityActionEvent, type AccessibilityActionInfo, Linking, Pressable, Text, TextInput, View } from 'react-native';
 import { CardMediaView, MEDIA_HEIGHT } from '@/components/card/CardMedia';
 import { CardOrigin } from '@/components/card/CardOrigin';
-import { DecisionBlocks, splitBlocks } from '@/components/decision/DecisionBlocks';
+import { DecisionBlocks, splitBlocks, unmarked } from '@/components/decision/DecisionBlocks';
 import { CardGhost } from '@/components/ghost/CardGhost';
 import { CaretDown, Icon } from '@/components/icons';
 import { BlockView } from '@/components/photo/PhotoView';
+import type { Choice } from '@/lib/deck';
 import { dueLabel } from '@/lib/format';
 import type { Room } from '@/lib/room';
 import { askerOf } from '@/lib/team';
@@ -29,6 +30,7 @@ export function CardBody({
   onSigned,
   streak,
   answered,
+  outcomes,
   actions,
   onAction,
   ghostRef,
@@ -46,6 +48,8 @@ export function CardBody({
   streak?: number | null;
   /** An answer already given: right under the question, since it is what the card is now. */
   answered?: ReactNode;
+  /** The answers and what each does, to read: when no button says it (answered, not theirs to answer, or folded). */
+  outcomes?: Choice[];
   /** The deck's gestures, as a screen reader's actions on the question. */
   actions?: AccessibilityActionInfo[];
   onAction?: (e: AccessibilityActionEvent) => void;
@@ -64,7 +68,10 @@ export function CardBody({
   const isRule = card.kind === RULE_KIND;
   const due = card.dueOn && !card.answer ? dueLabel(card.dueOn) : null;
   const plainDecision = !card.action && !card.proposal && !isRule;
-  const drawn = splitBlocks(card.blocks ?? []);
+  // A high-stakes card says the agent's pick only once the person has chosen, so its drawings don't mark it either.
+  const blocks = card.highStakes && !card.answer ? unmarked(card.blocks ?? []) : (card.blocks ?? []);
+  const drawn = splitBlocks(blocks);
+  const does = (outcomes ?? []).filter((o) => o.if || card.options.length);
   // What to watch comes before what is drawn: with both, the drawings all wait below.
   const media = plainDecision && card.media?.length ? card.media : null;
   const context = card.action ? 'Al aprobarlo se hace enseguida y no se puede deshacer.' : card.proposal ? card.context : face.context;
@@ -87,7 +94,7 @@ export function CardBody({
       <DecisionBlocks blocks={drawn.first} />
     </Drawn>
   ) : null;
-  const below = media || isRule ? (card.blocks ?? []) : drawn.rest;
+  const below = media || isRule ? blocks : drawn.rest;
 
   const more = (
     <Pressable testID="card-more" accessibilityRole="button" onPress={onMore} className="min-h-11 flex-row items-center justify-center gap-1.5 self-center px-4 active:opacity-60">
@@ -101,7 +108,7 @@ export function CardBody({
       <View
         testID="card-face"
         onLayout={(e) => onFace?.(e.nativeEvent.layout.height)}
-        style={room ? { minHeight: room.height, paddingBottom: room.footer } : undefined}
+        style={room ? { minHeight: room.height } : undefined}
       >
         <Text
           accessibilityRole="header"
@@ -153,6 +160,17 @@ export function CardBody({
           <Text className="text-base leading-6 text-ink" selectable>
             {face.more}
           </Text>
+        ) : null}
+
+        {does.length ? (
+          <View testID="outcomes" className="mt-5 gap-3 rounded-[22px] bg-card px-5 py-4">
+            {does.map((o) => (
+              <View key={o.option ?? o.answer}>
+                <Text className="text-base font-semibold text-ink">{o.label}</Text>
+                {o.if ? <Text className="mt-0.5 text-[15px] leading-5 text-muted">{o.if}</Text> : null}
+              </View>
+            ))}
+          </View>
         ) : null}
 
         {card.proposal ? (
@@ -261,7 +279,7 @@ function Streak({ n, agent }: { n: number; agent: string }) {
     <View testID="streak" className="mt-6 flex-row items-center">
       <View className="flex-row gap-1" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
         {Array.from({ length: AUTONOMY_STREAK }, (_, i) => (
-          <View key={i} className={`h-1.5 w-3 rounded-full ${i < shown ? 'bg-ok' : 'bg-raised'}`} />
+          <View key={i} className={`h-1.5 w-3 rounded-full ${i < shown ? 'bg-ok' : 'bg-line'}`} />
         ))}
       </View>
       <Text className="ml-3 flex-1 text-footnote text-muted">

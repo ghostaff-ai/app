@@ -25,15 +25,16 @@ const CODE = /`|https?:\/\/|\bHTTP \d{3}\b/;
 
 /**
  * What a decision breaks of the guide, in words the agent can act on; empty when it is fine. Words are counted with a
- * little grace (overFace), so a limit missed by one or two isn't a refusal.
+ * little grace (overFace), so a limit missed by one or two isn't a refusal. `context` is the limit for `contexto`: the
+ * sync gives the older one, so a decision already waiting isn't reported for what was fine when it was written.
  */
-export function decisionProblems(d: Omit<RecordDecision, 'id'>): string[] {
+export function decisionProblems(d: Omit<RecordDecision, 'id'>, context: number = FACE_WORDS.context): string[] {
   const out: string[] = [];
   const long = (field: string, text: string | undefined, max: number) => {
     if (text && overFace(text, max)) out.push(`\`${field}\` tiene ${decisionWords(text)} palabras y el máximo es ${max}`);
   };
   long('pregunta', d.pregunta, FACE_WORDS.question);
-  long('contexto', d.contexto, FACE_WORDS.context);
+  long('contexto', d.contexto, context);
   for (const o of d.opciones ?? []) {
     long(`opciones.${o.id}.texto`, o.texto, FACE_WORDS.option);
     long(`opciones.${o.id}.con`, o.con, FACE_WORDS.outcome);

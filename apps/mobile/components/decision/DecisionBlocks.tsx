@@ -13,6 +13,9 @@ export function splitBlocks(blocks: Block[]): { first: Block[]; rest: Block[] } 
   return { first, rest: blocks.slice(first.length) };
 }
 
+/** The drawings without the mark on the bar the agent proposes. */
+export const unmarked = (blocks: Block[]): Block[] => blocks.map((b) => (b.kind === 'bars' ? { ...b, bars: b.bars.map((bar) => ({ ...bar, marked: false })) } : b));
+
 export function DecisionBlocks({ blocks }: { blocks: Block[] }) {
   if (!blocks.length) return null;
   return (

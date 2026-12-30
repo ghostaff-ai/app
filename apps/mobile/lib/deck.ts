@@ -99,9 +99,9 @@ export interface Choice {
 }
 
 /**
- * The answers a card offers, in the order the buttons show them: each option
- * as the agent wrote them (decision-model.md, decision 2), or «No» and the
- * pick. A high-stakes yes-or-no reads «No» and «Sí», so the button does not
+ * The answers a card offers: each option as the agent wrote them
+ * (decision-model.md, decision 2), or «No» and the pick, in the order the chat
+ * shows them (the card's own: answersOf). A high-stakes yes-or-no reads «No» and «Sí», so the button does not
  * give the pick away.
  */
 export function choicesOf(d: Decision): Choice[] {

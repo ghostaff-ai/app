@@ -172,6 +172,7 @@ export function TrayDeck({
     orgId: tray.orgId,
     open: writing,
     hasWords: !!note.trim(),
+    palette: DARK,
     label: `Hablar a ${tray.agent?.name ?? 'el agente'}`,
     onTap: () => {
       setWriting((w) => !w);

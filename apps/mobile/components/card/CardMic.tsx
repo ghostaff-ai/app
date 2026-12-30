@@ -9,7 +9,7 @@ import { holdMove, holdRelease } from '@/lib/hold';
 import { useEngine } from '@/lib/hooks/useConnections';
 import { claimTouch } from '@/lib/mediaTouch';
 import { useVoiceNote } from '@/lib/hooks/useVoiceNote';
-import { usePalette } from '@/lib/theme';
+import type { Palette } from '@/lib/palette';
 
 // A card's note, spoken (docs/plans/ongoing/card-media.md, Álvaro 2026-12-12): the mic beside the answers works as
 // the chat's (lib/hold.ts): hold to record and let go to stop, slide up to lock, slide left to cancel. The words
@@ -31,6 +31,7 @@ export function useCardMic({
   open,
   hasWords,
   label,
+  palette: c,
 }: {
   orgId: string;
   onText: (text: string) => void;
@@ -39,8 +40,9 @@ export function useCardMic({
   hasWords: boolean;
   /** Who hears it: «Hablar a Orgánico». */
   label: string;
+  /** The colours of the card it is on. The hook runs outside the card's own theme, so it can't read them itself. */
+  palette: Palette;
 }): { mic: ReactNode; bar: ReactNode; live: boolean } {
-  const c = usePalette();
   const engine = useEngine();
   const [mode, setMode] = useState<Mode>('idle');
   const modeRef = useRef<Mode>('idle');

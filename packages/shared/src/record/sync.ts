@@ -13,6 +13,7 @@ import { decisionProblems } from './decisionGuide';
 import { readDecisionMedia } from './media';
 import type { Block } from '../blocks';
 import { type Answer, type AsksFor, UNDO_SECONDS } from '../models';
+import { CONTEXT_SHOWN } from '../decisionFace';
 import type { CardMedia } from '../media';
 import type { Db } from '../db';
 import type { DecisionRow } from '../services';
@@ -134,9 +135,9 @@ export interface DecisionProblem {
 
 const unreadable = (error: string) => `no se puede leer, así que nadie la ve: ${error}`;
 
-/** What a decision that reads still gets wrong, as planSync tells its agent. */
-const readableProblems = (d: RecordDecision) => [
-  ...decisionProblems(d),
+/** What a decision that reads still gets wrong. */
+const readableProblems = (d: RecordDecision, context?: number) => [
+  ...decisionProblems(d, context),
   ...readDecisionMedia(d.medios).skipped.map((s) => `no se ve uno de sus \`medios\`: ${s.reason}`),
 ];
 
@@ -209,7 +210,7 @@ export function planSync(args: {
     const row = byRecordId.get(d.id);
     // Only while it waits: an answered one is the agent's to act on and delete.
     if (!d.respuesta && !row?.answer) {
-      const broken = readableProblems(d);
+      const broken = readableProblems(d, CONTEXT_SHOWN);
       if (broken.length) problem(d.id, d.propone, broken.join('; '));
     }
 

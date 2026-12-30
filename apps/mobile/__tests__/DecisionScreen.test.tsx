@@ -1,9 +1,10 @@
-import type { Decision } from '@ghostaff/shared';
+import type { Block, Decision } from '@ghostaff/shared';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
 import { tapCardMic } from '@/test/cardMic';
 import { zoomFrom } from '@/lib/zoom';
 import { StyleSheet } from 'react-native';
 import { cardPalette } from '@/lib/palette';
+import type { Room } from '@/lib/room';
 import DecisionScreen from '@/app/(app)/decision/[id]';
 
 const base: Decision = {
@@ -62,8 +63,8 @@ jest.mock('@/lib/hooks/useCardOrigin', () => ({ useCardOrigin: () => ({ view: nu
 jest.mock('@/lib/keyboard', () => {
   const { View } = require('react-native');
   return {
-    KeyboardFloat: ({ children, footer }: { children: unknown; footer?: unknown }) => (
-      <View>
+    KeyboardFloat: ({ children, footer, onRoom }: { children: unknown; footer?: unknown; onRoom?: (r: Room) => void }) => (
+      <View testID="keyboard-room" onLayout={(e: { nativeEvent: Room }) => onRoom?.(e.nativeEvent)}>
         <View testID="keyboard-page">{children}</View>
         <View testID="keyboard-footer">{footer}</View>
       </View>
@@ -301,6 +302,39 @@ describe('DecisionScreen', () => {
     expect(mockAnswer).not.toHaveBeenCalled();
     await fireEvent.press(screen.getByTestId('stakes-keep'));
     await waitFor(() => expect(mockAnswer).toHaveBeenCalledWith({ answer: 'no' }));
+  });
+
+  it('does not give the pick of a high-stakes card away in what the agent drew', async () => {
+    const blocks: Block[] = [{ kind: 'bars', title: 'Precio', bars: [{ label: 'Harinas Sol', value: 26, marked: false }, { label: 'Molino Viejo', value: 24, marked: true }] }];
+    mockCurrent = { decision: { ...base, highStakes: true, blocks }, streak: 0 };
+    const { rerender } = await render(<DecisionScreen />);
+    expect(screen.queryByLabelText(/la que te propone/)).toBeNull();
+    mockCurrent = { decision: { ...base, blocks }, streak: 0 };
+    await rerender(<DecisionScreen />);
+    expect(screen.getByLabelText(/la que te propone/)).toBeTruthy();
+  });
+
+  it('folds answers that would cover the page, and says what each does in it', async () => {
+    const options = [
+      { id: 'lun', text: 'El lunes', if: 'Sale con el resumen.' },
+      { id: 'mar', text: 'El martes', if: 'Sale solo.' },
+      { id: 'mie', text: 'El miércoles', if: 'Sale con el mercado.' },
+    ];
+    mockCurrent = { decision: { ...base, options, recommendedOption: 'mar' }, streak: 0 };
+    await render(<DecisionScreen />);
+    expect(screen.queryByTestId('outcomes')).toBeNull();
+    await fireEvent(screen.getByTestId('keyboard-room'), 'layout', { nativeEvent: { height: 600, footer: 520 } });
+    expect(within(screen.getByTestId('choice-mie')).queryByText('Sale con el mercado.')).toBeNull();
+    expect(within(screen.getByTestId('outcomes')).getByText('Sale con el mercado.')).toBeTruthy();
+    await fireEvent.press(screen.getByTestId('choice-mie'));
+    await waitFor(() => expect(mockAnswer).toHaveBeenCalledWith({ option: 'mie' }));
+  });
+
+  it('keeps what each answer did readable once it is answered', async () => {
+    mockCurrent = { decision: { ...base, answer: { answer: 'no', byName: 'Ana', at: '2026-11-18T10:00:00Z' } as never }, streak: 0 };
+    await render(<DecisionScreen />);
+    expect(within(screen.getByTestId('outcomes')).getByText('Lo apunto como gasto de Ghostaff.')).toBeTruthy();
+    expect(within(screen.getByTestId('outcomes')).getByText('Te pregunto quién lo pagó.')).toBeTruthy();
   });
 
   it('lets only an owner answer an agent\'s rule: a member reads it, with no buttons', async () => {

@@ -109,6 +109,10 @@ describe('planSync', () => {
       expect(problems(long)[0]!.reason).toMatch(/`con_si` tiene 30 palabras y el máximo es 15.*no se ve uno de sus `medios`/);
       expect(problems(long + 'respuesta:\n  decision: no\n  por: Jaime\n  fecha: 2026-11-09 09:57\n')).toEqual([]);
       expect(problems(yaml())).toEqual([]);
+      // The limit it was written under: 40 words of context, not the 20 an agent is asked for now.
+      const context = (n: number) => yaml().replace(/^contexto: .*$/m, `contexto: ${'a '.repeat(n).trim()}`);
+      expect(problems(context(40))).toEqual([]);
+      expect(problems(context(60))[0]!.reason).toMatch(/`contexto` tiene 60 palabras y el máximo es 40/);
     });
   });
 

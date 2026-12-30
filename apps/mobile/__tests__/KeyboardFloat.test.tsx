@@ -37,4 +37,12 @@ describe('KeyboardFloat', () => {
     await laidOut(240);
     expect(room()).toBe(240);
   });
+
+  it('gives the page more room when the folded footer grows taller, so its end can still be read', async () => {
+    const { rerender } = await render(page(false));
+    await laidOut(300);
+    await rerender(page(true));
+    await laidOut(380);
+    expect(room()).toBe(380);
+  });
 });

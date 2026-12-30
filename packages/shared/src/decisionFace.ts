@@ -5,7 +5,7 @@
 export const FACE_WORDS = { question: 12, context: 20, option: 3, outcome: 15 } as const;
 
 /** The longest context still drawn on the face: the limit was 40 words until 2026-12-30, and those decisions keep theirs. */
-const CONTEXT_SHOWN = 40;
+export const CONTEXT_SHOWN = 40;
 
 export const decisionWords = (text: string): number => text.trim().split(/\s+/).filter(Boolean).length;
 
