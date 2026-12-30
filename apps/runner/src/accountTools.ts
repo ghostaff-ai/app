@@ -9,7 +9,8 @@
 //
 // The runner's own tools (`local`, necesito_persona: handoff.ts) are served on the same server, beside the engine's,
 // and a run with no account tools still gets it for them. A call may wait for a person for many minutes, so answers
-// go as SSE, with a `: keepalive` comment every 30 s that keeps the connection from looking idle.
+// go as SSE, with a `: keepalive` comment every 30 s that keeps the connection from looking idle. Claude Code does not
+// count those as progress: what lets the call last is the server's `timeout` in the run's config (browser.ts).
 //
 // Stateless: each request gets its own MCP server and transport, so Claude Code started again in the same run (a
 // session that did not resume) connects afresh.
