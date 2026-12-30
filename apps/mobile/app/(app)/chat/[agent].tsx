@@ -520,7 +520,7 @@ export default function Chat() {
                 >
                   {face}
                   <View className="absolute -bottom-1 -right-1 min-w-4 items-center rounded-full bg-card px-1">
-                    <Text className="text-ink" style={{ fontSize: 10, lineHeight: 14 }} maxFontSizeMultiplier={1.2}>
+                    <Text className="text-ink" style={{ fontSize: 12, lineHeight: 14 }} maxFontSizeMultiplier={1.2}>
                       {growth.level}
                     </Text>
                   </View>
