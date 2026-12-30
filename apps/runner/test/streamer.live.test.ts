@@ -1,5 +1,7 @@
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { describe, expect, it } from 'vitest';
-import type { FocusMessage, FrameMessage, PhoneToRunner, RunnerToPhone } from '@ghostaff/shared';
+import type { ControlMessage, FocusMessage, FrameMessage, PhoneToRunner, RunnerToPhone } from '@ghostaff/shared';
 import { connectCdp } from '../src/cdp';
 import { launchChromium } from '../src/chromium';
 import type { RelayLink } from '../src/relay';
@@ -61,6 +63,74 @@ describe.skipIf(!process.env.CHROMIUM_PATH)('streaming a real tab', () => {
       await chromium.close();
     }
   }, 30_000);
+
+  it('follows a window the page opens and closes, and sets a <select> and a date the page hears change', async () => {
+    const at = (top: number) => `style="position:absolute;left:20px;top:${top}px;width:200px;height:40px"`;
+    const head = '<meta name="viewport" content="width=device-width">';
+    const pages: Record<string, string> = {
+      '/': `${head}<title>Portal</title><button ${at(20)} onclick="window.open('/entrar', 'g', 'width=500,height=600')">Entrar con Google</button>
+        <label>País <select id="pais" ${at(80)}><option>España<optgroup label="América"><option value="ar">Argentina<option disabled>Otro</optgroup></select></label>
+        <input id="fecha" type="date" aria-label="Nacimiento" ${at(140)}>
+        <script>window.heard = []; for (const id of ['pais', 'fecha']) document.getElementById(id).addEventListener('change', (e) => heard.push(e.target.value));</script>`,
+      '/entrar': `${head}<title>Google</title><button ${at(20)} onclick="opener.heard.push('dentro'); window.close()">Continuar</button>`,
+    };
+    const server = createServer((req, res) => res.setHeader('Content-Type', 'text/html; charset=utf-8').end(pages[req.url ?? ''] ?? ''));
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    const chromium = await launchChromium({ uid: process.getuid!(), gid: process.getgid!() }, () => {});
+    const cdp = await connectCdp(chromium.cdpUrl);
+    const errors: unknown[] = [];
+    try {
+      // The tab Chromium starts with, navigated: one created with an address as it starts may stay blank.
+      const [tab] = await cdp.pages();
+      const { sessionId } = await cdp.send<{ sessionId: string }>('Target.attachToTarget', { targetId: tab!.id, flatten: true });
+      await cdp.send('Page.navigate', { url: `http://127.0.0.1:${(server.address() as AddressInfo).port}/` }, sessionId);
+      const heard = async () =>
+        (await cdp.send<{ result: { value: string[] } }>('Runtime.evaluate', { expression: 'window.heard', returnByValue: true }, sessionId)).result.value;
+      await expect.poll(heard).toEqual([]);
+
+      const link = new LoopbackLink();
+      const streamer = await startStreamer(cdp, link, { onError: (what, e) => errors.push([what, e]) });
+      const seen = (popup: boolean) => link.until((f) => Boolean(f.popup) === popup);
+      link.emit('hello', { width: 390, height: 700, dpr: 3 });
+      await seen(false);
+
+      link.emit('input', { kind: 'tap', x: 100, y: 40 });
+      const popup = await seen(true);
+      expect(jpegSize(popup.jpeg)).toEqual({ width: 780, height: 1400 });
+      await expect.poll(async () => (await streamer.page()).title).toBe('Google');
+      link.emit('input', { kind: 'tap', x: 100, y: 40 });
+      await seen(false);
+      expect((await streamer.page()).title).toBe('Portal');
+      expect(await heard()).toEqual(['dentro']);
+
+      link.emit('input', { kind: 'tap', x: 100, y: 100 });
+      const country = (await link.next('control')) as ControlMessage;
+      expect(country).toEqual({
+        id: 1,
+        kind: 'select',
+        label: 'País',
+        multiple: false,
+        options: [
+          { index: 0, label: 'España', group: null, selected: true, disabled: false },
+          { index: 1, label: 'Argentina', group: 'América', selected: false, disabled: false },
+          { index: 2, label: 'Otro', group: 'América', selected: false, disabled: true },
+        ],
+      });
+      link.emit('input', { kind: 'choose', control: 1, options: [1] });
+      await expect.poll(heard).toEqual(['dentro', 'ar']);
+
+      link.emit('input', { kind: 'tap', x: 100, y: 160 });
+      expect(await link.next('control')).toEqual({ id: 2, kind: 'date', label: 'Nacimiento', field: 'date', value: '' });
+      link.emit('input', { kind: 'fill', control: 2, value: '1990-05-17' });
+      await expect.poll(heard).toEqual(['dentro', 'ar', '1990-05-17']);
+      await streamer.stop();
+      expect(errors).toEqual([]);
+    } finally {
+      await cdp.close();
+      await chromium.close();
+      server.close();
+    }
+  }, 30_000);
 });
 
 /** A JPEG's size in pixels, from its start-of-frame marker. */
@@ -91,6 +161,15 @@ class LoopbackLink implements RelayLink {
 
   emit<E extends keyof PhoneToRunner>(event: E, payload: PhoneToRunner[E]) {
     for (const cb of this.handlers.get(event) ?? []) cb(payload);
+  }
+
+  /** The next frame that is as asked; every one is acknowledged, as the phone does. */
+  async until(asked: (frame: FrameMessage) => boolean): Promise<FrameMessage> {
+    for (;;) {
+      const frame = (await this.next('frame')) as FrameMessage;
+      this.emit('seen', { seq: frame.seq });
+      if (asked(frame)) return frame;
+    }
   }
 
   next(event: keyof RunnerToPhone): Promise<unknown> {

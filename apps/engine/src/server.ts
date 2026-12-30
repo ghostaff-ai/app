@@ -17,6 +17,7 @@ import { forgetOldReports, tellReports } from './messageReports';
 import { supabaseEventWakeStore, supabaseOutsideEventsStore } from './outsideEvents';
 import { ownSpaceAsPerson, supabaseHealthIngestStore } from './healthIngest';
 import { type HealthReadDeps, healthToolsOf, supabaseHealthReadStore } from './healthTools';
+import { supabaseWorkoutStore } from './healthTraining';
 import { GoogleAuth } from 'google-auth-library';
 import { supabaseAskStore } from './accountAsks';
 import { type AccountDeps, accessTokens, isLocalEngine, NotConfigured, supabaseAccountStore, supabaseRefreshLeases, timedFetch, toolsFor } from './accounts';
@@ -401,7 +402,8 @@ const financeToolsFor = financeToolsOf(
 );
 // The space's kept health history (healthTools.ts, wearables.md Readers): read-only tools for every agent of a personal
 // space with nobody but its person in it (health.agents_may_read), in the chat, a draft's trial and runs.
-const healthRead: HealthReadDeps = { store: supabaseHealthReadStore(admin) };
+const healthIngestStore = supabaseHealthIngestStore(admin);
+const healthRead: HealthReadDeps = { store: supabaseHealthReadStore(admin), workouts: supabaseWorkoutStore(admin, healthIngestStore) };
 const healthToolsFor = (orgId: string) => healthToolsOf(healthRead, orgId);
 const jobs = {
   runner,
@@ -851,7 +853,7 @@ const app = createApp({
   banks,
   myInvestor,
   brokers,
-  healthIngest: { store: supabaseHealthIngestStore(admin), isOwnSpace: ownSpaceAsPerson(asPerson) },
+  healthIngest: { store: healthIngestStore, isOwnSpace: ownSpaceAsPerson(asPerson) },
   guides: { chat: chatDeps, store: guideStore, accesses: guided, vault },
   orgSecrets: supabaseOrgSecretStore(admin),
   keyCheck: makerKeyCheck(),

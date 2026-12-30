@@ -13,7 +13,7 @@ const DEFAULT_CHROMIUM = '/usr/bin/chromium';
 const READY_TIMEOUT_MS = 15_000;
 const POLL_MS = 50;
 
-export function chromiumArgs(profileDir: string): string[] {
+export function chromiumArgs(profileDir: string, platform: NodeJS.Platform = process.platform): string[] {
   return [
     '--headless=new',
     '--no-sandbox',
@@ -21,6 +21,9 @@ export function chromiumArgs(profileDir: string): string[] {
     '--remote-debugging-port=0',
     `--user-data-dir=${profileDir}`,
     '--no-first-run',
+    // On a Mac (the live tests) Chrome keeps its cookie key in the keychain under HOME. The throwaway HOME has none, so
+    // macOS would open a «Keychain Not Found» dialog on the developer's screen.
+    ...(platform === 'darwin' ? ['--use-mock-keychain'] : []),
   ];
 }
 

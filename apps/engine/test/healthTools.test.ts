@@ -111,15 +111,15 @@ function world(over: Partial<World> = {}): World {
     events: { [MINE]: [], [OTHER]: [{ provider: 'whoop', record: sleepRecord }] },
     samples: {
       [MINE]: [
-        { sourceId: band.id, day: '2026-12-21', time: '16:00', hr: 70, steps: 120 },
-        { sourceId: band.id, day: '2026-12-21', time: '16:05', hr: 0, steps: 0 },
-        { sourceId: band.id, day: '2026-12-21', time: '16:10', hr: 0, steps: 0 },
-        { sourceId: band.id, day: '2026-12-21', time: '16:15', hr: 0, steps: 0 },
-        { sourceId: band.id, day: '2026-12-21', time: '16:20', hr: 90, steps: 300 },
-        { sourceId: band.id, day: '2026-12-21', time: '21:00', hr: 60, steps: 0 },
-        { sourceId: band.id, day: '2026-12-21', time: '21:05', hr: 0, steps: 0 },
+        { sourceId: band.id, day: '2026-12-21', time: '16:00', hr: 70, steps: 120, distance: null },
+        { sourceId: band.id, day: '2026-12-21', time: '16:05', hr: 0, steps: 0, distance: null },
+        { sourceId: band.id, day: '2026-12-21', time: '16:10', hr: 0, steps: 0, distance: null },
+        { sourceId: band.id, day: '2026-12-21', time: '16:15', hr: 0, steps: 0, distance: null },
+        { sourceId: band.id, day: '2026-12-21', time: '16:20', hr: 90, steps: 300, distance: null },
+        { sourceId: band.id, day: '2026-12-21', time: '21:00', hr: 60, steps: 0, distance: null },
+        { sourceId: band.id, day: '2026-12-21', time: '21:05', hr: 0, steps: 0, distance: null },
       ],
-      [OTHER]: [{ sourceId: whoop.id, day: '2026-12-21', time: '16:00', hr: 150, steps: 999 }],
+      [OTHER]: [{ sourceId: whoop.id, day: '2026-12-21', time: '16:00', hr: 150, steps: 999, distance: null }],
     },
     ...over,
   };
@@ -149,7 +149,7 @@ describe('the health tools: who gets them', () => {
     expect(await toolsFor(world({ sources: { [MINE]: [] } }))).toBe(NO_TOOLS);
   });
 
-  it('four tools that only read, with one line for the prompt', async () => {
+  it('without a place for workouts, four tools that only read, with one line for the prompt', async () => {
     const t = await toolsFor(world());
     expect(t.specs.map((s) => s.name)).toEqual(['health_sources', 'health_metrics', 'health_events', 'health_samples']);
     for (const s of t.specs) expect(t.writes(s.name)).toBe(false);
@@ -306,7 +306,7 @@ describe('health_events', () => {
     const out = await call('health_events', { kind: 'workout', from: '2026-12-01', to: '2026-12-21' });
     expect(out).toMatchObject({
       isError: false,
-      content: 'No hay entrenamientos guardados del 2026-12-01 al 2026-12-21. Ninguna fuente de este espacio (veepoo) registra entrenamientos; solo los trae un histórico de: whoop.',
+      content: 'No hay entrenamientos guardados del 2026-12-01 al 2026-12-21. Ninguna fuente de este espacio (veepoo) registra entrenamientos; solo los trae un histórico de: whoop, manual.',
     });
   });
 
@@ -345,7 +345,7 @@ describe('health_samples', () => {
   });
 
   it('a heart rate of 0 with steps is shown as no heart rate, never as 0 bpm, and counts in no average', async () => {
-    const w = world({ samples: { [MINE]: [{ sourceId: band.id, day: '2026-12-21', time: '10:00', hr: 0, steps: 50 }] } });
+    const w = world({ samples: { [MINE]: [{ sourceId: band.id, day: '2026-12-21', time: '10:00', hr: 0, steps: 50, distance: null }] } });
     const out = await call('health_samples', { day: '2026-12-21' }, w);
     expect(out.content).toContain('10:00 — 50');
     expect(out.content).toContain('En este tramo: sin pulso medido, 50 pasos.');

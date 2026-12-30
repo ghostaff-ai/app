@@ -219,6 +219,77 @@ it('the keyboard button raises it whatever the focus says (a field inside a CAPT
   expect(TextInputProto.blur).toHaveBeenCalledTimes(1);
 });
 
+describe('the page’s <select>s, dates and windows', () => {
+  const option = (index: number, label: string, o: object = {}) => ({ index, label, group: null, selected: false, disabled: false, ...o });
+  const hearControl = (control: object) => act(async () => relay.hear('control', control));
+
+  it('a <select> is picked in the phone’s own list, over the page', async () => {
+    await open();
+    await frame(1);
+    await hearControl({ id: 4, kind: 'select', label: 'País', multiple: false, options: [option(0, 'España', { selected: true }), option(1, 'Francia'), option(2, 'Italia', { disabled: true })] });
+    expect(TextInputProto.blur).toHaveBeenCalled();
+    expect(screen.getByText('País')).toBeOnTheScreen();
+    expect(screen.getByRole('radio', { name: 'España' })).toBeChecked();
+    expect(screen.getByRole('radio', { name: 'Italia' })).toBeDisabled();
+    expect(screen.queryByLabelText('Buscar una opción')).toBeNull();
+    await fireEvent.press(screen.getByRole('radio', { name: 'Francia' }));
+    expect(relay.said('input')).toEqual([{ kind: 'choose', control: 4, options: [1] }]);
+    expect(screen.queryByTestId('navegador-control')).toBeNull();
+  });
+
+  it('a long list has a search that minds neither case nor accents', async () => {
+    await open();
+    await hearControl({ id: 1, kind: 'select', label: '', multiple: false, options: [...Array.from({ length: 12 }, (_, i) => option(i, `País ${i}`)), option(12, 'México')] });
+    await fireEvent.changeText(screen.getByLabelText('Buscar una opción'), 'mexi');
+    expect(screen.queryByRole('radio', { name: 'País 0' })).toBeNull();
+    await fireEvent.press(screen.getByRole('radio', { name: 'México' }));
+    expect(relay.said('input')).toEqual([{ kind: 'choose', control: 1, options: [12] }]);
+  });
+
+  it('one of several options is sent whole, once the person says so', async () => {
+    await open();
+    await hearControl({ id: 1, kind: 'select', label: 'Idiomas', multiple: true, options: [option(0, 'Español', { selected: true }), option(1, 'Inglés'), option(2, 'Francés')] });
+    await fireEvent.press(screen.getByRole('checkbox', { name: 'Francés' }));
+    await fireEvent.press(screen.getByRole('checkbox', { name: 'Inglés' }));
+    await fireEvent.press(screen.getByRole('checkbox', { name: 'Español' }));
+    expect(relay.said('input')).toEqual([]);
+    await fireEvent.press(screen.getByRole('button', { name: 'Elegir' }));
+    expect(relay.said('input')).toEqual([{ kind: 'choose', control: 1, options: [1, 2] }]);
+  });
+
+  it('a date is typed by its digits, goes as the page holds it, and «Cancelar» sends nothing', async () => {
+    await open();
+    const birth = { id: 2, kind: 'date', label: 'Nacimiento', field: 'date', value: '' };
+    await hearControl(birth);
+    await fireEvent.press(screen.getByRole('button', { name: 'Cancelar' }));
+    expect(screen.queryByTestId('navegador-control')).toBeNull();
+    await hearControl({ ...birth, id: 3 });
+    await fireEvent.changeText(screen.getByLabelText('Fecha'), '31041990');
+    expect(screen.getByText('Esa fecha u hora no existe.')).toBeOnTheScreen();
+    await fireEvent.press(screen.getByRole('button', { name: 'Poner' }));
+    expect(relay.said('input')).toEqual([]);
+    await fireEvent.changeText(screen.getByLabelText('Fecha'), '17051990');
+    expect(screen.getByLabelText('Fecha').props.value).toBe('17/05/1990');
+    await fireEvent.press(screen.getByRole('button', { name: 'Poner' }));
+    expect(relay.said('input')).toEqual([{ kind: 'fill', control: 3, value: '1990-05-17' }]);
+  });
+
+  it('a window the page opens can be closed from the bar, and takes down a control of the one before', async () => {
+    await open();
+    await frame(1);
+    await hearControl({ id: 1, kind: 'select', label: 'País', multiple: false, options: [option(0, 'España')] });
+    await act(async () => relay.hear('frame', { seq: 2, jpeg: 'POPUP', width: 390, height: 700, popup: true }));
+    expect(screen.queryByTestId('navegador-control')).toBeNull();
+    expect(screen.getByText('Ventana nueva · 12 min')).toBeOnTheScreen();
+    expect(screen.queryByRole('button', { name: 'No puedo' })).toBeNull();
+    await fireEvent.press(screen.getByRole('button', { name: 'Cerrar' }));
+    expect(relay.said('input')).toEqual([{ kind: 'close' }]);
+    await frame(3);
+    expect(screen.queryByRole('button', { name: 'Cerrar' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'No puedo' })).toBeOnTheScreen();
+  });
+});
+
 it('rejoining says hello again', async () => {
   const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
   try {

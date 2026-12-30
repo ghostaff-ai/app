@@ -5,6 +5,7 @@ import { ActivityIndicator, Image, PanResponder, PixelRatio, Pressable, Text, Te
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { close } from '@/components/CloseButton';
 import { Icon, Keyboard } from '@/components/icons';
+import { PageControl } from '@/components/navegador/PageControl';
 import { Button, ErrorText, Loading, Notice } from '@/components/ui';
 import { useHandoff } from '@/lib/hooks/useHandoff';
 import { useMinutesLeft } from '@/lib/hooks/useMinutesLeft';
@@ -16,7 +17,8 @@ import { usePalette } from '@/lib/theme';
 // the screen under one bar with why, the time left, «Listo» and a quieter «No puedo». Touches on the page go to the
 // runner as taps, long presses and scrolls; when the page focuses a field, a hidden input raises the phone's keyboard
 // and what is typed goes straight to the runner, only what each key changed (lib/navegador/typing.ts). JavaScript
-// only: it ships over the air.
+// only: it ships over the air. A window the page opens takes the page's place, with a way to close it; a `<select>` or
+// a date field is answered in the phone's own control, over the page.
 
 /** Back where the card was: the chat, or the agent's chat when there is nothing to go back to. */
 function toChat(agentId: string) {
@@ -72,12 +74,17 @@ function LiveView({ handoff, h }: { handoff: Handoff; h: ReturnType<typeof useHa
   const [ending, setEnding] = useState(false);
   const [endFailed, setEndFailed] = useState(false);
 
-  const { focus } = h;
+  const { focus, control } = h;
+  const popup = h.frame?.popup === true;
   useEffect(() => {
     if (!focus || asking) return;
     if (focus.editable) input.current?.focus();
     else if (!keyboardWanted.current) input.current?.blur();
   }, [focus, asking]);
+  // The phone's own control takes the page's place, and its keyboard's.
+  useEffect(() => {
+    if (control) input.current?.blur();
+  }, [control]);
   const password = !!focus?.editable && focus.password;
 
   // A finger on the page: where it went down (in the page's CSS pixels) and how it moved, until it lifts.
@@ -142,7 +149,7 @@ function LiveView({ handoff, h }: { handoff: Handoff; h: ReturnType<typeof useHa
               {handoff.motivo}
             </Text>
             <Text accessibilityLiveRegion="polite" className="mt-0.5 text-caption text-muted">
-              {h.reconnecting ? 'Reconectando…' : `Te queda ${minutes} min`}
+              {h.reconnecting ? 'Reconectando…' : popup ? `Ventana nueva · ${minutes} min` : `Te queda ${minutes} min`}
             </Text>
           </View>
           {asking ? null : (
@@ -155,7 +162,12 @@ function LiveView({ handoff, h }: { handoff: Handoff; h: ReturnType<typeof useHa
               >
                 <Icon icon={Keyboard} size={22} />
               </Pressable>
-              <Button label="No puedo" variant="plain" size="small" disabled={ending} onPress={() => setWhy('')} />
+              {/* In place of «No puedo», never beside the page: the page's height is the one it was sized to. */}
+              {popup ? (
+                <Button label="Cerrar" variant="plain" size="small" onPress={h.closeWindow} />
+              ) : (
+                <Button label="No puedo" variant="plain" size="small" disabled={ending} onPress={() => setWhy('')} />
+              )}
               <Button label="Listo" size="small" busy={ending} onPress={() => void end({ done: true })} />
             </>
           )}
@@ -181,29 +193,40 @@ function LiveView({ handoff, h }: { handoff: Handoff; h: ReturnType<typeof useHa
         {endFailed ? <ErrorText>No se ha podido terminar. Inténtalo otra vez.</ErrorText> : null}
       </View>
 
-      <View
-        testID="navegador-pagina"
-        accessibilityLabel="La página del agente"
-        className="flex-1 overflow-hidden bg-sunk"
-        onLayout={(e) => {
-          const { width, height } = e.nativeEvent.layout;
-          h.setScreen({ width: Math.floor(width), height: Math.floor(height), dpr: PixelRatio.get() });
-        }}
-        {...pan.panHandlers}
-      >
-        {h.frame && h.screen ? (
-          <Image
-            testID="navegador-frame"
-            source={{ uri: h.frame.uri }}
-            style={{ width: h.screen.width, height: h.screen.height }}
-            resizeMode="stretch"
-            fadeDuration={0}
+      <View className="flex-1">
+        <View
+          testID="navegador-pagina"
+          accessibilityLabel="La página del agente"
+          className="flex-1 overflow-hidden bg-sunk"
+          onLayout={(e) => {
+            const { width, height } = e.nativeEvent.layout;
+            h.setScreen({ width: Math.floor(width), height: Math.floor(height), dpr: PixelRatio.get() });
+          }}
+          {...pan.panHandlers}
+        >
+          {h.frame && h.screen ? (
+            <Image
+              testID="navegador-frame"
+              source={{ uri: h.frame.uri }}
+              style={{ width: h.screen.width, height: h.screen.height }}
+              resizeMode="stretch"
+              fadeDuration={0}
+            />
+          ) : (
+            <View className="flex-1 items-center justify-center">
+              <ActivityIndicator />
+            </View>
+          )}
+        </View>
+        {control ? (
+          <PageControl
+            key={control.id}
+            control={control}
+            onChoose={(options) => h.answerControl({ options })}
+            onFill={(value) => h.answerControl({ value })}
+            onCancel={() => h.answerControl(null)}
           />
-        ) : (
-          <View className="flex-1 items-center justify-center">
-            <ActivityIndicator />
-          </View>
-        )}
+        ) : null}
       </View>
 
       {/* The phone's keyboard for the page: never drawn, what each key changes sent as it comes. */}

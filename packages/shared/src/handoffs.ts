@@ -11,12 +11,19 @@ export interface HelloMessage {
   dpr: number;
 }
 
-/** Phone → runner: a touch, a scroll, typed text or a key, in the phone's frame coordinates. */
+/**
+ * Phone → runner: a touch, a scroll, typed text or a key, in the phone's frame coordinates; what the person picked
+ * (`choose`, the options' indexes) or wrote (`fill`, as the field's own value: `2026-12-30`) for the last `control`;
+ * or `close`, for the window the page opened and the phone shows.
+ */
 export type InputMessage =
   | { kind: 'tap' | 'press'; x: number; y: number }
   | { kind: 'wheel'; x: number; y: number; dx: number; dy: number }
   | { kind: 'text'; text: string }
-  | { kind: 'key'; key: 'Enter' | 'Backspace' | 'Tab' };
+  | { kind: 'key'; key: 'Enter' | 'Backspace' | 'Tab' }
+  | { kind: 'choose'; control: number; options: number[] }
+  | { kind: 'fill'; control: number; value: string }
+  | { kind: 'close' };
 
 /** Phone → runner: the newest frame the phone has drawn. */
 export interface SeenMessage {
@@ -32,6 +39,8 @@ export interface FrameMessage {
   jpeg: string;
   width: number;
   height: number;
+  /** It is of a window the page opened while the person drives («Entrar con Google»), which they may close. */
+  popup?: true;
 }
 
 /** Runner → phone: whether the focused element takes text, and whether it is a password field. */
@@ -39,6 +48,28 @@ export interface FocusMessage {
   editable: boolean;
   password: boolean;
 }
+
+/** The date and time fields the phone shows its own control for, by their `type`. */
+export const DATE_FIELDS = ['date', 'time', 'month', 'datetime-local'] as const;
+export type DateField = (typeof DATE_FIELDS)[number];
+
+export interface SelectOption {
+  /** Its place in the page's list: what `choose` sends back. */
+  index: number;
+  label: string;
+  group: string | null;
+  selected: boolean;
+  disabled: boolean;
+}
+
+/**
+ * Runner → phone: the person tapped a `<select>` or a date field. A headless browser does not draw their lists and
+ * calendars, so the phone shows its own. `label` is the field's name in the page, or empty.
+ */
+export type ControlMessage = { id: number; label: string } & (
+  | { kind: 'select'; multiple: boolean; options: SelectOption[] }
+  | { kind: 'date'; field: DateField; value: string }
+);
 
 export interface PhoneToRunner {
   hello: HelloMessage;
@@ -50,6 +81,7 @@ export interface PhoneToRunner {
 export interface RunnerToPhone {
   frame: FrameMessage;
   focus: FocusMessage;
+  control: ControlMessage;
 }
 
 export type HandoffMessages = PhoneToRunner & RunnerToPhone;
@@ -57,7 +89,7 @@ export type HandoffEvent = keyof HandoffMessages;
 
 export const HANDOFF_EVENTS = {
   phoneToRunner: ['hello', 'input', 'seen', 'end'],
-  runnerToPhone: ['frame', 'focus'],
+  runnerToPhone: ['frame', 'focus', 'control'],
 } as const;
 
 /**
