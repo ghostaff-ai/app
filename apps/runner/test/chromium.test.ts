@@ -28,6 +28,11 @@ describe('the flags Chromium is launched with', () => {
     expect(args).toContain('--remote-debugging-port=0');
     expect(args).not.toContain('--remote-debugging-pipe');
   });
+
+  it('asks macOS for no keychain, which its throwaway home does not have, and says nothing of it elsewhere', () => {
+    expect(chromiumArgs('/tmp/profile-x', 'darwin')).toContain('--use-mock-keychain');
+    expect(chromiumArgs('/tmp/profile-x', 'linux')).not.toContain('--use-mock-keychain');
+  });
 });
 
 describe('launching Chromium that cannot start', () => {
