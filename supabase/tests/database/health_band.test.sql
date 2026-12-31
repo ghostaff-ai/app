@@ -25,8 +25,9 @@ select lives_ok($$
   insert into health.records (org_id, source_id, provider, kind, external_id, payload, updated_at) values
     ('10000000-0000-0000-0000-000000000001', '20000000-0000-0000-0000-000000000001', 'veepoo', 'sample', 'sample:2026-12-19T10:05', '{"date": "2026-12-19"}', now()),
     ('10000000-0000-0000-0000-000000000001', '20000000-0000-0000-0000-000000000001', 'veepoo', 'rr', 'rr:2026-12-19T03:12', '{"date": "2026-12-19"}', now()),
-    ('10000000-0000-0000-0000-000000000001', '20000000-0000-0000-0000-000000000001', 'veepoo', 'device', 'device:AA:BB:CC:DD:EE:FF', '{}', now())
-$$, 'a band keeps samples, RR blocks and its device');
+    ('10000000-0000-0000-0000-000000000001', '20000000-0000-0000-0000-000000000001', 'veepoo', 'device', 'device:AA:BB:CC:DD:EE:FF', '{}', now()),
+    ('10000000-0000-0000-0000-000000000001', '20000000-0000-0000-0000-000000000001', 'veepoo', 'awake', 'awake:2026-12-19T03:30', '{"date": "2026-12-19"}', now())
+$$, 'a band keeps samples, RR blocks, its device and when its person was awake');
 
 select throws_ok($$
   insert into health.records (org_id, source_id, provider, kind, external_id, payload, updated_at)

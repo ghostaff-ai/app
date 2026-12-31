@@ -13,7 +13,7 @@
 // - `avg_hr_bpm` (rounded) and `max_hr_bpm` from the samples' non-zero heart rates (0 is
 //   «not worn»), without the pulse the band makes up lying still (pulse.ts);
 // - the sleep minutes: the day's longest stretch and those within two hours of it, with the time
-//   between them as awake. A nap further away is an event, not part of the night;
+//   between them, and what the person says they were awake for (night.ts), as awake. A nap further away is an event, not part of the night;
 // - `resting_hr_bpm`: the lowest half hour (six readings in a row) from 00:00 to waking up, from two hours of
 //   readings on;
 // - `steps`, `distance_m` and `energy_kj` (`calories_kcal` × 4.184, to 0.1) summed over the
@@ -28,6 +28,7 @@
 // A field that isn't a number is skipped, never read as 0.
 
 import { type DailyMetric, dailyMetric, type HealthRecord, type MetricName } from './metrics';
+import { veepooNight, veepooNightMinutes } from './night';
 import { mean, type PulseBlock, realPulse } from './pulse';
 
 const KCAL_TO_KJ = 4.184;
@@ -76,65 +77,20 @@ function pulseBlocks(samples: HealthRecord[]): PulseBlock[] {
   return realPulse(blocks);
 }
 
-const SLEEP_FIELDS = ['deep_minutes', 'light_minutes', 'rem_minutes', 'awake_minutes'] as const;
-const LOCAL = /^\d{4}-\d{2}-\d{2} ([01]\d|2[0-3]):[0-5]\d$/;
-/** How far from the night's longest stretch another one still belongs to it. */
-const SAME_NIGHT_MS = 2 * 3_600_000;
 const RESTING_READINGS = 6;
 const RESTING_MIN_READINGS = 24;
-
-export interface VeepooSleep {
-  start: string;
-  end: string;
-  deep: number;
-  light: number;
-  rem: number;
-  awake: number;
-}
-
-/** A `sleep` record's stretch, or null when it can't be read. */
-export function veepooSleep(r: HealthRecord): VeepooSleep | null {
-  const { start, end } = r.payload;
-  if (r.kind !== 'sleep' || typeof start !== 'string' || typeof end !== 'string' || !LOCAL.test(start) || !LOCAL.test(end) || end <= start) return null;
-  const [deep, light, rem, awake] = SLEEP_FIELDS.map((f) => num(r.payload[f]));
-  if (deep === undefined || light === undefined || rem === undefined || awake === undefined) return null;
-  return { start, end, deep, light, rem, awake };
-}
-
-const at = (local: string) => Date.parse(`${local.replace(' ', 'T')}:00Z`);
-
-/**
- * The night in a day's `sleep` records, in order: its longest stretch and those within two hours of it, each with the
- * minutes awake since the one before (`awakeBefore`), which no record counts.
- */
-export function veepooNight(records: HealthRecord[]): (VeepooSleep & { record: HealthRecord; awakeBefore: number })[] {
-  const all = records.flatMap((record) => {
-    const s = veepooSleep(record);
-    return s ? [{ ...s, record }] : [];
-  });
-  if (all.length === 0) return [];
-  const longest = all.reduce((a, b) => (at(b.end) - at(b.start) > at(a.end) - at(a.start) ? b : a));
-  // One that overlaps the longest is the same sleep read before it ended.
-  const night = all
-    .filter(
-      (s) => s === longest || (s.start >= longest.end && at(s.start) - at(longest.end) <= SAME_NIGHT_MS) || (s.end <= longest.start && at(longest.start) - at(s.end) <= SAME_NIGHT_MS),
-    )
-    .sort((a, b) => a.start.localeCompare(b.start));
-  return night.map((s, i) => ({ ...s, awakeBefore: i === 0 ? 0 : Math.max(0, (at(s.start) - at(night[i - 1]!.end)) / 60_000) }));
-}
 
 function sleepMetrics(day: string, records: HealthRecord[], samples: HealthRecord[]): DailyMetric[] {
   const night = veepooNight(records);
   if (night.length === 0) return [];
-  const total = (f: 'deep' | 'light' | 'rem' | 'awake') => night.reduce((sum, s) => sum + s[f], 0);
-  const awake = total('awake') + night.reduce((sum, s) => sum + s.awakeBefore, 0);
-  const asleep = total('deep') + total('light') + total('rem');
+  const { deep, light, rem, awake } = veepooNightMinutes(records);
+  const asleep = deep + light + rem;
   const inBed = asleep + awake;
   const out = [
     dailyMetric(day, 'sleep_minutes', asleep),
-    dailyMetric(day, 'deep_sleep_minutes', total('deep')),
-    dailyMetric(day, 'light_sleep_minutes', total('light')),
-    dailyMetric(day, 'rem_sleep_minutes', total('rem')),
+    dailyMetric(day, 'deep_sleep_minutes', deep),
+    dailyMetric(day, 'light_sleep_minutes', light),
+    dailyMetric(day, 'rem_sleep_minutes', rem),
     dailyMetric(day, 'awake_minutes', awake),
     dailyMetric(day, 'in_bed_minutes', inBed),
   ];
@@ -205,8 +161,9 @@ function nightRmssd(blocks: HealthRecord[]): number | undefined {
 export function veepooDailyMetrics(records: HealthRecord[]): DailyMetric[] {
   const out: DailyMetric[] = [];
   const samplesByDay = groupByDay(records, 'sample');
+  const awakeByDay = groupByDay(records, 'awake');
   for (const [day, samples] of samplesByDay) out.push(...sampleMetrics(day, samples));
-  for (const [day, sleeps] of groupByDay(records, 'sleep')) out.push(...sleepMetrics(day, sleeps, samplesByDay.get(day) ?? []));
+  for (const [day, sleeps] of groupByDay(records, 'sleep')) out.push(...sleepMetrics(day, [...sleeps, ...(awakeByDay.get(day) ?? [])], samplesByDay.get(day) ?? []));
   for (const [day, blocks] of groupByDay(records, 'rr')) {
     const hrv = nightRmssd(blocks);
     if (hrv !== undefined) out.push(dailyMetric(day, 'hrv_ms', hrv));

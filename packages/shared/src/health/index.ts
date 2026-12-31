@@ -1,5 +1,6 @@
 export * from './metrics';
 export * from './whoop';
+export * from './night';
 export * from './veepoo';
 export * from './events';
 export * from './pulse';

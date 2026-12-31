@@ -4,69 +4,10 @@
 // Titles don't change with the day, so the app knows a widget from one day to the next.
 
 import { mean, minuteOfDay, type PulseBlock, realPulse, sd } from './pulse';
-import type { HealthRecord } from './metrics';
+import { type NightStages, type Stage, STAGES } from './night';
 import { EFFORT_MAX, RECOVERY_MIN_NIGHTS } from './training';
-import { veepooNight } from './veepoo';
 
 type Block = Record<string, unknown>;
-
-/** The stages in the order they are drawn, the deepest at the bottom. */
-export const STAGES = ['Despierto', 'REM', 'Ligero', 'Profundo'] as const;
-export type Stage = (typeof STAGES)[number];
-
-export interface NightStages {
-  /** Local, HH:MM. */
-  start: string;
-  spans: { stage: Stage; minutes: number }[];
-}
-
-/** Veepoo's stage by the three highest bits of a minute of the curve; 3 is lying awake. */
-const VEEPOO_STAGES: Stage[] = ['Profundo', 'Ligero', 'REM', 'Despierto', 'Despierto'];
-/** How far the curve may be from the night's own times or minutes and still be drawn. */
-const CURVE_TOLERANCE = 5;
-
-/**
- * A Veepoo `sleep` record's curve (`raw.sleepLine`, four hexadecimal digits a minute) as its stages one after another.
- * Null when it can't be read or doesn't add up to the record's own minutes: a night is drawn right or not at all.
- */
-export function veepooStages(payload: Record<string, unknown>): NightStages | null {
-  const raw = payload.raw as { sleepLine?: unknown } | null | undefined;
-  const line = raw?.sleepLine;
-  if (typeof line !== 'string' || !line || !/^([0-9a-f]{4})+$/i.test(line)) return null;
-  const spans: NightStages['spans'] = [];
-  const total: Record<Stage, number> = { Despierto: 0, REM: 0, Ligero: 0, Profundo: 0 };
-  for (let i = 0; i < line.length; i += 4) {
-    const stage = VEEPOO_STAGES[parseInt(line.slice(i, i + 4), 16) >> 13];
-    if (!stage) return null;
-    total[stage] += 1;
-    const last = spans.at(-1);
-    if (last?.stage === stage) last.minutes += 1;
-    else spans.push({ stage, minutes: 1 });
-  }
-  const { start, end } = payload;
-  if (typeof start !== 'string' || typeof end !== 'string') return null;
-  const lasted = (Date.parse(`${end.replace(' ', 'T')}:00Z`) - Date.parse(`${start.replace(' ', 'T')}:00Z`)) / 60_000;
-  const off = (a: number, b: unknown) => typeof b !== 'number' || Math.abs(a - b) > CURVE_TOLERANCE;
-  if (off(line.length / 4, lasted) || off(total.Profundo, payload.deep_minutes) || off(total.Ligero, payload.light_minutes) || off(total.REM, payload.rem_minutes) || off(total.Despierto, payload.awake_minutes)) return null;
-  return { start: start.slice(11), spans };
-}
-
-/** A day's Veepoo `sleep` records as one night's stages, awake between stretches. Null when any stretch can't be drawn. */
-export function veepooNightStages(records: HealthRecord[]): NightStages | null {
-  const night = veepooNight(records);
-  const spans: NightStages['spans'] = [];
-  for (const { record, awakeBefore } of night) {
-    const stages = veepooStages(record.payload);
-    if (!stages) return null;
-    const between: NightStages['spans'] = awakeBefore > 0 ? [{ stage: 'Despierto', minutes: awakeBefore }] : [];
-    for (const s of [...between, ...stages.spans]) {
-      const last = spans.at(-1);
-      if (last?.stage === s.stage) last.minutes += s.minutes;
-      else spans.push({ ...s });
-    }
-  }
-  return night.length > 0 ? { start: night[0]!.start.slice(11), spans } : null;
-}
 
 export interface PanelSession {
   sport: string;
@@ -83,7 +24,8 @@ export interface PanelInput {
   days: ReadonlyMap<string, ReadonlyMap<string, number>>;
   /** The day's 5-minute blocks, in order. */
   blocks: readonly PulseBlock[];
-  stages: NightStages | null;
+  /** `said`: the minutes awake that only the person's word gives. */
+  stages: (NightStages & { said?: number }) | null;
   /** Each day's effort, those that could be worked out. */
   effort: ReadonlyMap<string, number>;
   /** Why there is no effort for the day, in a few words. */
@@ -174,7 +116,7 @@ export function healthPanel(p: PanelInput): Block[] {
       tipo: 'tramos',
       titulo: 'Fases del sueño',
       inicio: p.stages.start,
-      carriles: STAGES.map((s) => ({ nombre: s, detalle: hoursText(total(s)) })),
+      carriles: STAGES.map((s) => ({ nombre: s, detalle: `${hoursText(total(s))}${s === 'Despierto' && p.stages!.said ? ', corregido por ti' : ''}` })),
       tramos: p.stages.spans.map((s) => [s.stage, s.minutes]),
       ...look('mediano', 'violeta'),
     });
