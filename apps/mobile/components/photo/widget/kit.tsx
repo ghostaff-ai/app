@@ -86,6 +86,9 @@ export function Label({ children, color }: { children: string; color: string }) 
 /** What a tile's parts sit on, a step apart from its ground: a soft dark on a fill, the track on a card. */
 export const insetOf = (ink: Ink) => (ink.filled ? 'rgba(0,0,0,0.18)' : ink.track);
 
+/** The ground of what sits on a box drawn with `insetOf`: a chip, what is left of a progress. */
+export const onInsetOf = (ink: Ink, card: string) => (ink.filled ? 'rgba(255,255,255,0.22)' : (ink.pill ?? card));
+
 /** One number with what it counts, in a cell of its own. */
 export function StatCell({ value, label, ink, color }: { value: string; label: string; ink: Ink; color?: string }) {
   return (

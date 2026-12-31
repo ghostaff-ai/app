@@ -1,15 +1,19 @@
 import type { ListBlock, ListItem } from '@ghostaff/shared';
 import { View } from 'react-native';
 import { Segments } from '@/components/photo/widget/charts';
-import { Caption, type Ink, insetOf, Label, Words } from '@/components/photo/widget/kit';
+import { Caption, type Ink, insetOf, Label, onInsetOf, Words } from '@/components/photo/widget/kit';
 import { todayIso } from '@/lib/format';
 import { usePalette } from '@/lib/theme';
 import { dueChip, tellList } from '@/lib/widgetWords';
 
 // A list in its tile (widget-content.md): how much of it is done, what waits for a person set apart on top, and what
-// is left by the day it is due, with what is late said in red. What doesn't fit is counted, a tap shows it all.
+// is left by the day it is due, with what is late said in red. Each thing is a box of its own, not a line of a
+// table. What doesn't fit is counted, a tap shows it all.
 
-const ROW = 30;
+/** A box and the gap under it: one line in a row of the grid, the title over its detail in a large tile. */
+const ROW = 38;
+const TALL_ROW = 50;
+const ROW_GAP = 4;
 const WAITING_ROW = 48;
 const SECTION = 20;
 const BAR = 14;
@@ -61,7 +65,7 @@ function Due({ item, ink, today }: { item: ListItem; ink: Ink; today: string }) 
     );
   }
   return (
-    <View className="rounded-lg px-1.5 py-0.5" style={{ backgroundColor: insetOf(ink) }}>
+    <View className="rounded-lg px-1.5 py-0.5" style={{ backgroundColor: onInsetOf(ink, c.card) }}>
       <Words className="text-caption font-semibold" style={{ color: ink.ink }} numberOfLines={1}>
         {due.text}
       </Words>
@@ -69,17 +73,18 @@ function Due({ item, ink, today }: { item: ListItem; ink: Ink; today: string }) 
   );
 }
 
-function Row({ item, ink, today, line }: { item: ListItem; ink: Ink; today: string; line: boolean }) {
+function Row({ item, ink, today, tall }: { item: ListItem; ink: Ink; today: string; tall: boolean }) {
   const c = usePalette();
   const waiting = item.state === 'waiting';
+  const under = tall ? [item.by ? `Lo pide ${item.by}` : null, item.detail].filter(Boolean).join(' · ') : '';
   return (
     <View
       testID="widget-list-row"
-      className="flex-row items-center gap-2.5"
+      className="flex-row items-center gap-2.5 rounded-xl px-2.5"
       style={{
-        height: ROW,
-        borderTopWidth: line ? 0.5 : 0,
-        borderColor: ink.track,
+        height: (tall ? TALL_ROW : ROW) - ROW_GAP,
+        marginBottom: ROW_GAP,
+        backgroundColor: insetOf(ink),
       }}
     >
       {waiting ? (
@@ -95,25 +100,32 @@ function Row({ item, ink, today, line }: { item: ListItem; ink: Ink; today: stri
       ) : (
         <Mark item={item} ink={ink} />
       )}
-      <Words
-        className="flex-1 text-[15px]"
-        style={{
-          color: ink.ink,
-          opacity: item.state === 'done' && !ink.filled ? 0.7 : 1,
-          textDecorationLine: item.state === 'done' ? 'line-through' : 'none',
-        }}
-        numberOfLines={1}
-      >
-        {item.title}
-      </Words>
-      {item.progress ? <Segments done={item.progress[0]} total={item.progress[1]} ink={ink} width={Math.min(44, item.progress[1] * 9)} /> : null}
+      <View className="flex-1">
+        <Words
+          className="text-[15px]"
+          style={{
+            color: ink.ink,
+            opacity: item.state === 'done' && !ink.filled ? 0.7 : 1,
+            textDecorationLine: item.state === 'done' ? 'line-through' : 'none',
+          }}
+          numberOfLines={1}
+        >
+          {item.title}
+        </Words>
+        {under ? (
+          <Words className="text-caption" style={{ color: ink.muted }} numberOfLines={1}>
+            {under}
+          </Words>
+        ) : null}
+      </View>
+      {item.progress ? <Segments done={item.progress[0]} total={item.progress[1]} ink={ink} width={Math.min(44, item.progress[1] * 9)} track={onInsetOf(ink, c.card)} /> : null}
       {item.due && item.state !== 'done' ? (
         <Due item={item} ink={ink} today={today} />
       ) : waiting ? (
         <Words className="text-caption font-bold" style={{ color: ink.filled ? ink.ink : c.waitingText }} numberOfLines={1}>
           te espera
         </Words>
-      ) : item.detail ? (
+      ) : item.detail && !tall ? (
         <Words className="max-w-[40%] text-caption" style={{ color: ink.muted }} numberOfLines={1}>
           {item.detail}
         </Words>
@@ -179,7 +191,7 @@ export function ListBody({ b, height, ink, large, today = todayIso() }: { b: Lis
         {bar ? <View style={{ height: BAR }}>{bar}</View> : null}
         <View className="flex-1 justify-center">
           {shown.map((it, i) => (
-            <Row key={i} item={it} ink={ink} today={today} line={i > 0} />
+            <Row key={i} item={it} ink={ink} today={today} tall={false} />
           ))}
           {more > 0 ? <Caption ink={ink}>{`y ${rows.length - shown.length} más`}</Caption> : null}
         </View>
@@ -193,7 +205,7 @@ export function ListBody({ b, height, ink, large, today = todayIso() }: { b: Lis
   const rest = left.length ? [...told.waiting.slice(2), ...told.open] : b.items;
   const titled = waiting.length > 0 && rest.length > 0;
   if (titled) room -= SECTION;
-  const fit = Math.max(0, Math.floor(room / ROW));
+  const fit = Math.max(0, Math.floor(room / TALL_ROW));
   const more = rest.length - fit;
   const shown = rest.slice(0, more > 0 ? Math.max(0, fit - 1) : fit);
   const hidden = rest.length - shown.length;
@@ -217,7 +229,7 @@ export function ListBody({ b, height, ink, large, today = todayIso() }: { b: Lis
       ) : null}
       <View className="flex-1">
         {shown.map((it, i) => (
-          <Row key={i} item={it} ink={ink} today={today} line={i > 0} />
+          <Row key={i} item={it} ink={ink} today={today} tall />
         ))}
         {hidden > 0 ? <Caption ink={ink}>{`y ${hidden} más`}</Caption> : null}
       </View>

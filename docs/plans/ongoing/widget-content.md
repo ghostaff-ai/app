@@ -27,14 +27,26 @@ Jaime, 2026-12-30: «siento que los widgets siguen luciendo antiguos… donde po
 
 | Kind | New keys in `foto.yaml` | What the tile draws with them |
 |---|---|---|
-| titulares | `titular`, `cifras` (up to 3: `valor`, `etiqueta`, `tono: bien \| normal \| atencion`) | Named «Última ejecución». The headline large, its figures in cells, the three lines, and from Ghostaff: when it ended and how long it took (or that the last one failed), what waits for you (orange), a mark per run of the last seven, when it next starts |
-| lista | per item `fecha`, `pide`, `avance: [hechos, total]` | Done of total in segments; what waits for a person set apart with who asks; the rest by due day, what is late in red; what is done counted, not listed |
+| titulares | `titular`, `cifras` (up to 3: `valor`, `etiqueta`, `tono: bien \| normal \| atencion`) | Named «Última ejecución». See «The last run as boxes and a thread» below |
+| lista | per item `fecha`, `pide`, `avance: [hechos, total]` | Done of total in segments; each thing a box of its own; what waits for a person set apart with who asks; the rest by due day, what is late in red; what is done counted, not listed |
 | meta | none | The path also draws where it ends at this pace; large, what it gains a day against what it needs, and the forecast |
 | cifra | `historia` | Its history small under the number |
 | serie | `anterior` (one value per point) | The period before, dashed behind, and the change against it; the first and last labels |
 | barras | none | A marked bar's value over it and the line of the mean |
 | tabla | `barra`, `cambio` (a column's name each, its cells numbers) | A ranking, ordered by the figure: place, name, bar, figure, ▲▼ |
 | cohortes | `nota` | Each number in its cell of the heat map, and the note beside the title |
+
+## The last run as boxes and a thread (Jaime, 2026-12-31)
+
+Jaime, seeing the first version on the beta with a real agent: «no me gusta… quizás lo deberías separar en cajas: hizo una caja, lo que encontró en otra, cambia en otra… o una secuencia de cajas, una debajo de la otra, con todo lo que ha pasado, como un histórico, como los hilos de los proyectos de Claude». He chose both, from a second mock-up.
+
+- **Hizo, Encontró and Cambia are a box each**, side by side where the tile is wide, one over another where it is narrow and they fit. The headline, when the agent wrote one, stands over them.
+- **Under them, «Antes»: a box per run before this one**, newest first: when it ended and how long it took, its one sentence (`agent_runs.headline`; «No pudo terminar» or «Terminó sin dejar resumen» without one), the decisions it opened in orange, «falló» in red. They come from the agent's last seven ended runs, so the thread is there without the agent writing anything new. Those that don't fit are counted («y 3 más»).
+- **The boxes are no taller than their words**: the runs take the room they leave.
+- **Gone from the tile**: the cells of figures and the row of marks per run, which the thread says better. `cifras` are still read and shown in the widget opened whole.
+- **A list's things are boxes too**, in a large tile with their detail and who asks under the title.
+
+Not done: a tap on a run's box opens the widget, as anywhere on the tile, not that run.
 
 ## Where it is
 

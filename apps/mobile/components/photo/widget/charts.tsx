@@ -149,7 +149,7 @@ export function Columns({
 }
 
 /** Done of a total, a segment each while they are few enough to count at a glance; a bar past that. */
-export function Segments({ done, total, ink, height = 6, width }: { done: number; total: number; ink: Ink; height?: number; width?: number }) {
+export function Segments({ done, total, ink, height = 6, width, track = ink.track }: { done: number; total: number; ink: Ink; height?: number; width?: number; /** What isn't done yet: the tile's track, or another where it sits on a box of that colour. */ track?: string }) {
   const label = `${done} de ${total}`;
   if (total > 12) {
     return (
@@ -160,7 +160,7 @@ export function Segments({ done, total, ink, height = 6, width }: { done: number
           width,
           height,
           borderRadius: height / 2,
-          backgroundColor: ink.track,
+          backgroundColor: track,
           overflow: 'hidden',
         }}
       >
@@ -185,7 +185,7 @@ export function Segments({ done, total, ink, height = 6, width }: { done: number
             flex: 1,
             height,
             borderRadius: height / 2,
-            backgroundColor: i < done ? ink.accent : ink.track,
+            backgroundColor: i < done ? ink.accent : track,
           }}
         />
       ))}
