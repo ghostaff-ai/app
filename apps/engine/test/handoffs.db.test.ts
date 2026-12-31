@@ -114,7 +114,7 @@ describe.skipIf(!url || !key)('a hand-off, on Postgres', () => {
     try {
       const hello = new Promise((resolve) => link.on('hello', resolve));
       const frame = new Promise<FrameMessage>((resolve) => {
-        relay = openHandoffRelay(phone, opened.id, { frame: resolve, focus: () => {}, control: () => {}, trouble: () => {} });
+        relay = openHandoffRelay(phone, opened.id, { frame: resolve, focus: () => {}, control: () => {}, link: () => {}, trouble: () => {} });
       });
       relay!.hello(screen);
       expect(await hello).toEqual(screen);

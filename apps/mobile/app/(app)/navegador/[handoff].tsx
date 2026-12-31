@@ -1,10 +1,11 @@
+import { MAX_LINK } from '@ghostaff/shared';
 import type { Handoff } from '@ghostaff/shared/services';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Image, PanResponder, PixelRatio, Pressable, Text, TextInput, type TextInputInstance, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { close } from '@/components/CloseButton';
-import { Icon, Keyboard } from '@/components/icons';
+import { Icon, Keyboard, LinkSimple } from '@/components/icons';
 import { PageControl } from '@/components/navegador/PageControl';
 import { Button, ErrorText, Loading, Notice } from '@/components/ui';
 import { useHandoff } from '@/lib/hooks/useHandoff';
@@ -20,7 +21,7 @@ import { usePalette } from '@/lib/theme';
 // and what is typed goes straight to the runner, only what each key changed (lib/navegador/typing.ts). JavaScript
 // only: it ships over the air. A window the page opens takes the page's place, with a way to close it; a `<select>` or
 // a date field is answered in the phone's own control, over the page. The keyboard takes its room from the page, which is
-// sized again to what is left.
+// sized again to what is left. A link mailed to the person is pasted in the bar and opens there, not in the phone's browser.
 
 /** Back where the card was: the chat, or the agent's chat when there is nothing to go back to. */
 function toChat(agentId: string) {
@@ -72,12 +73,17 @@ function LiveView({ handoff, h }: { handoff: Handoff; h: ReturnType<typeof useHa
   };
   // «No puedo» asks why in one line before it ends; null while not asking.
   const [why, setWhy] = useState<string | null>(null);
-  const asking = why !== null;
+  // «Pegar enlace» asks for it in the same place; null while it does not.
+  const [pasted, setPasted] = useState<string | null>(null);
+  const asking = why !== null || pasted !== null;
   const [ending, setEnding] = useState(false);
   const [endFailed, setEndFailed] = useState(false);
 
   const { focus, control } = h;
   const popup = h.frame?.popup === true;
+  useEffect(() => {
+    if (h.link === 'opened') setPasted(null);
+  }, [h.link]);
   useEffect(() => {
     if (!focus || asking) return;
     if (focus.editable) input.current?.focus();
@@ -132,6 +138,10 @@ function LiveView({ handoff, h }: { handoff: Handoff; h: ReturnType<typeof useHa
   };
 
   const reason = why?.trim();
+  const url = pasted?.trim();
+  const openPasted = () => {
+    if (url && h.link !== 'sending') h.openLink(url);
+  };
 
   return (
     <KeyboardColumn padsSafeArea>
@@ -156,6 +166,17 @@ function LiveView({ handoff, h }: { handoff: Handoff; h: ReturnType<typeof useHa
                 >
                   <Icon icon={Keyboard} size={22} />
                 </Pressable>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Pegar enlace"
+                  onPress={() => {
+                    h.forgetLink();
+                    setPasted('');
+                  }}
+                  className="h-11 w-11 items-center justify-center rounded-full active:opacity-60"
+                >
+                  <Icon icon={LinkSimple} size={22} />
+                </Pressable>
                 {/* In place of «No puedo», never beside the page: the page's height is the one it was sized to. */}
                 {popup ? (
                   <Button label="Cerrar" variant="plain" size="small" onPress={h.closeWindow} />
@@ -166,7 +187,7 @@ function LiveView({ handoff, h }: { handoff: Handoff; h: ReturnType<typeof useHa
               </>
             )}
           </View>
-          {asking ? (
+          {why !== null ? (
             <View className="mt-2 flex-row items-center">
               <TextInput
                 accessibilityLabel="Por qué no puedes (opcional)"
@@ -183,6 +204,31 @@ function LiveView({ handoff, h }: { handoff: Handoff; h: ReturnType<typeof useHa
               <Button label="Seguir" variant="plain" size="small" disabled={ending} onPress={() => setWhy(null)} />
               <Button label="Devolver" size="small" busy={ending} onPress={() => void end(reason ? { done: false, reason } : { done: false })} />
             </View>
+          ) : null}
+          {pasted !== null ? (
+            <>
+              <View className="mt-2 flex-row items-center">
+                <TextInput
+                  accessibilityLabel="Enlace que te ha llegado"
+                  placeholder="Pega el enlace del correo"
+                  placeholderTextColor={c.muted}
+                  value={pasted}
+                  onChangeText={setPasted}
+                  maxLength={MAX_LINK}
+                  autoFocus
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                  keyboardType="url"
+                  submitBehavior="submit"
+                  onSubmitEditing={openPasted}
+                  className="mr-1 h-11 flex-1 rounded-xl bg-sunk px-3 text-base text-ink"
+                />
+                <Button label="Cancelar" variant="plain" size="small" onPress={() => setPasted(null)} />
+                <Button label="Abrir" size="small" disabled={!url} busy={h.link === 'sending'} onPress={openPasted} />
+              </View>
+              {h.link === 'refused' ? <ErrorText>Ese enlace no es de la web que tienes abierta.</ErrorText> : null}
+              {h.link === 'lost' ? <ErrorText>No se ha podido abrir. Inténtalo otra vez.</ErrorText> : null}
+            </>
           ) : null}
           {endFailed ? <ErrorText>No se ha podido terminar. Inténtalo otra vez.</ErrorText> : null}
         </View>
