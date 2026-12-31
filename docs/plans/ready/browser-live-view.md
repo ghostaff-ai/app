@@ -162,7 +162,8 @@ Not done: each one needs Jaime's go or a real device.
 ## Risks
 
 - **Google sign-in refuses automated browsers** («This browser or app may not be secure»). Portals that only offer «Entrar con Google» may not pass; email and password, or a mailed code, do. Recorded per portal (Empleo's `portales.md`).
-- **reCAPTCHA may still score the session as a bot** after the person solves it. If so, that portal stays in «Para terminar tú». No evasion is added.
+- **reCAPTCHA may still score the session as a bot** after the person solves it. If so, that portal stays in «Para terminar tú». No evasion is added. It happened with Ashby (2026-12-27).
+- **SuccessFactors (Suntory) went back to an empty sign-in twice** (2026-12-28). Tried on 2026-12-31 on its public page, without sending: the email and the password go in as typed and the button is enabled, once its cookie notice, which covers the form, is answered. The likely cause is the repeated letters fixed on 2026-12-30, which would make the password wrong; only a real sign-in confirms it.
 - **Realtime limits** (checked 2026-12-19; decision: Realtime). Largest measured frame (390×844, scale 2, JPEG q60, three login pages): 50,368 base64 characters (~49 KB; 2× = ~100 KB). Supabase's documented limits ([Realtime limits](https://supabase.com/docs/guides/realtime/limits)): broadcast payload 256 KB on Free and 3,000 KB on Pro (fits both); messages per second 100 on Free and 2,500 on Pro; 200 / 10,000 concurrent connections. At 5 frames a second, 20 hand-offs at once are 100 frames/s: that needs Pro (or the Redis seam); one or two at a time on Free is fine. Probed on the local stack (not beta): a private channel `handoff:<uuid>` with a custom role `browser_relay` JWT (HS256, `handoff` claim, policy comparing the topic with the claim) joins, delivers a 100 KB frame in under 10 ms and 600 of 600 frames (50 KB, 10 a second for 60 s); the same with role `authenticated` plus the `handoff` claim; a JWT for another hand-off is refused. Both projects are in Frankfurt. Beta's JWKS lists one ES256 key, and its Realtime still accepts the legacy HS256 secret (2026-12-27). **Still open:** beta's Realtime node and plan are unchecked. Prod's hostname did not resolve on 2026-12-19 (project probably paused).
 
 ## Answered by Jaime (2026-12-15)
@@ -172,6 +173,7 @@ Not done: each one needs Jaime's go or a real device.
 
 ## Later (ideas, not now)
 
-- **Saved sessions per portal** (Jaime's option B, 2026-12-15): keep a login after a hand-off, encrypted in the vault per organisation and person, loaded into the next run's browser. It reverses browser-on-the-runner.md's non-goal, so it needs its own decision.
+- **Saved sessions per portal** (Jaime's option B, 2026-12-15): keep a login after a hand-off, encrypted in the vault per organisation and person, loaded into the next run's browser. It reverses browser-on-the-runner.md's non-goal, so it needs its own decision. Proposal: [saved-portal-sessions.md](../ideas/saved-portal-sessions.md).
+- **Sending from the person's own device** where the portal refuses the runner's browser (Ashby): [finish-on-your-device.md](../ideas/finish-on-your-device.md).
 - A read-only live view of any run's browser («ver qué hace»).
 - A rented browser (approach 2) if the viewer proves too costly to keep.
