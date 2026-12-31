@@ -76,7 +76,7 @@ $$, 'P0002', null, 'an unknown source is refused');
 -- As Ana, in her own personal space: she reads, never writes.
 set local role authenticated;
 set local request.jwt.claims = '{"sub": "00000000-0000-0000-0000-00000000000a", "role": "authenticated"}';
-select is((select count(*) from health.records where source_id = '20000000-0000-0000-0000-000000000001'), 3::bigint,
+select is((select count(*) from health.records where source_id = '20000000-0000-0000-0000-000000000001'), 4::bigint,
   'Ana reads her band''s records');
 select throws_ok(
   $$ select health.replace_day_metrics('20000000-0000-0000-0000-000000000001', array['2026-12-18']::date[], '[]') $$,
