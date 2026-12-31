@@ -1,4 +1,4 @@
-import { type ReactElement, type ReactNode, type RefObject, useEffect, useState } from 'react';
+import { type ReactElement, type ReactNode, type RefObject, useEffect, useRef, useState } from 'react';
 import { type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent, type RefreshControlProps, View } from 'react-native';
 import {
   KeyboardAvoidingView,
@@ -126,9 +126,12 @@ export function KeyboardFloat({
   const [now, setNow] = useState(0);
   const covered = Math.max(footerHeight, now);
   const [height, setHeight] = useState(0);
+  // Said once per measure, never per render: who hears it draws again with it, and would hear it again without end.
+  const said = useRef(onRoom);
+  said.current = onRoom;
   useEffect(() => {
-    if (height && footerHeight) onRoom?.({ height, footer: footerHeight });
-  }, [height, footerHeight, onRoom]);
+    if (height && footerHeight) said.current?.({ height, footer: footerHeight });
+  }, [height, footerHeight]);
   const measured = (e: LayoutChangeEvent) => {
     setNow(e.nativeEvent.layout.height);
     if (!shrunk) setFooterHeight(e.nativeEvent.layout.height);
@@ -155,7 +158,7 @@ export function KeyboardFloat({
       </KeyboardAwareScrollView>
       <View pointerEvents="box-none" style={{ position: 'absolute', left: 0, right: 0, bottom: 0 }}>
         <KeyboardStickyView offset={{ opened: lift }}>
-          <View pointerEvents="box-none" onLayout={measured}>
+          <View testID="focus-footer" pointerEvents="box-none" onLayout={measured}>
             <Fade />
             <View pointerEvents="box-none" style={{ paddingBottom: bottom, backgroundColor: c.surface }}>
               {footer}
