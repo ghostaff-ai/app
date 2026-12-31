@@ -22,7 +22,7 @@
 
 import { createHash, randomBytes } from 'node:crypto';
 import { ACCOUNT_PROVIDERS, type AccountConnectResult, type AccountProvider, type Connector, CONNECTORS, connectorFor } from '@ghostaff/shared';
-import type { SupabaseClient } from '@supabase/supabase-js';
+import { type Db, rowAs, rowsAs } from '@ghostaff/shared/services';
 import { type Membership, Refusal, requireOwner } from './connections';
 import { type AgentTools, NO_TOOLS, step, stepKindOf, type Tool, ToolError, WORKING } from './tools';
 import { accountSecretName, type Vault } from './vault';
@@ -602,6 +602,15 @@ interface AttemptRow {
   created_at: string;
 }
 
+/** A connected account's row; `settings` is json, and an account's says the scopes it was granted. */
+interface ConnectionRow {
+  provider: AccountProvider;
+  hint: string;
+  settings: { scopes?: string[] } | null;
+  status: AccountConnection['status'];
+  updated_at: string;
+}
+
 function attemptFromRow(r: AttemptRow): Attempt {
   return {
     state: r.state,
@@ -618,15 +627,15 @@ function attemptFromRow(r: AttemptRow): Attempt {
 const LOGIN_PROVIDERS = (CONNECTORS as readonly Connector[]).filter((c) => c.kind === 'login').map((c) => c.id);
 
 /** The AccountStore over Supabase with the service role. */
-export function supabaseAccountStore(admin: SupabaseClient): AccountStore {
+export function supabaseAccountStore(admin: Db): AccountStore {
   const check = <T>(r: { data: T; error: unknown }): T => {
     if (r.error) throw r.error;
     return r.data;
   };
   return {
     async membership(orgId, userId) {
-      const r = check(
-        await admin.from('memberships').select('role, display_name').eq('org_id', orgId).eq('user_id', userId).maybeSingle(),
+      const r = rowAs<{ role: Membership['role']; display_name: string }>()(
+        check(await admin.from('memberships').select('role, display_name').eq('org_id', orgId).eq('user_id', userId).maybeSingle()),
       );
       return r ? { role: r.role, displayName: r.display_name } : null;
     },
@@ -652,14 +661,14 @@ export function supabaseAccountStore(admin: SupabaseClient): AccountStore {
       );
     },
     async findAttempt(state) {
-      const r = check(
-        await admin.from('connection_attempts').select().eq('state', state).not('provider', 'in', `(${LOGIN_PROVIDERS.join(',')})`).maybeSingle<AttemptRow>(),
+      const r = rowAs<AttemptRow>()(
+        check(await admin.from('connection_attempts').select().eq('state', state).not('provider', 'in', `(${LOGIN_PROVIDERS.join(',')})`).maybeSingle()),
       );
       return r ? attemptFromRow(r) : null;
     },
     async takeAttempt(state, provider) {
       if (LOGIN_PROVIDERS.includes(provider)) return null;
-      const rows = check(await admin.from('connection_attempts').delete().eq('state', state).eq('provider', provider).select().returns<AttemptRow[]>()) ?? [];
+      const rows = rowsAs<AttemptRow>()(check(await admin.from('connection_attempts').delete().eq('state', state).eq('provider', provider).select()));
       return rows[0] ? attemptFromRow(rows[0]) : null;
     },
     async upsertAccount(row) {
@@ -672,15 +681,14 @@ export function supabaseAccountStore(admin: SupabaseClient): AccountStore {
       check(await admin.from('connections').update({ status, checked_at: new Date().toISOString() }).eq('org_id', orgId).eq('kind', 'account').eq('provider', provider));
     },
     async accounts(orgId) {
-      const rows =
-        check(await admin.from('connections').select('provider, hint, settings, status, updated_at').eq('org_id', orgId).eq('kind', 'account')) ?? [];
+      const rows = rowsAs<ConnectionRow>()(check(await admin.from('connections').select('provider, hint, settings, status, updated_at').eq('org_id', orgId).eq('kind', 'account')));
       return rows.map((r) => ({ provider: r.provider, hint: r.hint, scopes: r.settings?.scopes ?? [], status: r.status, version: r.updated_at }));
     },
   };
 }
 
 /** The account leases, through the two functions only the service role may call. */
-export function supabaseRefreshLeases(admin: SupabaseClient): RefreshLeases {
+export function supabaseRefreshLeases(admin: Db): RefreshLeases {
   return {
     async take(orgId, provider, holder, seconds) {
       const r = await admin.rpc('take_refresh_lease', { target_org: orgId, target_provider: provider, who: holder, seconds });

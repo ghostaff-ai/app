@@ -7,8 +7,7 @@
 // engine tries them, which an owner changes from the app (set_ai_order).
 
 import type { AiProvider, ConnectAiInput } from '@ghostaff/shared';
-import type { SupabaseClient } from '@supabase/supabase-js';
-import { CONNECTION_COLUMNS } from '@ghostaff/shared/services';
+import { CONNECTION_COLUMNS, type Db, rowAs, rowsAs } from '@ghostaff/shared/services';
 import {
   type CheckResult,
   isEuRegion,
@@ -171,7 +170,7 @@ export async function endAi(deps: Pick<Deps, 'store' | 'vault'>, org: string, id
 }
 
 /** The Store over Supabase with the service role, which bypasses row-level security. */
-export function supabaseStore(admin: SupabaseClient): Store {
+export function supabaseStore(admin: Db): Store {
   return {
     async membership(orgId, userId) {
       const { data, error } = await admin
@@ -179,9 +178,10 @@ export function supabaseStore(admin: SupabaseClient): Store {
         .select('role, display_name')
         .eq('org_id', orgId)
         .eq('user_id', userId)
-        .maybeSingle<{ role: Membership['role']; display_name: string }>();
+        .maybeSingle();
       if (error) throw error;
-      return data ? { role: data.role, displayName: data.display_name } : null;
+      const m = rowAs<{ role: Membership['role']; display_name: string }>()(data);
+      return m ? { role: m.role, displayName: m.display_name } : null;
     },
     async insert(row) {
       const { data, error } = await admin.from('connections').insert(row).select(CONNECTION_COLUMNS).single();
@@ -195,10 +195,9 @@ export function supabaseStore(admin: SupabaseClient): Store {
         .eq('org_id', orgId)
         .eq('kind', 'ai')
         .order('position')
-        .order('created_at')
-        .returns<{ id: string; provider: AiProvider }[]>();
+        .order('created_at');
       if (error) throw error;
-      return data ?? [];
+      return rowsAs<{ id: string; provider: AiProvider }>()(data);
     },
     async remove(orgId, connectionId) {
       const { error } = await admin.from('connections').delete().eq('org_id', orgId).eq('id', connectionId).eq('kind', 'ai');
@@ -208,14 +207,14 @@ export function supabaseStore(admin: SupabaseClient): Store {
 }
 
 /** The preview connectors (a bank) the organisation may see and connect: its `preview_connectors`, none when absent. */
-export async function previewConnectors(client: SupabaseClient, orgId: string): Promise<string[]> {
+export async function previewConnectors(client: Db, orgId: string): Promise<string[]> {
   const { data, error } = await client.from('organizations').select('preview_connectors').eq('id', orgId).maybeSingle();
   if (error) throw error;
-  const list = (data as { preview_connectors?: unknown } | null)?.preview_connectors;
+  const list = data?.preview_connectors;
   return Array.isArray(list) ? list.filter((p): p is string => typeof p === 'string') : [];
 }
 
 /** Whether the organisation may connect a preview connector (a bank): only when its `preview_connectors` lists the provider. */
-export async function previewAllowed(client: SupabaseClient, orgId: string, provider: string): Promise<boolean> {
+export async function previewAllowed(client: Db, orgId: string, provider: string): Promise<boolean> {
   return (await previewConnectors(client, orgId)).includes(provider);
 }

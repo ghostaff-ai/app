@@ -23,7 +23,7 @@ import {
   DONE_LABEL,
   writeDecision,
 } from '@ghostaff/shared/record';
-import type { SupabaseClient } from '@supabase/supabase-js';
+import { type Db, rowsAs } from '@ghostaff/shared/services';
 import { dontWait } from './autonomy';
 import { type AgentTools, step, type ToolOutcome, type ToolSpec } from './tools';
 
@@ -374,22 +374,13 @@ export function briefOf(r: BriefRow): DecisionBrief {
 }
 
 /** The briefs over Supabase with the service role; the ids come from messages the engine already reads. */
-export async function decisionBriefs(admin: SupabaseClient, ids: string[]): Promise<Map<string, DecisionBrief>> {
+export async function decisionBriefs(admin: Db, ids: string[]): Promise<Map<string, DecisionBrief>> {
   const { data, error } = await admin
     .from('decisions')
     .select('id, question, recommendation, options, recommended_option, answer, answer_option, answered_by_name, answer_note, closed_at, to_do')
-    .in('id', ids.slice(0, 50))
-    .returns<BriefRow[]>();
+    .in('id', ids.slice(0, 50));
   if (error) throw error;
-  return new Map((data ?? []).map((r) => [r.id, briefOf(r)]));
-}
-
-interface WithdrawRow {
-  org_id: string;
-  agent_id: string | null;
-  source_path: string;
-  answer: string | null;
-  closed_at: string | null;
+  return new Map(rowsAs<BriefRow>()(data).map((r) => [r.id, briefOf(r)]));
 }
 
 /**
@@ -399,7 +390,7 @@ interface WithdrawRow {
  * record, the row is opened again.
  */
 export function decisionWithdrawer(
-  admin: SupabaseClient,
+  admin: Db,
   removeFile: (a: { orgId: string; path: string; why: string }) => Promise<boolean>,
 ): DecisionOpener['withdraw'] {
   return async ({ orgId, agentId, decisionId, why }) => {
@@ -413,10 +404,10 @@ export function decisionWithdrawer(
       .is('answer', null)
       .is('closed_at', null)
       .select('source_path')
-      .maybeSingle<{ source_path: string }>();
+      .maybeSingle();
     if (claimed.error) throw claimed.error;
     if (!claimed.data) {
-      const { data, error } = await admin.from('decisions').select('org_id, agent_id, answer, closed_at').eq('id', decisionId).maybeSingle<Omit<WithdrawRow, 'source_path'>>();
+      const { data, error } = await admin.from('decisions').select('org_id, agent_id, answer, closed_at').eq('id', decisionId).maybeSingle();
       if (error) throw error;
       if (!data || data.org_id !== orgId) return 'not-found';
       if (data.agent_id !== agentId) return 'not-yours';

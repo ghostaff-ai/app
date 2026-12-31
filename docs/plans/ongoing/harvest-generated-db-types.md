@@ -2,7 +2,7 @@
 
 **Priority:** medium — 44 hand-written `.returns<T>()` casts trust that a row looks like its type
 **Gate:** none
-**Next:** the rest of the engine and `apps/sync` move from `SupabaseClient` and `.returns<T>()` to `Db` and `rowsAs`/`rowAs`, a few files at a time (`brokers.ts` first needs the fix in «Found moving the engine»); the guard (`apps/engine/test/dbCasts.test.ts`) already holds every engine file that takes a `Db`. The types, the check in CI and `packages/shared` are done (2026-12-30), and eleven engine files (2026-12-30, agent desarrollo)
+**Next:** the rest of the engine and `apps/sync` move from `SupabaseClient` and `.returns<T>()` to `Db` and `rowsAs`/`rowAs`, a few files at a time (left: see «Found moving the engine»); the guard (`apps/engine/test/dbCasts.test.ts`) already holds every engine file that takes a `Db`. The types, the check in CI and `packages/shared` are done (2026-12-30), and eighteen engine files (2026-12-30 and 2026-12-31, agent desarrollo)
 
 ## Goal
 
@@ -35,8 +35,14 @@ type (a json column's shape, the few texts a column holds) and for what a functi
 `photo.ts`, `wordsExpire.ts`, `workProposals.ts`. Left for later: `cardMedia.ts` (its select is built at run time, so
 nothing is inferred) and `cloudAccounts.ts` (one query over either of two tables). `brokers.ts` stops at its upsert into
 `connections`: the generator makes `for_agents` required on insert, though a trigger fills it
-(`20261216100000_ai_account_for_agents.sql`); either the insert names it, or `db.ts`'s `Writable` makes such columns
-optional.
+(`20261216100000_ai_account_for_agents.sql`).
+
+**Moved on 2026-12-31:** `db.ts` lists the columns a trigger fills (`FilledByTrigger`, today only
+`connections.for_agents`), which are optional on insert; the other required columns stay required
+(`packages/shared/test/db.test.ts`). With it, `accounts.ts`, `banks.ts`, `brokers.ts`, `connections.ts`,
+`decisionAsks.ts`, `googleResources.ts` and `orgSecrets.ts` moved. Left, with casts: `cardMedia.ts`, `cloudAccounts.ts`,
+`recordStore.ts` (26), `jobsStore.ts`, the health files, `server.ts`, and those another open PR touches that night
+(`decisionWakes.ts`, `generalPlan.ts`, `outsideEvents.ts`, `planWakes.ts`, `waits.ts`); then `apps/sync`.
 
 ## Class
 

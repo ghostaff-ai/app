@@ -22,6 +22,9 @@ export const taken = (c: Db) => [
   async () => rowsAs<{ id: string; later?: string }>()((await c.from('agents').select('id')).data),
   // Null in an argument: the generator says never, Postgres takes it.
   async () => c.rpc('set_agent_accounts', { target_agent: 'a', providers: null }),
+  // A column a trigger fills when the row doesn't name it (FilledByTrigger): left out, or named.
+  async () => c.from('connections').insert({ org_id: 'o', kind: 'account', provider: 'p', method: 'login', hint: 'h', connected_by_name: 'n' }),
+  async () => c.from('connections').insert({ org_id: 'o', kind: 'ai', provider: 'p', method: 'login', hint: 'h', connected_by_name: 'n', for_agents: false }),
 ];
 export const refused = (c: Db) => [
   // @ts-expect-error a column that isn't there
@@ -42,6 +45,10 @@ export const refused = (c: Db) => [
   async () => c.from('agents').select('id').eq('nombre', 'x'),
   // @ts-expect-error a function that isn't there
   async () => c.rpc('set_agent_account', {}),
+  // @ts-expect-error a required column left out, beside one a trigger fills
+  async () => c.from('connections').insert({ kind: 'account', provider: 'p', method: 'login', hint: 'h', connected_by_name: 'n' }),
+  // @ts-expect-error a column a trigger fills is still of its type
+  async () => c.from('connections').insert({ org_id: 'o', kind: 'ai', provider: 'p', method: 'login', hint: 'h', connected_by_name: 'n', for_agents: 'yes' }),
 ];
 
 describe('rows read, as a service’s own type', () => {
