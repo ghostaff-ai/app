@@ -7,10 +7,11 @@
 // The phone sees one window at a time: a new one the page opens as soon as it opens, and the one before when it closes.
 // Nothing of a frame or a keystroke is logged or kept beyond the newest frame, held to re-send on a rejoin.
 
-import { FINGER_REPEAT_MS, MAX_TEXT_INPUT, MAX_UNSEEN, type HelloMessage, type InputMessage, type SeenMessage } from '@ghostaff/shared';
+import { FINGER_REPEAT_MS, MAX_LINK, MAX_TEXT_INPUT, MAX_UNSEEN, type HelloMessage, type InputMessage, type SeenMessage } from '@ghostaff/shared';
 import type { Cdp } from './cdp';
 import { log } from './log';
 import { CHOOSE_FUNCTION, controlAtExpression, DATE_VALUE, DESCRIBE_FUNCTION, type Described, FILL_FUNCTION } from './pageControl';
+import { linkToOpen } from './pastedLink';
 import type { RelayLink } from './relay';
 import { followTabs, type Tab, TabClosed } from './tabs';
 
@@ -29,6 +30,8 @@ export const MAX_FRAME_CHARS = 240_000;
 const MAX_FRAME_SCALE = 2;
 /** How long a screenshot may take before the screencast's own frame goes instead: a page that hangs never answers it. */
 const SCREENSHOT_WAIT_MS = 1_000;
+/** How long a pasted link may take to answer before what the person does next is played anyway. */
+const OPEN_LINK_WAIT_MS = 10_000;
 const MAX_TOUCH_POINTS = 5;
 /** How long a frame counts as waiting for the phone's `seen`. */
 const UNSEEN_FOR_MS = 3_000;
@@ -383,6 +386,16 @@ export async function startStreamer(cdp: Cdp, link: RelayLink, opts: StreamerOpt
     await tab.call('Runtime.callFunctionOn', { objectId, functionDeclaration, arguments: [{ value }] });
   };
 
+  /** Opens in the window the link the person pasted, or says it is not of a site open here. */
+  const openLink = async (tab: Tab, pasted: string) => {
+    const url = linkToOpen(pasted, (await cdp.pages()).map((p) => p.url));
+    await link.send('link', { opened: url !== null });
+    if (!url) return;
+    control = null;
+    await withinTime(tab.call('Page.navigate', { url }), OPEN_LINK_WAIT_MS, 'Page.navigate');
+    await sendFocus(tab);
+  };
+
   const touch = (tab: Tab, type: 'touchStart' | 'touchMove' | 'touchEnd', point?: { x: number; y: number }) =>
     exclusive(() => tab.call('Input.dispatchTouchEvent', { type, touchPoints: point ? [{ x: point.x, y: point.y }] : [] }));
 
@@ -464,6 +477,9 @@ export async function startStreamer(cdp: Cdp, link: RelayLink, opts: StreamerOpt
       case 'close':
         if (tabs.isPopup(tab)) await cdp.send('Target.closeTarget', { targetId: tab.id });
         return;
+      case 'open':
+        await liftFinger();
+        return openLink(tab, input.url);
     }
   };
 
@@ -565,6 +581,8 @@ function isPlayable(v: unknown, viewport: { width: number; height: number }): v 
       return isNumber(input.control) && typeof input.value === 'string' && DATE_VALUE.test(input.value);
     case 'close':
       return true;
+    case 'open':
+      return typeof input.url === 'string' && input.url.length <= MAX_LINK;
     default:
       return false;
   }

@@ -19,7 +19,8 @@ export interface HelloMessage {
  * drags or stays goes as it happens: `down`, `move`s and `up`. `press` and `wheel` are those of an app not updated yet,
  * which sent them once the finger lifted. Then, what the person picked
  * (`choose`, the options' indexes) or wrote (`fill`, as the field's own value: `2026-12-30`) for the last `control`;
- * or `close`, for the window the page opened and the phone shows.
+ * `close`, for the window the page opened and the phone shows; or `open`, a link the person pasted (one mailed to them),
+ * which the runner answers with `link`.
  */
 export type InputMessage =
   | { kind: 'tap' | 'down' | 'move' | 'press'; x: number; y: number }
@@ -29,7 +30,8 @@ export type InputMessage =
   | { kind: 'key'; key: 'Enter' | 'Backspace' | 'Tab' }
   | { kind: 'choose'; control: number; options: number[] }
   | { kind: 'fill'; control: number; value: string }
-  | { kind: 'close' };
+  | { kind: 'close' }
+  | { kind: 'open'; url: string };
 
 /** Phone → runner: the newest frame the phone has drawn. */
 export interface SeenMessage {
@@ -77,6 +79,11 @@ export type ControlMessage = { id: number; label: string } & (
   | { kind: 'date'; field: DateField; value: string }
 );
 
+/** Runner → phone: whether the link the person pasted is being opened; refused when it is not of a site open there. */
+export interface LinkMessage {
+  opened: boolean;
+}
+
 export interface PhoneToRunner {
   hello: HelloMessage;
   input: InputMessage;
@@ -88,6 +95,7 @@ export interface RunnerToPhone {
   frame: FrameMessage;
   focus: FocusMessage;
   control: ControlMessage;
+  link: LinkMessage;
 }
 
 export type HandoffMessages = PhoneToRunner & RunnerToPhone;
@@ -95,7 +103,7 @@ export type HandoffEvent = keyof HandoffMessages;
 
 export const HANDOFF_EVENTS = {
   phoneToRunner: ['hello', 'input', 'seen', 'end'],
-  runnerToPhone: ['frame', 'focus', 'control'],
+  runnerToPhone: ['frame', 'focus', 'control', 'link'],
 } as const;
 
 /**
@@ -117,6 +125,9 @@ export const FINGER_REPEAT_MS = 1_000;
 
 /** The most characters one `text` input carries. */
 export const MAX_TEXT_INPUT = 1000;
+
+/** The longest link the person may paste: those mailed carry long tokens. */
+export const MAX_LINK = 8_000;
 
 /**
  * Frames the runner has sent that the phone has not acknowledged with `seen`: past this, newer ones are dropped. One

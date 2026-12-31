@@ -142,6 +142,47 @@ describe.skipIf(!process.env.CHROMIUM_PATH)('streaming a real tab', () => {
     }
   }, 30_000);
 
+  it('opens a pasted link of the site, with the cookies of the sign-in under way, and refuses one of another', async () => {
+    const chromium = await launchChromium({ uid: process.getuid!(), gid: process.getgid!() }, () => {});
+    const cdp = await connectCdp(chromium.cdpUrl);
+    try {
+      const { targetId } = await cdp.send<{ targetId: string }>('Target.createTarget', { url: 'about:blank' });
+      const { sessionId } = await cdp.send<{ sessionId: string }>('Target.attachToTarget', { targetId, flatten: true });
+      // The portal's site, answered here: nothing goes out.
+      cdp.on('Fetch.requestPaused', ({ requestId, request }: { requestId: string; request: { url: string } }, from) => {
+        // Only the sign-in page sets the cookie.
+        const page = request.url.endsWith('/login') ? `<title>Entrar</title><script>document.cookie = 'sesion=1; domain=portal.test'</script>` : '<title>Confirmado</title>';
+        const body = Buffer.from(page).toString('base64');
+        void cdp.send('Fetch.fulfillRequest', { requestId, responseCode: 200, responseHeaders: [{ name: 'Content-Type', value: 'text/html' }], body }, from);
+      });
+      await cdp.send('Fetch.enable', {}, sessionId);
+      await cdp.send('Page.navigate', { url: 'https://jobs.portal.test/login' }, sessionId);
+
+      const link = new LoopbackLink();
+      const errors: unknown[] = [];
+      const streamer = await startStreamer(cdp, link, { onError: (what, e) => errors.push([what, e]) });
+      link.emit('hello', { width: 390, height: 700, dpr: 3 });
+      await link.next('frame');
+
+      link.emit('input', { kind: 'open', url: 'https://otra.test/' });
+      expect(await link.next('link')).toEqual({ opened: false });
+      expect((await streamer.page()).url).toBe('https://jobs.portal.test/login');
+
+      const focus = link.next('focus');
+      link.emit('input', { kind: 'open', url: 'https://mail.portal.test/confirm?t=1' });
+      expect(await link.next('link')).toEqual({ opened: true });
+      await focus;
+      expect((await streamer.page()).url).toBe('https://mail.portal.test/confirm?t=1');
+      const { result } = await cdp.send<{ result: { value: string } }>('Runtime.evaluate', { expression: 'document.cookie', returnByValue: true }, sessionId);
+      expect(result.value).toBe('sesion=1');
+      await streamer.stop();
+      expect(errors).toEqual([]);
+    } finally {
+      await cdp.close();
+      await chromium.close();
+    }
+  }, 30_000);
+
   it('follows a window the page opens and closes, and sets a <select> and a date the page hears change', async () => {
     const at = (top: number) => `style="position:absolute;left:20px;top:${top}px;width:200px;height:40px"`;
     const head = '<meta name="viewport" content="width=device-width">';

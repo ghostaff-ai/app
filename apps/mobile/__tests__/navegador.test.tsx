@@ -307,6 +307,50 @@ describe('the page’s <select>s, dates and windows', () => {
   });
 });
 
+describe('«Pegar enlace»', () => {
+  const field = () => screen.queryByLabelText('Enlace que te ha llegado');
+  const paste = async (url: string) => {
+    await fireEvent.press(screen.getByRole('button', { name: 'Pegar enlace' }));
+    await fireEvent.changeText(field()!, url);
+    await fireEvent.press(screen.getByRole('button', { name: 'Abrir' }));
+  };
+
+  it('sends the link to the agent’s browser and closes once it opens there', async () => {
+    await open();
+    await frame(1);
+    await paste(' https://ashbyhq.com/confirm?t=1 ');
+    expect(relay.said('input')).toEqual([{ kind: 'open', url: 'https://ashbyhq.com/confirm?t=1' }]);
+    expect(field()).toBeOnTheScreen();
+    await act(async () => relay.hear('link', { opened: true }));
+    expect(field()).toBeNull();
+    expect(screen.getByRole('button', { name: 'Listo' })).toBeOnTheScreen();
+  });
+
+  it('one refused, or never answered, says so, keeps what was pasted and can be sent again', async () => {
+    await open();
+    await paste('https://otra.example/');
+    await act(async () => relay.hear('link', { opened: false }));
+    expect(screen.getByText('Ese enlace no es de la web que tienes abierta.')).toBeOnTheScreen();
+    expect(field()!.props.value).toBe('https://otra.example/');
+    await fireEvent.press(screen.getByRole('button', { name: 'Abrir' }));
+    await act(async () => jest.advanceTimersByTime(8_000));
+    expect(screen.getByText('No se ha podido abrir. Inténtalo otra vez.')).toBeOnTheScreen();
+    expect(relay.said('input')).toHaveLength(2);
+  });
+
+  it('«Cancelar» sends nothing, and an old refusal is not shown next time', async () => {
+    await open();
+    await paste('https://otra.example/');
+    await act(async () => relay.hear('link', { opened: false }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Cancelar' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Pegar enlace' }));
+    expect(field()!.props.value).toBe('');
+    expect(screen.queryByText('Ese enlace no es de la web que tienes abierta.')).toBeNull();
+    await fireEvent.press(screen.getByRole('button', { name: 'Abrir' }));
+    expect(relay.said('input')).toHaveLength(1);
+  });
+});
+
 it('rejoining says hello again', async () => {
   const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
   try {

@@ -10,6 +10,7 @@ import {
   type HandoffStatus,
   type HelloMessage,
   type InputMessage,
+  type LinkMessage,
   type SeenMessage,
   handoffTopic,
 } from '../handoffs';
@@ -78,6 +79,7 @@ export function openHandoffRelay(
     frame: (f: FrameMessage) => void;
     focus: (f: FocusMessage) => void;
     control: (c: ControlMessage) => void;
+    link: (l: LinkMessage) => void;
     trouble: (kind: RealtimeTrouble) => void;
   },
 ): {
@@ -122,6 +124,7 @@ export function openHandoffRelay(
       },
       { type: 'broadcast', event: 'focus', on: ({ payload }) => on.focus(payload as FocusMessage) },
       { type: 'broadcast', event: 'control', on: ({ payload }) => on.control(payload as ControlMessage) },
+      { type: 'broadcast', event: 'link', on: ({ payload }) => on.link(payload as LinkMessage) },
     ],
     {
       params: { config: { private: true, broadcast: { self: false } } },

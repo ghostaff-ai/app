@@ -665,6 +665,25 @@ describe('startStreamer', () => {
     expect(cdp.methods('Target.closeTarget').map((c) => c.params)).toEqual([{ targetId: 'popup-1' }]);
   });
 
+  it('opens a pasted link of the site in the window shown, says so, then what is focused', async () => {
+    const { cdp, link } = await started();
+    link.sent = [];
+    link.emit('input', { kind: 'open', url: 'https://mail.example.com/confirm?token=1' });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(cdp.methods('Page.navigate')).toEqual([{ method: 'Page.navigate', params: { url: 'https://mail.example.com/confirm?token=1' }, sessionId: SESSION }]);
+    expect(link.sent.filter((s) => s.event !== 'frame').map((s) => s.event)).toEqual(['link', 'focus']);
+    expect(link.sent[0]!.payload).toEqual({ opened: true });
+  });
+
+  it('a pasted link of another site is refused, and the page stays', async () => {
+    const { cdp, link, onError } = await started();
+    link.emit('input', { kind: 'open', url: 'https://evil.example/' });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(cdp.methods('Page.navigate')).toEqual([]);
+    expect(link.sent.filter((s) => s.event === 'link').map((s) => s.payload)).toEqual([{ opened: false }]);
+    expect(onError).not.toHaveBeenCalled();
+  });
+
   it('a prerendered page, a worker or a window already open is not a new window', async () => {
     const { cdp } = await started();
     cdp.opens('popup-1', { subtype: 'prerender' });

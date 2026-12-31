@@ -10,6 +10,8 @@ import { supabase } from '../supabase';
 
 /** How often the row is read again: it ends elsewhere too (the runner, the tick), and its deadline moves. */
 const POLL_MS = 5_000;
+/** How long the runner has to answer a pasted link before it is said not to have opened: a broadcast may be lost. */
+const LINK_ANSWER_MS = 8_000;
 /** How long the page's room must stay the same before the tab is sized to it: the keyboard slides, a step per frame. */
 const RESIZE_SETTLE_MS = 150;
 
@@ -32,6 +34,9 @@ export interface ShownFrame {
   /** It shows a window the page opened, which the person may close. */
   popup: boolean;
 }
+
+/** A link the person pasted: on its way, being opened, refused (not of a site open there), or never answered. */
+export type PastedLink = 'sending' | 'opened' | 'refused' | 'lost';
 
 type Key = 'Enter' | 'Backspace' | 'Tab';
 
@@ -69,6 +74,7 @@ export function useHandoff(id: string) {
   const [focus, setFocus] = useState<FocusMessage | null>(null);
   // The page's `<select>` or date field the person tapped, until they answer it.
   const [control, setControl] = useState<ControlMessage | null>(null);
+  const [link, setLink] = useState<PastedLink | null>(null);
   const [reconnecting, setReconnecting] = useState(false);
   const relay = useRef<ReturnType<typeof openHandoffRelay> | null>(null);
 
@@ -131,6 +137,11 @@ export function useHandoff(id: string) {
       },
       focus: (f) => setFocus({ editable: f.editable === true, password: f.password === true }),
       control: setControl,
+      link: (l) => {
+        setLink(l.opened === true ? 'opened' : 'refused');
+        // The page left has no field to raise the keyboard for.
+        if (l.opened === true) setFocus(null);
+      },
       trouble: () => setReconnecting(true),
     });
     let left = false;
@@ -149,6 +160,7 @@ export function useHandoff(id: string) {
       setFrame(null);
       setFocus(null);
       setControl(null);
+      setLink(null);
       setReconnecting(false);
     };
   }, [id, live, measured]);
@@ -165,6 +177,12 @@ export function useHandoff(id: string) {
   // Another window has other fields: the control of the one before has nothing to answer.
   const popup = frame?.popup === true;
   useEffect(() => setControl(null), [popup]);
+
+  useEffect(() => {
+    if (link !== 'sending') return;
+    const timer = setTimeout(() => setLink('lost'), LINK_ANSWER_MS);
+    return () => clearTimeout(timer);
+  }, [link]);
 
   const resize = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => () => clearTimeout(resize.current), []);
@@ -210,6 +228,15 @@ export function useHandoff(id: string) {
 
   const closeWindow = useCallback(() => relay.current?.input({ kind: 'close' }), []);
 
+  /** The person is about to paste a link: how the one before went is no longer said. */
+  const forgetLink = useCallback(() => setLink(null), []);
+
+  /** Opens in the agent's browser a link the person pasted; `link` says how it went. */
+  const openLink = useCallback((url: string) => {
+    setLink('sending');
+    relay.current?.input({ kind: 'open', url });
+  }, []);
+
   /** «Listo» or «No puedo»: the row first, then the runner hears `end` and the phone leaves. Throws when refused. */
   const finish = useCallback(
     async (o: { done: boolean; reason?: string }) => {
@@ -223,5 +250,5 @@ export function useHandoff(id: string) {
 
   const retry = useCallback(() => setAttempt((n) => n + 1), []);
 
-  return { state, screen, setScreen, frame, focus, control, reconnecting, touch, type, key, answerControl, closeWindow, finish, retry };
+  return { state, screen, setScreen, frame, focus, control, link, reconnecting, touch, type, key, answerControl, closeWindow, forgetLink, openLink, finish, retry };
 }
