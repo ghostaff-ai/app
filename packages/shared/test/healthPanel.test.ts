@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { blockTitle } from '../src/blocks';
-import { healthPanel, hoursText, type PanelInput, veepooStages } from '../src/health';
+import { healthPanel, hoursText, type HealthRecord, type PanelInput, veepooNightStages, veepooStages } from '../src/health';
 import { photoDayOf, photoDayPath, readPhoto, writePhotoDay } from '../src/record/photo';
 
 // A day of a band as its panel (docs/plans/ongoing/wearables.md, Panel).
@@ -72,6 +72,19 @@ describe('veepooStages', () => {
     expect(veepooStages({ ...payload, raw: { sleepLine: 'e000' } })).toBeNull();
     expect(veepooStages({ ...payload, raw: { sleepLine: 'xx' } })).toBeNull();
     expect(veepooStages({ ...payload, raw: null })).toBeNull();
+  });
+
+  it('joins a night in two stretches, awake in between, and leaves the nap out', () => {
+    const record = (p: Record<string, unknown>): HealthRecord => ({ kind: 'sleep', externalId: String(p.start), startsAt: null, endsAt: null, payload: p });
+    const again = { start: '2027-01-20 02:15', end: '2027-01-20 02:45', deep_minutes: 0, light_minutes: 30, rem_minutes: 0, awake_minutes: 0, raw: { sleepLine: curve([1, 30]) } };
+    const nap = { ...again, start: '2027-01-20 16:00', end: '2027-01-20 16:30' };
+    const spans = veepooStages(payload)!.spans;
+    expect(veepooNightStages([record(nap), record(again), record(payload)])).toEqual({
+      start: '23:50',
+      spans: [...spans.slice(0, -1), { stage: 'Despierto', minutes: 30 }, { stage: 'Ligero', minutes: 30 }],
+    });
+    expect(veepooNightStages([record(payload), record({ ...again, raw: null })])).toBeNull();
+    expect(veepooNightStages([])).toBeNull();
   });
 });
 

@@ -4,7 +4,9 @@
 // Titles don't change with the day, so the app knows a widget from one day to the next.
 
 import { mean, minuteOfDay, type PulseBlock, realPulse, sd } from './pulse';
+import type { HealthRecord } from './metrics';
 import { EFFORT_MAX, RECOVERY_MIN_NIGHTS } from './training';
+import { veepooNight } from './veepoo';
 
 type Block = Record<string, unknown>;
 
@@ -47,6 +49,23 @@ export function veepooStages(payload: Record<string, unknown>): NightStages | nu
   const off = (a: number, b: unknown) => typeof b !== 'number' || Math.abs(a - b) > CURVE_TOLERANCE;
   if (off(line.length / 4, lasted) || off(total.Profundo, payload.deep_minutes) || off(total.Ligero, payload.light_minutes) || off(total.REM, payload.rem_minutes) || off(total.Despierto, payload.awake_minutes)) return null;
   return { start: start.slice(11), spans };
+}
+
+/** A day's Veepoo `sleep` records as one night's stages, awake between stretches. Null when any stretch can't be drawn. */
+export function veepooNightStages(records: HealthRecord[]): NightStages | null {
+  const night = veepooNight(records);
+  const spans: NightStages['spans'] = [];
+  for (const { record, awakeBefore } of night) {
+    const stages = veepooStages(record.payload);
+    if (!stages) return null;
+    const between: NightStages['spans'] = awakeBefore > 0 ? [{ stage: 'Despierto', minutes: awakeBefore }] : [];
+    for (const s of [...between, ...stages.spans]) {
+      const last = spans.at(-1);
+      if (last?.stage === s.stage) last.minutes += s.minutes;
+      else spans.push({ ...s });
+    }
+  }
+  return night.length > 0 ? { start: night[0]!.start.slice(11), spans } : null;
 }
 
 export interface PanelSession {
