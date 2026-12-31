@@ -1,4 +1,4 @@
-import { type ReactElement, type ReactNode, type RefObject, useEffect, useState } from 'react';
+import { type ReactElement, type ReactNode, type RefObject, useEffect, useRef, useState } from 'react';
 import { type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent, type RefreshControlProps, ScrollView, View } from 'react-native';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -59,9 +59,12 @@ export function KeyboardFloat({
   const [now, setNow] = useState(0);
   const covered = Math.max(footerHeight, now);
   const [height, setHeight] = useState(0);
+  // Said once per measure, never per render: who hears it draws again with it, and would hear it again without end.
+  const said = useRef(onRoom);
+  said.current = onRoom;
   useEffect(() => {
-    if (height && footerHeight) onRoom?.({ height, footer: footerHeight });
-  }, [height, footerHeight, onRoom]);
+    if (height && footerHeight) said.current?.({ height, footer: footerHeight });
+  }, [height, footerHeight]);
   const measured = (e: LayoutChangeEvent) => {
     setNow(e.nativeEvent.layout.height);
     if (!shrunk) setFooterHeight(e.nativeEvent.layout.height);
