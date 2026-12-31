@@ -44,4 +44,11 @@ Pre-approved by AGENTS.md § Approval (2026-12-22): no running cost and nothing 
 
 ## Fence
 
-`packages/shared/src/database.types.ts` (new), `packages/shared/src/services/*.ts`, `apps/engine/src/*.ts` (the stores, wherever they are), `apps/engine/test/dbCasts.test.ts`, `apps/sync/src/cli.ts`, the database job in `.github/workflows/ci.yml`, `package.json` (a `db:types` script).
+`packages/shared/src/database.types.ts` (new), `packages/shared/src/services/*.ts`, `apps/engine/src/*.ts` (the stores, wherever they are), `apps/engine/test/dbCasts.test.ts`, `apps/sync/src/cli.ts` and its guard (`apps/sync/test/dbCasts.test.ts`), the database job in `.github/workflows/ci.yml`, `package.json` (a `db:types` script).
+
+## apps/sync
+
+**Moved on 2026-12-31 (agent desarrollo):** `cli.ts` takes a `Db` (`createClient<Database>`), and
+`apps/sync/test/dbCasts.test.ts` keeps it, and any sync file that takes a `Db` after it, off supabase-js's casts.
+`healthImport.ts` can't follow yet: it writes `health.*`, and `pnpm db:types` generates only `public`
+(`--schema public`). It moves once the generator also names `health`, a regeneration on a local Supabase.

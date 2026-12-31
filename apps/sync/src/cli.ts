@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
-import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+import { createClient } from '@supabase/supabase-js';
 import {
   appendHistoryRow,
   applySync,
@@ -14,7 +14,7 @@ import {
   recordIdFromPath,
   writeAnswer,
 } from '@ghostaff/shared/record';
-import type { DecisionRow } from '@ghostaff/shared/services';
+import { type Database, type Db, type DecisionRow, rowAs, rowsAs } from '@ghostaff/shared/services';
 import { agentSecretName, type AgentSecrets, isSecretName } from '@ghostaff/shared/record';
 import { readProjectAgents, refreshRow } from './agents';
 import { importHealth } from './healthImport';
@@ -73,13 +73,13 @@ function supabaseTarget(): { url: string; key: string } {
   return { url, key };
 }
 
-function admin(): SupabaseClient {
+function admin(): Db {
   const { url, key } = supabaseTarget();
-  return createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
+  return createClient<Database>(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
 }
 
-async function orgBySlug(db: SupabaseClient, slug: string): Promise<string> {
-  const { data, error } = await db.from('organizations').select('id').eq('slug', slug).maybeSingle<{ id: string }>();
+async function orgBySlug(db: Db, slug: string): Promise<string> {
+  const { data, error } = await db.from('organizations').select('id').eq('slug', slug).maybeSingle();
   if (error) throw error;
   if (!data) throw new Error(`No organisation «${slug}». Create it with: org add-org --slug ${slug} --name …`);
   return data.id;
@@ -106,13 +106,13 @@ async function syncPorDecidir(opts: { org: string; record: string; writeBack: bo
   const orgId = await orgBySlug(db, opts.org);
   const { files, commit } = readRecord(opts.record);
 
-  const { data: existing, error } = await db.from('decisions').select('*').eq('org_id', orgId).returns<DecisionRow[]>();
+  const { data, error } = await db.from('decisions').select('*').eq('org_id', orgId);
   if (error) throw error;
 
   const { data: agents, error: agentsError } = await db.from('agents').select('id, slug, name, ghost').eq('org_id', orgId);
   if (agentsError) throw agentsError;
 
-  const plan = planSync({ orgId, files, existing: existing ?? [], agents: agents ?? [], commit, now: new Date() });
+  const plan = planSync({ orgId, files, existing: rowsAs<DecisionRow>()(data), agents: agents ?? [], commit, now: new Date() });
 
   await applySync(db, plan);
 
@@ -190,7 +190,7 @@ async function addAgents(opts: { org: string; from: string; runner?: 'ghostaff';
   // (`set-record` for a record on GitHub, `set-github` otherwise). So is a `ritmo` with a CI rule: its queue is read the same way.
   const withRepos = agents.filter((a) => a.runner === 'ghostaff' && (a.repos.length > 0 || a.ci_repo));
   if (withRepos.length > 0) {
-    const { data: org, error } = await db.from('organizations').select('github_installation').eq('id', orgId).single<{ github_installation: number | null }>();
+    const { data: org, error } = await db.from('organizations').select('github_installation').eq('id', orgId).single();
     if (error) throw error;
     if (!org.github_installation) {
       throw new Error(`${withRepos.map((a) => a.slug).join(', ')} use other repos or read a CI queue, which need ${opts.org}'s GitHub installation first (org set-github)`);
@@ -204,7 +204,7 @@ async function addAgents(opts: { org: string; from: string; runner?: 'ghostaff';
       .select('id, runner, task_in_record')
       .eq('org_id', orgId)
       .eq('slug', a.slug)
-      .maybeSingle<{ id: string; runner: string; task_in_record: boolean }>();
+      .maybeSingle();
     if (e1) throw e1;
     // A refresh of every agent never moves one back off our runner: that takes saying so (and its job turned back on).
     if (found?.runner === 'ghostaff' && a.runner !== 'ghostaff') {
@@ -252,9 +252,9 @@ async function setSecret(opts: { org: string; name: string; label?: string; make
   const project = vaultProjectFor(url);
   const db = admin();
   const orgId = await orgBySlug(db, opts.org);
-  const { data: agents, error } = await db.from('agents').select('name, secrets').eq('org_id', orgId).returns<{ name: string; secrets: AgentSecrets | null }[]>();
+  const { data: agents, error } = await db.from('agents').select('name, secrets').eq('org_id', orgId);
   if (error) throw error;
-  const users = (agents ?? []).flatMap((a) => Object.entries(a.secrets ?? {}).filter(([, n]) => n === opts.name).map(([env]) => `${a.name} (${env})`));
+  const users = rowsAs<{ name: string; secrets: AgentSecrets | null }>()(agents).flatMap((a) => Object.entries(a.secrets ?? {}).filter(([, n]) => n === opts.name).map(([env]) => `${a.name} (${env})`));
   const existing = await keyRow(db, orgId, opts.name);
   // The row is checked before the value is asked for: a bad --label or --maker stops here, with nothing stored.
   storedRow({ orgId, name: opts.name, existing, at: new Date().toISOString(), label: opts.label, maker: opts.maker });
@@ -270,10 +270,10 @@ async function setSecret(opts: { org: string; name: string; label?: string; make
 }
 
 /** What the key's row already says, or null when it has none. */
-async function keyRow(db: SupabaseClient, orgId: string, name: string): Promise<ExistingKeyRow | null> {
-  const { data, error } = await db.from('org_secrets').select('label, maker, stored_at').eq('org_id', orgId).eq('name', name).maybeSingle<ExistingKeyRow>();
+async function keyRow(db: Db, orgId: string, name: string): Promise<ExistingKeyRow | null> {
+  const { data, error } = await db.from('org_secrets').select('label, maker, stored_at').eq('org_id', orgId).eq('name', name).maybeSingle();
   if (error) throw error;
-  return data;
+  return rowAs<ExistingKeyRow>()(data);
 }
 
 /**
@@ -287,9 +287,9 @@ async function registerSecrets(opts: { org: string; name?: string; label?: strin
   const project = vaultProjectFor(url);
   const db = admin();
   const orgId = await orgBySlug(db, opts.org);
-  const { data: agents, error } = await db.from('agents').select('secrets').eq('org_id', orgId).returns<{ secrets: AgentSecrets | null }[]>();
+  const { data: agents, error } = await db.from('agents').select('secrets').eq('org_id', orgId);
   if (error) throw error;
-  const names = opts.name ? [opts.name] : [...new Set((agents ?? []).flatMap((a) => Object.values(a.secrets ?? {})))].filter(isSecretName).sort();
+  const names = opts.name ? [opts.name] : [...new Set(rowsAs<{ secrets: AgentSecrets | null }>()(agents).flatMap((a) => Object.values(a.secrets ?? {})))].filter(isSecretName).sort();
   if (!names.length) console.log(`No agent of ${opts.org} uses a secret.`);
   for (const name of names) {
     const createdAt = vaultCreatedAt(gcloud, project, agentSecretName(orgId, name));
@@ -351,7 +351,7 @@ async function fillsSpare(opts: { org: string; only: string[]; on: boolean }) {
     .or('runner.eq.ghostaff,is_main.eq.true')
     .select('slug');
   if (error) throw error;
-  const done = new Set((data ?? []).map((r: { slug: string }) => r.slug));
+  const done = new Set((data ?? []).map((r) => r.slug));
   const missed = opts.only.filter((s) => !done.has(s));
   if (missed.length) throw new Error(`Not on our runner in ${opts.org}, or no such agent: ${missed.join(', ')} (changed: ${[...done].join(', ') || 'none'})`);
   console.log(`${[...done].join(', ')} ${opts.on ? 'now take extra runs from spare weekly use' : 'no longer take extra runs'}`);
