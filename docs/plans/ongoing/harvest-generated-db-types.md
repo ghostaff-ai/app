@@ -40,9 +40,9 @@ nothing is inferred) and `cloudAccounts.ts` (one query over either of two tables
 **Moved on 2026-12-31:** `db.ts` lists the columns a trigger fills (`FilledByTrigger`, today only
 `connections.for_agents`), which are optional on insert; the other required columns stay required
 (`packages/shared/test/db.test.ts`). With it, `accounts.ts`, `banks.ts`, `brokers.ts`, `connections.ts`,
-`decisionAsks.ts`, `googleResources.ts` and `orgSecrets.ts` moved. Left, with casts: `cardMedia.ts`, `cloudAccounts.ts`,
-`recordStore.ts` (26), `jobsStore.ts`, the health files, `server.ts`, and those another open PR touches that night
-(`decisionWakes.ts`, `generalPlan.ts`, `outsideEvents.ts`, `planWakes.ts`, `waits.ts`); then `apps/sync`.
+`decisionAsks.ts`, `googleResources.ts` and `orgSecrets.ts` moved. What is left is every engine file that still imports
+`SupabaseClient` (`grep -rl SupabaseClient apps/engine/src`), about thirty with casts; the largest is `recordStore.ts`
+(28). Then `apps/sync`.
 
 ## Class
 
