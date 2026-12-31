@@ -77,9 +77,9 @@ describe("Veepoo's sleep and kept workouts", () => {
   const night = sleep('2026-12-30 23:50', '2026-12-31 07:00', [90, 240, 70, 30]);
   const values = (rs: HealthRecord[]) => Object.fromEntries(veepooDailyMetrics(rs).map((x) => [x.metric, x.value]));
 
-  it('the night is the longest stretch and those near it: no nap, no earlier read of the same sleep', () => {
+  it('the night is the longest stretch and those near it: awake in between, no nap, no earlier read of the same sleep', () => {
     const rs = [night, sleep('2026-12-31 07:40', '2026-12-31 08:40', [10, 40, 10, 0]), sleep('2026-12-31 16:00', '2026-12-31 16:40', [0, 40, 0, 0]), sleep('2026-12-30 23:55', '2026-12-31 05:00', [60, 200, 40, 5])];
-    expect(values(rs)).toMatchObject({ sleep_minutes: 460, awake_minutes: 30, in_bed_minutes: 490, sleep_efficiency_pct: 93.9 });
+    expect(values(rs)).toMatchObject({ sleep_minutes: 460, awake_minutes: 70, in_bed_minutes: 530, sleep_efficiency_pct: 86.8 });
   });
   it('resting pulse: the lowest half hour asleep, from two hours of readings', () => {
     const at = (n: number) => blocks(0, Array.from({ length: n }, (_, i): [number, number] => [i >= 10 && i < 16 ? 50 : 60, 0])).map((b): HealthRecord => ({

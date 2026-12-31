@@ -87,7 +87,7 @@ In the same Supabase Postgres (Frankfurt), its own schema `health`, apart from t
   - **Made-up pulse** (`pulse.ts`): off the wrist, Jaime's H7 reports about 87 bpm for hours and says it is worn. Stretches of an hour or more without steps, between 80 and 95 bpm, that barely vary and don't drift count as no pulse. Known limit: someone sitting still at that level with no drift loses that hour.
 - **Panel (2026-12-30):** `health_panel` works out a day's panel in code (`packages/shared/src/health/panel.ts`) and saves it as the agent's panel of that day (agent-photo.md, «Days»). The model says the day and never copies a number.
   - **The same shape every day:** what isn't measured is a dash with what is missing («faltan 13 noches»), never a 0, and nothing is compared with a person's usual before 14 nights.
-  - **Sleep stages** come from the band's curve (`raw.sleepLine`), drawn only when it adds up to the night's own minutes. Not yet seen with a real night.
+  - **Sleep stages** come from the band's curve (`raw.sleepLine`), drawn only when it adds up to the night's own minutes. A night in several stretches is drawn as one, awake in between. First real night: 2026-12-31, two stretches.
   - **Levels** use published adult advice (National Sleep Foundation): 7 h or more and 85 % efficiency or more are good. The design and the words are ours, not Whoop's.
 - **Pages and the app:** read `health.*` through `@ghostaff/shared/services` with the person's own session, like every screen. A page needs history mode; without it, the page says so and offers to turn it on.
 - **Export:** the person's history downloads as CSV from the card.
