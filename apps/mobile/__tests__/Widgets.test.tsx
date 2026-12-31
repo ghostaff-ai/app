@@ -1,5 +1,5 @@
-import type { AgentPhoto, Block } from '@ghostaff/shared';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import type { AgentRun, AgentPhoto, Block } from '@ghostaff/shared';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
 import { EngineError } from '@ghostaff/shared/services';
 import { useState } from 'react';
 import { Widgets } from '@/components/photo/Widgets';
@@ -90,6 +90,19 @@ describe('an agent’s widgets', () => {
     await fireEvent.press(screen.getByTestId('widget'));
     expect(screen.getByTestId('widget-detail')).toBeOnTheScreen();
     expect(screen.queryByTestId('widget-detail-edit')).toBeNull();
+  });
+
+  it('opened whole, the last run shows every run before the one it tells, where its tile shows those that fit', async () => {
+    const run = (id: string, state: string, headline: string | null) => ({ id, state, headline, decisionsOpened: id === 'r1' ? 2 : 0, startedAt: '2026-12-17T07:00:00Z', finishedAt: '2026-12-17T07:04:00Z' });
+    const runs = [run('r5', 'failed', null), run('r4', 'done', 'La que cuenta'), run('r3', 'done', 'Midió'), run('r2', 'done', null), run('r1', 'done', 'Publicó')] as unknown as AgentRun[];
+    await draw({ photo: photo({ blocks: [{ kind: 'headlines', did: 'Revisó', found: null, changes: null }] }), around: { runs, waiting: 0, nextRun: null } });
+    await fireEvent.press(screen.getByTestId('widget'));
+    const said = screen.getAllByTestId('widget-detail-run').map((r) => within(r).getAllByText(/./).map((t) => String(t.props.children)).slice(1));
+    expect(said).toEqual([['No pudo terminar', 'falló'], ['Midió'], ['Terminó sin dejar resumen'], ['Publicó', '2 decisiones']]);
+    // A widget of another kind has no thread under it.
+    await draw();
+    await fireEvent.press(screen.getByTestId('widget'));
+    expect(screen.queryByTestId('widget-detail-runs')).toBeNull();
   });
 
   it('at twelve there is no room for another', async () => {

@@ -14,6 +14,7 @@ import { dueChip, tellList } from '@/lib/widgetWords';
 const ROW = 38;
 const TALL_ROW = 50;
 const ROW_GAP = 4;
+const MORE = 16;
 const WAITING_ROW = 48;
 const SECTION = 20;
 const BAR = 14;
@@ -145,7 +146,8 @@ function WaitingRow({ item, ink, today }: { item: ListItem; ink: Ink; today: str
       style={{
         height: WAITING_ROW - 4,
         marginBottom: 4,
-        backgroundColor: ink.filled ? 'rgba(0,0,0,0.18)' : `${c.waiting}1F`,
+        // Darker than the boxes under it on a fill, where orange can't set it apart.
+        backgroundColor: ink.filled ? 'rgba(0,0,0,0.32)' : `${c.waiting}1F`,
       }}
     >
       <View
@@ -183,9 +185,11 @@ export function ListBody({ b, height, ink, large, today = todayIso() }: { b: Lis
   const rows = left.length ? left : b.items;
 
   if (!large) {
-    const fit = Math.max(1, Math.floor((height - (counted ? BAR : 0)) / ROW));
-    const more = rows.length - fit;
-    const shown = rows.slice(0, more > 0 ? Math.max(1, fit - 1) : fit);
+    const space = height - (counted ? BAR : 0);
+    const fit = Math.max(1, Math.floor(space / ROW));
+    // The count of what is left out is a line, not a box: it takes a line's room.
+    const shown = rows.slice(0, rows.length > fit ? Math.max(1, Math.floor((space - MORE) / ROW)) : fit);
+    const more = rows.length - shown.length;
     return (
       <View className="flex-1">
         {bar ? <View style={{ height: BAR }}>{bar}</View> : null}

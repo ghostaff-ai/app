@@ -252,6 +252,7 @@ export function Widgets({
       />
       <WidgetDetail
         widget={detail}
+        runs={around?.runs}
         onEdit={
           canEdit
             ? (w) => {

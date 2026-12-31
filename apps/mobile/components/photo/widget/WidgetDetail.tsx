@@ -1,8 +1,10 @@
-import type { Widget } from '@ghostaff/shared';
+import type { AgentRun, Widget } from '@ghostaff/shared';
 import { Modal, Pressable, ScrollView, Text, View } from 'react-native';
 import { ModalTouch } from '@/components/ModalTouch';
 import { Archive, Icon, type IconComponent, PencilSimple, SquaresFour } from '@/components/icons';
 import { BlockSurface, BlockView } from '@/components/photo/PhotoView';
+import { runsBefore } from '@/components/photo/widget/HeadlinesBody';
+import { RunsList } from '@/components/photo/widget/RunsList';
 import { useColorVars } from '@/lib/theme';
 
 // A widget opened whole (widget-look.md): a tile shows what fits its size; a tap shows all of its data, drawn as the
@@ -19,12 +21,15 @@ function Action({ testID, icon, label, onPress }: { testID: string; icon: IconCo
 
 export function WidgetDetail({
   widget,
+  runs,
   onEdit,
   onAskChange,
   onArchive,
   onClose,
 }: {
   widget: Widget | null;
+  /** The agent's last runs, newest first: under its «Última ejecución», those before the one it tells. */
+  runs?: AgentRun[];
   /** Undefined for whoever may only look. */
   onEdit?: (w: Widget) => void;
   onAskChange?: (w: Widget) => void;
@@ -46,6 +51,7 @@ export function WidgetDetail({
               <BlockSurface value="card">
                 <BlockView block={widget.block} />
               </BlockSurface>
+              {widget.block.kind === 'headlines' && runs ? <RunsList runs={runsBefore(runs)} /> : null}
             </ScrollView>
             {onEdit ? (
               <View className="mt-1 border-t border-line pt-1">

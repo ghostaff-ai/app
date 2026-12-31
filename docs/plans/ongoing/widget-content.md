@@ -40,11 +40,14 @@ Jaime, 2026-12-30: «siento que los widgets siguen luciendo antiguos… donde po
 
 Jaime, seeing the first version on the beta with a real agent: «no me gusta… quizás lo deberías separar en cajas: hizo una caja, lo que encontró en otra, cambia en otra… o una secuencia de cajas, una debajo de la otra, con todo lo que ha pasado, como un histórico, como los hilos de los proyectos de Claude». He chose both, from a second mock-up.
 
-- **Hizo, Encontró and Cambia are a box each**, side by side where the tile is wide, one over another where it is narrow and they fit. The headline, when the agent wrote one, stands over them.
+- **Hizo, Encontró and Cambia are a box each**, side by side where each would be at least 120 wide (the web, a tablet), one over another on a phone. There, those that fit at two lines each: under a headline, which already says what was found, «Encontró» gives way first. The headline, when the agent wrote one, stands over them.
 - **Under them, «Antes»: a box per run before this one**, newest first: when it ended and how long it took, its one sentence (`agent_runs.headline`; «No pudo terminar» or «Terminó sin dejar resumen» without one), the decisions it opened in orange, «falló» in red. They come from the agent's last seven ended runs, so the thread is there without the agent writing anything new. Those that don't fit are counted («y 3 más»).
 - **The boxes are no taller than their words**: the runs take the room they leave.
 - **Gone from the tile**: the cells of figures and the row of marks per run, which the thread says better. `cifras` are still read and shown in the widget opened whole.
 - **A list's things are boxes too**, in a large tile with their detail and who asks under the title.
+
+- **A phone's large tile is a square of 295 inside**: it holds the headline, two boxes and a run, or three boxes and no run. So the widget opened whole shows every run before, under the block (`RunsList`).
+- **The run the tile tells is the newest that went well**: one that failed after it is the first of the thread, and the told one is never there twice.
 
 Not done: a tap on a run's box opens the widget, as anywhere on the tile, not that run.
 

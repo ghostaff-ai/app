@@ -26,14 +26,14 @@ const RUN_GAP = 6;
 const SECTION = 18;
 /** The line that counts the runs left out. */
 const MORE = 18;
-/** From this width the three boxes stand side by side. */
-const SIDE_BY_SIDE = 400;
+/** The least a box is wide for its words to read when they stand side by side. */
+const READABLE_BOX = 120;
 
 /** How many lines a text takes at a size in a width, near enough to leave it room: letters are about half as wide as tall. */
 const linesOf = (text: string, fontSize: number, width: number) => Math.max(1, Math.ceil((text.length * fontSize * 0.5) / width));
 
 /** What a run before this one says of itself: its sentence, or that it ended and how. */
-const saidOf = (run: AgentRun) => run.headline?.trim() || (run.state === 'failed' ? 'No pudo terminar' : 'Terminó sin dejar resumen');
+export const saidOf = (run: AgentRun) => run.headline?.trim() || (run.state === 'failed' ? 'No pudo terminar' : 'Terminó sin dejar resumen');
 
 /** What waits for the person from this agent, in the app's orange wherever it is drawn. */
 function WaitingPill({ count }: { count: number }) {
@@ -104,35 +104,59 @@ function Foot({ around, ink, now }: { around: WidgetAround; ink: Ink; now: Date 
   );
 }
 
+/** The runs before the one the tile tells: all but the newest that went well, which is the one its words are of. */
+export function runsBefore(runs: AgentRun[]): AgentRun[] {
+  const told = runs.findIndex((r) => r.state === 'done');
+  return runs.filter((_, i) => i !== told);
+}
+
+/** Which of the lines a tile with room for `count` boxes keeps: under a headline, which already says what was found, that one goes first. */
+function kept<T extends readonly [string, string]>(lines: T[], count: number, headline: boolean): T[] {
+  if (count >= lines.length) return lines;
+  const order = headline ? ['Hizo', 'Cambia', 'Encontró'] : ['Hizo', 'Encontró', 'Cambia'];
+  const keep = new Set(order.filter((label) => lines.some((l) => l[0] === label)).slice(0, count));
+  return lines.filter((l) => keep.has(l[0]));
+}
+
 export function HeadlinesBody({ b, width, height, ink, large, now = new Date() }: { b: HeadlinesBlock; width: number; height: number; ink: Ink; large: boolean; now?: Date }) {
   const around = useAround();
-  const lines = LINES.map(([label, key]) => [label, b[key]] as const).filter((l): l is readonly [string, string] => !!l[1]);
-  // The newest run is the one the tile's name stands beside: the thread is of those before it.
-  const before = around.runs.slice(1);
+  const all = LINES.map(([label, key]) => [label, b[key]] as const).filter((l): l is readonly [string, string] => !!l[1]);
+  const before = runsBefore(around.runs);
   const hasFoot = large && !!(around.waiting || around.nextRun);
 
   let room = height - (hasFoot ? FOOT + GAP : 0);
   const headlineSize = large ? 20 : 16;
   const headlineLine = large ? 24 : 21;
-  const headlineRows = b.headline ? Math.min(2, linesOf(b.headline, headlineSize, width)) : 0;
-  if (b.headline) room -= headlineRows * headlineLine + GAP;
-
+  // Side by side only where each box is wide enough to read; otherwise one over another, as many as fit.
+  const side = all.length > 1 && (width - (all.length - 1) * GAP) / all.length >= READABLE_BOX;
+  const stackedAt = (count: number, rows: number) => (count ? count * (BOX_FRAME + rows * TEXT_LINE) + (count - 1) * GAP : 0);
+  const headlineWants = b.headline ? linesOf(b.headline, headlineSize, width) : 0;
+  let headlineRows = Math.min(2, headlineWants);
+  const afterHeadline = () => room - (headlineRows ? headlineRows * headlineLine + GAP : 0);
+  // One over another: as many boxes as fit at two lines each, or at one where not even one fits at two.
+  const stackedFit = (rows: number) => Math.max(0, Math.min(all.length, Math.floor((afterHeadline() + GAP) / (BOX_FRAME + rows * TEXT_LINE + GAP))));
+  const count = side ? all.length : stackedFit(2) || stackedFit(1);
+  const lines = kept(all, count, !!b.headline);
   const n = lines.length;
-  const stackedAt = (rows: number) => n * (BOX_FRAME + rows * TEXT_LINE) + (n - 1) * GAP;
-  // Side by side where there is width for it, and where one over another they wouldn't fit even at a line each.
-  const side = n > 1 && (width >= SIDE_BY_SIDE || stackedAt(1) > room);
-  const boxesAt = (rows: number) => (n === 0 ? 0 : side ? BOX_FRAME + rows * TEXT_LINE : stackedAt(rows));
+  // With no box under it, the headline is what there is to read.
+  if (!n) headlineRows = Math.min(Math.max(1, Math.floor(room / headlineLine)), headlineWants);
+  room = afterHeadline();
+
+  const boxesAt = (rows: number) => (n === 0 ? 0 : side ? BOX_FRAME + rows * TEXT_LINE : stackedAt(n, rows));
   // What the longest of the lines needs to be read whole, in the width a box has.
   const boxWidth = (side ? (width - (n - 1) * GAP) / n : width) - 24;
   const needed = Math.max(1, ...lines.map(([, said]) => linesOf(said, 14, boxWidth)));
   // The boxes first, at a size that reads and no taller than their words; the runs before take what is left, a whole box each.
-  const settled = Math.min(needed, side ? 4 : 2);
+  const least = side ? 4 : boxesAt(2) <= room ? 2 : 1;
+  const settled = Math.min(needed, least);
   const forRuns = room - boxesAt(settled) - (n ? GAP : 0) - SECTION;
-  const fitting = (room: number) => Math.max(0, Math.min(before.length, Math.floor((room + RUN_GAP) / (RUN + RUN_GAP))));
+  const fitting = (space: number) => Math.max(0, Math.min(before.length, Math.floor(space / (RUN + RUN_GAP))));
   // Those that fit; when some are left out, their count takes a line of its own under the last.
-  const all = fitting(forRuns);
-  const shown = before.length && all < before.length ? fitting(forRuns - MORE) : all;
-  const hidden = shown > 0 ? before.length - shown : 0;
+  const whole = fitting(forRuns);
+  const counted = whole < before.length ? fitting(forRuns - MORE) : whole;
+  // Where the count would cost the only run there is room for, the run stays and the count goes.
+  const shown = counted || whole;
+  const hidden = counted > 0 ? before.length - shown : 0;
   const runsHeight = shown ? SECTION + shown * (RUN + RUN_GAP) + (hidden ? MORE : 0) + GAP : 0;
   const forBoxes = room - runsHeight;
   // With every run shown and room to spare, the boxes grow to their words, never past them.
@@ -142,7 +166,7 @@ export function HeadlinesBody({ b, width, height, ink, large, now = new Date() }
   return (
     <View className="flex-1" style={{ gap: GAP }}>
       {b.headline ? (
-        <Words testID="widget-headline" className="font-display" style={{ color: ink.ink, fontSize: headlineSize, lineHeight: headlineLine, letterSpacing: -0.3 }} numberOfLines={2}>
+        <Words testID="widget-headline" className="font-display" style={{ color: ink.ink, fontSize: headlineSize, lineHeight: headlineLine, letterSpacing: -0.3 }} numberOfLines={headlineRows}>
           {b.headline}
         </Words>
       ) : null}
@@ -164,8 +188,11 @@ export function HeadlinesBody({ b, width, height, ink, large, now = new Date() }
           {hidden ? <Caption ink={ink}>{hidden === 1 ? 'y 1 más' : `y ${hidden} más`}</Caption> : null}
         </View>
       ) : null}
-      <View className="flex-1" />
-      {hasFoot ? <Foot around={around} ink={ink} now={now} /> : null}
+      {hasFoot ? (
+        <View style={{ marginTop: 'auto' }}>
+          <Foot around={around} ink={ink} now={now} />
+        </View>
+      ) : null}
     </View>
   );
 }

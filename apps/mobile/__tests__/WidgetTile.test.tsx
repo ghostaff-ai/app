@@ -129,35 +129,58 @@ describe('a tile with more to tell', () => {
     expect(tileAside(w, { ...around, runs: [run('r4', 'failed', morning, morningEnd), ...around.runs] }, now)).toBe('falló hoy 07:42');
   });
 
-  it('draws the last run large: its headline, a box for each of its three lines, the runs before it and what waits', async () => {
-    const before = [
-      { ...run('r2', 'failed', morning, morningEnd), headline: null, decisionsOpened: 0 },
-      { ...run('r1', 'done', morning, morningEnd), headline: 'Publicó tres clips', decisionsOpened: 2 },
-    ] as AgentRun[];
-    await within(<WidgetTile widget={tile(headlines, { size: 'large' })} width={350} height={520} />, { ...around, runs: [around.runs[0]!, ...before] });
+  const before = [
+    { ...run('r2', 'failed', morning, morningEnd), headline: null, decisionsOpened: 0 },
+    { ...run('r1', 'done', morning, morningEnd), headline: 'Publicó tres clips', decisionsOpened: 2 },
+  ] as AgentRun[];
+  const withBefore: WidgetAround = { ...around, runs: [around.runs[0]!, ...before] };
+  const boxes = () => screen.getAllByTestId('widget-headline-box').map((b) => within2(b));
+  const runsShown = () => screen.queryAllByTestId('widget-run').map((r) => within2(r));
+
+  it('draws the last run large and wide: its headline, a box for each line side by side, the runs before it and what waits', async () => {
+    await within(<WidgetTile widget={tile(headlines, { size: 'large' })} width={640} height={520} />, withBefore);
     expect(screen.getByTestId('widget-headline')).toHaveTextContent('El vídeo de mus a ciegas triplica al resto');
-    expect(screen.getAllByTestId('widget-headline-box').map((b) => within2(b))).toEqual([['Hizo', 'Revisó TikTok'], ['Encontró', 'Triplica al resto'], ['Cambia', 'Dobla los clips a ciegas']]);
+    expect(boxes()).toEqual([['Hizo', 'Revisó TikTok'], ['Encontró', 'Triplica al resto'], ['Cambia', 'Dobla los clips a ciegas']]);
     // The newest run is the one the tile tells: the thread is of the two before it, each by what Ghostaff keeps of it.
-    expect(screen.getAllByTestId('widget-run').map((r) => within2(r))).toEqual([['hoy 07:42 · 4 min', 'No pudo terminar', 'falló'], ['hoy 07:42 · 4 min', 'Publicó tres clips', '2 decisiones']]);
+    expect(runsShown()).toEqual([['hoy 07:42 · 4 min', 'No pudo terminar', 'falló'], ['hoy 07:42 · 4 min', 'Publicó tres clips', '2 decisiones']]);
     expect(screen.getByText('1 decisión te espera')).toBeOnTheScreen();
     expect(screen.getByText('próxima mañana 07:30')).toBeOnTheScreen();
     expect(screen.getByTestId('widget-aside')).toHaveTextContent('hoy 07:42 · 4 min');
   });
 
-  it('draws the last run in a row: its boxes side by side where one over another they wouldn’t fit, and no thread without room', async () => {
-    await within(<WidgetTile widget={tile(headlines, { size: 'medium' })} width={350} height={169} />);
-    expect(screen.getByTestId('widget-headline')).toBeOnTheScreen();
-    expect(screen.getAllByTestId('widget-headline-box')).toHaveLength(3);
-    expect(screen.queryByTestId('widget-run')).toBeNull();
+  // A phone's tiles (353 wide): a box a third of that wide can't be read, so they stand one over another, those that fit.
+  it('draws the last run large on a phone: under the headline the boxes that fit, what was found giving way, and a run before', async () => {
+    await within(<WidgetTile widget={tile(headlines, { size: 'large' })} width={353} height={353} />, withBefore);
+    expect(boxes()).toEqual([['Hizo', 'Revisó TikTok'], ['Cambia', 'Dobla los clips a ciegas']]);
+    expect(runsShown()).toEqual([['hoy 07:42 · 4 min', 'No pudo terminar', 'falló']]);
+    expect(screen.getByText('1 decisión te espera')).toBeOnTheScreen();
   });
 
-  it('counts the runs that don’t fit under those that do', async () => {
-    const many = [1, 2, 3, 4, 5, 6, 7].map((i) => ({ ...run(`r${i}`, 'done', morning, morningEnd), headline: `Ejecución ${i}`, decisionsOpened: 0 })) as AgentRun[];
-    await within(<WidgetTile widget={tile({ kind: 'headlines', did: 'Revisó', found: null, changes: null }, { size: 'large' })} width={350} height={330} />, { ...around, waiting: 0, nextRun: null, runs: many });
-    const shown = screen.getAllByTestId('widget-run').length;
-    expect(shown).toBeGreaterThan(0);
-    expect(shown).toBeLessThan(6);
-    expect(screen.getByText(`y ${6 - shown} más`)).toBeOnTheScreen();
+  it('draws the last run in a row on a phone: one box that reads, never three that don’t', async () => {
+    await within(<WidgetTile widget={tile(headlines, { size: 'medium' })} width={353} height={169} />);
+    expect(screen.getByTestId('widget-headline')).toBeOnTheScreen();
+    expect(boxes()).toEqual([['Hizo', 'Revisó TikTok']]);
+    expect(runsShown()).toEqual([]);
+    await within(<WidgetTile widget={tile({ kind: 'headlines', did: 'Revisó TikTok', found: 'Triplica', changes: 'Dobla' }, { size: 'medium' })} width={640} height={169} />);
+    // With the width for it, the three side by side.
+    expect(boxes().map((b) => b[0])).toEqual(['Hizo', 'Encontró', 'Cambia']);
+  });
+
+  it('tells in the thread a run that failed after the one its words are of, and not that one twice', async () => {
+    const failedLast = [{ ...run('r4', 'failed', morning, morningEnd), headline: null, decisionsOpened: 0 }, { ...run('r3', 'done', morning, morningEnd), headline: 'La que cuenta', decisionsOpened: 0 }] as AgentRun[];
+    await within(<WidgetTile widget={tile({ kind: 'headlines', did: 'Revisó', found: null, changes: null }, { size: 'large' })} width={353} height={353} />, { ...around, runs: failedLast });
+    expect(runsShown()).toEqual([['hoy 07:42 · 4 min', 'No pudo terminar', 'falló']]);
+  });
+
+  it('counts the runs that don’t fit under those that do, and says of one without a sentence that it left none', async () => {
+    const many = [0, 1, 2, 3, 4, 5, 6].map((i) => ({ ...run(`r${i}`, 'done', morning, morningEnd), headline: i === 1 ? null : `Ejecución ${i}`, decisionsOpened: i === 2 ? 1 : 0 })) as AgentRun[];
+    await within(<WidgetTile widget={tile({ kind: 'headlines', did: 'Revisó', found: null, changes: null }, { size: 'large' })} width={353} height={353} />, { ...around, waiting: 0, nextRun: null, runs: many });
+    const shown = runsShown();
+    expect(shown.length).toBeGreaterThan(1);
+    expect(shown.length).toBeLessThan(6);
+    expect(shown[0]).toEqual(['hoy 07:42 · 4 min', 'Terminó sin dejar resumen']);
+    expect(shown[1]).toEqual(['hoy 07:42 · 4 min', 'Ejecución 2', '1 decisión']);
+    expect(screen.getByText(`y ${6 - shown.length} más`)).toBeOnTheScreen();
   });
 
   it('says nothing of runs or of what waits where the page gave none', async () => {
@@ -175,7 +198,7 @@ describe('a tile with more to tell', () => {
       { title: 'Pagar IVA', detail: null, state: 'done' },
       { title: 'Aprobar presupuesto', detail: 'desde ayer', state: 'waiting', by: 'Captación', due: '2026-12-30' },
       { title: 'Responder a los creadores', detail: null, state: 'planned', due: '2026-12-28' },
-      { title: 'Grabar clips', detail: null, state: null, progress: [3, 5] },
+      { title: 'Grabar clips', detail: 'en casa', state: null, progress: [3, 5], by: 'Contenido' },
     ],
   };
 
@@ -190,14 +213,20 @@ describe('a tile with more to tell', () => {
     expect(screen.getByLabelText('3 de 5')).toBeOnTheScreen();
     expect(screen.getByText('1 hecha')).toBeOnTheScreen();
     expect(screen.queryByText('Pagar IVA')).toBeNull();
+    // Large, each thing is a box with who asks and its detail under its title.
+    expect(within2(screen.getAllByTestId('widget-list-row')[2]!)).toEqual(['Grabar clips', 'Lo pide Contenido · en casa']);
   });
 
   it('draws a list in a row with what waits first, and counts what doesn’t fit', async () => {
-    await within(<WidgetTile widget={tile(list, { size: 'medium' })} width={350} height={169} />);
+    await within(<WidgetTile widget={tile(list, { size: 'medium' })} width={353} height={169} />);
     const rows = screen.getAllByTestId('widget-list-row').map((r) => within2(r)[0]);
     expect(rows[0]).toBe('Aprobar presupuesto');
     expect(screen.getByText('hoy')).toBeOnTheScreen();
-    expect(screen.getByText(`y ${4 - rows.length} más`)).toBeOnTheScreen();
+    // A phone's row has room for two boxes and the line that counts the rest, which is not a box.
+    expect(rows).toHaveLength(2);
+    expect(screen.getByText('y 2 más')).toBeOnTheScreen();
+    // In a row a box is one line: the detail beside the title, never under it.
+    expect(screen.queryByText('Lo pide Contenido · en casa')).toBeNull();
   });
 
   it('draws where a goal ends at this pace, and with room what it gains a day against what it needs', async () => {
