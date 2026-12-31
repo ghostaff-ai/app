@@ -1,36 +1,87 @@
-// What a finger on the agent's tab means to the runner (apps/runner/src/streamer.ts plays it): a tap, a long press
-// or a scroll. The frame is drawn 1:1 with the tab's CSS viewport, so a point on it is a point of the page.
+// What a finger on the agent's tab sends to the runner (apps/runner/src/streamer.ts plays it): a tap goes whole, once it
+// lifts, for the page's `<select>`s are answered on the phone; one that moves or stays goes as it happens, so the page
+// scrolls under it, a slider follows it and «mantén pulsado» lasts what the person holds. The frame is drawn 1:1 with
+// the tab's CSS viewport, so a point on it is a point of the page.
 
-/** Where the finger was, in the page's CSS pixels, and when, in ms. */
-export interface TouchSample {
-  x: number;
-  y: number;
-  t: number;
-}
+import { FINGER_REPEAT_MS } from '@ghostaff/shared';
 
-export interface Gesture {
-  kind: 'tap' | 'press' | 'wheel';
-  x: number;
-  y: number;
-  dx?: number;
-  dy?: number;
-}
+export type FingerInput = { kind: 'tap' | 'down' | 'move'; x: number; y: number } | { kind: 'up' };
 
-/** Moving this far from where it went down makes a touch a scroll. */
+/** Moving this far from where it went down makes a touch a drag. */
 const TAP_SLOP_PX = 8;
-/** Held this long without moving, a touch is a long press (the runner holds it 600 ms). */
-const PRESS_MS = 500;
+/** Held this long without moving, a touch is no tap. */
+const HOLD_MS = 500;
+/** At most this often is a move sent, the newest: Realtime's Free plan has 100 messages a second for everyone. */
+const MOVE_INTERVAL_MS = 80;
 
-/**
- * A whole touch, from the finger going down to it lifting: a tap if it moved under 8 px and was held under 500 ms,
- * a long press if it moved under 8 px and was held longer, otherwise a scroll by the drag turned round (dragging the
- * page up 300 px scrolls it 300 px down), at the point it started.
- */
-export function gestureOf(samples: TouchSample[]): Gesture {
-  const first = samples[0];
-  const last = samples[samples.length - 1];
-  if (!first || !last) throw new Error('a gesture needs at least one sample');
-  const moved = Math.max(...samples.map((s) => Math.hypot(s.x - first.x, s.y - first.y)));
-  if (moved < TAP_SLOP_PX) return { kind: last.t - first.t >= PRESS_MS ? 'press' : 'tap', x: first.x, y: first.y };
-  return { kind: 'wheel', x: first.x, y: first.y, dx: first.x - last.x, dy: first.y - last.y };
+export interface FingerTracker {
+  down(x: number, y: number): void;
+  move(x: number, y: number): void;
+  up(): void;
+  /** The system took the touch: what the page has down is lifted, and nothing is tapped. */
+  cancel(): void;
+}
+
+/** One finger at a time, from going down to lifting; `send` gets what the runner is to play. */
+export function fingerTracker(send: (input: FingerInput) => void): FingerTracker {
+  let start = { x: 0, y: 0 };
+  let at = start;
+  /** The page has the finger down. */
+  let sent = false;
+  let unsentMove = false;
+  let hold: ReturnType<typeof setTimeout> | undefined;
+  let next: ReturnType<typeof setTimeout> | undefined;
+  let repeat: ReturnType<typeof setInterval> | undefined;
+
+  const stop = () => {
+    clearTimeout(hold);
+    clearTimeout(next);
+    clearInterval(repeat);
+    next = undefined;
+    sent = false;
+    unsentMove = false;
+  };
+  const sendMove = () => {
+    unsentMove = false;
+    send({ kind: 'move', ...at });
+    next = setTimeout(() => {
+      next = undefined;
+      if (unsentMove) sendMove();
+    }, MOVE_INTERVAL_MS);
+  };
+  const sendDown = () => {
+    clearTimeout(hold);
+    sent = true;
+    send({ kind: 'down', ...start });
+    repeat = setInterval(() => send({ kind: 'move', ...at }), FINGER_REPEAT_MS);
+  };
+
+  return {
+    down(x, y) {
+      stop();
+      start = at = { x, y };
+      hold = setTimeout(sendDown, HOLD_MS);
+    },
+    move(x, y) {
+      at = { x, y };
+      if (!sent) {
+        if (Math.hypot(x - start.x, y - start.y) < TAP_SLOP_PX) return;
+        sendDown();
+      }
+      if (next) unsentMove = true;
+      else sendMove();
+    },
+    up() {
+      if (!sent) send({ kind: 'tap', ...start });
+      else {
+        if (unsentMove) send({ kind: 'move', ...at });
+        send({ kind: 'up' });
+      }
+      stop();
+    },
+    cancel() {
+      if (sent) send({ kind: 'up' });
+      stop();
+    },
+  };
 }

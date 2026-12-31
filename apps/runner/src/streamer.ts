@@ -7,7 +7,7 @@
 // The phone sees one window at a time: a new one the page opens as soon as it opens, and the one before when it closes.
 // Nothing of a frame or a keystroke is logged or kept beyond the newest frame, held to re-send on a rejoin.
 
-import { MAX_TEXT_INPUT, MAX_UNSEEN, type HelloMessage, type InputMessage, type SeenMessage } from '@ghostaff/shared';
+import { FINGER_REPEAT_MS, MAX_TEXT_INPUT, MAX_UNSEEN, type HelloMessage, type InputMessage, type SeenMessage } from '@ghostaff/shared';
 import type { Cdp } from './cdp';
 import { log } from './log';
 import { CHOOSE_FUNCTION, controlAtExpression, DATE_VALUE, DESCRIBE_FUNCTION, type Described, FILL_FUNCTION } from './pageControl';
@@ -16,6 +16,8 @@ import { followTabs, type Tab, TabClosed } from './tabs';
 
 /** At most 5 frames a second. */
 const FRAME_INTERVAL_MS = 200;
+/** A finger down is lifted when the phone says nothing of it for this long: its `up` was lost. */
+const FINGER_SILENT_MS = 3 * FINGER_REPEAT_MS;
 /** How long a long press holds the touch. */
 const PRESS_MS = 600;
 const JPEG_QUALITY = 60;
@@ -45,19 +47,22 @@ const KEYS: Record<Extract<InputMessage, { kind: 'key' }>['key'], { code: number
   Tab: { code: 9 },
 };
 
-/**
- * What the focused element is, without reading what it holds: into open shadow roots and same-origin frames; a
- * cross-origin frame (a CAPTCHA) stays the frame itself, not editable, and the phone has a keyboard button for it.
- */
-const FOCUS_EXPRESSION = `(() => {
-  let el = document.activeElement;
+/** Leaves in `el` the focused element: into open shadow roots and same-origin frames; a cross-origin one stays the frame itself. */
+const FIND_FOCUSED = `let el = document.activeElement;
   for (let depth = 0; el && depth < 32; depth++) {
     if (el.shadowRoot && el.shadowRoot.activeElement) { el = el.shadowRoot.activeElement; continue; }
     let inner = null;
     if (el.tagName === 'IFRAME' || el.tagName === 'FRAME') { try { inner = el.contentDocument && el.contentDocument.activeElement; } catch (e) {} }
     if (inner) { el = inner; continue; }
     break;
-  }
+  }`;
+
+/**
+ * What the focused element is, without reading what it holds; a cross-origin frame (a CAPTCHA) is not editable, and the
+ * phone has a keyboard button for it.
+ */
+const FOCUS_EXPRESSION = `(() => {
+  ${FIND_FOCUSED}
   if (!el) return { editable: false, password: false };
   if (el.tagName === 'TEXTAREA') return { editable: !el.disabled && !el.readOnly, password: false };
   if (el.tagName === 'INPUT') {
@@ -66,6 +71,16 @@ const FOCUS_EXPRESSION = `(() => {
     return { editable: !notText.includes(type) && !el.disabled && !el.readOnly, password: type === 'password' };
   }
   return { editable: el.isContentEditable === true, password: false };
+})()`;
+
+/**
+ * Brings the field being typed in back into sight, once the keyboard has taken part of the page's room: Chromium
+ * leaves it where it was, below the end. One already in sight stays.
+ */
+const REVEAL_FOCUSED_EXPRESSION = `(() => {
+  ${FIND_FOCUSED}
+  if (!el || !el.matches('input, textarea, iframe, [contenteditable]')) return;
+  if (el.scrollIntoViewIfNeeded) el.scrollIntoViewIfNeeded(true);
 })()`;
 
 /**
@@ -151,6 +166,8 @@ export async function startStreamer(cdp: Cdp, link: RelayLink, opts: StreamerOpt
   let phone: HelloMessage | null = null;
   /** The screen `shown` is emulating, once that succeeded: until then no input is played. */
   let viewport: HelloMessage | null = null;
+  /** The person's finger, down on a window since a `down`, and the timer that lifts it when nothing more is heard. */
+  let finger: { tab: Tab; silent?: ReturnType<typeof setTimeout> } | null = null;
   /** The field the phone shows its own control for. */
   let control: { id: number; tab: Tab; objectId: string; kind: Described['kind'] } | null = null;
   let lastControl = 0;
@@ -181,12 +198,25 @@ export async function startStreamer(cdp: Cdp, link: RelayLink, opts: StreamerOpt
     }, wait);
   };
 
+  /**
+   * One at a time: while Chromium takes a screenshot of a scaled tab it changes the tab's emulation and then puts back
+   * the one there was, so a touch played meanwhile lands at half its coordinates and a new size is undone. One that
+   * hangs holds the rest up for a second at most.
+   */
+  let turn: Promise<unknown> = Promise.resolve();
+  const exclusive = <T>(work: () => Promise<T>): Promise<T> => {
+    const mine = turn.then(work);
+    turn = withinTime(mine, SCREENSHOT_WAIT_MS).catch(() => {});
+    return mine;
+  };
+
   /** The tab now, sharp; `frame`'s own image when a screenshot is too big for the relay or does not come. */
   const sharp = async (tab: Tab, frame: Frame): Promise<Frame> => {
     try {
       for (const quality of [JPEG_QUALITY, JPEG_QUALITY_WHEN_BIG]) {
-        const taken = tab.call<{ data: string }>('Page.captureScreenshot', { format: 'jpeg', quality, optimizeForSpeed: true });
-        const { data } = await withinTime(taken, SCREENSHOT_WAIT_MS, 'Page.captureScreenshot');
+        const { data } = await exclusive(() =>
+          withinTime(tab.call<{ data: string }>('Page.captureScreenshot', { format: 'jpeg', quality, optimizeForSpeed: true }), SCREENSHOT_WAIT_MS, 'Page.captureScreenshot'),
+        );
         if (data.length <= MAX_FRAME_CHARS) return { ...frame, jpeg: data };
       }
     } catch (e) {
@@ -260,8 +290,12 @@ export async function startStreamer(cdp: Cdp, link: RelayLink, opts: StreamerOpt
 
   /** Sizes a window to the phone and streams it. Noted only once Chromium took it all: one that failed is tried again on the next hello. */
   const emulate = async (tab: Tab, screen: HelloMessage) => {
-    await tab.call('Emulation.setDeviceMetricsOverride', { width: screen.width, height: screen.height, deviceScaleFactor: Math.min(screen.dpr, MAX_FRAME_SCALE), mobile: true });
+    await exclusive(() =>
+      tab.call('Emulation.setDeviceMetricsOverride', { width: screen.width, height: screen.height, deviceScaleFactor: Math.min(screen.dpr, MAX_FRAME_SCALE), mobile: true }),
+    );
     await tab.call('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: MAX_TOUCH_POINTS });
+    // Chromium refuses to start one already going, and this one is of another size.
+    if (tab === shown && viewport) await tab.call('Page.stopScreencast');
     await tab.call('Page.startScreencast', { format: 'jpeg', quality: JPEG_QUALITY, maxWidth: screen.width, maxHeight: screen.height });
     if (tab === shown) viewport = screen;
   };
@@ -269,6 +303,7 @@ export async function startStreamer(cdp: Cdp, link: RelayLink, opts: StreamerOpt
   /** The phone goes to another window; the one before stays open behind it. */
   const show = async (tab: Tab) => {
     if (stopped || tab === shown) return;
+    await liftFinger();
     const before = shown;
     hide();
     shown = tab;
@@ -294,7 +329,10 @@ export async function startStreamer(cdp: Cdp, link: RelayLink, opts: StreamerOpt
     enqueue('emulating the phone', async () => {
       if (!shown || !phone) return;
       if (viewport && viewport.width === phone.width && viewport.height === phone.height && viewport.dpr === phone.dpr) return;
-      await emulate(shown, phone);
+      const tab = shown;
+      const shrunk = viewport !== null && phone.height < viewport.height;
+      await emulate(tab, phone);
+      if (shrunk) await tab.call('Runtime.evaluate', { expression: REVEAL_FOCUSED_EXPRESSION });
     });
   });
 
@@ -319,9 +357,9 @@ export async function startStreamer(cdp: Cdp, link: RelayLink, opts: StreamerOpt
    * for anything else, which gets the tap.
    */
   const openControl = async (tab: Tab, point: { x: number; y: number }): Promise<boolean> => {
-    const { result, exceptionDetails } = await tab.call<{ result: { objectId?: string }; exceptionDetails?: unknown }>('Runtime.evaluate', {
-      expression: controlAtExpression(point.x, point.y),
-    });
+    const { result, exceptionDetails } = await exclusive(() =>
+      tab.call<{ result: { objectId?: string }; exceptionDetails?: unknown }>('Runtime.evaluate', { expression: controlAtExpression(point.x, point.y) }),
+    );
     if (exceptionDetails || !result.objectId) return false;
     const { objectId } = result;
     const described = await tab.call<{ result: { value?: Described }; exceptionDetails?: unknown }>('Runtime.callFunctionOn', {
@@ -345,14 +383,48 @@ export async function startStreamer(cdp: Cdp, link: RelayLink, opts: StreamerOpt
     await tab.call('Runtime.callFunctionOn', { objectId, functionDeclaration, arguments: [{ value }] });
   };
 
-  const touch = (tab: Tab, type: 'touchStart' | 'touchEnd', point?: { x: number; y: number }) =>
-    tab.call('Input.dispatchTouchEvent', { type, touchPoints: point ? [{ x: point.x, y: point.y }] : [] });
+  const touch = (tab: Tab, type: 'touchStart' | 'touchMove' | 'touchEnd', point?: { x: number; y: number }) =>
+    exclusive(() => tab.call('Input.dispatchTouchEvent', { type, touchPoints: point ? [{ x: point.x, y: point.y }] : [] }));
+
+  const liftFinger = async () => {
+    if (!finger) return;
+    const { tab, silent } = finger;
+    finger = null;
+    clearTimeout(silent);
+    await touch(tab, 'touchEnd').catch((e: unknown) => {
+      if (!(e instanceof TabClosed)) throw e;
+    });
+  };
+
+  /** The finger was heard of: it is lifted if it goes silent. */
+  const fingerHeard = () => {
+    if (!finger) return;
+    clearTimeout(finger.silent);
+    finger.silent = setTimeout(() => enqueue('lifting a silent finger', liftFinger), FINGER_SILENT_MS);
+  };
 
   const play = async (tab: Tab, input: InputMessage) => {
     // What was meant for a window is never played in another: a password typed as one closes must not land behind it.
     if (stopped || tab !== shown) return;
     switch (input.kind) {
+      case 'down':
+        await liftFinger();
+        finger = { tab };
+        fingerHeard();
+        await touch(tab, 'touchStart', input);
+        return;
+      case 'move':
+        if (finger?.tab !== tab) return;
+        fingerHeard();
+        await touch(tab, 'touchMove', input);
+        return;
+      case 'up':
+        if (finger?.tab !== tab) return;
+        await liftFinger();
+        await sendFocus(tab);
+        return;
       case 'tap':
+        await liftFinger();
         if (await openControl(tab, input)) return;
         await touch(tab, 'touchStart', input);
         await touch(tab, 'touchEnd');
@@ -371,7 +443,7 @@ export async function startStreamer(cdp: Cdp, link: RelayLink, opts: StreamerOpt
         await touch(tab, 'touchEnd');
         return;
       case 'wheel':
-        await tab.call('Input.dispatchMouseEvent', { type: 'mouseWheel', x: input.x, y: input.y, deltaX: input.dx, deltaY: input.dy });
+        await exclusive(() => tab.call('Input.dispatchMouseEvent', { type: 'mouseWheel', x: input.x, y: input.y, deltaX: input.dx, deltaY: input.dy }));
         return;
       case 'text':
         await tab.call('Input.insertText', { text: input.text });
@@ -422,6 +494,7 @@ export async function startStreamer(cdp: Cdp, link: RelayLink, opts: StreamerOpt
         liftPress?.();
         await withinTime(queue, STOP_WAIT_MS).catch(() => {});
         const failures: unknown[] = [];
+        await withinTime(liftFinger(), STOP_WAIT_MS, 'Input.dispatchTouchEvent').catch((e: unknown) => failures.push(e));
         const undo = (method: string, params: object, session?: string) =>
           withinTime(cdp.send(method, params, session), STOP_WAIT_MS, method).catch((e: unknown) => failures.push(e));
         // At once, not one window after another: one that hangs must not use up the others' time.
@@ -474,8 +547,12 @@ function isPlayable(v: unknown, viewport: { width: number; height: number }): v 
     isNumber(input.x) && isNumber(input.y) && input.x >= 0 && input.y >= 0 && input.x < viewport.width && input.y < viewport.height;
   switch (input.kind) {
     case 'tap':
+    case 'down':
+    case 'move':
     case 'press':
       return inside();
+    case 'up':
+      return true;
     case 'wheel':
       return inside() && isNumber(input.dx) && isNumber(input.dy);
     case 'text':
