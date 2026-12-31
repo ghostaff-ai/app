@@ -20,7 +20,7 @@
 // allows about four unattended reads a day per account.
 
 import type { AccountConnectResult } from '@ghostaff/shared';
-import type { SupabaseClient } from '@supabase/supabase-js';
+import { type Db, rowAs, rowsAs } from '@ghostaff/shared/services';
 import { type AccountStore, allowedReturn, ATTEMPT_TTL_MS, callbackUrl, isLocalEngine, NotConfigured, randomToken } from './accounts';
 import type { ConnectionSecretOrphans } from './connectionSecretOrphans';
 import { type Membership, previewAllowed, Refusal, requireOwner } from './connections';
@@ -768,7 +768,7 @@ const bankFromRow = (r: BankRow): Bank => ({
 });
 
 /** The BankStore over Supabase with the service role. */
-export function supabaseBankStore(admin: SupabaseClient): BankStore {
+export function supabaseBankStore(admin: Db): BankStore {
   const check = <T>(r: { data: T; error: unknown }): T => {
     if (r.error) throw r.error;
     return r.data;
@@ -777,13 +777,13 @@ export function supabaseBankStore(admin: SupabaseClient): BankStore {
   const COLUMNS = 'id, hint, settings, status, updated_at, connected_by';
   return {
     async membership(orgId, userId) {
-      const r = check(await admin.from('memberships').select('role, display_name').eq('org_id', orgId).eq('user_id', userId).maybeSingle());
+      const r = rowAs<{ role: Membership['role']; display_name: string }>()(check(await admin.from('memberships').select('role, display_name').eq('org_id', orgId).eq('user_id', userId).maybeSingle()));
       return r ? { role: r.role, displayName: r.display_name } : null;
     },
     inPreview: (orgId) => previewAllowed(admin, orgId, BANK_PROVIDER_ID),
     async banks(orgId) {
-      const rows = check(await banks().select(COLUMNS).eq('org_id', orgId).eq('kind', 'account').eq('provider', BANK_PROVIDER_ID).order('created_at').returns<BankRow[]>()) ?? [];
-      return rows.map(bankFromRow);
+      const rows = check(await banks().select(COLUMNS).eq('org_id', orgId).eq('kind', 'account').eq('provider', BANK_PROVIDER_ID).order('created_at'));
+      return rowsAs<BankRow>()(rows).map(bankFromRow);
     },
     async saveBank(b) {
       const row = check(
@@ -805,7 +805,7 @@ export function supabaseBankStore(admin: SupabaseClient): BankStore {
             { onConflict: 'org_id,account_key' },
           )
           .select('id')
-          .single<{ id: string }>(),
+          .single(),
       );
       if (!row) throw new Error('the bank was not saved');
       return row.id;
@@ -817,7 +817,7 @@ export function supabaseBankStore(admin: SupabaseClient): BankStore {
       check(await banks().delete().eq('org_id', orgId).eq('id', id).eq('provider', BANK_PROVIDER_ID));
     },
     async expiring(before) {
-      const rows =
+      const rows = rowsAs<BankRow & { org_id: string; organizations: { name: string } | null }>()(
         check(
           await banks()
             .select(`${COLUMNS}, org_id, organizations(name), ${openOrg('connections')}`)
@@ -826,16 +826,16 @@ export function supabaseBankStore(admin: SupabaseClient): BankStore {
             .eq('provider', BANK_PROVIDER_ID)
             .eq('status', 'ok')
             .lt('settings->>validUntil', before)
-            .order('created_at')
-            .returns<(BankRow & { org_id: string; organizations: { name: string } | null })[]>(),
-        ) ?? [];
+            .order('created_at'),
+        ),
+      );
       return rows.flatMap((r) => {
         const b = bankFromRow(r);
         return b.validUntil ? [{ id: b.id, orgId: r.org_id, orgName: r.organizations?.name ?? 'Ghostaff', bank: b.name, validUntil: b.validUntil, version: b.version, connectedBy: b.connectedBy }] : [];
       });
     },
     async owners(orgId) {
-      const rows = check(await admin.from('memberships').select('user_id').eq('org_id', orgId).eq('role', 'owner').returns<{ user_id: string }[]>()) ?? [];
+      const rows = check(await admin.from('memberships').select('user_id').eq('org_id', orgId).eq('role', 'owner')) ?? [];
       return rows.map((r) => r.user_id);
     },
   };

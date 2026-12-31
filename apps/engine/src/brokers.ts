@@ -25,7 +25,7 @@
 
 import { randomBytes, randomUUID } from 'node:crypto';
 import { type Connector, CONNECTORS, isLoginPhone } from '@ghostaff/shared';
-import type { SupabaseClient } from '@supabase/supabase-js';
+import { type Db, rowAs } from '@ghostaff/shared/services';
 import type { ConnectionSecretOrphans } from './connectionSecretOrphans';
 import { type Membership, previewAllowed, Refusal, requireOwner } from './connections';
 import { clockOf, type FinanceCache, madridDay } from './finance';
@@ -399,17 +399,10 @@ interface BrokerRow {
   organizations: { name: string } | null;
 }
 
-interface LoginAttemptRow {
-  state: string;
-  org_id: string;
-  user_id: string;
-  created_at: string;
-}
-
 const UNIQUE_VIOLATION = '23505';
 
 /** The BrokerStore over Supabase with the service role. */
-export function supabaseBrokerStore(admin: SupabaseClient): BrokerStore {
+export function supabaseBrokerStore(admin: Db): BrokerStore {
   const check = <T>(r: { data: T; error: unknown }): T => {
     if (r.error) throw r.error;
     return r.data;
@@ -418,18 +411,20 @@ export function supabaseBrokerStore(admin: SupabaseClient): BrokerStore {
   const attempts = () => admin.from('connection_attempts');
   return {
     async membership(orgId, userId) {
-      const r = check(await admin.from('memberships').select('role, display_name').eq('org_id', orgId).eq('user_id', userId).maybeSingle());
+      const r = rowAs<{ role: Membership['role']; display_name: string }>()(check(await admin.from('memberships').select('role, display_name').eq('org_id', orgId).eq('user_id', userId).maybeSingle()));
       return r ? { role: r.role, displayName: r.display_name } : null;
     },
     inPreview: (orgId) => previewAllowed(admin, orgId, TR_PROVIDER_ID),
     async broker(orgId) {
-      const r = check(
-        await rows()
+      const r = rowAs<BrokerRow>()(
+        check(
+          await rows()
           .select('id, status, updated_at, connected_by, organizations(name)')
           .eq('org_id', orgId)
           .eq('kind', 'account')
           .eq('provider', TR_PROVIDER_ID)
-          .maybeSingle<BrokerRow>(),
+          .maybeSingle(),
+        ),
       );
       if (!r) return null;
       return { id: r.id, status: r.status, version: r.updated_at, connectedBy: r.connected_by, orgName: r.organizations?.name ?? 'Ghostaff' };
@@ -454,7 +449,7 @@ export function supabaseBrokerStore(admin: SupabaseClient): BrokerStore {
             { onConflict: 'org_id,account_key' },
           )
           .select('id')
-          .single<{ id: string }>(),
+          .single(),
       );
       if (!row) throw new Error('Trade Republic was not saved');
       return row.id;
@@ -467,8 +462,7 @@ export function supabaseBrokerStore(admin: SupabaseClient): BrokerStore {
           .eq('id', id)
           .eq('provider', TR_PROVIDER_ID)
           .eq('updated_at', version)
-          .select('id')
-          .returns<{ id: string }[]>(),
+          .select('id'),
       );
       return (changed ?? []).length > 0;
     },
@@ -476,14 +470,14 @@ export function supabaseBrokerStore(admin: SupabaseClient): BrokerStore {
       check(await rows().delete().eq('org_id', orgId).eq('kind', 'account').eq('provider', TR_PROVIDER_ID));
     },
     async owners(orgId) {
-      const r = check(await admin.from('memberships').select('user_id').eq('org_id', orgId).eq('role', 'owner').returns<{ user_id: string }[]>()) ?? [];
+      const r = check(await admin.from('memberships').select('user_id').eq('org_id', orgId).eq('role', 'owner')) ?? [];
       return r.map((x) => x.user_id);
     },
     async startPending(p) {
       const replaced: string[] = [];
       // Two starts at once: the index lets one in, and the other deletes it in turn (a new start replaces the one before).
       for (let tries = 0; tries < 3; tries++) {
-        const gone = check(await attempts().delete().eq('org_id', p.orgId).eq('provider', TR_PROVIDER_ID).select('state').returns<{ state: string }[]>()) ?? [];
+        const gone = check(await attempts().delete().eq('org_id', p.orgId).eq('provider', TR_PROVIDER_ID).select('state')) ?? [];
         replaced.push(...gone.map((r) => r.state));
         const { error } = await attempts().insert({
           state: p.id,
@@ -501,7 +495,7 @@ export function supabaseBrokerStore(admin: SupabaseClient): BrokerStore {
       throw new Error('Trade Republic login could not be started: other starts keep replacing it');
     },
     async pending(id) {
-      const r = check(await attempts().select('state, org_id, user_id, created_at').eq('state', id).eq('provider', TR_PROVIDER_ID).maybeSingle<LoginAttemptRow>());
+      const r = check(await attempts().select('state, org_id, user_id, created_at').eq('state', id).eq('provider', TR_PROVIDER_ID).maybeSingle());
       return r ? { id: r.state, orgId: r.org_id, userId: r.user_id, createdAt: new Date(r.created_at).toISOString() } : null;
     },
     async holdPending(id, now, until) {
@@ -512,8 +506,7 @@ export function supabaseBrokerStore(admin: SupabaseClient): BrokerStore {
             .eq('state', id)
             .eq('provider', TR_PROVIDER_ID)
             .or(`checking_until.is.null,checking_until.lt.${now}`)
-            .select('state')
-            .returns<{ state: string }[]>(),
+            .select('state'),
         ) ?? [];
       return held.length > 0;
     },
@@ -521,15 +514,15 @@ export function supabaseBrokerStore(admin: SupabaseClient): BrokerStore {
       check(await attempts().update({ checking_until: null }).eq('state', id).eq('provider', TR_PROVIDER_ID));
     },
     async takePending(id) {
-      const gone = check(await attempts().delete().eq('state', id).eq('provider', TR_PROVIDER_ID).select('state').returns<{ state: string }[]>()) ?? [];
+      const gone = check(await attempts().delete().eq('state', id).eq('provider', TR_PROVIDER_ID).select('state')) ?? [];
       return gone.length > 0;
     },
     async dropPendings(orgId) {
-      const gone = check(await attempts().delete().eq('org_id', orgId).eq('provider', TR_PROVIDER_ID).select('state').returns<{ state: string }[]>()) ?? [];
+      const gone = check(await attempts().delete().eq('org_id', orgId).eq('provider', TR_PROVIDER_ID).select('state')) ?? [];
       return gone.map((r) => r.state);
     },
     async stalePendings(before) {
-      const rows = check(await attempts().select('state, org_id').eq('provider', TR_PROVIDER_ID).lt('created_at', before).returns<{ state: string; org_id: string }[]>()) ?? [];
+      const rows = check(await attempts().select('state, org_id').eq('provider', TR_PROVIDER_ID).lt('created_at', before)) ?? [];
       return rows.map((r) => ({ id: r.state, orgId: r.org_id }));
     },
   };

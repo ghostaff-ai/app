@@ -14,14 +14,26 @@ type Given<A> = IsJson<A> extends true ? Json | object : A extends (infer E)[] ?
 /** The generator says no argument of a function is ever null; Postgres takes null in any, and many of ours mean something by it. */
 type Callable<F> = F extends { Args: infer A } ? (A extends Record<PropertyKey, never> ? F : Omit<F, 'Args'> & { Args: { [K in keyof A]: Given<A[K]> | null } }) : F;
 
-type Writable<T> = T extends { Insert: infer I; Update: infer U } ? Omit<T, 'Insert' | 'Update'> & { Insert: { [K in keyof I]: Given<I[K]> }; Update: { [K in keyof U]: Given<U[K]> } } : T;
+/**
+ * Columns that are not null and have no default, which a trigger fills before the insert when the row doesn't name them.
+ * The generator sees no default, so it makes them required on insert.
+ */
+type FilledByTrigger = {
+  connections: 'for_agents'; // connections_place_last (20261216100000_ai_account_for_agents.sql)
+};
+
+type Insertable<I, Name> = Name extends keyof FilledByTrigger ? Omit<I, FilledByTrigger[Name]> & Partial<Pick<I, FilledByTrigger[Name] & keyof I>> : I;
+
+type Writable<T, Name> = T extends { Insert: infer I; Update: infer U }
+  ? Omit<T, 'Insert' | 'Update'> & { Insert: { [K in keyof Insertable<I, Name>]: Given<Insertable<I, Name>[K]> }; Update: { [K in keyof U]: Given<U[K]> } }
+  : T;
 
 type Public = Generated['public'];
 
 export type Database = Omit<Generated, 'public'> & {
   public: Omit<Public, 'Functions' | 'Tables'> & {
     Functions: { [K in keyof Public['Functions']]: Callable<Public['Functions'][K]> };
-    Tables: { [K in keyof Public['Tables']]: Writable<Public['Tables'][K]> };
+    Tables: { [K in keyof Public['Tables']]: Writable<Public['Tables'][K], K> };
   };
 };
 

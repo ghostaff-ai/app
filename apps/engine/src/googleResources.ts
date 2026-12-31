@@ -10,7 +10,7 @@
 // grants it. Saying it gives it nothing.
 
 import { type GoogleAccessFound, GOOGLE_NEED_WORDS, type GoogleNeed, type ParsedGoogleResource, parseGoogleResource } from '@ghostaff/shared';
-import type { SupabaseClient } from '@supabase/supabase-js';
+import { type Db, rowsAs } from '@ghostaff/shared/services';
 import { CloudAccountNotReady, type CloudIdentity, type GoogleAccess } from './cloudAccounts';
 import { log, nameOnly } from './log';
 import { type AgentTools, step, type ToolOutcome } from './tools';
@@ -202,7 +202,7 @@ export function googleNeedTools(store: Pick<GoogleResourceStore, 'declare'>, age
 }
 
 /** The store over Supabase with the service role. */
-export function supabaseGoogleResourceStore(admin: SupabaseClient): GoogleResourceStore {
+export function supabaseGoogleResourceStore(admin: Db): GoogleResourceStore {
   return {
     async list(orgId) {
       const { data, error } = await admin
@@ -210,17 +210,16 @@ export function supabaseGoogleResourceStore(admin: SupabaseClient): GoogleResour
         .select('id, resource, agent_id, agents(google_access)')
         .eq('org_id', orgId)
         .order('checked_at', { ascending: true, nullsFirst: true })
-        .limit(500)
-        .returns<{ id: string; resource: string; agent_id: string | null; agents: { google_access: GoogleAccess } | null }[]>();
+        .limit(500);
       if (error) throw error;
-      return data.map((r) => ({ id: r.id, resource: r.resource, agentId: r.agent_id, googleAccess: r.agent_id ? (r.agents?.google_access ?? 'off') : 'shared' }));
+      return rowsAs<{ id: string; resource: string; agent_id: string | null; agents: { google_access: GoogleAccess } | null }>()(data).map((r) => ({ id: r.id, resource: r.resource, agentId: r.agent_id, googleAccess: r.agent_id ? (r.agents?.google_access ?? 'off') : 'shared' }));
     },
     async found(id, access, at) {
       const { error } = await admin.from('google_resources').update({ access, checked_at: at.toISOString() }).eq('id', id);
       if (error) throw error;
     },
     async project(orgId) {
-      const { data, error } = await admin.from('google_settings').select('project').eq('org_id', orgId).maybeSingle<{ project: string | null }>();
+      const { data, error } = await admin.from('google_settings').select('project').eq('org_id', orgId).maybeSingle();
       if (error) throw error;
       return data?.project ?? null;
     },

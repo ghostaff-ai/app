@@ -9,7 +9,7 @@
 
 import { checkableMaker, cleanSecretValue, type KeyFacts, MAKER_NAMES, makerByForm, secretNameFromLabel, secretValueProblem } from '@ghostaff/shared';
 import { isSecretName } from '@ghostaff/shared/record';
-import type { SupabaseClient } from '@supabase/supabase-js';
+import { type Db, rowAs } from '@ghostaff/shared/services';
 import { type Membership, Refusal, requireMember, requireOwner } from './connections';
 import { agentSecretName, pendingSecretName, type Vault } from './vault';
 import type { KeyCheck } from './keyCheck';
@@ -272,7 +272,7 @@ export async function removeSecret(deps: OrgSecretDeps, userId: string, orgId: u
 }
 
 /** The store over Supabase with the service role, which bypasses row-level security. */
-export function supabaseOrgSecretStore(admin: SupabaseClient): OrgSecretStore {
+export function supabaseOrgSecretStore(admin: Db): OrgSecretStore {
   return {
     async membership(orgId, userId) {
       const { data, error } = await admin
@@ -280,27 +280,28 @@ export function supabaseOrgSecretStore(admin: SupabaseClient): OrgSecretStore {
         .select('role, display_name')
         .eq('org_id', orgId)
         .eq('user_id', userId)
-        .maybeSingle<{ role: Membership['role']; display_name: string }>();
+        .maybeSingle();
       if (error) throw error;
-      return data ? { role: data.role, displayName: data.display_name } : null;
+      const m = rowAs<{ role: Membership['role']; display_name: string }>()(data);
+      return m ? { role: m.role, displayName: m.display_name } : null;
     },
     async find(orgId, name) {
-      const { data, error } = await admin.from('org_secrets').select('*').eq('org_id', orgId).eq('name', name).maybeSingle<OrgSecretRecord>();
+      const { data, error } = await admin.from('org_secrets').select('*').eq('org_id', orgId).eq('name', name).maybeSingle();
       if (error) throw error;
-      return data;
+      return rowAs<OrgSecretRecord>()(data);
     },
     async insert(row) {
-      const { data, error } = await admin.from('org_secrets').insert(row).select('*').single<OrgSecretRecord>();
+      const { data, error } = await admin.from('org_secrets').insert(row).select('*').single();
       if (error?.code === '23505') return null;
       if (error) throw error;
-      return data;
+      return rowAs<OrgSecretRecord>()(data);
     },
     async update(orgId, name, patch, expect) {
       let q = admin.from('org_secrets').update(patch).eq('org_id', orgId).eq('name', name);
       if (expect) q = expect.pendingAt === null ? q.is('pending_at', null) : q.eq('pending_at', expect.pendingAt);
-      const { data, error } = await q.select('*').maybeSingle<OrgSecretRecord>();
+      const { data, error } = await q.select('*').maybeSingle();
       if (error) throw error;
-      return data;
+      return rowAs<OrgSecretRecord>()(data);
     },
     async remove(orgId, name) {
       const { error } = await admin.from('org_secrets').delete().eq('org_id', orgId).eq('name', name);
