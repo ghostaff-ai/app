@@ -35,13 +35,14 @@ beforeEach(async () => {
   const workouts: WorkoutStore = {
     source: async (org, provider, account) => `${org}|${provider}|${account}`,
     upsertRecords: async (_org, _source, _provider, rs) => rs.forEach((r) => records.set(r.externalId, r)),
-    dayRecords: async (_source, _kinds, days) => [...records.values()].filter((r) => days.includes(r.payload.date as string)),
+    dayRecords: async (_source, kinds, days) => [...records.values()].filter((r) => kinds.includes(r.kind) && days.includes(r.payload.date as string)),
     replaceDayMetrics: async (_source, days, rows) => void written.push({ days, rows }),
     kept: async (_org, from, to) => [...records.values()].filter((r) => (r.payload.date as string) >= from && (r.payload.date as string) <= to),
-    remove: async (org, id) => {
+    remove: async (org, kind, id) => {
       const r = records.get(id);
+      if (r?.kind !== kind) return null;
       records.delete(id);
-      return r ? { sourceId: `${org}|manual|workouts`, day: r.payload.date as string } : null;
+      return r ? { sourceId: kind === 'awake' ? BAND : `${org}|manual|workouts`, day: r.payload.date as string } : null;
     },
   };
   tools = await healthToolsOf({ store, workouts }, ORG);
@@ -51,7 +52,7 @@ const run = async (name: string, input: unknown) => (await tools.run(name, input
 
 describe('training tools', () => {
   it('are offered beside the reading ones, without approval, and stop when someone joins the space', async () => {
-    expect(tools.specs.map((s) => s.name).slice(4)).toEqual(['health_day', 'health_activities', 'health_workout_save', 'health_workout_delete']);
+    expect(tools.specs.map((s) => s.name).slice(4)).toEqual(['health_day', 'health_activities', 'health_workout_save', 'health_workout_delete', 'health_awake_save', 'health_awake_delete']);
     expect(tools.writes('health_workout_save')).toBe(false);
     mayRead = false;
     expect((await tools.run('health_workout_save', { day: DAY, start: '18:00', end: '18:15', sport: 'carrera' })).isError).toBe(true);
@@ -114,5 +115,45 @@ describe('training tools', () => {
     expect(out).toMatch(/Recuperación: \d+ de 100/);
     expect(out).toMatch(/Esfuerzo: [\d,]+ de 21/);
     expect(await run('health_day', { day: DAY })).toContain('Esfuerzo: sin calcular');
+  });
+});
+
+describe('a night corrected by its person', () => {
+  const curve = (...runs: [number, number][]) => runs.map(([stage, n]) => (stage << 13).toString(16).padStart(4, '0').repeat(n)).join('');
+  const last = (name: string) => written.at(-1)!.rows.find((m) => m.metric === name)?.value;
+  beforeEach(() => {
+    metrics = [metric(DAY, 'sleep_minutes', 420)];
+    records.set('s', {
+      kind: 'sleep', externalId: 's', startsAt: null, endsAt: null,
+      payload: { date: DAY, time: '06:30', start: '2026-12-20 23:30', end: `${DAY} 06:30`, deep_minutes: 90, light_minutes: 240, rem_minutes: 90, awake_minutes: 0, raw: { sleepLine: curve([1, 240], [2, 90], [0, 90]) } },
+    });
+  });
+
+  it('becomes awake in the metrics, is said in the day, and can be taken back', async () => {
+    const out = await run('health_awake_save', { day: DAY, start: '03:30', end: '04:10' });
+    expect(out).toContain('La noche queda en 6 h 20 min dormido y 0 h 40 min despierto');
+    expect([last('rem_sleep_minutes'), last('awake_minutes'), last('sleep_efficiency_pct')]).toEqual([50, 40, 90.5]);
+    expect(records.get('awake:2026-12-21T03:30')).toMatchObject({ kind: 'awake', startsAt: '2026-12-21T02:30:00.000Z', payload: { date: DAY } });
+    expect(records.get('s')!.payload.rem_minutes).toBe(90);
+    expect(await run('health_day', { day: DAY })).toContain('despierto 03:30–04:10 (id awake:2026-12-21T03:30)');
+    expect(await run('health_awake_delete', { id: 'awake:2026-12-21T03:30' })).toContain('7 h 0 min dormido y 0 h 0 min despierto');
+    expect((await tools.run('health_awake_delete', { id: 's' })).isError).toBe(true);
+  });
+
+  it('an hour before midnight is of the evening before', async () => {
+    await run('health_awake_save', { day: DAY, start: '23:00', end: '00:15' });
+    expect(records.get('awake:2026-12-20T23:00')).toBeDefined();
+    expect(last('awake_minutes')).toBe(45);
+  });
+
+  it.each([
+    [{ day: DAY, start: '12:00', end: '12:30' }, 'fuera de la noche'],
+    [{ day: DAY, start: '23:00', end: '07:00' }, 'la noche entera'],
+    [{ day: DAY, start: '03:30', end: '03:30' }, '`end`'],
+    [{ day: '2026-12-19', start: '03:30', end: '04:00' }, 'ninguna noche'],
+  ])('refuses %j and keeps nothing', async (input, message) => {
+    const out = await tools.run('health_awake_save', input);
+    expect(out).toMatchObject({ isError: true, content: expect.stringContaining(message) });
+    expect(records.size).toBe(1);
   });
 });

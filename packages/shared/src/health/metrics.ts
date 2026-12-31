@@ -35,7 +35,7 @@ export type MetricName = keyof typeof METRICS;
 
 /** A maker's record as it came, ready for `health.records`. */
 export interface HealthRecord {
-  kind: 'cycle' | 'recovery' | 'sleep' | 'workout' | 'body' | 'sample' | 'rr' | 'device';
+  kind: 'cycle' | 'recovery' | 'sleep' | 'workout' | 'body' | 'sample' | 'rr' | 'device' | 'awake';
   externalId: string;
   startsAt: string | null;
   endsAt: string | null;

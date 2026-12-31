@@ -2,7 +2,7 @@
 // worked out by shared/health/panel.ts and written into the agent's record as that day's panel (photo.ts). The model
 // says which day, and hears whether it was saved; it never copies a number.
 
-import { type Activity, detectActivities, effort, type NightStages, type PanelSession, RECOVERY_WINDOW, type Sex, healthPanel, veepooNightStages } from '@ghostaff/shared/health';
+import { type Activity, detectActivities, effort, type PanelSession, RECOVERY_WINDOW, type Sex, healthPanel, veepooNightStages } from '@ghostaff/shared/health';
 import type { HealthReadStore } from './healthTools';
 import { addDays, blocksOf, dayOf, KIND_WORDS, keptOf, nightOf, recoveryOf, sourceDays, whoOf, type WorkoutStore } from './healthTraining';
 import { log, nameOnly } from './log';
@@ -12,7 +12,6 @@ export const HEALTH_PANEL = 'health_panel';
 
 /** Days of effort drawn: each one reads its day's blocks. */
 const EFFORT_DAYS = 14;
-const MAX_NIGHTS = 20;
 const MAX_KEPT = 500;
 /** Minutes the drawn stages may be from the night's own total: past it they aren't the same night. */
 const SAME_NIGHT = 5;
@@ -21,10 +20,9 @@ export type PanelBlocks = Record<string, unknown>[];
 /** The panel of the day the model asked for (ChatDeps `healthPanel`). Throws ToolError, saying why, when there is none. */
 export type HealthPanelSource = (orgId: string, args: Record<string, unknown>) => Promise<{ day: string; blocks: PanelBlocks }>;
 
-async function stagesOf(store: HealthReadStore, orgId: string, day: string, slept: number | undefined): Promise<NightStages | null> {
-  if (slept === undefined) return null;
-  const rows = await store.events(orgId, 'sleep', `${addDays(day, -2)}T00:00:00Z`, `${addDays(day, 1)}T00:00:00Z`, MAX_NIGHTS);
-  const stages = veepooNightStages(rows.filter((r) => r.provider === 'veepoo' && r.record.payload.date === day).map((r) => r.record));
+async function stagesOf(workouts: WorkoutStore, source: string | undefined, day: string, slept: number | undefined) {
+  if (slept === undefined || !source) return null;
+  const stages = veepooNightStages(await workouts.dayRecords(source, ['sleep', 'awake'], [day]));
   const asleep = stages?.spans.filter((s) => s.stage !== 'Despierto').reduce((sum, s) => sum + s.minutes, 0) ?? 0;
   return Math.abs(asleep - slept) <= SAME_NIGHT ? stages : null;
 }
@@ -34,7 +32,7 @@ export function healthPanelSource({ store, workouts }: { store: HealthReadStore;
     if (!(await store.mayRead(orgId))) throw new ToolError('Este espacio ya no puede leer datos de salud.');
     const day = dayOf(args.day, 'day');
     const { maxHr, sex } = whoOf(args);
-    const days = await sourceDays(store, orgId, addDays(day, -RECOVERY_WINDOW), day);
+    const { source, days } = await sourceDays(store, orgId, addDays(day, -RECOVERY_WINDOW), day);
     // Days whose data isn't the person's count nowhere: not in a line, nor in what is usual for them.
     const skip = args.skip_days ?? [];
     if (!Array.isArray(skip)) throw new ToolError('`skip_days` tiene que ser una lista de fechas.');
@@ -52,7 +50,7 @@ export function healthPanelSource({ store, workouts }: { store: HealthReadStore;
       }
     }
     const [stages, keptRows] = await Promise.all([
-      stagesOf(store, orgId, day, today.get('sleep_minutes')),
+      stagesOf(workouts, source, day, today.get('sleep_minutes')),
       workouts.kept(orgId, addDays(`${day.slice(0, 7)}-01`, -1), day, MAX_KEPT),
     ]);
     const kept = keptRows.map(keptOf);

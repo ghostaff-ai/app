@@ -14,13 +14,12 @@ function tools(over: { mayRead?: boolean; metrics?: MetricRow[] } = {}) {
   const store = {
     mayRead: async () => over.mayRead ?? true,
     metrics: async () => over.metrics ?? [metric('sleep_minutes', 100), metric('resting_hr_bpm', 50), metric('steps', 9000), metric('steps', 7000, '2026-12-20')],
-    events: async () => [
-      { provider: 'veepoo', record: { kind: 'sleep', externalId: 's', startsAt: null, endsAt: null, payload: { date: DAY, start: '2026-12-21 00:00', end: '2026-12-21 01:40', deep_minutes: 40, light_minutes: 60, rem_minutes: 0, awake_minutes: 0, raw: { sleepLine: curve(1, 60) + curve(0, 40) } } } },
-    ],
+    events: async () => [],
     samples: async (_o: string, day: string) => (day === DAY ? ['18:00', '18:05', '18:10'].map((time) => ({ sourceId: 'band', time, hr: 150, steps: 800, distance: 700 })) : []),
   } as unknown as HealthReadStore;
   const kept = { kind: 'workout', externalId: 'w', startsAt: null, endsAt: null, payload: { date: DAY, start: `${DAY} 10:00`, end: `${DAY} 11:00`, sport: 'pesas', minutes: 60 } };
-  const workouts = { kept: async () => [kept] } as unknown as WorkoutStore;
+  const night = { kind: 'sleep', externalId: 's', startsAt: null, endsAt: null, payload: { date: DAY, start: '2026-12-21 00:00', end: '2026-12-21 01:40', deep_minutes: 40, light_minutes: 60, rem_minutes: 0, awake_minutes: 0, raw: { sleepLine: curve(1, 60) + curve(0, 40) } } };
+  const workouts = { kept: async () => [kept], dayRecords: async () => [night] } as unknown as WorkoutStore;
   const t = healthPanelTools(healthPanelSource({ store, workouts }), async (day, blocks) => (saved.push({ day, blocks }), 'Guardado'), 'org');
   return { t, saved };
 }

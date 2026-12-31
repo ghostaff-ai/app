@@ -184,7 +184,7 @@ export async function healthToolsOf(deps: HealthReadDeps, orgId: string): Promis
   const whose = bands.length ? `${bands.length > 1 ? 'tus pulseras' : 'tu pulsera'} (${bands.map(named).join(', ')})` : 'tus entrenamientos';
   return {
     specs,
-    accounts: [`Salud: el histórico guardado de ${whose}, ${workouts ? 'leer, y guardar los entrenamientos que te confirme' : 'solo leer'} (herramientas health_*)`],
+    accounts: [`Salud: el histórico guardado de ${whose}, ${workouts ? 'leer, guardar los entrenamientos que te confirme y corregir sus noches con lo que te cuente' : 'solo leer'} (herramientas health_*)`],
     accountProviders: [''],
     stepFor: (name) => (known.has(name) ? step(STEP) : WORKING),
     writes: (name) => !known.has(name),

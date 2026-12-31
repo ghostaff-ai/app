@@ -3,6 +3,7 @@
 // - health_day: a day's sleep, resting pulse, and our estimates of effort and recovery, with what is missing.
 // - health_activities: the sessions the band's blocks show and the workouts kept, with the totals by sport.
 // - health_workout_save / health_workout_delete: the workouts a person confirms, corrects or tells their agent.
+// - health_awake_save / health_awake_delete: when a person says they were awake in a night the band has as sleep.
 //
 // The numbers are worked out here, never by the model. Saving asks for no approval, as the agent's memory and photo
 // don't: it stays inside the person's own history, they asked for it in the chat, and it can be deleted.
@@ -11,11 +12,11 @@ import { createHash } from 'node:crypto';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import {
   type Activity, detectActivities, EFFORT_MAX, effort, type HealthRecord, MANUAL_PROVIDER, manualDailyMetrics, minuteOfDay, type Night,
-  RECOVERY_MIN_NIGHTS, RECOVERY_WINDOW, recovery, sessionStats, type Sex, type TrainingBlock,
+  RECOVERY_MIN_NIGHTS, RECOVERY_WINDOW, recovery, saidAwake, sessionStats, type Sex, type TrainingBlock, veepooDailyMetrics, veepooNight, veepooNightStages,
 } from '@ghostaff/shared/health';
 import { madridDayStart } from './context';
 import { validDay } from './finance';
-import type { HealthIngestStore } from './healthIngest';
+import { type HealthIngestStore, METRIC_KINDS } from './healthIngest';
 import type { HealthReadStore } from './healthTools';
 import { ToolError, type ToolSpec } from './tools';
 
@@ -32,8 +33,8 @@ const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
 export interface WorkoutStore extends HealthIngestStore {
   /** The kept workouts of these local days. */
   kept(orgId: string, from: string, to: string, max: number): Promise<HealthRecord[]>;
-  /** Deletes one kept workout; its local day, or null when there is none with that id. */
-  remove(orgId: string, externalId: string): Promise<{ sourceId: string; day: string } | null>;
+  /** Deletes one kept workout, or one time awake; its local day, or null when there is none with that id. */
+  remove(orgId: string, kind: 'workout' | 'awake', externalId: string): Promise<{ sourceId: string; day: string } | null>;
 }
 
 export interface TrainingDeps {
@@ -95,6 +96,27 @@ export const TRAINING_SPECS: ToolSpec[] = [
     description: 'Borra un entrenamiento guardado, por su id (sale en health_activities). Solo cuando la persona lo pida.',
     input_schema: { type: 'object', properties: { id: { type: 'string', description: 'El id del entrenamiento.' } }, required: ['id'] },
   },
+  {
+    name: 'health_awake_save',
+    description:
+      'Corrige una noche cuando la persona te dice que estuvo despierta un rato que la pulsera cuenta como sueño, o que se durmió más tarde o se despertó antes. ' +
+      'Ese rato pasa a despierto en sus horas de sueño, sus fases y su recuperación; lo que midió la pulsera no se borra. Después guarda otra vez el panel de ese día. ' +
+      'Con la misma hora de inicio sustituye al que hubiera. Solo con horas que haya dicho la persona, aunque sean aproximadas: nunca las deduzcas del pulso ni del movimiento.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        day: { type: 'string', description: 'El día en que acaba la noche, AAAA-MM-DD.' },
+        start: { type: 'string', description: 'Desde qué hora estuvo despierta, HH:MM.' },
+        end: { type: 'string', description: 'Hasta qué hora, HH:MM.' },
+      },
+      required: ['day', 'start', 'end'],
+    },
+  },
+  {
+    name: 'health_awake_delete',
+    description: 'Quita un rato despierto que la persona contó, por su id (sale en health_day), y la noche vuelve a como estaba. Solo cuando la persona lo pida.',
+    input_schema: { type: 'object', properties: { id: { type: 'string', description: 'El id del rato.' } }, required: ['id'] },
+  },
 ];
 
 export const addDays = (day: string, n: number) => new Date(Date.parse(`${day}T00:00:00Z`) + n * DAY_MS).toISOString().slice(0, 10);
@@ -131,8 +153,8 @@ export function whoOf(args: Record<string, unknown>): { maxHr: number | null; se
 
 type Days = Map<string, Map<string, number>>;
 
-/** Each day's metrics of one band, the one with the last day's night (or steps): another band's normal is not this one's. */
-export async function sourceDays(store: HealthReadStore, orgId: string, from: string, day: string): Promise<Days> {
+/** Each day's metrics of one band, and which band: the one with the last day's night (or steps): another band's normal is not this one's. */
+export async function sourceDays(store: HealthReadStore, orgId: string, from: string, day: string): Promise<{ source: string | undefined; days: Days }> {
   const rows = await store.metrics(orgId, from, day, null, 10_000);
   const source = rows.find((r) => r.day === day && r.metric === 'sleep_minutes')?.sourceId ?? rows.find((r) => r.day === day && r.metric === 'steps')?.sourceId;
   const days: Days = new Map();
@@ -141,7 +163,7 @@ export async function sourceDays(store: HealthReadStore, orgId: string, from: st
     if (!days.has(r.day)) days.set(r.day, new Map());
     days.get(r.day)!.set(r.metric, r.value);
   }
-  return days;
+  return { source, days };
 }
 
 export function nightOf(d: ReadonlyMap<string, number> | undefined): Night | null {
@@ -157,10 +179,10 @@ export function recoveryOf(days: Days, day: string): { recovered: number | null;
   return { recovered: tonight && recovery(tonight, before), before };
 }
 
-async function dayText({ store }: TrainingDeps, orgId: string, args: Record<string, unknown>): Promise<string> {
+async function dayText({ store, workouts }: TrainingDeps, orgId: string, args: Record<string, unknown>): Promise<string> {
   const day = dayOf(args.day, 'day');
   const { maxHr, sex } = whoOf(args);
-  const days = await sourceDays(store, orgId, addDays(day, -RECOVERY_WINDOW), day);
+  const { source, days } = await sourceDays(store, orgId, addDays(day, -RECOVERY_WINDOW), day);
   const today = days.get(day);
   if (!today) return `No hay datos de salud del ${day}: la pulsera no se ha sincronizado o no se llevaba puesta.`;
 
@@ -172,6 +194,8 @@ async function dayText({ store }: TrainingDeps, orgId: string, args: Record<stri
     lines.push(
       `- Sueño: ${hours(slept)} dormido de ${m('in_bed_minutes')}. Profundo ${m('deep_sleep_minutes')}, ligero ${m('light_sleep_minutes')}, REM ${m('rem_sleep_minutes')}, despierto ${m('awake_minutes')}.`,
     );
+    const said = source ? saidAwake(await workouts.dayRecords(source, ['awake'], [day])) : [];
+    if (said.length) lines.push(`  Ya corregido con lo que contó: despierto ${said.map((a) => `${a.start.slice(11)}–${a.end.slice(11)} (id ${a.id})`).join(', ')}.`);
   }
   const resting = today.get('resting_hr_bpm');
   lines.push(resting === undefined ? '- Pulso en reposo: faltan datos (hacen falta un sueño y dos horas de pulso real desde medianoche).' : `- Pulso en reposo: ${resting} bpm.`);
@@ -300,10 +324,50 @@ async function saveText({ store, workouts }: TrainingDeps, orgId: string, args: 
 
 async function deleteText({ workouts }: TrainingDeps, orgId: string, args: Record<string, unknown>): Promise<string> {
   if (typeof args.id !== 'string' || !args.id) throw new ToolError('`id` tiene que ser el id de un entrenamiento guardado.');
-  const gone = await workouts.remove(orgId, args.id);
+  const gone = await workouts.remove(orgId, 'workout', args.id);
   if (!gone) throw new ToolError(`No hay ningún entrenamiento guardado con el id ${args.id}.`);
   await refresh(workouts, gone.sourceId, gone.day);
   return `Borrado el entrenamiento ${args.id} del ${gone.day}.`;
+}
+
+/** The day's metrics of its band worked out again, with what the person said of the night. */
+async function refreshBand(workouts: WorkoutStore, sourceId: string, day: string): Promise<Map<string, number>> {
+  const metrics = veepooDailyMetrics(await workouts.dayRecords(sourceId, METRIC_KINDS, [day]));
+  await workouts.replaceDayMetrics(sourceId, [day], metrics);
+  return new Map(metrics.map((m) => [m.metric, m.value]));
+}
+
+const nightText = (m: ReadonlyMap<string, number>) => `${hours(m.get('sleep_minutes') ?? 0)} dormido y ${hours(m.get('awake_minutes') ?? 0)} despierto`;
+
+async function awakeSaveText({ store, workouts }: TrainingDeps, orgId: string, args: Record<string, unknown>, now: Date): Promise<string> {
+  const day = dayOf(args.day, 'day');
+  const from = timeOf(args.start, 'start');
+  const to = timeOf(args.end, 'end');
+  if (from === to) throw new ToolError('`end` no puede ser igual que `start`.');
+  const { source } = await sourceDays(store, orgId, day, day);
+  const records = source ? await workouts.dayRecords(source, ['sleep'], [day]) : [];
+  const night = veepooNight(records);
+  if (!source || night.length === 0) throw new ToolError(`No hay ninguna noche de la pulsera que acabe el ${day}: no hay nada que corregir.`);
+  if (!veepooNightStages(records)) throw new ToolError('La pulsera no dio las fases de esa noche minuto a minuto, así que no se puede corregir. Apúntalo en tu memoria.');
+
+  // An hour is of the night's own day or of the evening before, whichever falls in the night.
+  const [since, until] = [night[0]!.start, night.at(-1)!.end];
+  const spans = [addDays(day, -1), day].map((d) => ({ start: `${d} ${from}`, end: `${to < from ? addDays(d, 1) : d} ${to}` }));
+  const span = spans.find((s) => s.start < until && since < s.end);
+  if (!span) throw new ToolError(`Ese rato cae fuera de la noche, que para la pulsera fue de ${since.slice(11)} a ${until.slice(11)}: no hay nada que corregir.`);
+  if (span.start <= since && span.end >= until) throw new ToolError('Ese rato cubre la noche entera. Pregunta otra vez las horas.');
+
+  const id = `awake:${span.start.replace(' ', 'T')}`;
+  const payload = { date: day, time: span.end.slice(11), ...span };
+  await workouts.upsertRecords(orgId, source, 'veepoo', [{ kind: 'awake', externalId: id, startsAt: instant(span.start), endsAt: instant(span.end), payload }], now);
+  return `Corregido: despierto ${from}–${to} (id ${id}). La noche queda en ${nightText(await refreshBand(workouts, source, day))}. Guarda otra vez el panel del ${day}.`;
+}
+
+async function awakeDeleteText({ workouts }: TrainingDeps, orgId: string, args: Record<string, unknown>): Promise<string> {
+  if (typeof args.id !== 'string' || !args.id) throw new ToolError('`id` tiene que ser el id de un rato despierto.');
+  const gone = await workouts.remove(orgId, 'awake', args.id);
+  if (!gone) throw new ToolError(`No hay ningún rato despierto con el id ${args.id}.`);
+  return `Quitado. La noche del ${gone.day} queda en ${nightText(await refreshBand(workouts, gone.sourceId, gone.day))}. Guarda otra vez el panel de ese día.`;
 }
 
 /** What one of TRAINING_SPECS answers. The caller has checked that this space's agents may read its health. */
@@ -312,6 +376,8 @@ export function runTraining(deps: TrainingDeps, orgId: string, name: string, arg
   if (name === 'health_activities') return activitiesText(deps, orgId, args);
   if (name === 'health_workout_save') return saveText(deps, orgId, args, now);
   if (name === 'health_workout_delete') return deleteText(deps, orgId, args);
+  if (name === 'health_awake_save') return awakeSaveText(deps, orgId, args, now);
+  if (name === 'health_awake_delete') return awakeDeleteText(deps, orgId, args);
   throw new Error(`${name} is not a training tool`);
 }
 
@@ -343,12 +409,12 @@ export function supabaseWorkoutStore(admin: SupabaseClient, bands: HealthIngestS
       if (error) throw error;
       return (data ?? []).map((r) => ({ kind: 'workout', externalId: r.external_id, startsAt: r.starts_at, endsAt: r.ends_at, payload: r.payload }));
     },
-    async remove(orgId, externalId) {
+    async remove(orgId, kind, externalId) {
       const { data, error } = await records()
         .delete()
         .eq('org_id', orgId)
-        .eq('provider', MANUAL_PROVIDER)
-        .eq('kind', 'workout')
+        .eq('provider', kind === 'workout' ? MANUAL_PROVIDER : 'veepoo')
+        .eq('kind', kind)
         .eq('external_id', externalId)
         .select('source_id, payload')
         .returns<{ source_id: string; payload: Record<string, unknown> }[]>();

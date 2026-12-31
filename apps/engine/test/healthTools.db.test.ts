@@ -142,7 +142,7 @@ describe.skipIf(!url || !key)('the agents\' health reads, on Postgres', () => {
     expect(await workouts.kept(mine, '2026-12-22', '2026-12-31', 10)).toEqual([]);
     expect(await workouts.kept(theirs, '2026-12-01', '2026-12-31', 10)).toEqual([]);
     expect((await store.metrics(mine, '2026-12-21', '2026-12-21', ['workout_minutes'], 10)).map((m) => m.value)).toEqual([10]);
-    expect(await workouts.remove(theirs, kept!.externalId)).toBeNull();
+    expect(await workouts.remove(theirs, 'workout', kept!.externalId)).toBeNull();
     const gone = await tools.run('health_workout_delete', { id: kept!.externalId });
     expect(gone.isError).toBe(false);
     expect(await store.metrics(mine, '2026-12-21', '2026-12-21', ['workout_minutes'], 10)).toEqual([]);

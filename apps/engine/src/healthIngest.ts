@@ -26,6 +26,8 @@ const KINDS = ['sample', 'rr', 'sleep', 'device'] as const;
 type IngestKind = (typeof KINDS)[number];
 /** The kinds that carry a day, and so the days whose metrics a call recomputes. */
 const DAY_KINDS: readonly IngestKind[] = ['sample', 'rr', 'sleep'];
+/** What a band's day is worked out from: its own records, and when its person said they were awake (healthTraining.ts). */
+export const METRIC_KINDS: readonly HealthRecord['kind'][] = [...DAY_KINDS, 'awake'];
 
 const SAMPLE_NUMBERS = ['heart_rate_bpm', 'steps', 'calories_kcal', 'distance_m'] as const;
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
@@ -165,7 +167,7 @@ export async function ingestHealth(deps: HealthIngestDeps, accessToken: string, 
 
   const days = [...new Set(input.records.filter((r) => DAY_KINDS.includes(r.kind as IngestKind)).map((r) => r.payload.date as string))].sort();
   if (days.length > 0) {
-    const metrics = veepooDailyMetrics(await store.dayRecords(sourceId, DAY_KINDS, days));
+    const metrics = veepooDailyMetrics(await store.dayRecords(sourceId, METRIC_KINDS, days));
     await store.replaceDayMetrics(sourceId, days, metrics);
   }
   log.info('engine.health.ingest.succeeded', { orgId: input.orgId, records: input.records.length, days: days.length });

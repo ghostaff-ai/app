@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { blockTitle } from '../src/blocks';
-import { healthPanel, hoursText, type HealthRecord, type PanelInput, veepooNightStages, veepooStages } from '../src/health';
+import { healthPanel, hoursText, type HealthRecord, type PanelInput, veepooNightMinutes, veepooNightStages, veepooStages } from '../src/health';
 import { photoDayOf, photoDayPath, readPhoto, writePhotoDay } from '../src/record/photo';
 
 // A day of a band as its panel (docs/plans/ongoing/wearables.md, Panel).
@@ -82,7 +82,14 @@ describe('veepooStages', () => {
     expect(veepooNightStages([record(nap), record(again), record(payload)])).toEqual({
       start: '23:50',
       spans: [...spans.slice(0, -1), { stage: 'Despierto', minutes: 30 }, { stage: 'Ligero', minutes: 30 }],
+      said: 0,
     });
+    // Awake from the last light minutes into the gap: only what the band had as sleep is the person's word.
+    const awake = (start: string, end: string): HealthRecord => ({ kind: 'awake', externalId: `awake:${start}`, startsAt: null, endsAt: null, payload: { date: '2027-01-20', start, end } });
+    const told = [record(payload), record(again), awake('2027-01-20 01:35', '2027-01-20 02:00'), awake('2027-01-19 23:40', '2027-01-20 00:05')];
+    expect(veepooNightStages(told)).toMatchObject({ said: 20, spans: [{ stage: 'Despierto', minutes: 15 }, { stage: 'Ligero', minutes: 50 }, { stage: 'Profundo', minutes: 40 }, { stage: 'Despierto', minutes: 40 }, { stage: 'Ligero', minutes: 30 }] });
+    expect(veepooNightMinutes(told)).toEqual({ deep: 40, light: 80, rem: 0, awake: 55 });
+    expect(veepooNightMinutes(told.slice(0, 2))).toEqual({ deep: 40, light: 90, rem: 10, awake: 35 });
     expect(veepooNightStages([record(payload), record({ ...again, raw: null })])).toBeNull();
     expect(veepooNightStages([])).toBeNull();
   });

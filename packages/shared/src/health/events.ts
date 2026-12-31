@@ -8,7 +8,7 @@
 
 import { MANUAL_PROVIDER } from './manual';
 import type { HealthRecord, MetricName } from './metrics';
-import { veepooSleep } from './veepoo';
+import { veepooSleep } from './night';
 
 export const EVENT_KINDS = ['sleep', 'workout'] as const;
 export type EventKind = (typeof EVENT_KINDS)[number];
