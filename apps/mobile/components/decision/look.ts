@@ -1,5 +1,5 @@
-import { type AsksFor, type Decision, RULE_KIND } from '@ghostaff/shared';
-import { ArrowsSplit, Coins, Eye, HandPalm, type IconComponent, ShieldWarning, Signature } from '@/components/icons';
+import { type AsksFor, type Decision, RULE_KIND, type Tray } from '@ghostaff/shared';
+import { ArrowsSplit, Coins, Eye, HandPalm, type IconComponent, ShieldWarning, Signature, Tray as TrayIcon } from '@/components/icons';
 import { cardPalette, type Palette, useScheme, type WidgetHue } from '@/lib/theme';
 
 // The look of a card, by what it asks of the person (decision-card-colours.md; Jaime, 2026-12-30): a colour, an icon and
@@ -28,6 +28,9 @@ export function cardLook(d: Pick<Decision, 'kind' | 'highStakes' | 'toDo' | 'ask
   if (d.toDo) return YOURS;
   return ASKS[d.asksFor ?? (d.options.length ? 'course' : 'approval')];
 }
+
+/** A tray's: each of its items is a yes or a no, as an approval is, so it wears that colour, and its own name. */
+export const trayLook = (t: Pick<Tray, 'title'>): CardLook => ({ label: t.title, hue: ASKS.approval.hue, icon: TrayIcon });
 
 /** The palette a card is drawn in, by day or after dark as the phone says. */
 export function useCardPalette(): (d: Parameters<typeof cardLook>[0]) => Palette {

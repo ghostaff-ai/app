@@ -2,6 +2,7 @@ import type { Tray } from '@ghostaff/shared';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { tapCardMic } from '@/test/cardMic';
 import { clearCache, setCacheOwner, writeCache } from '@/lib/cache';
+import { cardPalette } from '@/lib/palette';
 import TrayScreen from '@/app/(app)/bandeja/[id]';
 
 // A tray's items one at a time (sede-and-trays.md, PR 2): the tray's own buttons, the first its yes, a
@@ -56,14 +57,16 @@ jest.mock('expo-haptics', () => ({
 beforeEach(() => jest.clearAllMocks());
 
 describe('a tray in focus', () => {
-  it('shows its first item whole, with the tray’s buttons, the yes on the right', async () => {
+  it('shows its first item whole, with the tray’s buttons, the yes first, dressed as a decision', async () => {
     await render(<TrayScreen />);
     expect(await screen.findByText('Asesmus en Araba')).toBeTruthy();
-    expect(screen.getByTestId('tray-line')).toHaveTextContent('Comercial · Radar · 1 de 2');
+    expect(screen.getByTestId('asker-line')).toHaveTextContent('Comercial, 1 de 2');
     expect(screen.getByText('Recurrente')).toBeTruthy();
     expect(screen.getByText('Organizadores que encontré.')).toBeTruthy();
     const buttons = screen.getAllByTestId(/^choice-/).map((b) => b.props.testID);
-    expect(buttons).toEqual(['choice-descartar', 'choice-embudo']);
+    expect(buttons).toEqual(['choice-embudo', 'choice-descartar']);
+    expect(screen.getByTestId('card-look')).toHaveTextContent('Radar');
+    expect(screen.getByTestId('tray-card').parent).toHaveStyle({ backgroundColor: cardPalette('light', 'pink').surface });
   });
 
   it('opens with what the read says, not with kept items answered since', async () => {
@@ -97,7 +100,7 @@ describe('a tray in focus', () => {
     await act(async () => fireEvent.press(screen.getByTestId('choice-embudo')));
     await waitFor(() => expect(mockAnswer).toHaveBeenCalledWith({}, 'row-asesmus', 'embudo', 'Habla con el delegado'), { timeout: 3000 });
     expect(await screen.findByText('Club Norte')).toBeTruthy();
-    expect(screen.getByTestId('tray-line')).toHaveTextContent('Comercial · Radar · 2 de 2');
+    expect(screen.getByTestId('asker-line')).toHaveTextContent('Comercial, 2 de 2');
     expect(screen.getByText('Al embudo: Asesmus en Araba')).toBeTruthy();
 
     await act(async () => fireEvent.press(screen.getByTestId('tray-undo')));

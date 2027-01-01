@@ -1,7 +1,8 @@
 import { describeError } from '@ghostaff/shared';
 import { type ReactNode, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
-import { FocusCard, FocusClose } from '@/components/decision/FocusCard';
+import { FocusClose } from '@/components/decision/CardFace';
+import { FocusCard } from '@/components/decision/FocusCard';
 import { FocusTheme } from '@/components/FocusTheme';
 import { ErrorText, Loading, Notice } from '@/components/ui';
 import { answerLabel } from '@/lib/format';

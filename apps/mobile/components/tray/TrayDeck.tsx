@@ -3,22 +3,26 @@ import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, Linking, PanResponder, Platform, Pressable, Text, TextInput, type TextInputInstance, View } from 'react-native';
 import { CardMediaView } from '@/components/card/CardMedia';
 import { useCardMic } from '@/components/card/CardMic';
+import { AnswerButton } from '@/components/decision/AnswerButton';
+import { mediaHeight } from '@/components/decision/CardBody';
+import { CardFace, FocusHeader } from '@/components/decision/CardFace';
+import { trayLook } from '@/components/decision/look';
+import { MoveToast } from '@/components/decision/MoveToast';
 import { FocusTheme } from '@/components/FocusTheme';
-import { GlowingGhost } from '@/components/ghost/GlowingGhost';
-import { Icon, X } from '@/components/icons';
 import { ErrorText, Pill } from '@/components/ui';
 import { SWIPE_DISTANCE } from '@/lib/deck';
 import { selection, tap } from '@/lib/haptics';
 import type { TrayMove } from '@/lib/hooks/useTrays';
 import { KeyboardFloat } from '@/lib/keyboard';
 import { newTouch, onMedia } from '@/lib/mediaTouch';
-import { isGhostId } from '@/lib/team';
-import { DARK, usePalette } from '@/lib/theme';
+import type { Room } from '@/lib/room';
+import { lookOf } from '@/lib/team';
+import { cardPalette, usePalette, useScheme } from '@/lib/theme';
 import { useReducedMotion } from '@/lib/motion';
 
 // A tray's items one at a time (sede-and-trays.md, decision 3), moved as the decision deck moves a card
-// (DecisionDeck): dark whatever the phone says, the agent's ghost on top, the item in one scroll, the tray's own
-// buttons floating under it, the first its yes. Swipe right gives the first action, left the second;
+// (DecisionDeck) and drawn as one (decision-card-colours.md, decision 6): the same colour as an approval, the tray's name
+// at the top, the item in one scroll, the tray's own buttons under it, one under another, the first its yes. Swipe right gives the first action, left the second;
 // an optional note goes with the answer. An action that asks for words («Yo hubiera puesto…», `needsNote`)
 // is never sent bare: a tap, a swipe or a key opens the note box instead, saying what to do, and the same
 // action sends once there is a note. «Deshacer» while the agent doesn't have it. On a computer the keys 1,
@@ -72,7 +76,16 @@ export function TrayDeck({
   // The action that asked for words and is waiting for them.
   const [asking, setAsking] = useState<TrayAction | null>(null);
   const noteBox = useRef<TextInputInstance>(null);
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState<string | null>(null);
+  // Reading on: the buttons fold, as a decision's do.
+  const [down, setDown] = useState(false);
+  const [room, setRoom] = useState<Room | null>(null);
+  // Three buttons on a small phone: folded for good, or they'd cover what they answer.
+  const [tall, setTall] = useState(false);
+  const measured = (r: Room) => {
+    setRoom(r);
+    if (r.footer > r.height * 0.6) setTall(true);
+  };
   const busyRef = useRef(false);
   const topRef = useRef(item);
   topRef.current = item;
@@ -80,15 +93,18 @@ export function TrayDeck({
   noteRef.current = note;
   const composing = useRef(false);
   composing.current = writing || !!note.trim();
-  const ghost = tray.agent && isGhostId(tray.agent.ghost) ? tray.agent.ghost : 'base';
+  const name = tray.agent?.name ?? 'Tu agente';
+  const look = trayLook(tray);
+  const palette = cardPalette(useScheme(), look.hue);
   const [yes, second] = tray.actions as [TrayAction, TrayAction, ...TrayAction[]];
 
   // A new top item starts in the middle, with no note.
   useEffect(() => {
     pan.setValue(0);
     busyRef.current = false;
-    setBusy(false);
+    setBusy(null);
     setAsking(null);
+    setDown(false);
   }, [item?.id, pan]);
 
   const go = (action: TrayAction) => {
@@ -103,7 +119,7 @@ export function TrayDeck({
       return;
     }
     busyRef.current = true;
-    setBusy(true);
+    setBusy(action.id);
     // The note goes with this item and leaves the box at once: the next one starts with none.
     const words = noteRef.current.trim() || undefined;
     setNote('');
@@ -119,7 +135,7 @@ export function TrayDeck({
         }
         pan.setValue(0);
         busyRef.current = false;
-        setBusy(false);
+        setBusy(null);
       });
     tap();
     if (reduced) return send();
@@ -172,7 +188,7 @@ export function TrayDeck({
     orgId: tray.orgId,
     open: writing,
     hasWords: !!note.trim(),
-    palette: DARK,
+    palette,
     label: `Hablar a ${tray.agent?.name ?? 'el agente'}`,
     onTap: () => {
       setWriting((w) => !w);
@@ -195,107 +211,100 @@ export function TrayDeck({
       ? `Teclas: ${tray.actions.map((a, i) => `${i + 1} ${a.label}`).join(' · ')} · Z deshace`
       : null;
 
+  const noteField = (
+    <TextInput
+      ref={noteBox}
+      testID="tray-note"
+      value={note}
+      onChangeText={setNote}
+      placeholder={asking ? `Escribe tu nota y vuelve a tocar «${asking.label}»` : `Una nota para ${tray.agent?.name ?? 'el agente'}…`}
+      placeholderTextColor={palette.muted}
+      maxLength={2000}
+      multiline
+      autoFocus
+      accessibilityLabel="Nota"
+      style={live ? { display: 'none' } : undefined}
+      className="max-h-32 min-h-[60px] rounded-[22px] bg-card px-4 py-[18px] text-base text-ink"
+    />
+  );
   const footer = (
     <View className="px-5" style={{ maxWidth: 560, width: '100%', alignSelf: 'center' }}>
-      {/* While the mic records, its bar takes the note's place; the note stays mounted. */}
-      {live ? micBar : null}
-      {writing ? (
-        <TextInput
-          ref={noteBox}
-          testID="tray-note"
-          value={note}
-          onChangeText={setNote}
-          placeholder={asking ? `Escribe tu nota y vuelve a tocar «${asking.label}»` : `Una nota para ${tray.agent?.name ?? 'el agente'}…`}
-          placeholderTextColor={DARK.muted}
-          maxLength={2000}
-          multiline
-          autoFocus
-          accessibilityLabel="Nota"
-          style={live ? { display: 'none' } : undefined}
-          className="mb-3 max-h-32 min-h-11 rounded-2xl bg-card px-4 py-3 text-base text-ink"
-        />
+      {toast ? <View className="mb-2.5">{toast}</View> : null}
+      {error ? (
+        <View className="mb-2.5">
+          <ErrorText>{error}</ErrorText>
+        </View>
       ) : null}
-      <ErrorText>{error}</ErrorText>
-      {live ? null : micBar}
-      <View className="mt-2 flex-row items-center justify-center gap-4">
-        {/* The yes on the right, under the thumb and where a swipe right sends it; the second on the left; the mic before the yes. */}
-        {[second, ...tray.actions.slice(2)].map((a) => (
-          <Round key={a.id} action={a} disabled={busy} onPress={() => go(a)} />
+      {writing ? (
+        <View className="mb-3">
+          {live ? null : micBar}
+          <View className="flex-row items-end gap-2.5">
+            <View className="flex-1">
+              {/* While the mic records, its bar takes the note's place; the note stays mounted. */}
+              {live ? <View className="-mb-3">{micBar}</View> : null}
+              {noteField}
+            </View>
+            {mic}
+          </View>
+        </View>
+      ) : (
+        micBar
+      )}
+      <View testID="answers" className="mb-[9px] gap-[9px]">
+        {tray.actions.map((a) => (
+          <AnswerButton
+            key={a.id}
+            answer={{ key: a.id, label: a.label, primary: a.id === yes.id }}
+            folded={down || writing || tall}
+            busy={busy === a.id}
+            disabled={!!busy}
+            onPress={() => go(a)}
+          />
         ))}
-        {mic}
-        <Round action={yes} primary disabled={busy} onPress={() => go(yes)} />
       </View>
-      {toast ?? (hint && !last ? <Text className="mt-1 text-center text-caption text-muted">{hint}</Text> : null)}
+      {writing ? null : <View className="flex-row items-center justify-center">{mic}</View>}
+      {hint && !last && !writing ? <Text className="mt-2 text-center text-caption text-muted">{hint}</Text> : null}
     </View>
   );
+  const { ghost, appearance } = lookOf(tray.agent ?? { ghost: 'base' });
+  const evidence =
+    c.media?.length || c.text || c.link ? (
+      <View className="gap-4">
+        {c.media?.length ? <CardMediaView card={{ kind: 'tray-item', id: item.id }} media={c.media} height={mediaHeight(room)} /> : null}
+        {c.text ? (
+          <Text testID="tray-text" className="text-base leading-6 text-ink" selectable>
+            {c.text}
+          </Text>
+        ) : null}
+        {c.link ? <LinkLine url={c.link} /> : null}
+      </View>
+    ) : null;
 
   return (
-    <FocusTheme>
-      <View style={{ paddingTop: top }} className="flex-row items-center justify-between px-3">
-        <Pressable testID="focus-close" accessibilityRole="button" accessibilityLabel="Cerrar" onPress={onClose} hitSlop={8} className="h-11 w-11 items-center justify-center rounded-full active:opacity-60">
-          <Icon icon={X} size={22} color={DARK.muted} weight="bold" />
-        </Pressable>
-      </View>
+    <FocusTheme palette={palette}>
       <Animated.View key={item.id} testID="tray-card" {...responder.panHandlers} style={{ flex: 1, transform: [{ translateX: pan }, { rotate }] }}>
-        <KeyboardFloat footer={footer}>
-          <View className="px-6 pb-4" style={{ maxWidth: 560, width: '100%', alignSelf: 'center' }}>
-            <View className="items-center">
-              <GlowingGhost ghost={ghost} appearance={tray.agent?.appearance ?? null} />
-              <Text testID="tray-line" className="mt-1.5 text-center text-footnote text-muted">
-                <Text className="font-semibold text-ink">{tray.agent?.name ?? 'Tu agente'}</Text> · {tray.title} · {done + 1} de {done + items.length}
-              </Text>
-            </View>
-            <Text accessibilityRole="header" className="mt-4 text-center font-display text-[28px] leading-[34px] tracking-[-0.4px] text-ink" selectable>
-              {c.title}
-            </Text>
-            {c.detail ? <Text className="mt-2 text-center text-[15px] leading-[22px] text-muted">{c.detail}</Text> : null}
+        <FocusHeader top={top} look={look} onClose={onClose} />
+        <KeyboardFloat shrunk={down || writing} footer={footer} onScroll={(e) => setDown(e.nativeEvent.contentOffset.y > 48)} onRoom={measured}>
+          <View className="px-5 pb-4" style={{ maxWidth: 560, width: '100%', alignSelf: 'center' }}>
+            <CardFace title={c.title} context={c.detail} asker={{ name, ghost, appearance }} line={`${done + 1} de ${done + items.length}`} evidence={evidence} />
             {c.tags.length ? (
-              <View className="mt-3 flex-row flex-wrap justify-center gap-2">
+              <View className="mt-4 flex-row flex-wrap gap-2">
                 {c.tags.map((t) => (
                   <Pill key={t} label={t} />
                 ))}
               </View>
             ) : null}
-            {c.media?.length ? (
-              <View className="mt-6">
-                <CardMediaView card={{ kind: 'tray-item', id: item.id }} media={c.media} />
-              </View>
-            ) : null}
-            {c.text ? (
-              <Text testID="tray-text" className="mt-6 text-base leading-6 text-ink" selectable>
-                {c.text}
-              </Text>
-            ) : null}
-            {c.link ? <LinkLine url={c.link} /> : null}
-            {tray.explanation ? <Text className="mt-6 text-footnote leading-5 text-muted">{tray.explanation}</Text> : null}
+            {tray.explanation ? <Text className="mt-5 text-footnote leading-5 text-muted">{tray.explanation}</Text> : null}
           </View>
         </KeyboardFloat>
-        <Animated.View pointerEvents="none" style={{ position: 'absolute', top: 24, left: 24, opacity: yesHint }} className="rounded-full bg-accent px-3 py-1.5">
-          <Text className="text-footnote font-semibold text-on-accent">{yes.label}</Text>
+        <Animated.View pointerEvents="none" style={{ position: 'absolute', top: top + 2, left: 56, maxWidth: '70%', opacity: yesHint }} className="rounded-full bg-accent px-4 py-2">
+          <Text numberOfLines={1} className="text-[15px] font-semibold text-on-accent">{yes.label}</Text>
         </Animated.View>
-        <Animated.View pointerEvents="none" style={{ position: 'absolute', top: 24, right: 24, opacity: secondHint }} className="rounded-full bg-sunk px-3 py-1.5">
-          <Text className="text-footnote font-semibold text-ink">{second.label}</Text>
+        <Animated.View pointerEvents="none" style={{ position: 'absolute', top: top + 2, right: 20, maxWidth: '70%', opacity: secondHint }} className="rounded-full bg-card px-4 py-2">
+          <Text numberOfLines={1} className="text-[15px] font-semibold text-ink">{second.label}</Text>
         </Animated.View>
       </Animated.View>
     </FocusTheme>
-  );
-}
-
-/** A round button for the thumb: a circle for a short word, a wider pill for a few. */
-function Round({ action, primary, disabled, onPress }: { action: TrayAction; primary?: boolean; disabled: boolean; onPress: () => void }) {
-  return (
-    <Pressable
-      testID={`choice-${action.id}`}
-      accessibilityRole="button"
-      accessibilityLabel={action.label}
-      accessibilityState={{ disabled }}
-      onPress={disabled ? undefined : onPress}
-      className={`h-[72px] min-w-[72px] max-w-[150px] items-center justify-center rounded-full px-4 ${primary ? 'bg-accent' : 'border-[1.5px] border-raised bg-card'} ${disabled ? 'opacity-40' : 'active:opacity-70'}`}
-    >
-      <Text numberOfLines={2} className={`text-center text-[15px] font-semibold leading-5 ${primary ? 'text-on-accent' : 'text-ink'}`}>
-        {action.label}
-      </Text>
-    </Pressable>
   );
 }
 
@@ -304,7 +313,7 @@ function LinkLine({ url }: { url: string }) {
   const c = usePalette();
   const host = url.replace(/^https?:\/\//i, '').split(/[/?#]/)[0];
   return (
-    <Pressable accessibilityRole="link" accessibilityHint={url} onPress={() => void Linking.openURL(url)} hitSlop={8} className="mt-4 min-h-11 justify-center self-start active:opacity-60">
+    <Pressable accessibilityRole="link" accessibilityHint={url} onPress={() => void Linking.openURL(url)} hitSlop={8} className="min-h-11 justify-center self-start active:opacity-60">
       <Text className="text-base font-semibold" style={{ color: c.ink }} numberOfLines={1}>
         Abrir {host}
       </Text>
@@ -314,18 +323,5 @@ function LinkLine({ url }: { url: string }) {
 
 /** After an answer: what it was, and «Deshacer» for a few seconds, while the agent doesn't have it. */
 export function TrayToast({ move, onUndo, onClose }: { move: TrayMove; onUndo: () => void; onClose: () => void }) {
-  useEffect(() => {
-    const t = setTimeout(onClose, 6000);
-    return () => clearTimeout(t);
-  }, [move, onClose]);
-  return (
-    <View accessibilityLiveRegion="polite" className="mt-3 flex-row items-center rounded-2xl bg-accent py-1 pl-4 pr-1">
-      <Text className="flex-1 text-[15px] text-on-accent" numberOfLines={1}>
-        {move.action.label}: {move.item.content.title}
-      </Text>
-      <Pressable testID="tray-undo" accessibilityRole="button" onPress={onUndo} hitSlop={6} className="min-h-11 justify-center px-3 active:opacity-60">
-        <Text className="text-[15px] font-semibold text-on-accent">Deshacer</Text>
-      </Pressable>
-    </View>
-  );
+  return <MoveToast move={move} text={`${move.action.label}: ${move.item.content.title}`} onUndo={onUndo} onClose={onClose} undoID="tray-undo" />;
 }

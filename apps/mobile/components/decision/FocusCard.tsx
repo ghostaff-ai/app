@@ -5,9 +5,10 @@ import { AskBox } from '@/components/card/AskBox';
 import { useCardMic } from '@/components/card/CardMic';
 import { AnswerButton } from '@/components/decision/AnswerButton';
 import { CardBody } from '@/components/decision/CardBody';
+import { FocusHeader } from '@/components/decision/CardFace';
 import { cardLook, useCardPalette } from '@/components/decision/look';
 import { FocusTheme } from '@/components/FocusTheme';
-import { Clock, Icon, X } from '@/components/icons';
+import { Clock, Icon } from '@/components/icons';
 import { StakesReveal } from '@/components/StakesReveal';
 import { ErrorText } from '@/components/ui';
 import { answersOf, type Choice, IN_WORDS } from '@/lib/deck';
@@ -20,15 +21,6 @@ import { chatOf } from '@/lib/writeAboutCard';
 
 /** The part of the page the footer may cover before its answers fold. */
 const TALL = 2 / 3;
-
-/** The «×» of a card in focus. */
-export function FocusClose({ onPress }: { onPress: () => void }) {
-  return (
-    <Pressable testID="focus-close" accessibilityRole="button" accessibilityLabel="Cerrar" onPress={onPress} hitSlop={8} className="h-11 w-11 items-center justify-center rounded-full active:opacity-60">
-      <Icon icon={X} size={24} weight="bold" />
-    </Pressable>
-  );
-}
 
 // A card in focus (empresa-equipo-decision.md, decisions 6 and 9; its look, decision-card-colours.md): in the colour of
 // what it asks, by day or after dark as the phone says, with that said at the top; everything about it in one scroll
@@ -280,16 +272,7 @@ export function FocusCard({
 
   return (
     <FocusTheme palette={palette}>
-      <View style={{ paddingTop: top }} className="flex-row items-center justify-between pl-2 pr-5">
-        <FocusClose onPress={onClose} />
-        <View className="shrink flex-row items-center gap-2">
-          <View testID="card-look" className="min-h-9 shrink flex-row items-center gap-1.5 rounded-full bg-accent py-1 pl-3 pr-3.5">
-            <Icon icon={look.icon} size={20} color={palette.onAccent} weight="bold" />
-            <Text numberOfLines={1} className="shrink text-[15px] font-semibold text-on-accent">{look.label}</Text>
-          </View>
-          {right}
-        </View>
-      </View>
+      <FocusHeader top={top} look={look} right={right} onClose={onClose} />
       <KeyboardFloat shrunk={down || writing} footer={footer} refreshControl={refreshControl} onScroll={scrolled} onRoom={measured} scrollRef={page}>
         <View style={{ maxWidth: 560, width: '100%', alignSelf: 'center' }}>
           <CardBody
