@@ -12,7 +12,7 @@
 //
 // The row is written before the machine is created, so a machine no row asks for is never one on its way.
 
-import type { SupabaseClient } from '@supabase/supabase-js';
+import { type Db, rowAs } from '@ghostaff/shared/services';
 import { randomBytes } from 'node:crypto';
 import type { GoogleCall } from './cloudAccounts';
 import { Refusal } from './connections';
@@ -279,14 +279,14 @@ const REFUSED: Record<string, () => Refusal> = {
 type Row = { id: string; run_id: string; max_seconds: number; created_at: string };
 const toMachine = (r: Row): EmulatorMachine => ({ id: r.id, runId: r.run_id, maxSeconds: r.max_seconds, createdAt: r.created_at });
 
-export function supabaseEmulatorStore(admin: SupabaseClient): EmulatorStore {
+export function supabaseEmulatorStore(admin: Db): EmulatorStore {
   return {
     async take(runId) {
       const { data, error } = await admin
         .rpc('take_emulator', { target_run: runId, longest_seconds: EMULATOR.maxSeconds, day_seconds: EMULATOR.daySeconds })
-        .single<Row>();
+        .single();
       if (error) throw REFUSED[error.message]?.() ?? error;
-      return toMachine(data);
+      return toMachine(rowAs<Row>()(data));
     },
     async renew(runId, at) {
       const { data, error } = await admin.from('emulator_machines').update({ renewed_at: at.toISOString() }).eq('run_id', runId).is('ended_at', null).select('id');
@@ -297,15 +297,14 @@ export function supabaseEmulatorStore(admin: SupabaseClient): EmulatorStore {
       const { data, error } = await admin
         .from('emulator_machines')
         .select('id, run_id, max_seconds, created_at, renewed_at, agent_runs!inner(state, resume_at)')
-        .is('ended_at', null)
-        .returns<(Row & { renewed_at: string; agent_runs: { state: string; resume_at: string | null } })[]>();
+        .is('ended_at', null);
       if (error) throw error;
       return data.map((r) => ({ ...toMachine(r), renewedAt: r.renewed_at, running: r.agent_runs.state === 'running' && r.agent_runs.resume_at === null }));
     },
     async openOf(runId) {
       const { data, error } = await admin.from('emulator_machines').select('id').eq('run_id', runId).is('ended_at', null);
       if (error) throw error;
-      return data.map((r) => r.id as string);
+      return data.map((r) => r.id);
     },
     async end(machineId, at) {
       const { error } = await admin.from('emulator_machines').update({ ended_at: at.toISOString() }).eq('id', machineId).is('ended_at', null);

@@ -17,7 +17,7 @@
 
 import { randomUUID } from 'node:crypto';
 import { type DocumentPart, mailAddress, type MailboxSettings, type MailProvider, type MailServerLookup } from '@ghostaff/shared';
-import type { SupabaseClient } from '@supabase/supabase-js';
+import { type Db, rowAs, rowsAs } from '@ghostaff/shared/services';
 import type { ChatAgent } from './chat';
 import { type Membership, Refusal, requireOwner } from './connections';
 import { ACCEPTED, FILES_BUCKET, keyName, MAX_FILE_BYTES, safeName } from './files';
@@ -502,7 +502,7 @@ const fromRow = (r: MailboxRow): Mailbox | null => {
 };
 
 /** The MailboxStore over Supabase with the service role. */
-export function supabaseMailboxStore(admin: SupabaseClient): MailboxStore {
+export function supabaseMailboxStore(admin: Db): MailboxStore {
   const check = <T>(r: { data: T; error: unknown }): T => {
     if (r.error) throw r.error;
     return r.data;
@@ -510,14 +510,15 @@ export function supabaseMailboxStore(admin: SupabaseClient): MailboxStore {
   const mine = () => admin.from('connections');
   return {
     async membership(orgId, userId) {
-      const r = check(await admin.from('memberships').select('role, display_name').eq('org_id', orgId).eq('user_id', userId).maybeSingle());
+      const r = rowAs<{ role: Membership['role']; display_name: string }>()(
+        check(await admin.from('memberships').select('role, display_name').eq('org_id', orgId).eq('user_id', userId).maybeSingle()),
+      );
       return r ? { role: r.role, displayName: r.display_name } : null;
     },
     async mailboxes(orgId) {
-      const rows =
-        check(
-          await mine().select('id, hint, settings, status, updated_at').eq('org_id', orgId).eq('kind', 'account').eq('provider', MAIL_PROVIDER_ID).order('created_at').returns<MailboxRow[]>(),
-        ) ?? [];
+      const rows = rowsAs<MailboxRow>()(
+        check(await mine().select('id, hint, settings, status, updated_at').eq('org_id', orgId).eq('kind', 'account').eq('provider', MAIL_PROVIDER_ID).order('created_at')),
+      );
       return rows.flatMap((r) => fromRow(r) ?? []);
     },
     async saveMailbox(m) {
@@ -540,7 +541,7 @@ export function supabaseMailboxStore(admin: SupabaseClient): MailboxStore {
             { onConflict: 'org_id,account_key' },
           )
           .select('id')
-          .single<{ id: string }>(),
+          .single(),
       );
       if (!row) throw new Error('the mailbox was not saved');
       return row.id;

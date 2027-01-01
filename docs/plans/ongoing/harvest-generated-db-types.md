@@ -2,7 +2,7 @@
 
 **Priority:** medium — 44 hand-written `.returns<T>()` casts trust that a row looks like its type
 **Gate:** none
-**Next:** the rest of the engine and `apps/sync` move from `SupabaseClient` and `.returns<T>()` to `Db` and `rowsAs`/`rowAs`, a few files at a time (left: see «Found moving the engine»); the guard (`apps/engine/test/dbCasts.test.ts`) already holds every engine file that takes a `Db`. The types, the check in CI and `packages/shared` are done (2026-12-30), and nineteen engine files, `recordStore.ts` among them (2026-12-30 to 2027-01-01, agent desarrollo)
+**Next:** the rest of the engine and `apps/sync` move from `SupabaseClient` and `.returns<T>()` to `Db` and `rowsAs`/`rowAs`, a few files at a time (left: see «Found moving the engine»); the guard (`apps/engine/test/dbCasts.test.ts`) already holds every engine file that takes a `Db`. The types, the check in CI and `packages/shared` are done (2026-12-30), and twenty-four engine files, `recordStore.ts` among them (2026-12-30 to 2027-01-01, agent desarrollo)
 
 ## Goal
 
@@ -49,8 +49,14 @@ another type goes through `rowsAs` too. Where a filter the types can't follow (a
 one repo) and a check constraint, or every function that writes the column, promise it isn't null, the code now says
 so and skips the row that breaks it instead of passing a null on (trays, collections, a repo's mirrored tasks, a
 decision's answer time).
-Left: the other 52 that import `SupabaseClient`, 20 of them with `.returns<T>()` or `.maybeSingle<T>()` and more with
-`as`; the ones with most are `jobsStore.ts` (9) and `healthTools.ts` (6).
+
+**Moved on 2027-01-01, later (agent desarrollo):** `channels/store.ts`, `emulators.ts`, `mailboxes.ts`,
+`myInvestorTools.ts` and `ownTools.ts`. The typed client found one thing the casts hid: the mail and MyInvestor stores
+passed a membership's `role` on as whatever text the column held; it now goes through `rowAs` as `owner` or `member`,
+as `orgSecrets.ts` already did.
+Left: the other 47 that import `SupabaseClient`, 15 of them with `.returns<T>()` or `.maybeSingle<T>()` and more with
+`as`; the ones with most are `jobsStore.ts` (9) and `healthTools.ts` (6). `agentDrafts.ts` and `delegation.ts` read as
+the person, through `AsPerson` (`settings.ts`), which still gives a `SupabaseClient`: they move with it.
 
 ## Class
 

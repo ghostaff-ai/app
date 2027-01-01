@@ -13,7 +13,7 @@
 // Stateless: one MCP server and transport per request, as the SDK asks for a server without sessions.
 
 import { Server } from '@modelcontextprotocol/sdk/server/index.js';
-import type { SupabaseClient } from '@supabase/supabase-js';
+import type { Db } from '@ghostaff/shared/services';
 import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js';
 import { CallToolRequestSchema, ListToolsRequestSchema } from '@modelcontextprotocol/sdk/types.js';
 import { bearer } from './googleCaller';
@@ -180,15 +180,14 @@ export function oauthClientOf(token: string): string | null {
 }
 
 /** The store over Supabase, as the engine (service role). */
-export function supabaseOwnToolsStore(admin: SupabaseClient): OwnToolsStore {
+export function supabaseOwnToolsStore(admin: Db): OwnToolsStore {
   return {
     async ownedOrgs(userId) {
       const { data, error } = await admin
         .from('memberships')
         .select('org_id, organizations(slug, name)')
         .eq('user_id', userId)
-        .eq('role', 'owner')
-        .returns<{ org_id: string; organizations: { slug: string; name: string } | null }[]>();
+        .eq('role', 'owner');
       if (error) throw error;
       return (data ?? []).flatMap((m) => (m.organizations ? [{ id: m.org_id, slug: m.organizations.slug, name: m.organizations.name }] : []));
     },
