@@ -19,6 +19,10 @@ The image cleanup is done: `scripts/setup-image-cleanup.sh`, its rules in `scrip
 `0123CA-E3A377-575853` has one budget of EUR 10 a month whose alerts reach `ghostaff.ai@gmail.com`; December cost EUR 79,
 so it says little. There is none per project.
 
+**Check on 2027-01-08:** `agent-runner-large` went from 4 CPU and 16 GiB to 2 CPU and 8 GiB on 2027-01-02. If any run was
+killed for memory since, put it back (`SIZES` in `scripts/deploy-runner.sh`). In the same look, `engine` and `runner` in
+Artifact Registry should be near 10 GB, from 411.
+
 ## Shape
 
 `gcloud billing budgets create` per project with email alerts to both founders.
