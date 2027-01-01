@@ -1,9 +1,9 @@
 // The channels' rows (supabase/migrations/20261201500000_channel_links.sql), with the service role.
 
-import type { SupabaseClient } from '@supabase/supabase-js';
+import type { Db } from '@ghostaff/shared/services';
 import type { ChannelSpace, ChannelStore } from './inbox';
 
-export function supabaseChannelStore(admin: SupabaseClient): ChannelStore {
+export function supabaseChannelStore(admin: Db): ChannelStore {
   return {
     async firstSight(channel, messageId) {
       const { data, error } = await admin
@@ -31,7 +31,7 @@ export function supabaseChannelStore(admin: SupabaseClient): ChannelStore {
         .select('user_id, space_id')
         .eq('channel', channel)
         .eq('external_id', externalId)
-        .maybeSingle<{ user_id: string; space_id: string | null }>();
+        .maybeSingle();
       if (error) throw error;
       return data ? { userId: data.user_id, spaceId: data.space_id } : null;
     },
@@ -40,8 +40,7 @@ export function supabaseChannelStore(admin: SupabaseClient): ChannelStore {
       const { data, error } = await admin
         .from('memberships')
         .select('organizations!inner(id, name, kind, created_by, agents(id, is_main))')
-        .eq('user_id', userId)
-        .returns<{ organizations: { id: string; name: string; kind: string; created_by: string | null; agents: { id: string; is_main: boolean }[] } }[]>();
+        .eq('user_id', userId);
       if (error) throw error;
       return (data ?? []).map(({ organizations: o }): ChannelSpace => ({
         orgId: o.id,

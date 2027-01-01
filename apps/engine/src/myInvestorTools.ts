@@ -13,7 +13,7 @@
 // else at its last operation's price, said with its date. No account number, address or subject reaches the model.
 
 import { type Connector, CONNECTORS, type MailSourceConnector } from '@ghostaff/shared';
-import type { SupabaseClient } from '@supabase/supabase-js';
+import { type Db, rowAs } from '@ghostaff/shared/services';
 import { type Membership, previewAllowed, Refusal, requireOwner } from './connections';
 import { cents, clockOf, dayOf, type FinanceCache, fitted, madridDay, money, validDay } from './finance';
 import type { FundPrices } from './fundPrices';
@@ -344,7 +344,7 @@ interface SourceRow {
 }
 
 /** The MailSourceStore over Supabase with the service role. */
-export function supabaseMailSourceStore(admin: SupabaseClient): MailSourceStore {
+export function supabaseMailSourceStore(admin: Db): MailSourceStore {
   const check = <T>(r: { data: T; error: unknown }): T => {
     if (r.error) throw r.error;
     return r.data;
@@ -352,13 +352,15 @@ export function supabaseMailSourceStore(admin: SupabaseClient): MailSourceStore 
   const rows = () => admin.from('connections');
   return {
     async membership(orgId, userId) {
-      const r = check(await admin.from('memberships').select('role, display_name').eq('org_id', orgId).eq('user_id', userId).maybeSingle());
+      const r = rowAs<{ role: Membership['role']; display_name: string }>()(
+        check(await admin.from('memberships').select('role, display_name').eq('org_id', orgId).eq('user_id', userId).maybeSingle()),
+      );
       return r ? { role: r.role, displayName: r.display_name } : null;
     },
     inPreview: (orgId) => previewAllowed(admin, orgId, MYINVESTOR_PROVIDER_ID),
     async source(orgId) {
-      const r = check(
-        await rows().select('id, settings, status, updated_at').eq('org_id', orgId).eq('kind', 'account').eq('provider', MYINVESTOR_PROVIDER_ID).maybeSingle<SourceRow>(),
+      const r = rowAs<SourceRow>()(
+        check(await rows().select('id, settings, status, updated_at').eq('org_id', orgId).eq('kind', 'account').eq('provider', MYINVESTOR_PROVIDER_ID).maybeSingle()),
       );
       if (!r) return null;
       return { id: r.id, mailboxId: typeof r.settings?.mailboxId === 'string' ? r.settings.mailboxId : null, status: r.status, version: r.updated_at };
@@ -383,7 +385,7 @@ export function supabaseMailSourceStore(admin: SupabaseClient): MailSourceStore 
             { onConflict: 'org_id,account_key' },
           )
           .select('id')
-          .single<{ id: string }>(),
+          .single(),
       );
       if (!row) throw new Error('MyInvestor was not saved');
       return row.id;
