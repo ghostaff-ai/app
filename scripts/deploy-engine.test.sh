@@ -55,6 +55,7 @@ if deploy 1 '*'; then
   logged "run deploy engine .*--no-traffic --tag $tag" || fail "existing: not deployed with --no-traffic --tag $tag"
   logged "curl https://$tag---engine-1.europe-west1.run.app/ready" || fail "existing: the tagged revision's /ready not checked"
   logged "run services update-traffic engine .*--to-latest --remove-tags $tag" || fail "existing: traffic not moved"
+  logged "artifacts docker tags add .*/engine/engine:${tag#c} .*/engine/engine:live" || fail "existing: the image in use is not tagged live"
   [ "$(grep -n 'curl https://c' "$fakes/log" | head -1 | cut -d: -f1)" -lt "$(grep -n 'update-traffic' "$fakes/log" | cut -d: -f1)" ] ||
     fail "existing: traffic moved before the check"
 else
@@ -66,6 +67,7 @@ if deploy 1 'https://engine-*'; then
   fail "existing, not ready: exited 0"
 else
   logged "update-traffic" && fail "existing, not ready: traffic moved"
+  logged "docker tags add" && fail "existing, not ready: tagged live"
   logged "scheduler jobs" && fail "existing, not ready: the tick was touched"
   grep -q "users stay on the revision before" "$fakes/out" || fail "existing, not ready: no reason printed"
 fi

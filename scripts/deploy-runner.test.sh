@@ -29,6 +29,7 @@ case "$*" in
     while [ "$1" != --image ]; do shift; done
     echo "$2" >"$FAKE_STATE/$job" ;;
   "run jobs add-iam-policy-binding"*) ;;
+  "artifacts docker tags add"*) echo "$5 $6" >"$FAKE_STATE/live" ;;
   *) echo "unexpected: gcloud $*" >&2; exit 1 ;;
 esac
 FAKE
@@ -70,6 +71,8 @@ did() { # case builds job-updates
   [ "$(count '^docker push')" = "$2" ] || fail "$1: $(count '^docker push') pushes, not $2"
   [ "$(count '^gcloud run jobs \(update\|create\)')" = "$3" ] || fail "$1: $(count '^gcloud run jobs \(update\|create\)') jobs updated, not $3"
   [ "$(count 'add-iam-policy-binding .*roles/run.jobsExecutorWithOverrides')" = 2 ] || fail "$1: the engine's permission not set on both jobs"
+  local image; image=$(cat "$FAKE_STATE/agent-runner")
+  [ "$(cat "$FAKE_STATE/live")" = "$image ${image%:*}:live" ] || fail "$1: the image in use is not tagged live"
 }
 
 # docker reads the runner's own .dockerignore instead of the root's: nothing the root keeps out may come back.

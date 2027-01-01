@@ -101,4 +101,7 @@ for size in "${SIZES[@]}"; do
     --member "serviceAccount:$ENGINE_SA" --role roles/run.jobsExecutorWithOverrides >/dev/null
 done
 
+echo "== Tag the image in use, which the cleanup never deletes (scripts/setup-image-cleanup.sh)"
+gcloud artifacts docker tags add "$IMAGE" "${IMAGE%:*}:live" --project "$P" --quiet
+
 echo "Runner jobs ($GHOSTAFF_ENV) deployed with $IMAGE, running as $RUNNER_SA."

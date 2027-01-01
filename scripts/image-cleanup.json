@@ -1,0 +1,17 @@
+[
+  {
+    "name": "delete-old",
+    "action": { "type": "Delete" },
+    "condition": { "tagState": "any", "olderThan": "1d" }
+  },
+  {
+    "name": "keep-live",
+    "action": { "type": "Keep" },
+    "condition": { "tagState": "tagged", "tagPrefixes": ["live"] }
+  },
+  {
+    "name": "keep-newest-builds",
+    "action": { "type": "Keep" },
+    "mostRecentVersions": { "keepCount": 9 }
+  }
+]
