@@ -176,6 +176,9 @@ if [ ${#CANARY[@]} -gt 0 ]; then
   gcloud run services update-traffic engine --project "$P" --region "$R" --to-latest --remove-tags "$TAG" >/dev/null
 fi
 
+echo "== Tag the image in use, which the cleanup never deletes (scripts/setup-image-cleanup.sh)"
+gcloud artifacts docker tags add "$IMAGE" "${IMAGE%:*}:live" --project "$P" --quiet
+
 echo "== The tick: Cloud Scheduler calls /cron every five minutes"
 if gcloud scheduler jobs describe tick --location "$R" --project "$P" >/dev/null 2>&1; then VERB=update; else VERB=create; fi
 gcloud scheduler jobs "$VERB" http tick --location "$R" --project "$P" \

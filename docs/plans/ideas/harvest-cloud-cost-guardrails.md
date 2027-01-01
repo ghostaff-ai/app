@@ -1,12 +1,12 @@
-# Cloud cost guardrails: image cleanup and budget alerts
+# Cloud cost guardrails: budget alerts
 
-**Priority:** medium — every engine and runner deploy adds an image that is never deleted
+**Priority:** medium — Ghostaff's first whole month cost EUR 79 against a EUR 10 budget
 **Gate:** decision:the monthly budget per project (beta, prod) and who holds billing permissions to set it
-**Next:** on a yes, add Artifact Registry cleanup policies to `scripts/setup-env.sh` and a budget with alerts at 50/90/100 %
+**Next:** on a yes, a budget with alerts at 50/90/100 % per project; the image cleanup is built (`scripts/setup-image-cleanup.sh`, Álvaro, 2027-01-01)
 
 ## Goal
 
-Storage doesn't grow without end, and a cost spike reaches a founder's mail the day it starts.
+A cost spike reaches a founder's mail the day it starts.
 
 ## Source
 
@@ -15,14 +15,13 @@ Storage doesn't grow without end, and a cost spike reaches a founder's mail the 
 
 ## Gap
 
-`scripts/setup-env.sh` creates the Artifact Registry repository with no cleanup policy, and no budget exists for either
-project (no `budgets` or cleanup policy anywhere in `scripts/`).
+The image cleanup is done: `scripts/setup-image-cleanup.sh`, its rules in `scripts/image-cleanup.json`. The billing account
+`0123CA-E3A377-575853` has one budget of EUR 10 a month whose alerts reach `ghostaff.ai@gmail.com`; December cost EUR 79,
+so it says little. There is none per project.
 
 ## Shape
 
-Pattern, ported into `scripts/setup-env.sh` (idempotent, a named gcloud configuration per `scripts/env.sh`): keep the
-last N tagged images and the ones a live revision uses, delete untagged after 7 days; `gcloud billing budgets create`
-per project with email alerts to both founders.
+`gcloud billing budgets create` per project with email alerts to both founders.
 
 ## Class
 
