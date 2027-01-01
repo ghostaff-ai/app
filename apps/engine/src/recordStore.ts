@@ -1,8 +1,7 @@
 // The record sync's database side, with the service role (apps/engine only).
 
-import type { SupabaseClient } from '@supabase/supabase-js';
-import { applySync, type ExternalSyncRow, markWrittenBack, setDecisionProblems, type SyncAgent } from '@ghostaff/shared/record';
-import type { DecisionRow } from '@ghostaff/shared/services';
+import { applySync, type ExternalSyncRow, markWrittenBack, setDecisionProblems } from '@ghostaff/shared/record';
+import { type DecisionRow, type Db, rowAs, rowsAs } from '@ghostaff/shared/services';
 import { memoryPath, photoForOlderApps, planSourceRoads, type PlanSourceStage, type PlanState, type WidgetSettings } from '@ghostaff/shared';
 import { type MemoryPlace, type MemoryStore, placeDir } from './memory';
 import { type CodeEvidenceStore, planEvidence, type StoredPull, type StoredRoad } from './codeEvidenceSync';
@@ -12,23 +11,6 @@ import type { RecordReader } from './recordTools';
 import type { RecordAgent } from './recordProvision';
 import type { RecordPushStore } from './recordPush';
 import type { RecordOrg, RecordSyncStore } from './recordSync';
-
-type TrayRow = {
-  id: string;
-  agent_id: string;
-  name: string;
-  sha: string;
-  tray_items: Array<{
-    id: string;
-    item_id: string;
-    answer: string;
-    answer_note: string | null;
-    answered_by: string | null;
-    answered_by_name: string | null;
-    answered_at: string;
-    written_back_at: string | null;
-  }>;
-};
 
 /** One person's answer in a tray where each person answers (tray_item_answers), with its item. */
 type TrayPersonRow = {
@@ -41,14 +23,6 @@ type TrayPersonRow = {
   answered_at: string;
   written_back_at: string | null;
   tray_items: { item_id: string; tray_id: string };
-};
-
-type CollectionRow = {
-  id: string;
-  agent_id: string;
-  name: string;
-  sha: string;
-  collection_items: Array<{ id: string; item_id: string; moved_to: string; moved_from: string; moved_by_name: string | null; moved_at: string; written_back_at: string | null }>;
 };
 
 type PlanTaskFileRow = {
@@ -66,12 +40,12 @@ type PlanTaskFileRow = {
 };
 
 /** Every row a ranged query gives, a page at a time; the query orders by a unique column, so no page skips or repeats one. */
-async function allRows<T>(page: (from: number, to: number) => PromiseLike<{ data: unknown; error: unknown }>): Promise<T[]> {
-  const out: T[] = [];
+async function allRows<G>(page: (from: number, to: number) => PromiseLike<{ data: G[] | null; error: unknown }>): Promise<G[]> {
+  const out: G[] = [];
   for (;;) {
     const { data, error } = await page(out.length, out.length + PAGE - 1);
     if (error) throw error;
-    const rows = (data ?? []) as T[];
+    const rows = data ?? [];
     out.push(...rows);
     if (rows.length < PAGE) return out;
   }
@@ -90,24 +64,25 @@ export const toOrg = (r: OrgRow): RecordOrg | null => {
   return null;
 };
 
-export function supabaseRecordStore(db: SupabaseClient): RecordSyncStore & RecordPushStore {
+export function supabaseRecordStore(db: Db): RecordSyncStore & RecordPushStore {
   return {
     async orgsWithRecord() {
-      const { data, error } = await db.from('organizations').select(ORG).not('record_repo', 'is', null).is('closes_on', null).returns<OrgRow[]>();
+      const { data, error } = await db.from('organizations').select(ORG).not('record_repo', 'is', null).is('closes_on', null);
       if (error) throw error;
-      return (data ?? []).flatMap((r) => toOrg(r) ?? []);
+      return rowsAs<OrgRow>()(data).flatMap((r) => toOrg(r) ?? []);
     },
     async orgWithRecord(orgId) {
-      const { data, error } = await db.from('organizations').select(ORG).eq('id', orgId).maybeSingle<OrgRow>();
+      const { data, error } = await db.from('organizations').select(ORG).eq('id', orgId).maybeSingle();
       if (error) throw error;
-      return data ? toOrg(data) : null;
+      const org = rowAs<OrgRow>()(data);
+      return org ? toOrg(org) : null;
     },
     async orgsOfRecord(host, repo) {
       // A repo's name in any case (GitHub's are case-insensitive), and never a pattern: `_` and `%` are themselves.
       const exact = repo.replace(/[\\%_]/g, (c) => `\\${c}`);
-      const { data, error } = await db.from('organizations').select(ORG).is('closes_on', null).eq('record_host', host).ilike('record_repo', exact).returns<OrgRow[]>();
+      const { data, error } = await db.from('organizations').select(ORG).is('closes_on', null).eq('record_host', host).ilike('record_repo', exact);
       if (error) throw error;
-      return (data ?? []).flatMap((r) => toOrg(r) ?? []);
+      return rowsAs<OrgRow>()(data).flatMap((r) => toOrg(r) ?? []);
     },
     async givenAnswer(userId, decisionId) {
       const { data, error } = await db
@@ -118,17 +93,17 @@ export function supabaseRecordStore(db: SupabaseClient): RecordSyncStore & Recor
         .eq('answer_source', 'app')
         .is('written_back_at', null)
         .is('closed_at', null)
-        .maybeSingle<{ org_id: string; answered_at: string }>();
+        .maybeSingle();
       if (error) throw error;
-      return data ? { orgId: data.org_id, answeredAt: data.answered_at } : null;
+      // An answered decision has its time (decisions' check: answer and answered_at are null together).
+      return data?.answered_at ? { orgId: data.org_id, answeredAt: data.answered_at } : null;
     },
     async orgsWithoutRecord() {
       const { data, error } = await db
         .from('organizations')
         .select('id, slug, name')
         .is('record_repo', null)
-        .is('closes_on', null)
-        .returns<Array<{ id: string; slug: string; name: string }>>();
+        .is('closes_on', null);
       if (error) throw error;
       return data ?? [];
     },
@@ -143,12 +118,12 @@ export function supabaseRecordStore(db: SupabaseClient): RecordSyncStore & Recor
       return (data ?? []).length > 0;
     },
     async decisions(orgId) {
-      const { data, error } = await db.from('decisions').select('*').eq('org_id', orgId).returns<DecisionRow[]>();
+      const { data, error } = await db.from('decisions').select('*').eq('org_id', orgId);
       if (error) throw error;
-      return data ?? [];
+      return rowsAs<DecisionRow>()(data);
     },
     async agents(orgId) {
-      const { data, error } = await db.from('agents').select('id, slug, name, ghost').eq('org_id', orgId).returns<SyncAgent[]>();
+      const { data, error } = await db.from('agents').select('id, slug, name, ghost').eq('org_id', orgId);
       if (error) throw error;
       return data ?? [];
     },
@@ -162,7 +137,7 @@ export function supabaseRecordStore(db: SupabaseClient): RecordSyncStore & Recor
         .eq('org_id', orgId)
         .eq('record_id', recordId)
         .select('id')
-        .maybeSingle<{ id: string }>();
+        .maybeSingle();
       if (error) throw error;
       return data?.id ?? null;
     },
@@ -171,8 +146,7 @@ export function supabaseRecordStore(db: SupabaseClient): RecordSyncStore & Recor
         .from('agents')
         .select('id, slug, task, task_in_record, task_unwritten')
         .eq('org_id', orgId)
-        .not('slug', 'is', null)
-        .returns<Array<{ id: string; slug: string; task: string | null; task_in_record: boolean; task_unwritten: boolean }>>();
+        .not('slug', 'is', null);
       if (error) throw error;
       return (data ?? []).map((r) => ({ id: r.id, slug: r.slug, task: r.task, taskInRecord: r.task_in_record, taskUnwritten: r.task_unwritten }));
     },
@@ -188,7 +162,7 @@ export function supabaseRecordStore(db: SupabaseClient): RecordSyncStore & Recor
       return data === true;
     },
     async photoShas(orgId) {
-      const { data, error } = await db.from('agent_photos').select('agent_id, sha').eq('org_id', orgId).returns<Array<{ agent_id: string; sha: string }>>();
+      const { data, error } = await db.from('agent_photos').select('agent_id, sha').eq('org_id', orgId);
       if (error) throw error;
       return new Map((data ?? []).map((r) => [r.agent_id, r.sha]));
     },
@@ -214,10 +188,9 @@ export function supabaseRecordStore(db: SupabaseClient): RecordSyncStore & Recor
       const { data, error } = await db
         .from('agent_photos')
         .select('agent_id, settings, settings_sha')
-        .eq('org_id', orgId)
-        .returns<Array<{ agent_id: string; settings: WidgetSettings; settings_sha: string | null }>>();
+        .eq('org_id', orgId);
       if (error) throw error;
-      return new Map((data ?? []).map((r) => [r.agent_id, { settings: r.settings, sha: r.settings_sha }]));
+      return new Map(rowsAs<{ agent_id: string; settings: WidgetSettings; settings_sha: string | null }>()(data).map((r) => [r.agent_id, { settings: r.settings, sha: r.settings_sha }]));
     },
     async setPhotoSettings(agentId, settings, sha) {
       const { error } = await db.from('agent_photos').update({ settings, settings_sha: sha }).eq('agent_id', agentId);
@@ -264,36 +237,42 @@ export function supabaseRecordStore(db: SupabaseClient): RecordSyncStore & Recor
         .from('trays')
         .select('id, agent_id, name, sha, tray_items(id, item_id, answer, answer_note, answered_by, answered_by_name, answered_at, written_back_at)')
         .eq('org_id', orgId)
-        .not('tray_items.answer', 'is', null)
-        .returns<TrayRow[]>();
+        .not('tray_items.answer', 'is', null);
       if (error) throw error;
       // Each person's answers, in whatever tray: one left in a tray that no longer asks each person is the sync's to drop.
       // A page at a time: a tray of 300 items and four people already passes the 1000 rows a request gives.
-      const people = await allRows<TrayPersonRow>((from, to) =>
+      const people = rowsAs<TrayPersonRow>()(await allRows((from, to) =>
         db
           .from('tray_item_answers')
           .select('id, answer, answer_note, answered_by, answered_by_name, answered_at, written_back_at, tray_items!inner(item_id, tray_id)')
           .eq('org_id', orgId)
           .order('id')
           .range(from, to),
-      );
+      ));
       return (data ?? []).map((t) => ({
         id: t.id,
         agentId: t.agent_id,
         name: t.name,
         sha: t.sha,
         answers: [
-          ...t.tray_items.map((i) => ({
-            rowId: i.id,
-            itemId: i.item_id,
-            action: i.answer,
-            note: i.answer_note,
-            byName: i.answered_by_name,
-            byId: i.answered_by,
-            at: i.answered_at,
-            writtenBack: i.written_back_at !== null,
-            perPerson: false,
-          })),
+          // Only the answered are read, and every function that answers stamps the time with it.
+          ...t.tray_items.flatMap((i) =>
+            i.answer === null || i.answered_at === null
+              ? []
+              : [
+                  {
+                    rowId: i.id,
+                    itemId: i.item_id,
+                    action: i.answer,
+                    note: i.answer_note,
+                    byName: i.answered_by_name,
+                    byId: i.answered_by,
+                    at: i.answered_at,
+                    writtenBack: i.written_back_at !== null,
+                    perPerson: false,
+                  },
+                ],
+          ),
           ...people
             .filter((a) => a.tray_items.tray_id === t.id)
             .map((a) => ({
@@ -331,11 +310,11 @@ export function supabaseRecordStore(db: SupabaseClient): RecordSyncStore & Recor
           { onConflict: 'agent_id,name' },
         )
         .select('id')
-        .single<{ id: string }>();
+        .single();
       if (error) throw error;
       const trayId = data.id;
       // Every row the file no longer has waiting goes: gone from it, or answered in it (the record wins).
-      const { data: rows, error: e0 } = await db.from('tray_items').select('id, item_id').eq('tray_id', trayId).returns<Array<{ id: string; item_id: string }>>();
+      const { data: rows, error: e0 } = await db.from('tray_items').select('id, item_id').eq('tray_id', trayId);
       if (e0) throw e0;
       const waiting = new Set(t.items.map((i) => i.itemId));
       const gone = (rows ?? []).filter((r) => !waiting.has(r.item_id)).map((r) => r.id);
@@ -398,23 +377,19 @@ export function supabaseRecordStore(db: SupabaseClient): RecordSyncStore & Recor
         .from('collections')
         .select('id, agent_id, name, sha, collection_items(id, item_id, moved_to, moved_from, moved_by_name, moved_at, written_back_at)')
         .eq('org_id', orgId)
-        .not('collection_items.moved_to', 'is', null)
-        .returns<CollectionRow[]>();
+        .not('collection_items.moved_to', 'is', null);
       if (error) throw error;
       return (data ?? []).map((c) => ({
         id: c.id,
         agentId: c.agent_id,
         name: c.name,
         sha: c.sha,
-        moves: c.collection_items.map((i) => ({
-          rowId: i.id,
-          itemId: i.item_id,
-          from: i.moved_from,
-          to: i.moved_to,
-          byName: i.moved_by_name,
-          at: i.moved_at,
-          writtenBack: i.written_back_at !== null,
-        })),
+        // Only the moved are read, and a move holds where to, where from and when (collection_items_move).
+        moves: c.collection_items.flatMap((i) =>
+          i.moved_to === null || i.moved_from === null || i.moved_at === null
+            ? []
+            : [{ rowId: i.id, itemId: i.item_id, from: i.moved_from, to: i.moved_to, byName: i.moved_by_name, at: i.moved_at, writtenBack: i.written_back_at !== null }],
+        ),
       }));
     },
     async setCollection(c) {
@@ -438,7 +413,7 @@ export function supabaseRecordStore(db: SupabaseClient): RecordSyncStore & Recor
           { onConflict: 'agent_id,name' },
         )
         .select('id')
-        .single<{ id: string }>();
+        .single();
       if (error) throw error;
       const collectionId = data.id;
       // Every row the file no longer has goes, with any move made on it.
@@ -450,8 +425,7 @@ export function supabaseRecordStore(db: SupabaseClient): RecordSyncStore & Recor
           .select('id, item_id')
           .eq('collection_id', collectionId)
           .order('id')
-          .range(from, from + 999)
-          .returns<Array<{ id: string; item_id: string }>>();
+          .range(from, from + 999);
         if (e0) throw e0;
         rows.push(...(page ?? []));
         if ((page ?? []).length < 1000) break;
@@ -501,15 +475,15 @@ export function supabaseRecordStore(db: SupabaseClient): RecordSyncStore & Recor
     },
     async planFiles(orgId) {
       const [milestones, tasks] = await Promise.all([
-        allRows<{ record_id: string; sha: string }>((from, to) => db.from('plan_milestones').select('record_id, sha').eq('org_id', orgId).order('record_id').range(from, to)),
-        allRows<PlanTaskFileRow>((from, to) =>
+        allRows((from, to) => db.from('plan_milestones').select('record_id, sha').eq('org_id', orgId).order('record_id').range(from, to)),
+        allRows((from, to) =>
           db
             .from('plan_tasks')
             .select('record_id, sha, owner_kind, owner_name, agent_id, person_id, milestone, card:origin->>card, source_repo, source_plan, source_stage')
             .eq('org_id', orgId)
             .order('record_id')
             .range(from, to),
-        ),
+        ).then(rowsAs<PlanTaskFileRow>()),
       ]);
       return {
         milestones: milestones.map((m) => ({ recordId: m.record_id, sha: m.sha })),
@@ -527,7 +501,7 @@ export function supabaseRecordStore(db: SupabaseClient): RecordSyncStore & Recor
       };
     },
     async planMembers(orgId) {
-      const { data, error } = await db.from('memberships').select('user_id, display_name').eq('org_id', orgId).returns<Array<{ user_id: string; display_name: string }>>();
+      const { data, error } = await db.from('memberships').select('user_id, display_name').eq('org_id', orgId);
       if (error) throw error;
       return (data ?? []).map((m) => ({ userId: m.user_id, name: m.display_name }));
     },
@@ -598,10 +572,9 @@ export function supabaseRecordStore(db: SupabaseClient): RecordSyncStore & Recor
       const { data, error } = await db
         .from('external_parties')
         .select('id, path, kind, name, role, departments, email, phone, website, added_by_name, added_at, proposed_by_name, content_hash, pending, updated_at')
-        .eq('org_id', orgId)
-        .returns<ExternalSyncRow[]>();
+        .eq('org_id', orgId);
       if (error) throw error;
-      return data ?? [];
+      return rowsAs<ExternalSyncRow>()(data);
     },
     async applyExternal(orgId, plan) {
       // Every upsert carries the same columns (ExternalUpsert), so one batch writes no NULL over a column.
@@ -639,14 +612,13 @@ export function supabaseRecordStore(db: SupabaseClient): RecordSyncStore & Recor
 }
 
 /** The organisation's agents on our runner, the main agent among them whatever its runner, for its record's hook (recordProvision.ts). */
-export async function recordAgentsOf(db: SupabaseClient, orgId: string): Promise<RecordAgent[]> {
+export async function recordAgentsOf(db: Db, orgId: string): Promise<RecordAgent[]> {
   const { data, error } = await db
     .from('agents')
     .select('id, slug, is_main, company_paths')
     .eq('org_id', orgId)
     .or('runner.eq.ghostaff,is_main.eq.true')
-    .not('slug', 'is', null)
-    .returns<{ id: string; slug: string; is_main: boolean; company_paths: string[] | null }[]>();
+    .not('slug', 'is', null);
   if (error) throw error;
   return (data ?? []).map((a) => ({ id: a.id, slug: a.slug, isMain: a.is_main, companyPaths: a.company_paths ?? [] }));
 }
@@ -663,11 +635,11 @@ const under = (folder: string) => `${folder.replace(/[\\%_]/g, '\\$&')}%`;
  * Each store of the organisation's memory in the record's copy (`record_files`, memory.ts), with the
  * service role: the Markdown files with text under the store's folder, by their path inside it.
  */
-export function supabaseMemoryStore(db: SupabaseClient): MemoryStore {
+export function supabaseMemoryStore(db: Db): MemoryStore {
   const folderOf = (place: MemoryPlace) => `${placeDir(place)}/`;
   /** The store's memory files: under its folder, Markdown, with text. */
-  const filesOf = <T>(orgId: string, place: MemoryPlace, columns: string) =>
-    db.from('record_files').select(columns).eq('org_id', orgId).like('path', under(folderOf(place))).ilike('path', '%.md').not('content', 'is', null).returns<T[]>();
+  const filesOf = <C extends string>(orgId: string, place: MemoryPlace, columns: C) =>
+    db.from('record_files').select(columns).eq('org_id', orgId).like('path', under(folderOf(place))).ilike('path', '%.md').not('content', 'is', null);
   /** Its path inside the store, or null for one the memory's tools would not name (memoryPath). */
   const inside = (place: MemoryPlace, path: string) => {
     const rel = path.slice(folderOf(place).length);
@@ -681,7 +653,7 @@ export function supabaseMemoryStore(db: SupabaseClient): MemoryStore {
     async memoryIndex(orgId, place) {
       const out: Array<{ path: string; sha: string; updatedAt: string }> = [];
       for (let from = 0; ; from += PAGE) {
-        const { data, error } = await filesOf<{ path: string; sha: string; updated_at: string }>(orgId, place, 'path, sha, updated_at')
+        const { data, error } = await filesOf(orgId, place, 'path, sha, updated_at')
           .order('path')
           .range(from, from + PAGE - 1);
         if (error) throw error;
@@ -699,12 +671,12 @@ export function supabaseMemoryStore(db: SupabaseClient): MemoryStore {
         .eq('org_id', orgId)
         .eq('path', `${folderOf(place)}${path}`)
         .not('content', 'is', null)
-        .maybeSingle<MemoryRow>();
+        .maybeSingle();
       if (error) throw error;
       return data ? (fileOf(place, data)[0] ?? null) : null;
     },
     async latestMemory(orgId, place, max) {
-      const { data, error } = await filesOf<MemoryRow>(orgId, place, 'path, content, sha, updated_at, updated_by')
+      const { data, error } = await filesOf(orgId, place, 'path, content, sha, updated_at, updated_by')
         .order('updated_at', { ascending: false })
         .order('path')
         .limit(max);
@@ -714,7 +686,7 @@ export function supabaseMemoryStore(db: SupabaseClient): MemoryStore {
     async searchMemory(orgId, place, words, max) {
       const { data, error } = await db.rpc('search_record_memory', { target_org: orgId, folder: folderOf(place), words, max });
       if (error) throw error;
-      return ((data ?? []) as Array<{ path: string; content: string; updated_at: string }>).map((r) => ({ path: r.path, content: r.content, updatedAt: r.updated_at }));
+      return rowsAs<{ path: string; content: string; updated_at: string }>()(data).map((r) => ({ path: r.path, content: r.content, updatedAt: r.updated_at }));
     },
     async saveMemory(orgId, place, files) {
       if (!files.length) return;
@@ -741,10 +713,10 @@ export function supabaseMemoryStore(db: SupabaseClient): MemoryStore {
 }
 
 /** The record's copy (`record_files`, recordFiles.ts) as the sync fills it, with the service role. */
-export function supabaseRecordFiles(db: SupabaseClient): RecordFilesStore {
+export function supabaseRecordFiles(db: Db): RecordFilesStore {
   return {
     async syncedHead(orgId) {
-      const { data, error } = await db.from('organizations').select('record_head').eq('id', orgId).maybeSingle<{ record_head: string | null }>();
+      const { data, error } = await db.from('organizations').select('record_head').eq('id', orgId).maybeSingle();
       if (error) throw error;
       return data?.record_head ?? null;
     },
@@ -760,8 +732,7 @@ export function supabaseRecordFiles(db: SupabaseClient): RecordFilesStore {
           .select('path, sha')
           .eq('org_id', orgId)
           .order('path')
-          .range(from, from + PAGE - 1)
-          .returns<Array<{ path: string; sha: string }>>();
+          .range(from, from + PAGE - 1);
         if (error) throw error;
         for (const r of data ?? []) out.set(r.path, r.sha);
         if ((data ?? []).length < PAGE) return out;
@@ -794,12 +765,12 @@ export function supabaseRecordFiles(db: SupabaseClient): RecordFilesStore {
 }
 
 /** The record's copy as a chat turn reads it (recordTools.ts), with the service role, one organisation at a time. */
-export function supabaseRecordReader(db: SupabaseClient): RecordReader {
+export function supabaseRecordReader(db: Db): RecordReader {
   return {
     async listFolder(orgId, folder, max) {
       const { data, error } = await db.rpc('list_record_folder', { target_org: orgId, folder, max_rows: max });
       if (error) throw error;
-      return ((data ?? []) as Array<{ name: string; is_folder: boolean; files: number; size: number | string; updated_at: string; has_text: boolean }>).map((r) => ({
+      return rowsAs<{ name: string; is_folder: boolean; files: number; size: number | string; updated_at: string; has_text: boolean }>()(data).map((r) => ({
         name: r.name,
         folder: r.is_folder,
         files: r.files,
@@ -814,47 +785,29 @@ export function supabaseRecordReader(db: SupabaseClient): RecordReader {
         .select('content, size, updated_at')
         .eq('org_id', orgId)
         .eq('path', path)
-        .maybeSingle<{ content: string | null; size: number | string; updated_at: string }>();
+        .maybeSingle();
       if (error) throw error;
       return data ? { content: data.content, size: Number(data.size), updatedAt: data.updated_at } : null;
     },
     async search(orgId, needle, folder, max) {
       const { data, error } = await db.rpc('search_record_files', { target_org: orgId, needle, folder, max });
       if (error) throw error;
-      return ((data ?? []) as Array<{ path: string; line_no: number; line: string }>).map((r) => ({ path: r.path, lineNo: r.line_no, line: r.line }));
+      return rowsAs<{ path: string; line_no: number; line: string }>()(data).map((r) => ({ path: r.path, lineNo: r.line_no, line: r.line }));
     },
     async existing(orgId, paths) {
       if (!paths.length) return [];
       const { data, error } = await db.from('record_files').select('path').eq('org_id', orgId).in('path', paths);
       if (error) throw error;
-      return ((data ?? []) as Array<{ path: string }>).map((r) => r.path);
+      return rowsAs<{ path: string }>()(data).map((r) => r.path);
     },
   };
 }
 
-type PlanSourceDbRow = {
-  org_id: string;
-  repo: string;
-  plans_dir: string;
-  shown: boolean;
-  head_sha: string | null;
-  branch: string | null;
-  roads: unknown;
-  done_env: string;
-  evidence_failures: number;
-  evidence_failed_at: string | null;
-  head_branch: string | null;
-  walk_stuck_sha: string | null;
-  walk_stuck_failures: number;
-  mirror_failures: number;
-  mirror_failed_at: string | null;
-};
-
 /** The code repos whose plans the organisations' plans mirror (codePlanMirror.ts); a closing organisation's are left out. */
-export function supabasePlanSourceStore(db: SupabaseClient): PlanSourceStore {
+export function supabasePlanSourceStore(db: Db): PlanSourceStore {
   return {
     async sources() {
-      const rows = await allRows<PlanSourceDbRow>((from, to) =>
+      const rows = await allRows((from, to) =>
         db
           .from('plan_sources')
           .select(
@@ -902,19 +855,8 @@ export function supabasePlanSourceStore(db: SupabaseClient): PlanSourceStore {
 }
 
 type CodePullDbRow = { number: number; title: string; head_sha: string; plans: string[]; open: boolean; updated_at: string };
-type CodeRoadDbRow = {
-  road: string;
-  sha: string | null;
-  seq: number | null;
-  run_id: number | null;
-  run_at: string | null;
-  judged_at: string | null;
-  failures: number;
-  failed_at: string | null;
-};
-
 /** A source's code evidence (codeEvidenceSync.ts): its commits, pull requests and roads, which only the engine writes. */
-export function supabaseCodeEvidenceStore(db: SupabaseClient): CodeEvidenceStore {
+export function supabaseCodeEvidenceStore(db: Db): CodeEvidenceStore {
   const IN = 100;
   const pullFromRow = (p: CodePullDbRow): StoredPull => ({ number: p.number, title: p.title, headSha: p.head_sha, plans: p.plans, open: p.open, updatedAt: p.updated_at });
   return {
@@ -926,8 +868,7 @@ export function supabaseCodeEvidenceStore(db: SupabaseClient): CodeEvidenceStore
           .select('sha, seq')
           .eq('org_id', orgId)
           .eq('repo', repo)
-          .in('sha', shas.slice(i, i + IN))
-          .returns<Array<{ sha: string; seq: number }>>();
+          .in('sha', shas.slice(i, i + IN));
         if (error) throw error;
         for (const r of data ?? []) out.set(r.sha, Number(r.seq));
       }
@@ -941,21 +882,26 @@ export function supabaseCodeEvidenceStore(db: SupabaseClient): CodeEvidenceStore
         .eq('repo', repo)
         .order('seq', { ascending: false })
         .limit(1)
-        .maybeSingle<{ seq: number }>();
+        .maybeSingle();
       if (error) throw error;
       return data ? Number(data.seq) : null;
     },
     async mirroredRows(orgId, repo) {
-      const rows = await allRows<{ record_id: string; title: string; state: PlanState; done: string | null; source_plan: string; source_stage: PlanSourceStage }>((from, to) =>
-        db
-          .from('plan_tasks')
-          .select('record_id, title, state, done, source_plan, source_stage')
-          .eq('org_id', orgId)
-          .eq('source_repo', repo)
-          .order('record_id')
-          .range(from, to),
+      const rows = rowsAs<{ record_id: string; title: string; state: PlanState; done: string | null; source_plan: string | null; source_stage: PlanSourceStage | null }>()(
+        await allRows((from, to) =>
+          db
+            .from('plan_tasks')
+            .select('record_id, title, state, done, source_plan, source_stage')
+            .eq('org_id', orgId)
+            .eq('source_repo', repo)
+            .order('record_id')
+            .range(from, to),
+        ),
       );
-      return rows.map((t) => ({ id: t.record_id, source: { repo, plan: t.source_plan, stage: t.source_stage }, state: t.state, title: t.title, done: t.done }));
+      // The rows of this repo, and the database holds the repo, the plan and the stage together (`plan_tasks_source`).
+      return rows.flatMap((t) =>
+        t.source_plan === null || t.source_stage === null ? [] : [{ id: t.record_id, source: { repo, plan: t.source_plan, stage: t.source_stage }, state: t.state, title: t.title, done: t.done }],
+      );
     },
     async addCommits(orgId, repo, branch, rows) {
       // First: a task's phase names the branch (code_phase), and gives none while it is null.
@@ -979,7 +925,7 @@ export function supabaseCodeEvidenceStore(db: SupabaseClient): CodeEvidenceStore
       if (error) throw error;
     },
     async pulls(orgId, repo) {
-      const rows = await allRows<CodePullDbRow>((from, to) =>
+      const rows = await allRows((from, to) =>
         db
           .from('code_pulls')
           .select('number, title, head_sha, plans, open, updated_at')
@@ -999,7 +945,7 @@ export function supabaseCodeEvidenceStore(db: SupabaseClient): CodeEvidenceStore
       if (error) throw error;
     },
     async pending(orgId, repo) {
-      const rows = await allRows<{ sha: string; seq: number; paths: string[] | null }>((from, to) =>
+      const rows = await allRows((from, to) =>
         db.from('code_commits').select('sha, seq, paths').eq('org_id', orgId).eq('repo', repo).is('reached_at', null).order('seq').range(from, to),
       );
       return rows.map((r) => ({ sha: r.sha, seq: Number(r.seq), paths: r.paths }));
@@ -1010,8 +956,7 @@ export function supabaseCodeEvidenceStore(db: SupabaseClient): CodeEvidenceStore
         .select('road, sha, seq, run_id, run_at, judged_at, failures, failed_at')
         .eq('org_id', orgId)
         .eq('repo', repo)
-        .order('road')
-        .returns<CodeRoadDbRow[]>();
+        .order('road');
       if (error) throw error;
       return (data ?? []).map(
         (r): StoredRoad => ({
@@ -1062,7 +1007,7 @@ export function supabaseCodeEvidenceStore(db: SupabaseClient): CodeEvidenceStore
     },
     async restart(orgId, repo) {
       // The roads first: a restart that stops half-way never leaves a road's old proof over the new walk's commits.
-      for (const table of ['code_roads', 'code_commits']) {
+      for (const table of ['code_roads', 'code_commits'] as const) {
         const { error } = await db.from(table).delete().eq('org_id', orgId).eq('repo', repo);
         if (error) throw error;
       }
@@ -1076,11 +1021,11 @@ export function supabaseCodeEvidenceStore(db: SupabaseClient): CodeEvidenceStore
     },
     async evidence(orgId, repo) {
       // Only the linked: a commit or pull request with no plan says nothing of any.
-      const commits = await allRows<{ plans: string[]; seq: number; committed_at: string; reached_at: string | null }>((from, to) =>
-        db.from('code_commits').select('plans, seq, committed_at, reached_at').eq('org_id', orgId).eq('repo', repo).neq('plans', '{}').order('seq').range(from, to),
+      const commits = await allRows((from, to) =>
+        db.from('code_commits').select('plans, seq, committed_at, reached_at').eq('org_id', orgId).eq('repo', repo).filter('plans', 'neq', '{}').order('seq').range(from, to),
       );
-      const pulls = await allRows<Pick<CodePullDbRow, 'plans' | 'open'>>((from, to) =>
-        db.from('code_pulls').select('plans, open').eq('org_id', orgId).eq('repo', repo).eq('open', true).neq('plans', '{}').order('number').range(from, to),
+      const pulls = await allRows((from, to) =>
+        db.from('code_pulls').select('plans, open').eq('org_id', orgId).eq('repo', repo).eq('open', true).filter('plans', 'neq', '{}').order('number').range(from, to),
       );
       return planEvidence(
         commits.map((c) => ({ plans: c.plans, seq: Number(c.seq), committedAt: c.committed_at, reachedAt: c.reached_at })),
