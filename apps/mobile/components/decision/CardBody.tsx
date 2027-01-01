@@ -1,12 +1,12 @@
-import { type Decision, type DecisionSource, FACE_WORDS, faceOf, overFace, RULE_KIND } from '@ghostaff/shared';
+import { type Decision, type DecisionSource, faceOf, RULE_KIND } from '@ghostaff/shared';
 import { AUTONOMY_STREAK } from '@ghostaff/shared/services';
 import { router } from 'expo-router';
 import type { ComponentRef, ReactNode, Ref } from 'react';
 import { type AccessibilityActionEvent, type AccessibilityActionInfo, Linking, Pressable, Text, TextInput, View } from 'react-native';
 import { CardMediaView, MEDIA_HEIGHT } from '@/components/card/CardMedia';
 import { CardOrigin } from '@/components/card/CardOrigin';
+import { CardFace } from '@/components/decision/CardFace';
 import { DecisionBlocks, splitBlocks, unmarked } from '@/components/decision/DecisionBlocks';
-import { CardGhost } from '@/components/ghost/CardGhost';
 import { CaretDown, Icon } from '@/components/icons';
 import { BlockView } from '@/components/photo/PhotoView';
 import type { Choice } from '@/lib/deck';
@@ -105,55 +105,27 @@ export function CardBody({
 
   return (
     <View className="px-5 pb-4">
-      <View
-        testID="card-face"
-        onLayout={(e) => onFace?.(e.nativeEvent.layout.height)}
-        style={room ? { minHeight: room.height } : undefined}
-      >
-        <Text
-          accessibilityRole="header"
-          accessibilityActions={actions}
-          onAccessibilityAction={onAction}
-          className={`mt-3.5 font-display tracking-[-0.4px] text-ink ${card.question.length > LONG_QUESTION ? 'text-[23px] leading-[29px]' : 'text-[29px] leading-[34px]'}`}
-          selectable
-        >
-          {card.question}
-        </Text>
-        {answered}
-
-        <View className="mt-2 flex-row items-end gap-3">
-          <View className="flex-1 pb-4">
-            {context ? (
-              <Text testID="context" className={`text-ink ${overFace(context, FACE_WORDS.context) ? 'text-base leading-[22px]' : 'text-[17px] leading-[23px]'}`} selectable>
-                {context}
-              </Text>
-            ) : null}
-            <Text testID="asker-line" className="mt-1.5 text-[14px] leading-[19px] text-muted">
-              {asker.name}
-              {due ? ', ' : null}
-              {due ? (
-                <Text testID="due" className={due.urgent ? 'font-semibold text-waiting' : undefined}>
-                  {due.text.charAt(0).toLowerCase() + due.text.slice(1)}
-                </Text>
-              ) : null}
+      <CardFace
+        title={card.question}
+        context={context}
+        asker={asker}
+        line={
+          due ? (
+            <Text testID="due" className={due.urgent ? 'font-semibold text-waiting' : undefined}>
+              {due.text.charAt(0).toLowerCase() + due.text.slice(1)}
             </Text>
-            {asked ? <Text className="mt-1 text-[14px] leading-[19px] text-muted">Ya le escribiste sobre esto</Text> : null}
-          </View>
-          {/* Looking over the card under it, which is drawn on top. */}
-          <View style={evidence ? { marginBottom: -PEEK } : undefined}>
-            <CardGhost ghost={asker.ghost} appearance={asker.appearance} boxRef={ghostRef} />
-          </View>
-        </View>
-
-        {evidence ? (
-          <View testID="card-evidence" className="rounded-[26px] bg-card px-[18px] pb-1 pt-4">
-            {evidence}
-            {more}
-          </View>
-        ) : (
-          <View className="mt-1 self-start rounded-full bg-card">{more}</View>
-        )}
-      </View>
+          ) : null
+        }
+        notice={asked ? 'Ya le escribiste sobre esto' : null}
+        answered={answered}
+        evidence={evidence}
+        more={more}
+        minHeight={room?.height}
+        onHeight={onFace}
+        actions={actions}
+        onAction={onAction}
+        ghostRef={ghostRef}
+      />
 
       <View testID="card-detail" className="pt-6">
         {(plainDecision || isRule) && face.more ? (
@@ -213,13 +185,8 @@ export function CardBody({
   );
 }
 
-/** How much of the ghost is behind the evidence. */
-const PEEK = 16;
-/** Past twelve words or so, the question is a size smaller, so it doesn't push the evidence down. */
-const LONG_QUESTION = 72;
-
 /** What is left of the first view under the question and its context, so a video is seen whole without scrolling. */
-const mediaHeight = (room?: Room | null) => (room ? Math.min(MEDIA_HEIGHT, Math.max(220, room.height - room.footer - 300)) : MEDIA_HEIGHT);
+export const mediaHeight = (room?: Room | null) => (room ? Math.min(MEDIA_HEIGHT, Math.max(220, room.height - room.footer - 300)) : MEDIA_HEIGHT);
 
 /** A block draws a card of its own, the colour of the one it is on: without its margins it is that card's content. */
 function Drawn({ children }: { children: ReactNode }) {

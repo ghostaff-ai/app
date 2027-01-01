@@ -9,12 +9,12 @@ import {
   type NativeSyntheticEvent,
   PanResponder,
   Platform,
-  Pressable,
   RefreshControl,
   Text,
   View,
 } from 'react-native';
 import { FocusCard } from '@/components/decision/FocusCard';
+import { MoveToast } from '@/components/decision/MoveToast';
 import { FocusTheme } from '@/components/FocusTheme';
 import { useCardPalette } from '@/components/decision/look';
 import { CARD_GHOST, CardGhost } from '@/components/ghost/CardGhost';
@@ -340,10 +340,6 @@ export function DecisionDeck({
 
 /** After a move: what happened, and «Deshacer» for a few seconds. */
 export function DeckToast({ move, onUndo, onClose }: { move: DeckMove; onUndo: () => void; onClose: () => void }) {
-  useEffect(() => {
-    const t = setTimeout(onClose, 6000);
-    return () => clearTimeout(t);
-  }, [move, onClose]);
   // An action approved or turned down has run: it cannot be undone.
   const final = (!!move.decision.action || !!move.decision.proposal) && move.kind !== 'later' && move.kind !== 'next';
   const what =
@@ -360,18 +356,5 @@ export function DeckToast({ move, onUndo, onClose }: { move: DeckMove; onUndo: (
               ? 'Aprobado: se está haciendo'
               : 'Rechazado'
             : `Respondida: ${answeredLabel(move.decision, { answer: move.kind, option: move.option })}`;
-  return (
-    <View accessibilityLiveRegion="polite" className="flex-row items-center rounded-2xl bg-ink py-1 pl-4 pr-1">
-      <Text className="flex-1 text-[15px] text-surface" numberOfLines={1}>
-        {what}
-      </Text>
-      {final ? (
-        <View className="min-h-11" />
-      ) : (
-        <Pressable testID="deck-undo" accessibilityRole="button" onPress={onUndo} hitSlop={6} className="min-h-11 justify-center px-3 active:opacity-60">
-          <Text className="text-[15px] font-semibold text-surface">Deshacer</Text>
-        </Pressable>
-      )}
-    </View>
-  );
+  return <MoveToast move={move} text={what} onUndo={final ? undefined : onUndo} onClose={onClose} undoID="deck-undo" />;
 }

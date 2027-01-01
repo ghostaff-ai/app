@@ -15,8 +15,8 @@ export function useScheme(): Scheme {
 }
 
 /**
- * A part of the app drawn in a palette of its own: a decision's in the colour of what it asks
- * (decision-card-colours.md), a tray and the player always dark. Set with `FocusTheme` (components/FocusTheme.tsx),
+ * A part of the app drawn in a palette of its own: a decision's and a tray's in the colour of what it asks
+ * (decision-card-colours.md), the player always dark. Set with `FocusTheme` (components/FocusTheme.tsx),
  * which also sets the colour variables the Tailwind classes read.
  */
 export const PaletteOverride = createContext<Palette | null>(null);
