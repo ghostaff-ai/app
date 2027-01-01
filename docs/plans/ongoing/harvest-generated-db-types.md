@@ -2,7 +2,7 @@
 
 **Priority:** medium — 44 hand-written `.returns<T>()` casts trust that a row looks like its type
 **Gate:** none
-**Next:** the rest of the engine and `apps/sync` move from `SupabaseClient` and `.returns<T>()` to `Db` and `rowsAs`/`rowAs`, a few files at a time (left: see «Found moving the engine»); the guard (`apps/engine/test/dbCasts.test.ts`) already holds every engine file that takes a `Db`. The types, the check in CI and `packages/shared` are done (2026-12-30), and eighteen engine files (2026-12-30 and 2026-12-31, agent desarrollo)
+**Next:** the rest of the engine and `apps/sync` move from `SupabaseClient` and `.returns<T>()` to `Db` and `rowsAs`/`rowAs`, a few files at a time (left: see «Found moving the engine»); the guard (`apps/engine/test/dbCasts.test.ts`) already holds every engine file that takes a `Db`. The types, the check in CI and `packages/shared` are done (2026-12-30), and nineteen engine files, `recordStore.ts` among them (2026-12-30 to 2027-01-01, agent desarrollo)
 
 ## Goal
 
@@ -41,8 +41,14 @@ nothing is inferred) and `cloudAccounts.ts` (one query over either of two tables
 `connections.for_agents`), which are optional on insert; the other required columns stay required
 (`packages/shared/test/db.test.ts`). With it, `accounts.ts`, `banks.ts`, `brokers.ts`, `connections.ts`,
 `decisionAsks.ts`, `googleResources.ts` and `orgSecrets.ts` moved. What is left is every engine file that still imports
-`SupabaseClient` (`grep -rl SupabaseClient apps/engine/src`), about thirty with casts; the largest is `recordStore.ts`
-(28). Then `apps/sync`.
+`SupabaseClient` (`grep -rl SupabaseClient apps/engine/src`), about thirty with casts. Then `apps/sync`.
+
+**Moved on 2027-01-01 (agent desarrollo):** `recordStore.ts`, the largest (28 casts, and four `as` over what a
+function returns). Its `allRows` pager now gives the rows the query reads, not a T it is told, so a page read as
+another type goes through `rowsAs` too. Where a filter the types can't follow (an embedded table's `not null`, a row of
+one repo) and a check constraint together promise a column isn't null, the code now says so and skips the row that
+breaks it instead of passing a null on (trays, collections, a repo's mirrored tasks, a decision's answer time).
+Left: the other 52 that import `SupabaseClient`; the ones with most casts are `jobsStore.ts` (9) and `healthTools.ts` (6).
 
 ## Class
 
