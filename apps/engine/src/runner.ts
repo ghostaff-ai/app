@@ -124,7 +124,7 @@ export const MAIN_AGENT_RUN = {
   ].join('\n'),
 } as const;
 
-/** The runner's jobs by size (scripts/deploy-runner.sh): `standard` 2 CPU and 4 GiB, `large` 4 CPU and 16 GiB. */
+/** The runner's jobs by size (scripts/deploy-runner.sh): `standard` 2 CPU and 4 GiB, `large` 2 CPU and 8 GiB. */
 export type RunnerSize = 'standard' | 'large';
 
 /** Why a fire of the timetable did not run (agent_runs.skip_reason). */
