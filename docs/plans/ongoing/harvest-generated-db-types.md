@@ -41,14 +41,16 @@ nothing is inferred) and `cloudAccounts.ts` (one query over either of two tables
 `connections.for_agents`), which are optional on insert; the other required columns stay required
 (`packages/shared/test/db.test.ts`). With it, `accounts.ts`, `banks.ts`, `brokers.ts`, `connections.ts`,
 `decisionAsks.ts`, `googleResources.ts` and `orgSecrets.ts` moved. What is left is every engine file that still imports
-`SupabaseClient` (`grep -rl SupabaseClient apps/engine/src`), about thirty with casts. Then `apps/sync`.
+`SupabaseClient` (`grep -rl SupabaseClient apps/engine/src`). Then `apps/sync`.
 
 **Moved on 2027-01-01 (agent desarrollo):** `recordStore.ts`, the largest (28 casts, and four `as` over what a
 function returns). Its `allRows` pager now gives the rows the query reads, not a T it is told, so a page read as
 another type goes through `rowsAs` too. Where a filter the types can't follow (an embedded table's `not null`, a row of
-one repo) and a check constraint together promise a column isn't null, the code now says so and skips the row that
-breaks it instead of passing a null on (trays, collections, a repo's mirrored tasks, a decision's answer time).
-Left: the other 52 that import `SupabaseClient`; the ones with most casts are `jobsStore.ts` (9) and `healthTools.ts` (6).
+one repo) and a check constraint, or every function that writes the column, promise it isn't null, the code now says
+so and skips the row that breaks it instead of passing a null on (trays, collections, a repo's mirrored tasks, a
+decision's answer time).
+Left: the other 52 that import `SupabaseClient`, 20 of them with `.returns<T>()` or `.maybeSingle<T>()` and more with
+`as`; the ones with most are `jobsStore.ts` (9) and `healthTools.ts` (6).
 
 ## Class
 
