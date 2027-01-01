@@ -84,7 +84,7 @@ did "first" 1 2
 [ "$(count '^gcloud run jobs create')" = 2 ] || fail "first: the jobs were not created"
 first=$(cat "$FAKE_STATE/agent-runner")
 [[ "$first" == europe-west1-docker.pkg.dev/ghostaff-beta/runner/runner:2026-W52-* ]] || fail "first: the image is $first"
-grep -q "jobs create agent-runner-large .*--cpu 4 --memory 16Gi --network default" "$FAKE_LOG" || fail "first: the large job's settings"
+grep -q "jobs create agent-runner-large .*--cpu 2 --memory 8Gi --network default" "$FAKE_LOG" || fail "first: the large job's settings"
 
 deploy "unchanged"
 did "unchanged" 0 0

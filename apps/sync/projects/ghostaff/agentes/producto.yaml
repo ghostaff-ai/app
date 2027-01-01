@@ -15,8 +15,8 @@ ritmo:
   repo_ci: ghostaff-ai/app
   max_ci_en_cola: 4
 recursos:
-  cpu: "4"
-  memoria: 16Gi
+  cpu: "2"
+  memoria: 8Gi
   timeout: 10800s
 prompt: |
   # Producto de Ghostaff: tus instrucciones

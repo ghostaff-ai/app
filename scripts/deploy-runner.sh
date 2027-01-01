@@ -78,8 +78,10 @@ runs_image() { # job
 
 # One job per size (agents.size): Cloud Run cannot change CPU or memory per execution, only the timeout.
 # `standard` holds most of Órdago's agents (they asked for up to 2 CPU and 4Gi); `large` holds Orgánico,
-# SEO and Desarrollo (up to 4 CPU and 16Gi). The engine names them RUNNER_JOB and RUNNER_JOB_LARGE.
-SIZES=("agent-runner 2 4Gi" "agent-runner-large 4 16Gi")
+# SEO and Desarrollo. It had 4 CPU and 16Gi until 2027-01-01: over the two weeks before, its busiest run peaked at 46 %
+# of that memory (7.4 GB) and passed 2 CPU in 19 of 312 hours. A run killed for memory is the sign to go back.
+# The engine names them RUNNER_JOB and RUNNER_JOB_LARGE.
+SIZES=("agent-runner 2 4Gi" "agent-runner-large 2 8Gi")
 
 for size in "${SIZES[@]}"; do
   read -r JOB CPU MEMORY <<<"$size"

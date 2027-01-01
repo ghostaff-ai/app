@@ -224,7 +224,10 @@ function gib(x: unknown): number {
   return m ? Number(m[1]) / (m[2] === 'Mi' ? 1024 : 1) : NaN;
 }
 
-/** The standard job has 2 CPU and 4 GiB, the large one 4 CPU and 16 GiB: the smallest that holds what it asked for. */
+/**
+ * The standard job has 2 CPU and 4 GiB, the large one 2 CPU and 8 GiB: the smallest that holds what it asked for.
+ * Files written when the large one had 4 CPU and 16 GiB still ask for up to that, and get the large one.
+ */
 function sizeOf(slug: string, r: AgentYaml['recursos']): 'standard' | 'large' {
   if (r?.cpu === undefined && r?.memoria === undefined) return 'standard';
   const cpu = Number(r?.cpu ?? 0);
