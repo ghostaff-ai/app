@@ -4,7 +4,7 @@
 // audios already in its chat with publicar_episodio. Either way the same fields, checked here, and the database
 // makes the programme with its first episode and replaces an episode published again (publish_episode).
 
-import type { SupabaseClient } from '@supabase/supabase-js';
+import { type Db, rowAs } from '@ghostaff/shared/services';
 import type { EpisodeSection } from '@ghostaff/shared';
 import type { ChatAgent } from './chat';
 import { log } from './log';
@@ -158,7 +158,7 @@ export function matchAudios(
   return { audios, missing };
 }
 
-export function supabaseEpisodeStore(admin: SupabaseClient, opts: { afterAgentWrite?: () => void } = {}): EpisodeStore {
+export function supabaseEpisodeStore(admin: Db, opts: { afterAgentWrite?: () => void } = {}): EpisodeStore {
   return {
     async publish(agent, f, audios) {
       const { data, error } = await admin.rpc('publish_episode', {
@@ -173,7 +173,8 @@ export function supabaseEpisodeStore(admin: SupabaseClient, opts: { afterAgentWr
         episode_decision: f.decision,
       });
       if (error) throw error;
-      const out = data as { programId: string; episodeId: string; created: boolean };
+      const out = rowAs<{ programId: string; episodeId: string; created: boolean }>()(data);
+      if (!out) throw new Error('publish_episode gave nothing');
       return { programId: out.programId, episodeId: out.episodeId, created: out.created === true };
     },
     async chatAudios(agent, titles) {
@@ -181,7 +182,7 @@ export function supabaseEpisodeStore(admin: SupabaseClient, opts: { afterAgentWr
       if (!titles.length) return found;
       const { data: threads, error: te } = await admin.from('threads').select('id').eq('agent_id', agent.id).eq('org_id', agent.orgId);
       if (te) throw te;
-      const ids = (threads ?? []).map((t) => (t as { id: string }).id);
+      const ids = (threads ?? []).map((t) => t.id);
       if (!ids.length) return found;
       const { data, error } = await admin
         .from('messages')
@@ -193,7 +194,7 @@ export function supabaseEpisodeStore(admin: SupabaseClient, opts: { afterAgentWr
         .limit(200);
       if (error) throw error;
       const wanted = new Set(titles);
-      for (const m of (data ?? []) as { parts: unknown }[]) {
+      for (const m of data ?? []) {
         for (const p of Array.isArray(m.parts) ? (m.parts as Record<string, unknown>[]) : []) {
           if (p.type !== 'audio' || typeof p.title !== 'string' || typeof p.path !== 'string') continue;
           const title = audioTitle(p.title);
