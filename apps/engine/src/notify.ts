@@ -5,7 +5,7 @@
 // (the agent's, the organisation's, a bank's), never message or card text.
 
 import { AsyncLocalStorage } from 'node:async_hooks';
-import type { SupabaseClient } from '@supabase/supabase-js';
+import { type Db, rowsAs } from '@ghostaff/shared/services';
 import { apnsTransport, parseApnsSecret } from './push/apns';
 import { fcmTransport } from './push/fcm';
 import { byPlatform, type Device, type Outcome, type Push, type PushTransport } from './push/transport';
@@ -386,23 +386,56 @@ function check<T>(r: { data: T; error: unknown }): T {
   return r.data;
 }
 
-type Raw = Record<string, unknown>;
+/** A `push_outbox` row as claim_pushes gives it. */
+interface PushRow {
+  id: string;
+  user_id: string;
+  org_id: string | null;
+  kind: OutboxRow['kind'];
+  title: string;
+  body: string;
+  data: Record<string, string>;
+  collapse_id: string | null;
+  attempts: number;
+  from_device: string | null;
+}
 
-const toRow = (r: Raw): OutboxRow => ({
-  id: r.id as string,
-  userId: r.user_id as string,
-  orgId: (r.org_id as string | null) ?? null,
-  kind: r.kind as OutboxRow['kind'],
-  title: r.title as string,
-  body: r.body as string,
-  data: (r.data as Record<string, string>) ?? {},
-  collapseId: (r.collapse_id as string | null) ?? null,
-  attempts: r.attempts as number,
-  fromDevice: (r.from_device as string | null) ?? null,
+const toRow = (r: PushRow): OutboxRow => ({
+  id: r.id,
+  userId: r.user_id,
+  orgId: r.org_id,
+  kind: r.kind,
+  title: r.title,
+  body: r.body,
+  data: r.data ?? {},
+  collapseId: r.collapse_id,
+  attempts: r.attempts,
+  fromDevice: r.from_device,
 });
 
+/** A row of daily_push_candidates; an engine newer than its database may find the news columns missing. */
+interface CandidateRow {
+  user_id: string;
+  time_zone: string;
+  daily_hour: number;
+  org_id: string;
+  org_name: string;
+  waiting: number;
+  news?: unknown;
+  news_agent?: unknown;
+  news_agent_id?: unknown;
+}
+
+interface DeviceRow {
+  token: string;
+  platform: Device['platform'];
+  apns_environment: Device['apnsEnvironment'];
+  bundle_id: string;
+  clears: boolean;
+}
+
 /** The notices through `queue_notice`, which checks the person's switches and keeps one per key. */
-export function supabaseNoticeOutbox(admin: SupabaseClient): NoticeOutbox {
+export function supabaseNoticeOutbox(admin: Db): NoticeOutbox {
   return {
     async queueNotice(n) {
       const queued = check(
@@ -420,21 +453,20 @@ export function supabaseNoticeOutbox(admin: SupabaseClient): NoticeOutbox {
   };
 }
 
-export function supabaseOutboxStore(admin: SupabaseClient): OutboxStore {
+export function supabaseOutboxStore(admin: Db): OutboxStore {
   return {
     async claim(max) {
-      const rows = check(await admin.rpc('claim_pushes', { max_rows: max })) as Raw[] | null;
-      return (rows ?? []).map(toRow);
+      return rowsAs<PushRow>()(check(await admin.rpc('claim_pushes', { max_rows: max }))).map(toRow);
     },
     async devicesOf(userId) {
-      const rows = check(
-        await admin.from('device_tokens').select('token, platform, apns_environment, bundle_id, clears').eq('user_id', userId),
-      ) as Raw[];
+      const rows = rowsAs<DeviceRow>()(
+        check(await admin.from('device_tokens').select('token, platform, apns_environment, bundle_id, clears').eq('user_id', userId)),
+      );
       return rows.map((r) => ({
-        token: r.token as string,
-        platform: r.platform as Device['platform'],
-        apnsEnvironment: (r.apns_environment as Device['apnsEnvironment']) ?? null,
-        bundleId: r.bundle_id as string,
+        token: r.token,
+        platform: r.platform,
+        apnsEnvironment: r.apns_environment,
+        bundleId: r.bundle_id,
         clears: r.clears === true,
       }));
     },
@@ -449,11 +481,12 @@ export function supabaseOutboxStore(admin: SupabaseClient): OutboxStore {
     async retryLater(id, error) {
       // Nothing in SQL counts attempts. The row is ours (claimed), so read-then-write cannot race a second drain.
       // The claim is renewed, not released: claim_pushes skips the row for two minutes, the wait before a retry.
-      const current = check(await admin.from('push_outbox').select('attempts').eq('id', id).single()) as Raw;
+      const current = check(await admin.from('push_outbox').select('attempts').eq('id', id).single());
+      if (!current) throw new Error('the push was not found'); // for the types: .single() with no row is already an error
       check(
         await admin
           .from('push_outbox')
-          .update({ attempts: (current.attempts as number) + 1, claimed_at: new Date().toISOString(), last_error: error })
+          .update({ attempts: current.attempts + 1, claimed_at: new Date().toISOString(), last_error: error })
           .eq('id', id),
       );
     },
@@ -461,14 +494,14 @@ export function supabaseOutboxStore(admin: SupabaseClient): OutboxStore {
       check(await admin.from('device_tokens').delete().eq('token', token));
     },
     async dailyCandidates() {
-      const rows = check(await admin.rpc('daily_push_candidates')) as Raw[] | null;
-      return (rows ?? []).map((r) => ({
-        userId: r.user_id as string,
-        timeZone: r.time_zone as string,
-        dailyHour: r.daily_hour as number,
-        orgId: r.org_id as string,
-        orgName: r.org_name as string,
-        waiting: r.waiting as number,
+      const rows = rowsAs<CandidateRow>()(check(await admin.rpc('daily_push_candidates')));
+      return rows.map((r) => ({
+        userId: r.user_id,
+        timeZone: r.time_zone,
+        dailyHour: r.daily_hour,
+        orgId: r.org_id,
+        orgName: r.org_name,
+        waiting: r.waiting,
         // An engine newer than its database reads no news, never a crash.
         news: typeof r.news === 'number' ? r.news : 0,
         newsAgent: typeof r.news_agent === 'string' ? r.news_agent : null,
@@ -493,7 +526,7 @@ export function supabaseOutboxStore(admin: SupabaseClient): OutboxStore {
       }
     },
     async queueDue() {
-      return (check(await admin.rpc('queue_due_decisions')) as number | null) ?? 0;
+      return check(await admin.rpc('queue_due_decisions')) ?? 0;
     },
   };
 }

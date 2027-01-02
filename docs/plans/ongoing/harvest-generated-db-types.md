@@ -2,7 +2,7 @@
 
 **Priority:** medium — 44 hand-written `.returns<T>()` casts trust that a row looks like its type
 **Gate:** none
-**Next:** the rest of the engine and `apps/sync` move from `SupabaseClient` and `.returns<T>()` to `Db` and `rowsAs`/`rowAs`, a few files at a time (left: see «Found moving the engine»); the guard (`apps/engine/test/dbCasts.test.ts`) already holds every engine file that takes a `Db`. The types, the check in CI and `packages/shared` are done (2026-12-30), and twenty-four engine files, `recordStore.ts` among them (2026-12-30 to 2027-01-01, agent desarrollo)
+**Next:** the rest of the engine and `apps/sync` move from `SupabaseClient` and `.returns<T>()` to `Db` and `rowsAs`/`rowAs`, a few files at a time (left: see «Found moving the engine»); the guard (`apps/engine/test/dbCasts.test.ts`) already holds every engine file that takes a `Db`. The types, the check in CI and `packages/shared` are done (2026-12-30), and twenty-seven engine files, `recordStore.ts` among them (2026-12-30 to 2027-01-02, agent desarrollo)
 
 ## Goal
 
@@ -54,8 +54,15 @@ decision's answer time).
 `myInvestorTools.ts` and `ownTools.ts`. The typed client found one thing the casts hid: the mail and MyInvestor stores
 passed a membership's `role` on as whatever text the column held; it now goes through `rowAs` as `owner` or `member`,
 as `orgSecrets.ts` already did.
-Left: the other 47 that import `SupabaseClient`, 15 of them with `.returns<T>()` or `.maybeSingle<T>()` and more with
-`as`; the ones with most are `jobsStore.ts` (9) and `healthTools.ts` (6). `agentDrafts.ts` and `delegation.ts` read as
+
+**Moved on 2027-01-02 (agent desarrollo):** `teamReview.ts` (23 `as` over its rows), `notify.ts` and
+`guidedAccounts.ts`. Two rows the types read wider than the casts said: a guided row's `agent_id` (never null, by
+`connections_guided_check`; the row is skipped if it were) and the `daily_push_candidates` news columns: `news_agent`
+and `news_agent_id` are null unless exactly one agent has news, though the generated types make them non-null, and an
+older database returns none of the three (read as `unknown`, as the code already checked them). PostgREST's
+`.not(col, 'is', null)` already narrows the column, so those reads needed nothing.
+Left: the other 44 that import `SupabaseClient`, 14 of them with `.returns<T>()` or `.maybeSingle<T>()` and more with
+`as`; the ones with most are `jobsStore.ts` (9) and `healthTools.ts` (6). `export.ts` reads tables by name at run time. `agentDrafts.ts` and `delegation.ts` read as
 the person, through `AsPerson` (`settings.ts`), which still gives a `SupabaseClient`: they move with it.
 
 ## Class

@@ -21,7 +21,7 @@
 // model cannot set headers; keep it that way.
 
 import { type GuideAuth, type GuideField, type GuideLanding, normaliseBase } from '@ghostaff/shared';
-import type { SupabaseClient } from '@supabase/supabase-js';
+import { type Db, rowsAs } from '@ghostaff/shared/services';
 import { isIP } from 'node:net';
 import { TOOL_CALL_TIMEOUT_MS, timedFetch } from './accounts';
 import { previewOf } from './actions';
@@ -470,7 +470,8 @@ export async function guidedToolsFor(store: Pick<GuidedStore, 'accesses'>, vault
 
 interface GuidedRow {
   id: string;
-  agent_id: string;
+  /** Never null on a guided row (connections_guided_check); the types can't follow the filter on `kind`. */
+  agent_id: string | null;
   provider: string;
   hint: string | null;
   status: 'ok' | 'failing';
@@ -481,6 +482,7 @@ interface GuidedRow {
 function accessFromRow(r: GuidedRow): GuidedAccess | null {
   const s = r.settings ?? {};
   const auth = s.auth;
+  if (!r.agent_id) return null; // for the types: the check constraint rules it out
   if (typeof s.base !== 'string' || !s.base.startsWith('https://')) return null;
   if (auth !== 'basic' && auth !== 'bearer' && auth !== 'header') return null;
   if (typeof s.app !== 'string' || typeof s.guideId !== 'string') return null;
@@ -491,14 +493,14 @@ function accessFromRow(r: GuidedRow): GuidedAccess | null {
 }
 
 /** The GuidedStore over Supabase with the service role. */
-export function supabaseGuidedStore(admin: SupabaseClient): GuidedStore {
+export function supabaseGuidedStore(admin: Db): GuidedStore {
   return {
     async accesses(orgId, agentId) {
       let q = admin.from('connections').select('id, agent_id, provider, hint, status, settings').eq('org_id', orgId).eq('kind', 'guided');
       if (agentId) q = q.eq('agent_id', agentId);
-      const { data, error } = await q.returns<GuidedRow[]>();
+      const { data, error } = await q;
       if (error) throw error;
-      return (data ?? []).map(accessFromRow).filter((a): a is GuidedAccess => a !== null);
+      return rowsAs<GuidedRow>()(data).map(accessFromRow).filter((a): a is GuidedAccess => a !== null);
     },
     async createAccess(a) {
       const now = new Date().toISOString();
@@ -524,7 +526,7 @@ export function supabaseGuidedStore(admin: SupabaseClient): GuidedStore {
         const { error } = await admin.from('connections').update(row).eq('id', existing.id);
         if (error) throw error;
         const old = (existing.settings as Record<string, unknown> | null)?.guideId;
-        return { id: existing.id as string, replacedGuideId: typeof old === 'string' && old !== a.settings.guideId ? old : null };
+        return { id: existing.id, replacedGuideId: typeof old === 'string' && old !== a.settings.guideId ? old : null };
       }
       const { data, error } = await admin
         .from('connections')
@@ -532,7 +534,7 @@ export function supabaseGuidedStore(admin: SupabaseClient): GuidedStore {
         .select('id')
         .single();
       if (error) throw error;
-      return { id: (data as { id: string }).id, replacedGuideId: null };
+      return { id: data.id, replacedGuideId: null };
     },
     async find(id) {
       const { data, error } = await admin.from('connections').select('org_id, settings').eq('id', id).eq('kind', 'guided').maybeSingle();
@@ -540,7 +542,7 @@ export function supabaseGuidedStore(admin: SupabaseClient): GuidedStore {
       if (!data) return null;
       const settings = (data.settings ?? {}) as Record<string, unknown>;
       return typeof settings.guideId === 'string'
-        ? { orgId: data.org_id as string, guideId: settings.guideId, app: typeof settings.app === 'string' ? settings.app : '' }
+        ? { orgId: data.org_id, guideId: settings.guideId, app: typeof settings.app === 'string' ? settings.app : '' }
         : null;
     },
     async removeAccess(id) {
