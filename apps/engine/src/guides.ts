@@ -19,7 +19,7 @@
 // never into the row, its history, a message, a log or an error.
 
 import { type AccountAskPart, agentEmail, type GuideAnswer, type GuideAuth, type GuideCheckOutcome, type GuideField, type GuideLanding, type GuidePart, type GuidePhoto, type GuideStatus, type GuideStep, type GuideView, guidedProvider, isAccountAskPart, isGuidePart, type MessagePart, normaliseBase, type PendingGuide, parseLanding } from '@ghostaff/shared';
-import type { SupabaseClient } from '@supabase/supabase-js';
+import { type Database, type Db, rowAs } from '@ghostaff/shared/services';
 import { alreadyAsked, catalogueEntry, needFor } from './accountAsks';
 import { type ChatAgent, type ChatDeps, type Resumable, resumeAs } from './chat';
 import { type Membership, Refusal, requireOwner } from './connections';
@@ -671,12 +671,12 @@ export async function sweepGuidedSecrets(orphans: GuidedSecretOrphans, vault: Pi
 }
 
 /** The queue over Supabase with the service role. */
-export function supabaseGuidedSecretOrphans(admin: SupabaseClient): GuidedSecretOrphans {
+export function supabaseGuidedSecretOrphans(admin: Db): GuidedSecretOrphans {
   return {
     async due(max, queuedBefore) {
       const { data, error } = await admin.rpc('guided_secret_orphans_due', { max_rows: max, queued_before: queuedBefore.toISOString() });
       if (error) throw error;
-      return ((data ?? []) as { org_id: string; guide_id: string }[]).map((r) => ({ orgId: r.org_id, guideId: r.guide_id }));
+      return (data ?? []).map((r) => ({ orgId: r.org_id, guideId: r.guide_id }));
     },
     async forget(o) {
       const { error } = await admin.from('guided_secret_orphans').delete().eq('org_id', o.orgId).eq('guide_id', o.guideId);
@@ -717,13 +717,38 @@ export async function guideResumable(store: GuideStore, threadId: string, guideI
 
 const COLUMNS = 'id, org_id, thread_id, message_id, agent_id, app, goal, why, landing, history, status, blocked_reason, undo, started_by, completed_by, decided_by, resumed_at, updated_at, messages(state)';
 
+/** A `guides` row as COLUMNS reads it; `status` holds a GuideStatus (guides_status_check), `messages.state` a message's state. */
+interface GuideRow {
+  id: string;
+  org_id: string;
+  thread_id: string;
+  message_id: string;
+  agent_id: string;
+  app: string;
+  goal: string;
+  why: string;
+  landing: GuideLanding;
+  history: unknown;
+  status: GuideStatus;
+  blocked_reason: string | null;
+  undo: string | null;
+  started_by: string | null;
+  completed_by: string | null;
+  decided_by: string | null;
+  resumed_at: string | null;
+  updated_at: string;
+  messages: { state: GuideRecord['messageState'] } | null;
+}
+
+type GuideUpdate = Database['public']['Tables']['guides']['Update'];
+
 /** The GuideStore over Supabase with the service role. */
-export function supabaseGuideStore(admin: SupabaseClient): GuideStore {
+export function supabaseGuideStore(admin: Db): GuideStore {
   const check = <T>(r: { data: T; error: unknown }): T => {
     if (r.error) throw r.error;
     return r.data;
   };
-  const columns: Record<keyof GuidePatch, string> = {
+  const columns: Record<keyof GuidePatch, keyof GuideUpdate> = {
     status: 'status',
     history: 'history',
     undo: 'undo',
@@ -752,12 +777,11 @@ export function supabaseGuideStore(admin: SupabaseClient): GuideStore {
           .single(),
       );
       if (!r) throw new Error('guide not recorded');
-      return r.id as string;
+      return r.id;
     },
     async guide(id) {
-      const r = check(await admin.from('guides').select(COLUMNS).eq('id', id).maybeSingle()) as Record<string, any> | null;
+      const r = rowAs<GuideRow>()(check(await admin.from('guides').select(COLUMNS).eq('id', id).maybeSingle()));
       if (!r) return null;
-      const message = Array.isArray(r.messages) ? r.messages[0] : r.messages;
       return {
         id: r.id,
         orgId: r.org_id,
@@ -768,21 +792,21 @@ export function supabaseGuideStore(admin: SupabaseClient): GuideStore {
         goal: r.goal,
         why: r.why,
         landing: r.landing,
-        history: Array.isArray(r.history) ? r.history : [],
+        history: Array.isArray(r.history) ? (r.history as GuideHistoryEntry[]) : [],
         status: r.status,
-        blockedReason: r.blocked_reason ?? null,
-        undo: r.undo ?? null,
-        startedBy: r.started_by ?? null,
-        completedBy: r.completed_by ?? null,
-        decidedBy: r.decided_by ?? null,
-        resumedAt: r.resumed_at ?? null,
+        blockedReason: r.blocked_reason,
+        undo: r.undo,
+        startedBy: r.started_by,
+        completedBy: r.completed_by,
+        decidedBy: r.decided_by,
+        resumedAt: r.resumed_at,
         updatedAt: r.updated_at,
-        messageState: message?.state ?? 'done',
+        messageState: r.messages?.state ?? 'done',
       };
     },
     async update(id, cond, patch) {
-      const row: Record<string, unknown> = { updated_at: new Date().toISOString() };
-      for (const [k, v] of Object.entries(patch)) if (v !== undefined) row[columns[k as keyof GuidePatch]] = v;
+      const row: GuideUpdate = { updated_at: new Date().toISOString() };
+      for (const [k, v] of Object.entries(patch)) if (v !== undefined) Object.assign(row, { [columns[k as keyof GuidePatch]]: v });
       let q = admin.from('guides').update(row).eq('id', id).eq('status', cond.status);
       if (cond.updatedAt !== undefined) q = q.eq('updated_at', cond.updatedAt);
       const rows = check(await q.select('id')) ?? [];
@@ -797,23 +821,21 @@ export function supabaseGuideStore(admin: SupabaseClient): GuideStore {
       check(await admin.from('guides').update({ resumed_at: null }).eq('id', id).eq('status', 'done'));
     },
     async pending(orgId) {
-      const rows = (check(
-        await admin.from('guides').select('id, app, agent_id, completed_by, history, updated_at, agents(name)').eq('org_id', orgId).eq('status', 'checked').order('updated_at'),
-      ) ?? []) as Record<string, any>[];
-      const who = [...new Set(rows.map((r) => r.completed_by as string | null).filter((u): u is string => !!u))];
+      const rows =
+        check(await admin.from('guides').select('id, app, agent_id, completed_by, history, updated_at, agents(name)').eq('org_id', orgId).eq('status', 'checked').order('updated_at')) ?? [];
+      const who = [...new Set(rows.map((r) => r.completed_by).filter((u): u is string => !!u))];
       const names = new Map<string, string>();
       if (who.length > 0) {
         const members = check(await admin.from('memberships').select('user_id, display_name').eq('org_id', orgId).in('user_id', who)) ?? [];
-        for (const m of members as { user_id: string; display_name: string }[]) names.set(m.user_id, m.display_name);
+        for (const m of members) names.set(m.user_id, m.display_name);
       }
       return rows.map((r) => {
-        const agent = Array.isArray(r.agents) ? r.agents[0] : r.agents;
         const checked = (Array.isArray(r.history) ? (r.history as GuideHistoryEntry[]) : []).find((e) => e.type === 'checked');
         return {
           id: r.id,
           app: r.app,
           agentId: r.agent_id,
-          agentName: agent?.name ?? 'Un agente',
+          agentName: r.agents?.name ?? 'Un agente',
           completedByName: (r.completed_by && names.get(r.completed_by)) || 'Alguien',
           checkedAt: (checked?.type === 'checked' && checked.at) || r.updated_at,
         };
@@ -830,7 +852,7 @@ export function supabaseGuideStore(admin: SupabaseClient): GuideStore {
       return r ? (r.parts as MessagePart[]).filter(isAccountAskPart) : [];
     },
     async membership(orgId, userId) {
-      const r = check(await admin.from('memberships').select('role, display_name').eq('org_id', orgId).eq('user_id', userId).maybeSingle());
+      const r = rowAs<{ role: Membership['role']; display_name: string }>()(check(await admin.from('memberships').select('role, display_name').eq('org_id', orgId).eq('user_id', userId).maybeSingle()));
       return r ? { role: r.role, displayName: r.display_name } : null;
     },
     async identity(orgId, agentId) {

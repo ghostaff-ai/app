@@ -10,7 +10,7 @@
 // The first export goes back to the first organisation (the backfill); a missed night is caught
 // up by the next tick. Postgres keeps 90 days of events once they are in BigQuery.
 
-import type { SupabaseClient } from '@supabase/supabase-js';
+import { type Db, rowAs } from '@ghostaff/shared/services';
 import { madridToday } from './generalDigest';
 
 export const USAGE = {
@@ -85,22 +85,25 @@ export async function exportUsageDue(deps: { store: UsageStore; warehouse: Pick<
   return sent;
 }
 
-export function supabaseUsageStore(admin: SupabaseClient): UsageStore {
+export function supabaseUsageStore(admin: Db): UsageStore {
   return {
     async lastExported() {
       const { data, error } = await admin.from('usage_exports').select('day').order('day', { ascending: false }).limit(1).maybeSingle();
       if (error) throw error;
-      return (data?.day as string | undefined) ?? null;
+      return data?.day ?? null;
     },
     async firstDay() {
       const { data, error } = await admin.rpc('usage_first_day');
       if (error) throw error;
-      return (data as string | null) ?? null;
+      // min() over no organisations is null, though the generator says a date that never is.
+      return data ?? null;
     },
     async day(day) {
       const { data, error } = await admin.rpc('usage_day', { target_day: day });
       if (error) throw error;
-      return data as UsageDay;
+      const usage = rowAs<UsageDay>()(data);
+      if (!usage) throw new Error(`usage_day gave nothing for ${day}`);
+      return usage;
     },
     async markExported(day) {
       const { error } = await admin.from('usage_exports').upsert({ day, exported_at: new Date().toISOString() });

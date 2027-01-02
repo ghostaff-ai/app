@@ -2,7 +2,7 @@
 
 **Priority:** medium — 44 hand-written `.returns<T>()` casts trust that a row looks like its type
 **Gate:** none
-**Next:** the rest of the engine and `apps/sync` move from `SupabaseClient` and `.returns<T>()` to `Db` and `rowsAs`/`rowAs`, a few files at a time (left: see «Found moving the engine»); the guard (`apps/engine/test/dbCasts.test.ts`) already holds every engine file that takes a `Db`. The types, the check in CI and `packages/shared` are done (2026-12-30), and twenty-seven engine files, `recordStore.ts` among them (2026-12-30 to 2027-01-02, agent desarrollo)
+**Next:** the rest of the engine and `apps/sync` move from `SupabaseClient` and `.returns<T>()` to `Db` and `rowsAs`/`rowAs`, a few files at a time (left: see «Found moving the engine»); the guard (`apps/engine/test/dbCasts.test.ts`) already holds every engine file that takes a `Db`. The types, the check in CI and `packages/shared` are done (2026-12-30), and thirty-one engine files, `recordStore.ts` among them (2026-12-30 to 2027-01-02, agent desarrollo)
 
 ## Goal
 
@@ -61,7 +61,13 @@ as `orgSecrets.ts` already did.
 and `news_agent_id` are null unless exactly one agent has news, though the generated types make them non-null, and an
 older database returns none of the three (read as `unknown`, as the code already checked them). PostgREST's
 `.not(col, 'is', null)` already narrows the column, so those reads needed nothing.
-Left: the other 44 that import `SupabaseClient`, 14 of them with `.returns<T>()` or `.maybeSingle<T>()` and more with
+
+**Moved on 2027-01-02, later (agent desarrollo):** `guides.ts`, `usageExport.ts`, `episodes.ts` and `runOutbox.ts`.
+A guide's `status` and its membership's `role` go through `rowAs` as the few texts they hold; what `usage_day` and
+`publish_episode` return (json) goes through `rowAs` too, and an empty answer from either now fails where it happens
+instead of later. `usage_first_day` is `min()` over the organisations, so null on an empty database though the
+generator says a date that never is: the code keeps its `?? null`.
+Left: the other 40 that import `SupabaseClient`, 14 of them with `.returns<T>()` or `.maybeSingle<T>()` and more with
 `as`; the ones with most are `jobsStore.ts` (9) and `healthTools.ts` (6). `export.ts` reads tables by name at run time. `agentDrafts.ts` and `delegation.ts` read as
 the person, through `AsPerson` (`settings.ts`), which still gives a `SupabaseClient`: they move with it.
 

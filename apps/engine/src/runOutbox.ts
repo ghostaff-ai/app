@@ -18,7 +18,7 @@
 
 import { randomUUID } from 'node:crypto';
 import type { AudioPart, DocumentPart } from '@ghostaff/shared';
-import type { SupabaseClient } from '@supabase/supabase-js';
+import type { Db } from '@ghostaff/shared/services';
 import type { ChatAgent, ChatDeps } from './chat';
 import { Refusal } from './connections';
 import { audioLengthMs } from './audioLength';
@@ -312,11 +312,11 @@ const isOutboxItem = (x: unknown): x is OutboxItem => {
 };
 
 /** `afterAgentWrite` runs after each post, as in `supabaseChatStore`: the pushes go out. */
-export function supabaseRunOutboxStore(admin: SupabaseClient, opts: { afterAgentWrite?: () => void } = {}): RunOutboxStore {
+export function supabaseRunOutboxStore(admin: Db, opts: { afterAgentWrite?: () => void } = {}): RunOutboxStore {
   const list = async (runId: string): Promise<OutboxItem[]> => {
     const { data, error } = await admin.from('agent_runs').select('outbox').eq('id', runId).maybeSingle();
     if (error) throw error;
-    const items = (data as { outbox?: unknown } | null)?.outbox;
+    const items: unknown = data?.outbox;
     return Array.isArray(items) ? items.filter(isOutboxItem) : [];
   };
   return {
