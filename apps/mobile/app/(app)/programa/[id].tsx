@@ -1,15 +1,17 @@
 import { type Episode, episodeLength, heardFraction, isHalfHeard, isNewEpisode, numberedTitle, type Program, wholeMinutes } from '@ghostaff/shared';
 import { router, Stack, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { Linking, Pressable, Text, View } from 'react-native';
 import { ChatMenu } from '@/components/chat/ChatMenu';
-import { Check, Icon, Pause, PencilSimple, Play, Trash } from '@/components/icons';
+import { Bell, Check, Icon, Pause, PencilSimple, Play, Trash } from '@/components/icons';
 import { Cover } from '@/components/player/controls';
 import { openFullPlayer } from '@/components/player/NowPlaying';
 import { Button, ErrorText, Field, ListSection, Loading, Notice, Segmented } from '@/components/ui';
 import { personColour } from '@/lib/chat';
 import { shortDate } from '@/lib/format';
+import { selection } from '@/lib/haptics';
 import { useMyLevels } from '@/lib/hooks/useChat';
+import { type BellBlock, useProgramBell } from '@/lib/hooks/useProgramBell';
 import { episodeTrack, usePrograms } from '@/lib/hooks/usePrograms';
 import { useIsDesktop } from '@/lib/layout';
 import { useActiveOrg } from '@/lib/org/ActiveOrgContext';
@@ -24,7 +26,7 @@ import { KeyboardScroll } from '@/components/KeyboardScroll';
 // raises it. Each episode (Álvaro, 2026-12-22): its number and day, its title, what it is about, and at the foot
 // where you are in it, with a small play at the right. An episode plays in the app's one player, on top. Who may talk
 // to its agent may rename it and delete an episode (decision 6), from the three dots at the top; the agent
-// never deletes one.
+// never deletes one. The bell beside the dots, filled while on, tells the person of each new episode (decision 9).
 
 export default function ProgramScreen() {
   const { id, episodio, comentario } = useLocalSearchParams<{ id: string; episodio?: string; comentario?: string }>();
@@ -83,6 +85,7 @@ function ProgramPage({
   const [lang, setLang] = useState<string>(() => program.episodes.find((e) => e.progress?.lang)?.progress?.lang ?? program.episodes[0]!.audios[0]!.lang);
   const [renaming, setRenaming] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const bell = useProgramBell(program.id, program.orgId);
   // The same episode again goes on from where it is (player.play).
   const play = (e: Episode) => {
     void player.play(episodeTrack(program, e, lang));
@@ -104,8 +107,10 @@ function ProgramPage({
       <Stack.Screen
         options={{
           title: '',
-          headerRight: canEdit
-            ? () => (
+          headerRight: () => (
+            <View className="flex-row items-center">
+              <BellButton name={program.name} on={bell.on} onPress={bell.toggle} />
+              {canEdit ? (
                 <ChatMenu
                   items={[
                     {
@@ -122,8 +127,9 @@ function ProgramPage({
                     },
                   ]}
                 />
-              )
-            : undefined,
+              ) : null}
+            </View>
+          ),
         }}
       />
       {/* The cover with its name and description beside it, as Spotify's show page, so the episodes start higher (Álvaro, 2026-12-18 and 12-19). */}
@@ -141,7 +147,8 @@ function ProgramPage({
         </View>
       </View>
       {renaming ? <Rename name={program.name} onRename={onRename} onDone={() => setRenaming(false)} /> : null}
-      <ErrorText>{error}</ErrorText>
+      <ErrorText>{error ?? bell.error}</ErrorText>
+      {bell.block ? <BellBlocked why={bell.block} onAllow={bell.allow} /> : null}
       <ListSection
         header={
           <View className="mb-3 flex-row items-center justify-between gap-3 px-1">
@@ -170,6 +177,51 @@ function ProgramPage({
         ))}
       </ListSection>
     </KeyboardScroll>
+  );
+}
+
+function BellButton({ name, on, onPress }: { name: string; on: boolean | null; onPress: () => void }) {
+  const c = usePalette();
+  // Not read yet: its place is kept, so the dots beside it don't move.
+  if (on === null) return <View className="h-11 w-11" />;
+  return (
+    <Pressable
+      testID="program-bell"
+      accessibilityRole="switch"
+      accessibilityState={{ checked: on }}
+      accessibilityLabel={`Avisarme de los episodios nuevos de ${name}`}
+      onPress={() => {
+        selection();
+        onPress();
+      }}
+      hitSlop={6}
+      className="min-h-11 min-w-11 items-center justify-center active:opacity-60"
+    >
+      <Icon icon={Bell} size={22} color={c.ink} weight={on ? 'fill' : 'light'} />
+    </Pressable>
+  );
+}
+
+const BLOCKED: Record<BellBlock, { text: string; action: string }> = {
+  phone: { text: 'Este móvil no deja que Ghostaff te avise.', action: 'Abrir ajustes' },
+  'phone-not-asked': { text: 'Este móvil aún no deja que Ghostaff te avise.', action: 'Permitir' },
+  paused: { text: 'Tienes todos los avisos apagados.', action: 'Cambiarlo' },
+  space: { text: 'Tienes apagados los avisos de este espacio.', action: 'Cambiarlo' },
+};
+
+/** The bell is on, and nothing would come: why, and the way to fix it. */
+function BellBlocked({ why, onAllow }: { why: BellBlock; onAllow: () => Promise<void> }) {
+  const { text, action } = BLOCKED[why];
+  const fix = () => {
+    if (why === 'phone') void Linking.openSettings();
+    else if (why === 'phone-not-asked') void onAllow();
+    else router.push('/empresa/notificaciones');
+  };
+  return (
+    <View testID="bell-blocked" className="mt-4 flex-row items-center gap-3">
+      <Text className="flex-1 text-footnote text-muted">{text}</Text>
+      <Button label={action} variant="plain" size="small" onPress={fix} />
+    </View>
   );
 }
 

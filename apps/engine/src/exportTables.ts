@@ -96,6 +96,7 @@ export const LEFT_OUT: Record<string, string> = {
   memories: 'a view of the record, exported whole under registro/',
   my_waiting_tray_items: 'a view of tray_items, exported',
   product_events: 'Ghostaff’s own measure of its use, by code and not by name',
+  program_bells: 'one person’s notifications',
   push_follows: 'one person’s notifications',
   push_mutes: 'one person’s notifications',
   push_outbox: 'notices already sent to phones; what they said is in the chats',

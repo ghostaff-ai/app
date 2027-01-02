@@ -1,25 +1,28 @@
-import { agentPushSummary, pushSwitchOn, PUSH_KIND_NAMES } from '@ghostaff/shared';
+import { agentPushSummary, programBellOn, pushSwitchOn, PUSH_KIND_NAMES } from '@ghostaff/shared';
 import { useLocalSearchParams } from 'expo-router';
 import { useAuth } from '@/lib/auth/AuthContext';
 import { ErrorText, ListRow, ListSection, Loading, Notice, ScreenTitle } from '@/components/ui';
 import { PushPage, PushSwitchRow } from '@/components/push/PushPage';
 import { useAgents } from '@/lib/hooks/useAgents';
 import { silencedFor } from '@/lib/chat';
+import { usePrograms } from '@/lib/hooks/usePrograms';
 import { usePushSettings } from '@/lib/hooks/usePushSettings';
 import { useActiveOrg } from '@/lib/org/ActiveOrgContext';
 
 // One space's pushes, from Notificaciones: the space as a whole, its daily summary and General (a company's
 // only: in a personal space nobody else writes there), and each agent the person sees, which opens to
 // its switches. An agent tells the person what it says only when it answers to them, unless they choose
-// otherwise (agent-sheet.md); an answer to their own question always reaches them.
+// otherwise (agent-sheet.md); an answer to their own question always reaches them. Then each programme's bell, the
+// same as on its page (escuchar.md, decision 9).
 
 export default function NotificacionesDeUnEspacio() {
   const { org: orgId } = useLocalSearchParams<{ org: string }>();
   const { organizations } = useActiveOrg();
   const org = organizations.find((o) => o.id === orgId) ?? null;
-  const { settings, error, setSwitch } = usePushSettings();
+  const { settings, error, setSwitch, setBell } = usePushSettings();
   const { session } = useAuth();
   const { items: agents, loading, error: agentsError } = useAgents(org?.id ?? null);
+  const { programs } = usePrograms(org?.id ?? null);
 
   if (!org) return <Notice title="No encontramos este espacio" />;
   if (!settings) return <Loading />;
@@ -73,6 +76,13 @@ export default function NotificacionesDeUnEspacio() {
               ))}
             </ListSection>
           )}
+          {programs.length > 0 ? (
+            <ListSection header="Programas" footer="Te avisamos cuando sale un episodio nuevo.">
+              {programs.map((p) => (
+                <PushSwitchRow key={p.id} testID={`push-program-${p.id}`} title={p.name} on={programBellOn(settings, p.id)} onChange={(next) => void setBell(p.id, next)} />
+              ))}
+            </ListSection>
+          ) : null}
         </>
       ) : null}
       <ErrorText>{error}</ErrorText>

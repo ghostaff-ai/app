@@ -26,6 +26,13 @@ let mockLink: { episodio?: string; comentario?: string } = {};
 const mockSetParams = jest.fn();
 const mockRename = jest.fn(async (..._: unknown[]) => {});
 const mockDelete = jest.fn(async (..._: unknown[]) => {});
+const mockBell = jest.fn(async (..._: unknown[]) => {});
+const settingsOf = (over: object = {}) => ({ paused: false, dailyHour: 9, mutes: [], follows: [], chatMutes: [], avisoMutes: [], programBells: [] as string[], ...over });
+let mockSettings = settingsOf();
+let mockPermission = 'granted';
+const mockAsk = jest.fn(async () => mockPermission);
+jest.mock('@/lib/push/PushProvider', () => ({ usePush: () => ({ permission: mockPermission, ask: mockAsk }) }));
+jest.mock('@/lib/haptics', () => ({ ...jest.requireActual('@/lib/haptics'), selection: jest.fn() }));
 jest.mock('@/lib/supabase', () => ({ supabase: {} }));
 jest.mock('@ghostaff/shared/services', () =>
   require('@/test/fakeServices').fakeServices({
@@ -33,6 +40,8 @@ jest.mock('@ghostaff/shared/services', () =>
     myAgentLevels: async () => ({ 'a-prod': mockLevel }),
     renameProgram: (...a: unknown[]) => mockRename(...a),
     deleteEpisode: (...a: unknown[]) => mockDelete(...a),
+    getPushSettings: async () => mockSettings,
+    setProgramBell: (...a: unknown[]) => mockBell(...a),
     fileUrl: async (_: unknown, path: string) => `https://files.test/${path}`,
   }),
 );
@@ -80,6 +89,8 @@ beforeEach(async () => {
   setCacheOwner('u');
   jest.clearAllMocks();
   mockLevel = 'talk';
+  mockSettings = settingsOf();
+  mockPermission = 'granted';
   mockPrograms = [laMesa()];
 });
 
@@ -274,5 +285,58 @@ describe('a programme’s page', () => {
     expect(mockCue.mock.calls[0]![0].episode).toMatchObject({ id: linked.id, agentId: 'a-prod', title: linked.title });
     expect(mockPlay).not.toHaveBeenCalled();
     expect(mockSetParams).toHaveBeenCalledWith({ episodio: undefined, comentario: undefined });
+  });
+});
+
+describe('its bell (decision 9)', () => {
+  const bell = () => screen.findByTestId('program-bell');
+  const checked = () => screen.getByTestId('program-bell').props.accessibilityState.checked;
+
+  it('starts off and turns on at once, for who may only see its agent too', async () => {
+    mockLevel = 'read';
+    let stored = () => {};
+    mockBell.mockImplementationOnce(() => new Promise<void>((r) => (stored = r)));
+    await render(<ProgramScreen />);
+    await fireEvent.press(await bell());
+    expect(checked()).toBe(true);
+    expect(mockBell).toHaveBeenCalledWith({}, 'p1', true);
+    expect(mockAsk).not.toHaveBeenCalled();
+    expect(screen.queryByTestId('bell-blocked')).toBeNull();
+    await act(async () => stored());
+    expect(checked()).toBe(true);
+  });
+
+  it('turns off', async () => {
+    mockSettings = settingsOf({ programBells: ['p1'] });
+    await render(<ProgramScreen />);
+    await fireEvent.press(await bell());
+    expect(mockBell).toHaveBeenCalledWith({}, 'p1', false);
+    expect(checked()).toBe(false);
+  });
+
+  it('goes back and says why when the database refuses', async () => {
+    mockBell.mockRejectedValueOnce(noNetwork);
+    await render(<ProgramScreen />);
+    await fireEvent.press(await bell());
+    await waitFor(() => expect(checked()).toBe(false));
+  });
+
+  it('asks for the phone’s permission where it never was, and says so if it isn’t given', async () => {
+    mockPermission = 'undetermined';
+    await render(<ProgramScreen />);
+    await fireEvent.press(await bell());
+    expect(mockAsk).toHaveBeenCalledTimes(1);
+    expect(await screen.findByText('Este móvil aún no deja que Ghostaff te avise.')).toBeTruthy();
+  });
+
+  it.each([
+    ['the phone says no', 'denied', {}, 'Este móvil no deja que Ghostaff te avise.'],
+    ['everything is paused', 'granted', { paused: true }, 'Tienes todos los avisos apagados.'],
+    ['the space is off', 'granted', { mutes: [{ orgId: 'o', agentId: null, kind: 'all' }] }, 'Tienes apagados los avisos de este espacio.'],
+  ])('on, says nothing will come when %s', async (_, permission, over, text) => {
+    mockPermission = permission;
+    mockSettings = settingsOf({ programBells: ['p1'], ...over });
+    await render(<ProgramScreen />);
+    expect(await screen.findByText(text)).toBeTruthy();
   });
 });

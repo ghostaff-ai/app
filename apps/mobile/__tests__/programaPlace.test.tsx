@@ -45,22 +45,29 @@ jest.mock('expo-audio', () => {
 let mockPrograms: Program[] = [];
 const mockList = jest.fn(async () => mockPrograms);
 const mockSave = jest.fn(async (..._: unknown[]): Promise<unknown> => ({}));
+jest.mock('@/lib/push/PushProvider', () => ({ usePush: () => ({ permission: 'granted', ask: jest.fn() }) }));
 jest.mock('@/lib/supabase', () => ({ supabase: {} }));
 jest.mock('@/lib/hooks/useChat', () => ({ voiceNoteLink: async (p: string) => `https://storage.test/${p}`, useMyLevels: () => ({ levels: {} }) }));
 jest.mock('@ghostaff/shared/services', () =>
   require('@/test/fakeServices').fakeServices({
     listPrograms: () => mockList(),
+    getPushSettings: async () => ({ paused: false, dailyHour: 9, mutes: [], follows: [], chatMutes: [], avisoMutes: [], programBells: [] }),
     saveEpisodeProgress: (...a: unknown[]) => mockSave(...a),
   }),
 );
-let mockFocus: () => void = () => {};
+/** What each hook on the page does when it comes back on view: its episodes and its bell. */
+const mockFocused = new Set<() => void>();
+const focus = () => mockFocused.forEach((f) => f());
 jest.mock('expo-router', () => {
   const { useEffect } = require('react');
   return {
     useLocalSearchParams: () => ({ id: 'p1' }),
     useFocusEffect: (f: () => void) => {
-      mockFocus = f;
-      useEffect(f, [f]);
+      useEffect(() => {
+        mockFocused.add(f);
+        f();
+        return () => void mockFocused.delete(f);
+      }, [f]);
     },
     Link: jest.requireActual('../test/routerLink').Link, router: { push: jest.fn(), navigate: jest.fn(), back: jest.fn(), canGoBack: () => true },
     Stack: { Screen: () => null },
@@ -139,12 +146,12 @@ describe('how far each episode got, with its page open under the player', () => 
     await fireEvent.press(screen.getByLabelText('Escuchar «1. Episodio e1», 30 nov, a medias, quedan 13 min'));
     await act(async () => mockAudio.set({ currentTime: 700 }));
     await act(async () => player.close());
-    await act(async () => mockFocus());
+    await act(async () => focus());
     expect(fill()).toBe('70%');
     await act(async () => saved({}));
     // Heard further on the computer since.
     mockPrograms = [{ ...mockPrograms[0]!, episodes: [episode('e2', '2026-12-07', null), episode('e1', '2026-11-30', half(900_000))] }];
-    await act(async () => mockFocus());
+    await act(async () => focus());
     expect(fill()).toBe('90%');
   });
 

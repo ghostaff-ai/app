@@ -131,10 +131,14 @@ export function PushProvider({ children }: { children: ReactNode }) {
     if (onScreen.current) void dismissRoute(onScreen.current, orgId);
   }, [orgId]);
 
-  // Pushes that came while the app was in the background, for the screen it comes back on.
+  // Back in the app: the phone's permission may have changed in Ajustes, and pushes may have come for this screen.
   useEffect(() => {
     const sub = AppState.addEventListener('change', (state) => {
-      if (state === 'active' && onScreen.current) void dismissRoute(onScreen.current, org.current);
+      if (state !== 'active') return;
+      readPermission()
+        .then(setPermission)
+        .catch(() => {});
+      if (onScreen.current) void dismissRoute(onScreen.current, org.current);
     });
     return () => sub.remove();
   }, []);

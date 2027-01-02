@@ -42,10 +42,10 @@ import { GOOGLE_NEED_WORDS, GOOGLE_NEEDS, GOOGLE_PROJECT, type GoogleNeed, googl
 import { ALL_WEEKDAYS, DEFAULT_TIMEZONE, describeWhen, invalidWhen, MAX_ROUTINES_PER_PERSON, type Routine, type Weekday } from '../routines';
 import { CHECK_IN_KEYS, CHECK_INS, checkInOf } from '../checkIns';
 import { describeSchedule, describeScheduleWhen, invalidSchedule, SCHEDULE_KINDS, type ScheduleKind, type ScheduleWhen, scheduleWhen, startsPerWeek } from '../schedule';
-import { AGENT_PUSH_KINDS, type AgentAviso, type AgentPushKind, AVISO_KEY, AVISO_KEY_MAX, AVISO_LABEL_MAX, avisoOn, COMPANY_PUSH_KINDS, type CompanyPushKind, followsAgent, MAX_AVISOS_PER_AGENT, PUSH_KIND_NAMES, type PushKind, type PushSettings, pushHourName, pushSwitchOn } from '../pushSettings';
+import { AGENT_PUSH_KINDS, type AgentAviso, type AgentPushKind, AVISO_KEY, AVISO_KEY_MAX, AVISO_LABEL_MAX, avisoOn, COMPANY_PUSH_KINDS, type CompanyPushKind, followsAgent, MAX_AVISOS_PER_AGENT, programBellOn, PUSH_KIND_NAMES, type PushKind, type PushSettings, pushHourName, pushSwitchOn } from '../pushSettings';
 import { CHAT_MUTE_LENGTHS, type ChatMute, type ChatMuteLength } from '../chatMarks';
 import { endAgentRule, listAgentAutonomy, listAgentRules, setAgentAutonomy } from './autonomy';
-import { createAgentAviso, deleteAgentAviso, getPushSettings, listAgentAvisos, setAgentFollow, setAvisoSwitch, setChatMute, setDailyPushHour, setPushPaused, setPushSwitch } from './pushSettings';
+import { createAgentAviso, deleteAgentAviso, getPushSettings, listAgentAvisos, listProgramNames, setAgentFollow, setAvisoSwitch, setChatMute, setDailyPushHour, setProgramBell, setPushPaused, setPushSwitch } from './pushSettings';
 import { getQuestionsADay, MAX_QUESTIONS_A_DAY, setQuestionsADay } from './questionsADay';
 import { cleanExternalParty, getExternalParty, invalidExternalParty, listExternalParties, removeExternalParty, saveExternalParty } from './externalParties';
 import {
@@ -1410,12 +1410,12 @@ export const SETTING_TOOLS: SettingTool[] = [
   {
     name: 'settings_read_notifications',
     description:
-      "Read which pushes reach the person who asked, in this organisation: everything paused or not, the hour of their daily summary of decisions, this organisation's switches (all of it, the daily summary, General) and each agent's: hears (whether what it says in its chat reaches them at all; by default only the agents that answer to them, though an answer to their own question or an @mention always does), then when it answers, when it could not finish, and each of its avisos (named notifications, «Release publicada»). The switches are only switches: silenced_chats lists the chats the person silenced from Equipo (General, or an agent's, with until: a time or 'always'), and a silenced chat sends nothing until then whatever its switches say. Read it before proposing a change with settings_notifications. questions_a_day, only where the organisation limits them: how many questions a day its agents put before this person, changed with settings_questions_a_day.",
+      "Read which pushes reach the person who asked, in this organisation: everything paused or not, the hour of their daily summary of decisions, this organisation's switches (all of it, the daily summary, General) and each agent's: hears (whether what it says in its chat reaches them at all; by default only the agents that answer to them, though an answer to their own question or an @mention always does), then when it answers, when it could not finish, and each of its avisos (named notifications, «Release publicada»). The switches are only switches: silenced_chats lists the chats the person silenced from Equipo (General, or an agent's, with until: a time or 'always'), and a silenced chat sends nothing until then whatever its switches say. programs, when there are any: the audio programmes (podcasts) they can hear, and whether they are told of each new episode (off unless they turned it on). Read it before proposing a change with settings_notifications. questions_a_day, only where the organisation limits them: how many questions a day its agents put before this person, changed with settings_questions_a_day.",
     input_schema: { type: 'object', properties: {} },
     writes: false,
     step: 'Mirando tus avisos',
     async run(ctx) {
-      const { settings, agents, avisos } = await pushContext(ctx, true);
+      const { settings, agents, avisos, programs } = await pushContext(ctx, true);
       const questions = await getQuestionsADay(ctx.client, [ctx.orgId]);
       return JSON.stringify({
         paused: settings.paused,
@@ -1436,13 +1436,14 @@ export const SETTING_TOOLS: SettingTool[] = [
             ...(m.agentId ? { agent_id: m.agentId } : {}),
             until: m.until ?? 'always',
           })),
+        ...(programs.length === 0 ? {} : { programs: programs.map((p) => ({ program_id: p.id, name: p.name, new_episodes: programBellOn(settings, p.id) })) }),
       });
     },
   },
   {
     name: 'settings_notifications',
     description:
-      "Propose changing which pushes reach the person who asked; they approve it themselves. paused turns every push off (or back on) in every organisation; daily_hour (0–23, their phone's time) moves their daily summary of decisions. Each switch is one of this organisation's: kind 'all' (everything from it), 'daily' (its daily summary) or 'general' (its General chat), with no agent_id; or one agent's: 'reply' (when it answers) or 'failed' (when it could not finish), with its agent_id from settings_read_notifications. hear switches on or off hearing an agent at all, for an agent that does not answer to them (avísame de lo que diga Marketing) or one that does. mute_chats silences a chat as Equipo's «Silenciar» does: one agent's (agent_id) or General (no agent_id), for 'eight_hours', 'week' or 'always', or 'off' to lift it. avisos switches one of an agent's avisos on or off for them (its aviso_id from settings_read_notifications). Only when the person asks («deja de avisarme de Marketing», «silencia General hasta mañana»).",
+      "Propose changing which pushes reach the person who asked; they approve it themselves. paused turns every push off (or back on) in every organisation; daily_hour (0–23, their phone's time) moves their daily summary of decisions. Each switch is one of this organisation's: kind 'all' (everything from it), 'daily' (its daily summary) or 'general' (its General chat), with no agent_id; or one agent's: 'reply' (when it answers) or 'failed' (when it could not finish), with its agent_id from settings_read_notifications. hear switches on or off hearing an agent at all, for an agent that does not answer to them (avísame de lo que diga Marketing) or one that does. mute_chats silences a chat as Equipo's «Silenciar» does: one agent's (agent_id) or General (no agent_id), for 'eight_hours', 'week' or 'always', or 'off' to lift it. avisos switches one of an agent's avisos on or off for them (its aviso_id from settings_read_notifications). programs switches on or off being told of a programme's new episodes (its program_id from settings_read_notifications). Only when the person asks («deja de avisarme de Marketing», «silencia General hasta mañana»).",
     input_schema: {
       type: 'object',
       properties: {
@@ -1487,6 +1488,14 @@ export const SETTING_TOOLS: SettingTool[] = [
             required: ['aviso_id', 'on'],
           },
         },
+        programs: {
+          type: 'array',
+          items: {
+            type: 'object',
+            properties: { program_id: { type: 'string' }, on: { type: 'boolean' } },
+            required: ['program_id', 'on'],
+          },
+        },
       },
     },
     writes: true,
@@ -1519,6 +1528,9 @@ export const SETTING_TOOLS: SettingTool[] = [
       for (const v of change.avisos) {
         await setAvisoSwitch(ctx.client, v.aviso.id, v.on);
       }
+      for (const p of change.programs) {
+        await setProgramBell(ctx.client, p.id, p.on);
+      }
       return `Avisos cambiados: ${pushWords(change, change.after, ctx.orgId, ctx.userId ?? null)}.`;
     },
     async current(ctx, input) {
@@ -1535,6 +1547,7 @@ export const SETTING_TOOLS: SettingTool[] = [
           ? {}
           : { mute_chats: change.chats.map((c) => ({ ...(c.agentId ? { agent_id: c.agentId } : {}), for: muteToRestore(c.before) })) }),
         ...(change.avisos.length === 0 ? {} : { avisos: change.avisos.map((v) => ({ aviso_id: v.aviso.id, on: avisoOn(now, v.aviso.id) })) }),
+        ...(change.programs.length === 0 ? {} : { programs: change.programs.map((p) => ({ program_id: p.id, on: programBellOn(now, p.id) })) }),
       };
     },
   },
@@ -1878,6 +1891,8 @@ interface PushChange {
   chats: Array<{ agentId: string | null; agentName: string | null; length: ChatMuteLength | null; before: ChatMute | null }>;
   /** One of an agent's avisos, switched on or off. */
   avisos: Array<{ aviso: AgentAviso; agentName: string; on: boolean }>;
+  /** Programmes whose new episodes the person is told of, or no longer. */
+  programs: Array<{ id: string; name: string; on: boolean }>;
   before: PushSettings;
   after: PushSettings;
 }
@@ -1889,12 +1904,18 @@ interface PushChange {
 async function pushContext(ctx: SettingsContext, asked: boolean) {
   if (ctx.onlySelf) throw new SettingError(`Los avisos se cambian con ${MAIN_AGENT_NAME}.`);
   if (asked && !ctx.userId) throw new SettingError('Los avisos son de cada persona: solo los cambio cuando me lo pide quien los recibe.');
-  const [settings, agents, avisos] = await Promise.all([getPushSettings(ctx.client), agentsOf(ctx), listAgentAvisos(ctx.client, { orgId: ctx.orgId })]);
-  return { settings, agents, avisos: avisos.filter((v) => agents.some((a) => a.id === v.agentId)) };
+  const [settings, agents, avisos, programs] = await Promise.all([
+    getPushSettings(ctx.client),
+    agentsOf(ctx),
+    listAgentAvisos(ctx.client, { orgId: ctx.orgId }),
+    listProgramNames(ctx.client, ctx.orgId),
+  ]);
+  const seen = (agentId: string) => agents.some((a) => a.id === agentId);
+  return { settings, agents, avisos: avisos.filter((v) => seen(v.agentId)), programs: programs.filter((p) => seen(p.agentId)) };
 }
 
 async function pushChange(ctx: SettingsContext, input: Record<string, unknown>, asked = false): Promise<PushChange> {
-  const { settings, agents, avisos: theAvisos } = await pushContext(ctx, asked);
+  const { settings, agents, avisos: theAvisos, programs: thePrograms } = await pushContext(ctx, asked);
   const paused = input.paused === undefined ? undefined : input.paused;
   if (paused !== undefined && typeof paused !== 'boolean') throw new SettingError('paused tiene que ser true o false.');
   const hour = input.daily_hour;
@@ -1955,7 +1976,18 @@ async function pushChange(ctx: SettingsContext, input: Record<string, unknown>, 
     if (!aviso) throw new SettingError('Ese aviso no está entre los que ves aquí: usa los ids de settings_read_notifications.');
     return { aviso, agentName: agents.find((a) => a.id === aviso.agentId)!.name, on: item.on };
   });
-  if (paused === undefined && hour === undefined && switches.length === 0 && hear.length === 0 && chats.length === 0 && avisos.length === 0) {
+  const rawPrograms = input.programs ?? [];
+  if (!Array.isArray(rawPrograms) || rawPrograms.length > 50) throw new SettingError('programs tiene que ser una lista de hasta 50.');
+  const programs = rawPrograms.map((x: unknown) => {
+    if (typeof x !== 'object' || x === null) throw new SettingError('Cada programa es un objeto con program_id y on.');
+    const item = x as Record<string, unknown>;
+    if (typeof item.on !== 'boolean') throw new SettingError('on tiene que ser true o false.');
+    const programId = uuid(item, 'program_id');
+    const program = thePrograms.find((p) => p.id === programId);
+    if (!program) throw new SettingError('Ese programa no está entre los que ves aquí: usa los ids de settings_read_notifications.');
+    return { id: program.id, name: program.name, on: item.on };
+  });
+  if (paused === undefined && hour === undefined && [switches, hear, chats, avisos, programs].every((l) => l.length === 0)) {
     throw new SettingError('No hay nada que cambiar.');
   }
   const others = (m: { agentId: string | null; kind: PushKind; orgId: string }) =>
@@ -1979,8 +2011,9 @@ async function pushChange(ctx: SettingsContext, input: Record<string, unknown>, 
       ...settings.avisoMutes.filter((id) => !avisos.some((v) => v.aviso.id === id)),
       ...avisos.filter((v) => !v.on).map((v) => v.aviso.id),
     ],
+    programBells: [...settings.programBells.filter((id) => !programs.some((p) => p.id === id)), ...programs.filter((p) => p.on).map((p) => p.id)],
   };
-  return { paused, dailyHour: hour as number | undefined, switches, hear, chats, avisos, before: settings, after };
+  return { paused, dailyHour: hour as number | undefined, switches, hear, chats, avisos, programs, before: settings, after };
 }
 
 /** settings_questions_a_day's input, checked, beside the number of now. */
@@ -2044,6 +2077,9 @@ function pushWords(change: PushChange, s: PushSettings, orgId: string, userId: s
   }
   for (const v of change.avisos) {
     parts.push(`${v.agentName}, «${v.aviso.label}»: ${yes(avisoOn(s, v.aviso.id))}`);
+  }
+  for (const p of change.programs) {
+    parts.push(`episodios nuevos de «${p.name}»: ${yes(programBellOn(s, p.id))}`);
   }
   return parts.join('; ');
 }
@@ -2425,6 +2461,7 @@ export const DATABASE_FUNCTIONS: Record<string, FunctionReach> = {
   wants_push: { reach: 'not_a_setting' },
   set_agent_follow: { reach: 'agent', tool: 'settings_notifications' },
   set_aviso_switch: { reach: 'agent', tool: 'settings_notifications' },
+  set_program_bell: { reach: 'agent', tool: 'settings_notifications' },
   create_agent_aviso: { reach: 'agent', tool: 'settings_create_aviso' },
   delete_agent_aviso: { reach: 'agent', tool: 'settings_delete_aviso' },
   wants_aviso: { reach: 'not_a_setting' },

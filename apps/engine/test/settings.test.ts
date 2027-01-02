@@ -1055,8 +1055,9 @@ describe('a person\'s pushes as a setting (decision-notifications.md, «Settings
     calls: Array<[string, unknown]> = [],
     prefs: unknown = null,
     follows: Array<{ org_id: string; agent_id: string; follows: boolean }> = [],
+    extra: Record<string, unknown[]> = {},
   ) {
-    const rows: Record<string, unknown[]> = { agents: agentRows, push_mutes: mutes, push_follows: follows };
+    const rows: Record<string, unknown[]> = { agents: agentRows, push_mutes: mutes, push_follows: follows, ...extra };
     const query = (t: string) => {
       const q = {
         select: () => (t === 'push_mutes' || t === 'push_follows' ? Promise.resolve({ data: rows[t], error: null }) : q),
@@ -1113,6 +1114,22 @@ describe('a person\'s pushes as a setting (decision-notifications.md, «Settings
     expect(calls).toEqual([['set_agent_follow', { target_agent: redes, turn_on: true }]]);
     await expect(tool.describe!(ctx, { hear: [{ agent_id: '20000000-0000-0000-0000-000000000099', on: true }] })).rejects.toThrow(/no está entre/);
     await expect(tool.describe!(ctx, { hear: [{ agent_id: redes }] })).rejects.toBeInstanceOf(SettingError);
+  });
+
+  it('reads, proposes, runs and undoes a programme\'s bell, only of an agent they see (escuchar.md, decision 9)', async () => {
+    const program = '60000000-0000-0000-0000-000000000001';
+    const hidden = '60000000-0000-0000-0000-000000000002';
+    const calls: Array<[string, unknown]> = [];
+    const extra = { programs: [{ id: program, agent_id: redes, name: 'La Mesa' }, { id: hidden, agent_id: 'unseen', name: 'Otro' }], program_bells: [] };
+    const ctx: SettingsContext = { client: client([], calls, null, [], extra), orgId: 'o', agentId: main, userId: 'u' };
+    expect(JSON.parse(await read.run(ctx, {})).programs).toEqual([{ program_id: program, name: 'La Mesa', new_episodes: false }]);
+    const input = { programs: [{ program_id: program, on: true }] };
+    expect((await tool.describe!(ctx, input)).preview).toBe('Ahora: episodios nuevos de «La Mesa»: no\nDespués: episodios nuevos de «La Mesa»: sí');
+    expect(await tool.current!(ctx, input)).toEqual({ programs: [{ program_id: program, on: false }] });
+    await tool.run(ctx, input);
+    expect(calls).toEqual([['set_program_bell', { program, turn_on: true }]]);
+    await expect(tool.describe!(ctx, { programs: [{ program_id: hidden, on: true }] })).rejects.toThrow(/no está entre/);
+    await expect(tool.describe!(ctx, { programs: [{ program_id: program }] })).rejects.toBeInstanceOf(SettingError);
   });
 
   it('proposes a change the asker approves, saying what is and what will be', async () => {

@@ -7,14 +7,16 @@ import { type AgentAviso, DEFAULT_DAILY_PUSH_HOUR, type PushKind, type PushSetti
 
 /** The signed-in person's switches, in every organisation they belong to. */
 export async function getPushSettings(client: Db): Promise<PushSettings> {
-  const [prefs, mutes, follows] = await Promise.all([
+  const [prefs, mutes, follows, bells] = await Promise.all([
     client.from('push_preferences').select('paused, daily_hour').maybeSingle(),
     client.from('push_mutes').select('org_id, agent_id, kind, until, aviso_id'),
     client.from('push_follows').select('org_id, agent_id, follows'),
+    client.from('program_bells').select('program_id'),
   ]);
   if (prefs.error) throw prefs.error;
   if (mutes.error) throw mutes.error;
   if (follows.error) throw follows.error;
+  if (bells.error) throw bells.error;
   const p = prefs.data as { paused: boolean; daily_hour: number } | null;
   const rows = (mutes.data ?? []) as Array<{ org_id: string; agent_id: string | null; kind: PushKind | 'chat' | 'aviso'; until: string | null; aviso_id: string | null }>;
   return {
@@ -32,6 +34,7 @@ export async function getPushSettings(client: Db): Promise<PushSettings> {
       .filter((m) => m.kind === 'chat' && muteHolds(m))
       .map((m) => ({ orgId: m.org_id, agentId: m.agent_id, until: m.until })),
     avisoMutes: rows.filter((m) => m.kind === 'aviso' && m.aviso_id).map((m) => m.aviso_id!),
+    programBells: (bells.data ?? []).map((b) => b.program_id),
   };
 }
 
@@ -71,6 +74,19 @@ export async function setPushPaused(client: Db, paused: boolean): Promise<void> 
 export async function setDailyPushHour(client: Db, hour: number): Promise<void> {
   const { error } = await client.rpc('set_daily_push_hour', { hour });
   if (error) throw error;
+}
+
+/** The signed-in person is told of a programme's new episodes, or stops being. */
+export async function setProgramBell(client: Db, programId: string, on: boolean): Promise<void> {
+  const { error } = await client.rpc('set_program_bell', { program: programId, turn_on: on });
+  if (error) throw error;
+}
+
+/** The programmes of an organisation the person may see, by name: what their bells are of. */
+export async function listProgramNames(client: Db, orgId: string): Promise<Array<{ id: string; agentId: string; name: string }>> {
+  const { data, error } = await client.from('programs').select('id, agent_id, name').eq('org_id', orgId).order('name');
+  if (error) throw error;
+  return (data ?? []).map((p) => ({ id: p.id, agentId: p.agent_id, name: p.name }));
 }
 
 // Avisos ---------------------------------------------------------------------------------------------------------
