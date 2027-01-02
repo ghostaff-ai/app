@@ -229,6 +229,14 @@ describe('what the agent reads back', () => {
     expect(decisionLine(waiting, 'quoted', '')).toBe('[Pregunta sobre la decisión «¿Publico?» (id d2; todavía sin responder). Opciones: «Sí», «No»; la primera es la recomendada.]');
   });
 
+  it('reads the words of an answer as the answer, with what was chosen', () => {
+    const said = (extra: object) =>
+      toTurns([{ id: 'm', threadId: 't', authorKind: 'person', authorUserId: 'u', authorAgentId: null, authorName: 'Ana', parts: [{ type: 'decision_quote', decisionId: 'd1', question: '¿Cuándo publico?', answer: true, ...extra }, { type: 'text', text: 'Sin prisa' }], state: 'done', steps: [], createdAt: '' }], 'a', new Map([['d1', brief]]))[0]!.content;
+    expect(said({})).toContain('[Responde a la decisión «¿Cuándo publico?» con sus palabras:]\n\nSin prisa');
+    expect(said({ chose: 'El lunes' })).toContain('[Responde a la decisión «¿Cuándo publico?». Elige: «El lunes»:]');
+    expect(said({})).not.toContain('Pregunta sobre');
+  });
+
   it('reads its own card and a quoted decision into the turns', () => {
     const turns = toTurns(
       [

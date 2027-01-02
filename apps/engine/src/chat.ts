@@ -17,7 +17,7 @@
 
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { AiFailure, type Effort, type FailureKind, failureKind, type ModelTurn } from '@ghostaff/harness';
-import { type AgentGhost, atLimit, type ChatMessage, type MessagePart, interviewProgress, isDocumentPart, isForwardPart, isVoicePart, type Limits, MAIN_AGENT_NAME, messageText, type OrganizationKind, splitMentions, type TokenUsage } from '@ghostaff/shared';
+import { type AgentGhost, atLimit, type ChatMessage, type MessagePart, interviewProgress, isAnswerMessage, isDocumentPart, isForwardPart, isVoicePart, type Limits, MAIN_AGENT_NAME, messageText, type OrganizationKind, splitMentions, type TokenUsage } from '@ghostaff/shared';
 import type { AccountAskPart, ActionPart, BlocksPart, DecisionPart, EditableField, GuidePart, KeyAskPart, QuickRepliesPart, SourcesPart, WayInPart } from '@ghostaff/shared';
 import { type ApiCredit, type CheckInKey, type StepItem, stepDetail, type TeamDuty, tookStep, WRITING_STEP } from '@ghostaff/shared';
 import { checkInLine } from './checkIns';
@@ -1777,7 +1777,9 @@ export interface WaitingRun {
  * agent answered someone else waits its turn; folding two people into one
  * reply would blur whose rights the agent acts with. Before any reply named
  * what it answers (chats from before the queue), the agent's last message is
- * where waiting starts. What the agent writes on its own answers nothing.
+ * where waiting starts. What the agent writes on its own answers nothing. The
+ * words of a decision's answer never wait: the answer wakes the agent
+ * (decisionWakes.ts, runner.ts). Nor does a message deleted.
  */
 export function waitingRuns(messages: ChatMessage[]): WaitingRun[] {
   const index = new Map(messages.map((m, i) => [m.id, i]));
@@ -1790,12 +1792,13 @@ export function waitingRuns(messages: ChatMessage[]): WaitingRun[] {
     from = Math.max(from, index.get(m.replyTo) ?? -1);
   }
   if (!named) for (const [i, m] of messages.entries()) if (m.authorKind === 'agent') from = i;
+  const asksNothing = (m: ChatMessage) => !!m.deletedAt || isAnswerMessage(m);
   const runs: WaitingRun[] = [];
   for (let i = from + 1; i < messages.length; i++) {
     const m = messages[i]!;
-    if (m.authorKind !== 'person' || !m.authorUserId) continue;
+    if (m.authorKind !== 'person' || !m.authorUserId || asksNothing(m)) continue;
     const last = runs[runs.length - 1];
-    if (last && last.authorId === m.authorUserId && messages.slice(last.upTo + 1, i).every((x) => x.authorKind === 'agent')) last.upTo = i;
+    if (last && last.authorId === m.authorUserId && messages.slice(last.upTo + 1, i).every((x) => x.authorKind === 'agent' || asksNothing(x))) last.upTo = i;
     else runs.push({ authorId: m.authorUserId, from: i, upTo: i });
   }
   return runs;

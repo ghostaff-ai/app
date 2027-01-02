@@ -24,9 +24,9 @@ const recordId = 'e2e-chat-' + RUN;
 if (typeof CHECK !== 'undefined' && CHECK) {
   const d = one('decisions?select=answer,answer_note,answer_source&org_id=eq.' + org + '&record_id=eq.' + recordId, 'decision ' + recordId);
   if (d.answer !== 'nota' || d.answer_note !== CHECK || d.answer_source !== 'app') throw new Error('Not answered in her words: ' + JSON.stringify(d));
-  // Her words are the answer, never also a message in the chat.
+  // Her words are the answer, and once in the chat as her message.
   const res = http.get(base + '/rest/v1/messages?select=id&author_kind=eq.person&org_id=eq.' + org + '&parts=cs.' + encodeURIComponent(JSON.stringify([{ text: CHECK }])), { headers: headers });
-  if (res.status !== 200 || json(res.body).length !== 0) throw new Error('Her answer was also posted as a message: ' + res.body);
+  if (res.status !== 200 || json(res.body).length !== 1) throw new Error('Her answer is not in the chat once as her message: ' + res.body);
 } else {
   const agent = one('agents?select=id,name,slug&is_main=eq.true&org_id=eq.' + org, 'main agent');
   const decision = post('decisions', {

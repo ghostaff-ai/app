@@ -832,6 +832,15 @@ describe('what waits for an answer in an agent’s chat', () => {
     ]);
   });
 
+  it('never the words of a decision’s answer, which wakes the agent by itself, nor a deleted message', () => {
+    const answer = msg({ text: '', parts: [{ type: 'decision_quote', decisionId: 'd1', question: '¿Pago?', answer: true }, { type: 'text', text: 'Mañana' }] });
+    expect(waitingRuns([agentSays(), answer])).toEqual([]);
+    expect(waitingRuns([agentSays(), msg({ text: 'Uno' }), answer, msg({ text: 'Dos' })])).toEqual([{ authorId: 'ana', from: 1, upTo: 3 }]);
+    expect(waitingRuns([agentSays(), msg({ text: '', parts: [], deletedAt: new Date().toISOString() })])).toEqual([]);
+    // Asking about a decision does wait.
+    expect(waitingRuns([agentSays(), msg({ text: '', parts: [{ type: 'decision_quote', decisionId: 'd1', question: '¿Pago?' }, { type: 'text', text: '¿Por qué?' }] })])).toHaveLength(1);
+  });
+
   it('nothing, once the newest message was answered, or a person who left', () => {
     const ana = msg({ text: 'Hola' });
     expect(waitingRuns([ana, agentSays({ replyTo: ana.id })])).toEqual([]);

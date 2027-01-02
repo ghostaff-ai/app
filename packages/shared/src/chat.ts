@@ -351,16 +351,28 @@ export function sourcesLines(parts: MessagePart[]): string[] {
   return [...(s.paths.length ? [`(Fuentes: ${s.paths.join(', ')})`] : []), ...(s.missing ? [`(No está en el registro: ${s.missing})`] : [])];
 }
 
-/** A decision a person asks its agent about («Preguntar», decision 7), quoted above their words. */
+/** A decision a person asks its agent about («Preguntar», decision 7) or answers in words, quoted above those words. */
 export type DecisionQuotePart = {
   type: 'decision_quote';
   decisionId: string;
   question: string;
+  /** The words are its answer (post_answer_words, in the database), which wakes the agent by itself. */
+  answer?: true;
+  /** What was chosen beside the words; absent when the words alone are the answer. */
+  chose?: string;
+  /** The answer was taken back: the message holds no words and no chat shows it. */
+  undone?: true;
 };
 
 export function isDecisionQuotePart(p: MessagePart): p is DecisionQuotePart & MessagePart {
   return p.type === 'decision_quote' && typeof (p as { decisionId?: unknown }).decisionId === 'string';
 }
+
+/** Whether a message is the words of a decision's answer: the agent goes on from the answer, not from the message. */
+export const isAnswerMessage = (m: Pick<ChatMessage, 'parts'>): boolean => m.parts.some((p) => isDecisionQuotePart(p) && p.answer === true);
+
+/** Whether it is those of an answer taken back, which no chat shows. */
+export const isUndoneAnswer = (m: Pick<ChatMessage, 'parts'>): boolean => m.parts.some((p) => isDecisionQuotePart(p) && p.undone === true);
 
 /**
  * The block an agent proposes for its photo, which a person writes to it about (card-screen.md,

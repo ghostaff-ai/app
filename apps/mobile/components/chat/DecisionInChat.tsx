@@ -203,18 +203,24 @@ function Drawn({ decision, onOpen }: { decision: Decision; onOpen: () => void })
   );
 }
 
-/** The decision a person asked their agent about, above their words. */
+/** The decision a person asked their agent about, or answered, above their words. */
 export function DecisionQuote({ part, mine }: { part: DecisionQuotePart; mine?: boolean }) {
+  const about = part.answer ? 'Respuesta a la decisión' : 'Sobre la decisión';
   return (
     <PressableLink
-      accessibilityLabel={`Sobre la decisión: ${part.question}`}
+      accessibilityLabel={`${about}: ${part.question}${part.chose ? `. Elegido: ${part.chose}` : ''}`}
       href={`/decision/${part.decisionId}`}
       className={`mb-1.5 border-l-2 pl-2 ${mine ? 'border-mine-muted' : 'border-line'}`}
     >
-      <Text className={`text-caption ${mine ? 'text-mine-muted' : 'text-muted'}`}>Sobre la decisión</Text>
+      <Text className={`text-caption ${mine ? 'text-mine-muted' : 'text-muted'}`}>{about}</Text>
       <Text className="text-footnote font-semibold text-ink" numberOfLines={2}>
         {part.question}
       </Text>
+      {part.chose ? (
+        <Text className="text-footnote text-ink" numberOfLines={2}>
+          Elegido: {part.chose}
+        </Text>
+      ) : null}
     </PressableLink>
   );
 }

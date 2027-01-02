@@ -4,7 +4,7 @@ name: An owner answers a decision from its card in her agent's chat
 # docs/decisions/decision-in-chat.md. A work run's decision reaches the chat as a card
 # (scripts/run-decision.js writes what the engine leaves). From the card she picks an answer and
 # undoes it, opens the whole decision and comes back, then answers in her own words from the box:
-# those become the decision's answer, never a message (checked in the database).
+# those become the decision's answer and her message in the chat (checked in the database).
 - evalScript: ${output.run = Date.now().toString().slice(-6)}
 - evalScript: ${output.question = 'Publico el video de la feria ' + output.run}
 - evalScript: ${output.words = 'Esperamos ' + output.run}
@@ -71,6 +71,9 @@ name: An owner answers a decision from its card in her agent's chat
 - tapOn: "Enviar"
 - extendedWaitUntil:
     visible: ".*: «${output.words}»"
+    timeout: 20000
+- extendedWaitUntil:
+    visible: "Tú: ${output.words}.*"
     timeout: 20000
 - assertNotVisible:
     id: "answer-bar"

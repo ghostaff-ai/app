@@ -5,7 +5,7 @@
 // the agent's message. The card and the deck are one decision: answering either
 // answers both. The record wins, as for every decision.
 
-import { type AutonomyLevel, type DecisionPart, FACE_WORDS, isDecisionPart, isDecisionQuotePart, type MessagePart } from '@ghostaff/shared';
+import { type AutonomyLevel, type DecisionPart, type DecisionQuotePart, FACE_WORDS, isDecisionPart, isDecisionQuotePart, type MessagePart } from '@ghostaff/shared';
 import {
   BLOCK_TYPES,
   PIDE,
@@ -333,6 +333,9 @@ export function decisionLine(b: DecisionBrief | undefined, kind: 'mine' | 'quote
   const choices = b.choices.length ? ` Opciones: ${b.choices.map((c) => `«${c}»`).join(', ')}; la primera es la recomendada.` : '';
   return kind === 'mine' ? `[Pedí decidir: «${b.question}»; ${id}${state}.]` : `[Pregunta sobre la decisión «${b.question}» (${id}${state}).${choices}]`;
 }
+
+/** The words of a decision's answer, as the agent reads what goes before them. */
+export const answerLine = (p: DecisionQuotePart): string => `[Responde a la decisión «${p.question}»${p.chose ? `. Elige: «${p.chose}»` : ' con sus palabras'}:]`;
 
 /** The decision ids a set of messages carries, to look them up once. */
 export function decisionIds(parts: readonly MessagePart[][]): string[] {

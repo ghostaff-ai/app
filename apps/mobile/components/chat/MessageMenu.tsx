@@ -1,5 +1,5 @@
 import type { ChatMessage, ReportReason } from '@ghostaff/shared';
-import { messageText, quotePart } from '@ghostaff/shared';
+import { isAnswerMessage, messageText, quotePart } from '@ghostaff/shared';
 import { useState } from 'react';
 import { Modal, Pressable, Text, View } from 'react-native';
 import { ModalTouch } from '@/components/ModalTouch';
@@ -29,7 +29,7 @@ export function actionsFor(m: ChatMessage, opts: { me?: string; canWrite: boolea
   if (messageText(m.parts).trim()) out.push('copy', 'select');
   if (opts.canForward) out.push('forward');
   if (opts.canWrite) out.push(opts.pinned ? 'unpin' : 'pin');
-  if (mine && !voice && (opts.now ?? Date.now()) - Date.parse(m.createdAt) < EDIT_WINDOW_MS) out.push('edit');
+  if (mine && !voice && !isAnswerMessage(m) && (opts.now ?? Date.now()) - Date.parse(m.createdAt) < EDIT_WINDOW_MS) out.push('edit');
   if (mine) out.push('delete');
   if (m.authorKind === 'agent' && m.state !== 'working') out.push('report');
   return out;
