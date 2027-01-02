@@ -1,5 +1,5 @@
 import { describeError, saysNoConnection } from '@ghostaff/shared';
-import { type AgentLevel, type ChatMember, type ChatMessage, type ChatThread, isVoicePart, type MessagePart, messageText, type OrgMember, quotePart, type Reaction, type ReportReason } from '@ghostaff/shared';
+import { type AgentLevel, type ChatMember, type ChatMessage, type ChatThread, isUndoneAnswer, isVoicePart, type MessagePart, messageText, type OrgMember, quotePart, type Reaction, type ReportReason } from '@ghostaff/shared';
 import type { Typing } from '@ghostaff/shared/services';
 import {
   askAgent,
@@ -772,7 +772,10 @@ export function useThread(threadId: string | null, reachBack?: string, hidden = 
     [writingId],
   );
 
-  return { head, messages, error, pinnedOlder, add, expectReply, openedAt, readByAll, reactions, actions, stop, loadOlder: hasOlder ? loadOlder : undefined, reach };
+  // An answer taken back leaves the chat, as if never said.
+  const shown = useMemo(() => (messages.some(isUndoneAnswer) ? messages.filter((m) => !isUndoneAnswer(m)) : messages), [messages]);
+
+  return { head, messages: shown, error, pinnedOlder, add, expectReply, openedAt, readByAll, reactions, actions, stop, loadOlder: hasOlder ? loadOlder : undefined, reach };
 }
 
 /**

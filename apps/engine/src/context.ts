@@ -16,7 +16,7 @@ import { audioLines, blocksLines, type ChatMessage, type Limits, messageText, so
 import { aboutLabel, documentLink, fileLine, isDecisionPart, isDecisionQuotePart, isDocumentPart, isForwardPart, isSaidBeforePart, isProposalQuotePart, isQuotePart, type QuotePart } from '@ghostaff/shared';
 import { askLines } from './accountAsks';
 import { AiFailure, type AiAccount, type AiUse, type ChatAgent, type ChatDeps, type ChatThreadHead, failureKind, recordUse } from './chat';
-import { type DecisionBrief, decisionLine } from './decisionAsks';
+import { answerLine, type DecisionBrief, decisionLine } from './decisionAsks';
 import { guideLines } from './guides';
 import { type AgentTools, clip, NO_TOOLS, step, type ToolOutcome } from './tools';
 import { log } from './log';
@@ -136,7 +136,7 @@ export function bodyOf(m: ChatMessage, briefs: ReadonlyMap<string, DecisionBrief
     ...replying,
     ...passedLines(m.parts),
     ...files,
-    ...m.parts.filter(isDecisionQuotePart).map((p) => decisionLine(briefs.get(p.decisionId), 'quoted', p.question)),
+    ...m.parts.filter(isDecisionQuotePart).map((p) => (p.answer ? answerLine(p) : decisionLine(briefs.get(p.decisionId), 'quoted', p.question))),
     ...proposals,
   ];
   const asked = m.parts.filter(isDecisionPart).map((p) => decisionLine(briefs.get(p.decisionId), 'mine', p.question));

@@ -2808,6 +2808,7 @@ export type Database = {
                     "agent_id": string | null;
                     "agent_woken_at": string | null;
                     "answer": string | null;
+                    "answer_message": string | null;
                     "answer_note": string | null;
                     "answer_option": string | null;
                     "answer_source": string | null;
@@ -2854,6 +2855,7 @@ export type Database = {
                     "agent_id"?: string | null;
                     "agent_woken_at"?: string | null;
                     "answer"?: string | null;
+                    "answer_message"?: string | null;
                     "answer_note"?: string | null;
                     "answer_option"?: string | null;
                     "answer_source"?: string | null;
@@ -2898,6 +2900,7 @@ export type Database = {
                     "agent_id"?: string | null;
                     "agent_woken_at"?: string | null;
                     "answer"?: string | null;
+                    "answer_message"?: string | null;
                     "answer_note"?: string | null;
                     "answer_option"?: string | null;
                     "answer_source"?: string | null;
@@ -6712,6 +6715,7 @@ export type Database = {
                     "agent_id": string | null;
                     "agent_woken_at": string | null;
                     "answer": string | null;
+                    "answer_message": string | null;
                     "answer_note": string | null;
                     "answer_option": string | null;
                     "answer_source": string | null;
@@ -8403,6 +8407,12 @@ export type Database = {
                     "status": string;
                 }[];
             };
+            "post_answer_words": {
+                Args: {
+                    "target_decision": string;
+                };
+                Returns: string;
+            };
             "post_in_thread": {
                 Args: {
                     "body": string;
@@ -9586,6 +9596,7 @@ export type Database = {
                     "agent_id": string | null;
                     "agent_woken_at": string | null;
                     "answer": string | null;
+                    "answer_message": string | null;
                     "answer_note": string | null;
                     "answer_option": string | null;
                     "answer_source": string | null;

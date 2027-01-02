@@ -35,6 +35,8 @@ describe('the message menu', () => {
     const base = { canWrite: true, pinned: false, canForward: true };
     expect(actionsFor(msg(), { ...base, me: 'ana' })).toEqual(['reply', 'copy', 'select', 'forward', 'pin', 'edit', 'delete']);
     expect(actionsFor(msg(), { ...base, me: 'bea' })).toEqual(['reply', 'copy', 'select', 'forward', 'pin']);
+    const answer = msg({ parts: [{ type: 'decision_quote', decisionId: 'd1', question: '¿Pago?', answer: true }, { type: 'text', text: 'Mañana' }] });
+    expect(actionsFor(answer, { ...base, me: 'ana' })).toEqual(['reply', 'copy', 'select', 'forward', 'pin', 'delete']);
     const old = msg({ createdAt: new Date(Date.now() - 20 * 60_000).toISOString() });
     expect(actionsFor(old, { ...base, me: 'ana' })).not.toContain('edit');
     const voice = msg({ parts: [{ type: 'voice', path: 'p', mediaType: 'audio/mp4', durationMs: 1000, transcription: 'done' }] });

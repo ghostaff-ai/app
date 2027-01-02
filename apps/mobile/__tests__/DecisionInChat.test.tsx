@@ -1,7 +1,7 @@
 import type { Decision } from '@ghostaff/shared';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { router } from 'expo-router';
-import { DecisionInChat, DecisionsInChat } from '@/components/chat/DecisionInChat';
+import { DecisionInChat, DecisionQuote, DecisionsInChat } from '@/components/chat/DecisionInChat';
 
 const base: Decision = {
   id: 'd1',
@@ -121,5 +121,16 @@ describe('a decision in the agent\'s message', () => {
     expect(screen.getByText('Ver las otras 2 en Decisiones')).toBeTruthy();
     await fireEvent.press(screen.getByTestId('chat-decisions-more'));
     expect(router.navigate).toHaveBeenCalledWith('/decisiones');
+  });
+});
+
+describe('the decision above a person\'s words', () => {
+  it('says whether they ask about it or answer it, and what they chose', async () => {
+    const part = { type: 'decision_quote' as const, decisionId: 'd1', question: '¿Cuándo publico?' };
+    await render(<DecisionQuote part={part} />);
+    expect(screen.getByText('Sobre la decisión')).toBeTruthy();
+    await render(<DecisionQuote part={{ ...part, answer: true, chose: 'El viernes' }} />);
+    expect(screen.getByText('Respuesta a la decisión')).toBeTruthy();
+    expect(screen.getByText('Elegido: El viernes')).toBeTruthy();
   });
 });

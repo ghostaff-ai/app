@@ -154,7 +154,7 @@ create function pg_temp.loose_ids() returns text[] language sql stable as $$
       and not exists (select 1 from pg_constraint x where x.contype = 'f' and x.conrelid = t.tbl and a.attnum = any (x.conkey))
       and t.tbl::text || '.' || a.attname <> all (array[
         'conversation_summaries.through_message', 'general_digests.through_message', -- how far a summary read
-        'answers.decision_id', 'lesson_reviews.review_id',                          -- rows of the same organisation
+        'answers.decision_id', 'lesson_reviews.review_id', 'decisions.answer_message', -- rows of the same organisation
         'account_closings.left_space',                                               -- goes with the account
         'organisation_closings.org_id',                                              -- the slip of its deletion
         'connection_exits.left_by',                                                  -- until the tick disconnects their account

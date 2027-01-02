@@ -2519,6 +2519,7 @@ export const DATABASE_FUNCTIONS: Record<string, FunctionReach> = {
   delete_agent: { reach: 'agent', tool: 'settings_remove_agent' },
   delete_routine: { reach: 'never', why: 'an agent pauses a routine; deleting it is the person\'s, in the app' },
   answer_decision: { reach: 'never', why: "a decision is the person's to take" },
+  post_answer_words: { reach: 'not_a_setting' },
   unanswer_decision: { reach: 'never', why: "a decision is the person's to take" },
   answer_tray_item: { reach: 'never', why: "an item of an agent's tray is the person's to answer, as a decision" },
   unanswer_tray_item: { reach: 'never', why: "an item of an agent's tray is the person's to answer, as a decision" },

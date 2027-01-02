@@ -1,7 +1,7 @@
 # A decision is in the deck and in its agent's chat, answered in either
 
-**Summary:** Every decision shows in the deck and as a card in its agent's chat: buttons or your own words, one line once answered; a plain message is always conversation.
-**Binds:** apps/mobile/components/chat/DecisionInChat.tsx, apps/mobile/components/ZoomScreen.tsx, supabase/migrations/20261217980000_message_of_decision.sql
+**Summary:** Every decision shows in the deck and as a card in its agent's chat: buttons or your own words, one line once answered, its words also your message; a plain message is always conversation.
+**Binds:** apps/mobile/components/chat/DecisionInChat.tsx, apps/mobile/components/ZoomScreen.tsx, supabase/migrations/20261217980000_message_of_decision.sql, supabase/migrations/20270102100000_answer_words_in_chat.sql
 
 **Context.** On the beta 72 of 75 decisions reached the chat only as a line of text, since runs open nearly all of them.
 
@@ -10,7 +10,7 @@
 1. **Every decision is in the deck and in its agent's chat, always.** Set aside: the agent choosing where each goes, which leaves the person wondering where one went. A message draws its first three and «Ver las otras N en Decisiones».
 2. **The card has what it takes to answer**: the question, the short context (`faceOf`), one picture or drawing, and each answer as a button with what it does. A video is a line that opens the whole decision.
 3. **A tap grows the card into the whole decision** (`ZoomScreen`, over the chat), and closing shrinks it back, with the chat where it was. Set aside: unfolding inside the chat.
-4. **Buttons, or your own words.** «Responder con mis palabras», or replying to a message with one open decision, makes what the box sends the decision's answer (`nota`), not a message; the bar above the box says so. A spoken answer becomes words in the box first. A plain message is always conversation.
+4. **Buttons, or your own words.** «Responder con mis palabras», or replying to a message with one open decision, makes what the box sends the decision's answer (`nota`); the bar above the box says so. **Words given with an answer, alone or beside a button and from anywhere, are also your message in the chat** (Álvaro, 2027-01-02), quoting the decision and what you chose: in the chat where it was asked, else the agent's own. The database posts it with the answer (`post_answer_words`), «Deshacer» takes it away, and it can't be edited. The agent is woken by the answer and never answers the message too. Someone who may not write in that chat leaves only the answer. A button alone posts nothing: the card says it. A spoken answer becomes words in the box first. A plain message is always conversation.
 5. **Answered, it is one line**: «Elegiste: El viernes», with «Deshacer» for 30 seconds, after which the agent goes on with it (founder, 2026-12-24: a fixed time, so the agent needn't wait for the engine's next round).
 6. **A rule or a high-stakes decision is answered only on the whole decision**, so the pick stays hidden until you choose.
 
