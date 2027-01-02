@@ -47,6 +47,9 @@ name: An owner plays a programme's episode in the full player, and it goes on pl
     visible: ${output.program}
     timeout: 20000
 - assertVisible: ".*${output.title}.*"
+# Its bell, off until she asks (what it does is in programa.test.tsx: a tap brings the phone's own dialog).
+- assertVisible:
+    id: "program-bell"
 - tapOn: ".*${output.title}.*"
 # The full player rises from the bottom; the bar stays off the programme's page, where it started.
 - extendedWaitUntil:

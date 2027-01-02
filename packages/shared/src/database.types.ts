@@ -5248,6 +5248,51 @@ export type Database = {
                 Relationships: [
                 ];
             };
+            "program_bells": {
+                Row: {
+                    "created_at": string;
+                    "org_id": string;
+                    "program_id": string;
+                    "user_id": string;
+                };
+                ComputedFields: never;
+                Insert: {
+                    "created_at"?: string;
+                    "org_id": string;
+                    "program_id": string;
+                    "user_id": string;
+                };
+                Update: {
+                    "created_at"?: string;
+                    "org_id"?: string;
+                    "program_id"?: string;
+                    "user_id"?: string;
+                };
+                Relationships: [
+                    {
+                        foreignKeyName: "program_bells_org_id_fkey";
+                        columns: [
+                            "org_id"
+                        ];
+                        isOneToOne: false;
+                        referencedRelation: "organizations";
+                        referencedColumns: [
+                            "id"
+                        ];
+                    },
+                    {
+                        foreignKeyName: "program_bells_program_id_fkey";
+                        columns: [
+                            "program_id"
+                        ];
+                        isOneToOne: false;
+                        referencedRelation: "programs";
+                        referencedColumns: [
+                            "id"
+                        ];
+                    }
+                ];
+            };
             "programs": {
                 Row: {
                     "agent_id": string;
@@ -9189,6 +9234,13 @@ export type Database = {
                     "target": string;
                 };
                 Returns: string;
+            };
+            "set_program_bell": {
+                Args: {
+                    "program": string;
+                    "turn_on": boolean;
+                };
+                Returns: undefined;
             };
             "set_program_cover": {
                 Args: {

@@ -4,7 +4,7 @@
 // It makes its own organisation, agent and person, and removes them after.
 
 import { randomUUID } from 'node:crypto';
-import { createAgentAviso, deleteAgentAviso, getPushSettings, listAgentAvisos, listChatMarks, setAvisoSwitch, setAgentFollow, setChatMute, setChatPinned, setChatUnread, setDailyPushHour, setPushPaused, setPushSwitch } from '@ghostaff/shared/services';
+import { createAgentAviso, deleteAgentAviso, getPushSettings, listAgentAvisos, listChatMarks, listProgramNames, setAvisoSwitch, setAgentFollow, setChatMute, setChatPinned, setChatUnread, setDailyPushHour, setProgramBell, setPushPaused, setPushSwitch } from '@ghostaff/shared/services';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { supabaseChatStore } from '../src/chatStore';
@@ -53,7 +53,7 @@ describe.skipIf(!url || !key)('push settings, on Postgres', () => {
   const mine = async () => (await supabaseOutboxStore(admin).dailyCandidates()).filter((c) => c.userId === userId);
 
   it('starts with everything on and the summary at 9', async () => {
-    expect(await getPushSettings(person)).toEqual({ paused: false, dailyHour: 9, mutes: [], follows: [], chatMutes: [], avisoMutes: [] });
+    expect(await getPushSettings(person)).toEqual({ paused: false, dailyHour: 9, mutes: [], follows: [], chatMutes: [], avisoMutes: [], programBells: [] });
     expect(await mine()).toEqual([{ userId, timeZone: 'Europe/Madrid', dailyHour: 9, orgId, orgName: 'Avisos', waiting: 1, news: 0, newsAgent: null, newsAgentId: null }]);
   });
 
@@ -61,7 +61,7 @@ describe.skipIf(!url || !key)('push settings, on Postgres', () => {
     await setPushSwitch(person, { orgId, agentId, kind: 'reply', on: false });
     await setDailyPushHour(person, 7);
     await setPushPaused(person, true);
-    expect(await getPushSettings(person)).toEqual({ paused: true, dailyHour: 7, mutes: [{ orgId, agentId, kind: 'reply' }], follows: [], chatMutes: [], avisoMutes: [] });
+    expect(await getPushSettings(person)).toEqual({ paused: true, dailyHour: 7, mutes: [{ orgId, agentId, kind: 'reply' }], follows: [], chatMutes: [], avisoMutes: [], programBells: [] });
     expect(await mine()).toEqual([]);
 
     await setPushPaused(person, false);
@@ -187,5 +187,30 @@ describe.skipIf(!url || !key)('push settings, on Postgres', () => {
     await deleteAgentAviso(person, id);
     expect(await listAgentAvisos(person, { agentId })).toEqual([]);
     expect((await getPushSettings(person)).avisoMutes).toEqual([]);
+  });
+
+  it('turns a programme\'s bell on and off for the person, and a new episode queues their push (escuchar.md, decision 9)', async () => {
+    const publish = async (title: string) => {
+      const { data, error } = await admin.rpc('publish_episode', {
+        target_agent: agentId, program_name: 'La Mesa', program_description: '', episode_title: title,
+        episode_date: new Date().toISOString().slice(0, 10), episode_summary: 'Resumen',
+        episode_audios: [{ lang: 'es', path: `${orgId}/t/a.mp3`, mediaType: 'audio/mpeg' }],
+      });
+      if (error) throw error;
+      return data as { programId: string; episodeId: string };
+    };
+    const { programId } = await publish('Uno');
+    expect(await listProgramNames(person, orgId)).toEqual([{ id: programId, agentId, name: 'La Mesa' }]);
+    await setPushSwitch(person, { orgId, agentId: null, kind: 'all', on: true });
+    await setProgramBell(person, programId, true);
+    expect((await getPushSettings(person)).programBells).toEqual([programId]);
+
+    const { episodeId } = await publish('Dos');
+    const told = await admin.from('push_outbox').select('title, body, data').eq('user_id', userId).like('collapse_id', 'episode:%');
+    if (told.error) throw told.error;
+    expect(told.data).toEqual([{ title: 'La Mesa', body: 'Episodio 2 ya disponible', data: { kind: 'notice', orgId, route: `/programa/${programId}?episodio=${episodeId}` } }]);
+
+    await setProgramBell(person, programId, false);
+    expect((await getPushSettings(person)).programBells).toEqual([]);
   });
 });

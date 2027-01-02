@@ -5,6 +5,7 @@
 // to them, unless they switch one off, and any other they switch on (push_follows, follows_agent).
 // A silenced chat (chatMarks.ts) is a switch too, with an end: `chatMutes`.
 // An agent's avisos (agent-pings.md) are switches too, one each: `avisoMutes`.
+// A programme's bell (escuchar.md, decision 9) is the one that starts off: `programBells`.
 
 import type { ChatMute } from './chatMarks';
 
@@ -53,6 +54,8 @@ export interface PushSettings {
   chatMutes: ChatMute[];
   /** The avisos the person switched off, by id. */
   avisoMutes: string[];
+  /** The programmes whose new episodes the person asked to be told of, by id. */
+  programBells: string[];
 }
 
 /**
@@ -79,6 +82,11 @@ export const MAX_AVISOS_PER_AGENT = 10;
 /** Whether this aviso's own switch is on (it says nothing of the agent, the company or the pause above it). */
 export function avisoOn(s: PushSettings, avisoId: string): boolean {
   return !s.avisoMutes.includes(avisoId);
+}
+
+/** Whether this programme's bell is on (it says nothing of the company or the pause above it). */
+export function programBellOn(s: PushSettings, programId: string): boolean {
+  return s.programBells.includes(programId);
 }
 
 /** One switch, as the screen and Secretaría's tool change it. */

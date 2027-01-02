@@ -361,6 +361,28 @@ describe('opening a chat clears its pushes', () => {
     expect(mockClient.hide?.({ kind: 'reply', orgId: 'org-1', route: '/chat/agent-1' })).toBe(false);
   });
 
+  it('registers the phone when notifications were allowed in Ajustes and the app comes back', async () => {
+    const { AppState } = jest.requireActual<typeof import('react-native')>('react-native');
+    const listeners: ((s: string) => void)[] = [];
+    const spy = jest.spyOn(AppState, 'addEventListener').mockImplementation(((_: string, l: (s: string) => void) => {
+      listeners.push(l);
+      return { remove: () => {} };
+    }) as never);
+    try {
+      mockClient.permission.mockImplementation(async () => 'denied');
+      mockSession = signedIn;
+      await render(tree());
+      await waitFor(() => expect(push?.permission).toBe('denied'));
+      expect(mockServices.registerDevice).not.toHaveBeenCalled();
+
+      mockClient.permission.mockImplementation(async () => 'granted');
+      await act(async () => listeners.forEach((l) => l('active')));
+      await waitFor(() => expect(mockServices.registerDevice).toHaveBeenCalledTimes(1));
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
   it('clears them again when the app comes back on that chat', async () => {
     const { AppState } = jest.requireActual<typeof import('react-native')>('react-native');
     const listeners: ((s: string) => void)[] = [];

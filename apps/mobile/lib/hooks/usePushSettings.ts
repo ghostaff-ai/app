@@ -1,6 +1,6 @@
 import type { PushSettings, PushSwitch } from '@ghostaff/shared';
 import { describeError } from '@ghostaff/shared';
-import { getPushSettings, setAgentFollow, setAvisoSwitch, setDailyPushHour, setPushPaused, setPushSwitch } from '@ghostaff/shared/services';
+import { getPushSettings, setAgentFollow, setAvisoSwitch, setDailyPushHour, setProgramBell, setPushPaused, setPushSwitch } from '@ghostaff/shared/services';
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useRef, useState } from 'react';
 import { supabase } from '../supabase';
@@ -83,8 +83,16 @@ export function usePushSettings() {
       ),
     [change],
   );
+  const setBell = useCallback(
+    (programId: string, on: boolean) =>
+      change(
+        (s) => ({ ...s, programBells: [...s.programBells.filter((id) => id !== programId), ...(on ? [programId] : [])] }),
+        () => setProgramBell(supabase, programId, on),
+      ),
+    [change],
+  );
   const setPaused = useCallback((paused: boolean) => change((s) => ({ ...s, paused }), () => setPushPaused(supabase, paused)), [change]);
   const setHour = useCallback((hour: number) => change((s) => ({ ...s, dailyHour: hour }), () => setDailyPushHour(supabase, hour)), [change]);
 
-  return { settings, error, setSwitch, setFollow, setAviso, setPaused, setHour, reload: load };
+  return { settings, error, setSwitch, setFollow, setAviso, setBell, setPaused, setHour, reload: load };
 }

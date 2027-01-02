@@ -14,9 +14,11 @@ type Settings = {
   follows: Array<{ orgId: string; agentId: string; on: boolean }>;
   chatMutes: Array<{ orgId: string; agentId: string | null; until: string | null }>;
   avisoMutes: string[];
+  programBells: string[];
 };
 type Aviso = { id: string; orgId: string; agentId: string; key: string; label: string; createdBy: string | null };
 let mockAvisos: Aviso[];
+let mockPrograms: unknown[] = [];
 let mockSettings: Settings;
 let mockADay: number | null;
 let mockParams: Record<string, string> = {};
@@ -48,6 +50,8 @@ jest.mock('@ghostaff/shared/services', () =>
     listAgents: jest.fn(async () => [redes]),
     getAgent: jest.fn(async () => redes),
     listAgentAvisos: jest.fn(async () => mockAvisos),
+    listPrograms: jest.fn(async () => mockPrograms),
+    setProgramBell: jest.fn(async () => undefined),
     setAvisoSwitch: jest.fn(async () => undefined),
     deleteAgentAviso: jest.fn(async () => undefined),
   }),
@@ -56,8 +60,9 @@ const services = jest.requireMock('@ghostaff/shared/services');
 const { router } = jest.requireMock('expo-router');
 
 beforeEach(() => {
-  mockSettings = { paused: false, dailyHour: 9, mutes: [], follows: [], chatMutes: [], avisoMutes: [] };
+  mockSettings = { paused: false, dailyHour: 9, mutes: [], follows: [], chatMutes: [], avisoMutes: [], programBells: [] };
   mockAvisos = [];
+  mockPrograms = [];
   mockADay = null;
   mockParams = {};
   jest.clearAllMocks();
@@ -92,6 +97,19 @@ describe('Notificaciones', () => {
     mockSettings.mutes = [{ orgId: 'o1', agentId: null, kind: 'all' }];
     await render(<Notificaciones />);
     expect(await screen.findByText('Apagados')).toBeOnTheScreen();
+  });
+});
+
+describe('a programme’s bell among a space’s switches (escuchar.md, decision 9)', () => {
+  it('starts off, and turns on for the person', async () => {
+    mockPrograms = [{ id: 'pr1', orgId: 'o1', agentId: 'a2', agent: null, name: 'La Mesa', description: null, cover: null, episodes: [] }];
+    mockParams = { org: 'o1' };
+    await render(<NotificacionesDeUnEspacio />);
+    const row = await screen.findByTestId('push-program-pr1');
+    expect(row.props.value).toBe(false);
+    await act(async () => fireEvent(row, 'valueChange', true));
+    expect(services.setProgramBell).toHaveBeenCalledWith({}, 'pr1', true);
+    expect(screen.getByTestId('push-program-pr1').props.value).toBe(true);
   });
 });
 
