@@ -16,8 +16,7 @@
 
 import { KEY_KNOWLEDGE_PATH, kebab } from '@ghostaff/shared/record';
 import { AGENT_OR_SKILL, AUTONOMY_NAMES, autonomyLevel, type AutonomyLevel, describeSchedule, describeWhen, estimateCostUsd, nextLevel, type TeamDuty, type Weekday } from '@ghostaff/shared';
-import { AUTONOMY_STREAK } from '@ghostaff/shared/services';
-import type { SupabaseClient } from '@supabase/supabase-js';
+import { AUTONOMY_STREAK, type Db, rowsAs } from '@ghostaff/shared/services';
 import { DECISION_TOOL } from './decisionAsks';
 import { WORK_TOOL } from './workProposals';
 import { NOTHING_WHY, type OwnRun, type WithoutWork, withoutWork } from './nothingToDo';
@@ -615,12 +614,12 @@ export function shapeFrom(
 const CREDIT_WEEKS = 4;
 
 /** What the look at the team's shape reads from the database (service role). */
-async function shapeOf(admin: SupabaseClient, orgId: string, now: Date, seen: Set<string>, people: Map<string, string>): Promise<AgentShape[]> {
+async function shapeOf(admin: Db, orgId: string, now: Date, seen: Set<string>, people: Map<string, string>): Promise<AgentShape[]> {
   const since = new Date(now.getTime() - SHAPE_DAYS * DAY_MS);
   const [agents, routines, runs, decisions] = await Promise.all([
-    admin.from('agents').select('id, name, description, task, secrets, accounts, google_access, schedule, reports_to, reports_to_agent').eq('org_id', orgId).order('created_at').then(check),
-    admin.from('agent_routines').select('agent_id, title, kind, weekdays, month_day, hour, minute, paused').eq('org_id', orgId).is('duty', null).is('check_in', null).then(check),
-    admin.rpc('ai_run_outcomes', { target_org: orgId, since: since.toISOString() }).then((r) => (check(r) ?? []) as Array<{ agent_id: string; runs: number; useful: number }>),
+    admin.from('agents').select('id, name, description, task, secrets, accounts, google_access, schedule, reports_to, reports_to_agent').eq('org_id', orgId).order('created_at').then((r) => rowsAs<ShapeAgentRow>()(check(r))),
+    admin.from('agent_routines').select('agent_id, title, kind, weekdays, month_day, hour, minute, paused').eq('org_id', orgId).is('duty', null).is('check_in', null).then((r) => rowsAs<ShapeRoutineRow>()(check(r))),
+    admin.rpc('ai_run_outcomes', { target_org: orgId, since: since.toISOString() }).then((r) => rowsAs<{ agent_id: string; runs: number; useful: number }>()(check(r))),
     admin
       .from('decisions')
       .select('agent_id, answer, answer_option, recommended_option, answer_note, answer_text')
@@ -631,19 +630,19 @@ async function shapeOf(admin: SupabaseClient, orgId: string, now: Date, seen: Se
       .or('answer.not.is.null,closed_at.is.null')
       .order('created_on', { ascending: false })
       .limit(5000)
-      .then(check),
+      .then((r) => rowsAs<ShapeDecisionRow>()(check(r))),
   ]);
-  return shapeFrom((agents ?? []) as ShapeAgentRow[], seen, people, (routines ?? []) as ShapeRoutineRow[], runs, (decisions ?? []) as ShapeDecisionRow[]);
+  return shapeFrom(agents, seen, people, routines, runs, decisions);
 }
 
 /** The TeamStore over Supabase with the service role. */
-export function supabaseTeamStore(admin: SupabaseClient): TeamStore {
+export function supabaseTeamStore(admin: Db): TeamStore {
   const store: TeamStore = {
     async report(orgId, now, duty) {
       const weekAgo = new Date(now.getTime() - 7 * DAY_MS).toISOString();
       const dayAgo = now.getTime() - DAY_MS;
       const [seen, agents, members, runs, decisions, accounts, proposals, strays, streaks, weeks, spend, outcomes, photos, keyList, asked, org] = await Promise.all([
-        admin.rpc('agents_every_member_sees', { target_org: orgId }).then((r) => new Set(((check(r) ?? []) as unknown[]).map(String))),
+        admin.rpc('agents_every_member_sees', { target_org: orgId }).then((r) => new Set((check(r) ?? []).map(String))),
         admin.from('agents').select('id, name, slug, department, runner, is_main, schedule, reports_to, reports_to_agent').eq('org_id', orgId).order('created_at').then(check),
         admin.from('memberships').select('user_id, display_name').eq('org_id', orgId).then(check),
         admin
@@ -653,16 +652,16 @@ export function supabaseTeamStore(admin: SupabaseClient): TeamStore {
           .gte('started_at', weekAgo)
           .order('started_at', { ascending: false })
           .limit(5000)
-          .then(check),
+          .then((r) => rowsAs<RunRow>()(check(r))),
         admin.from('decisions').select('agent_id, created_on').eq('org_id', orgId).is('answer', null).is('closed_at', null).limit(2000).then(check),
         admin.from('connections').select('id, provider, hint, label, status, status_reason, limits, position').eq('org_id', orgId).eq('kind', 'ai').eq('for_agents', true).order('position').then(check),
         store.proposals(orgId, new Date(now.getTime() - NO_AGAIN_DAYS * DAY_MS)),
         admin.from('stray_jobs').select('identity, slug, last_seen_at, times').eq('org_id', orgId).gte('last_seen_at', weekAgo).order('last_seen_at', { ascending: false }).then(check),
-        admin.rpc('autonomy_streaks', { target_org: orgId, streak: AUTONOMY_STREAK }).then((r) => (check(r) ?? []) as StreakRow[]),
-        admin.rpc('ai_credit_weeks', { target_org: orgId, since: new Date(now.getTime() - CREDIT_WEEKS * 7 * DAY_MS).toISOString() }).then((r) => (check(r) ?? []) as WeekRow[]),
-        admin.rpc('ai_credit_spend', { target_org: orgId, since: weekAgo }).then((r) => (check(r) ?? []) as OutcomeRow[]),
-        admin.rpc('ai_run_outcomes', { target_org: orgId, since: weekAgo }).then((r) => (check(r) ?? []) as RunsRow[]),
-        admin.from('agent_photos').select('agent_id, drawn_blocks, drawn_proposal, updated_at').eq('org_id', orgId).then(check),
+        admin.rpc('autonomy_streaks', { target_org: orgId, streak: AUTONOMY_STREAK }).then((r) => rowsAs<StreakRow>()(check(r))),
+        admin.rpc('ai_credit_weeks', { target_org: orgId, since: new Date(now.getTime() - CREDIT_WEEKS * 7 * DAY_MS).toISOString() }).then((r) => rowsAs<WeekRow>()(check(r))),
+        admin.rpc('ai_credit_spend', { target_org: orgId, since: weekAgo }).then((r) => rowsAs<OutcomeRow>()(check(r))),
+        admin.rpc('ai_run_outcomes', { target_org: orgId, since: weekAgo }).then((r) => rowsAs<RunsRow>()(check(r))),
+        admin.from('agent_photos').select('agent_id, drawn_blocks, drawn_proposal, updated_at').eq('org_id', orgId).then((r) => rowsAs<PhotoState & { agent_id: string }>()(check(r))),
         admin.from('record_files').select('path').eq('org_id', orgId).eq('path', KEY_KNOWLEDGE_PATH).limit(1).then(check),
         admin
           .from('record_questions')
@@ -675,17 +674,18 @@ export function supabaseTeamStore(admin: SupabaseClient): TeamStore {
           .then(check),
         admin.from('organizations').select('runs_between_answers').eq('id', orgId).single().then(check),
       ]);
-      const strayRows = (strays ?? []) as Array<{ identity: string; slug: string | null; last_seen_at: string; times: number }>;
+      const strayRows = strays ?? [];
       // A stray imported since is no longer one: the accounts an agent row now names, in any organisation.
       const known = strayRows.length ? check(await admin.from('agents').select('job_identity').in('job_identity', strayRows.map((x) => x.identity))) : [];
-      const named = new Set(((known ?? []) as Array<{ job_identity: string }>).map((a) => a.job_identity.toLowerCase()));
-      const slugs = new Set(((agents ?? []) as Array<{ slug: string | null }>).map((a) => a.slug).filter(Boolean));
-      const names = new Map(((members ?? []) as Array<{ user_id: string; display_name: string }>).map((m) => [m.user_id, m.display_name]));
-      const allRuns = (runs ?? []) as RunRow[];
-      const waiting = (decisions ?? []) as Array<{ agent_id: string | null; created_on: string }>;
-      const widgetsOf = new Map(((photos ?? []) as Array<PhotoState & { agent_id: string }>).map((p) => [p.agent_id, widgetsNow(p)]));
-      const agentNames = new Map(((agents ?? []) as Array<{ id: string; name: string }>).map((a) => [a.id, a.name]));
-      const health = ((agents ?? []) as Array<{ id: string; name: string; department: string; runner: string; is_main: boolean; schedule: string | null; reports_to: string | null; reports_to_agent?: string | null }>)
+      const named = new Set((known ?? []).map((a) => a.job_identity?.toLowerCase()));
+      const agentRows = agents ?? [];
+      const slugs = new Set(agentRows.map((a) => a.slug).filter(Boolean));
+      const names = new Map((members ?? []).map((m) => [m.user_id, m.display_name]));
+      const allRuns = runs;
+      const waiting = decisions ?? [];
+      const widgetsOf = new Map(photos.map((p) => [p.agent_id, widgetsNow(p)]));
+      const agentNames = new Map(agentRows.map((a) => [a.id, a.name]));
+      const health = agentRows
         .filter((a) => seen.has(a.id))
         .map((a): AgentHealth => {
           const mine = allRuns.filter((r) => r.agent_id === a.id);
@@ -708,7 +708,7 @@ export function supabaseTeamStore(admin: SupabaseClient): TeamStore {
             timetable: a.schedule ? (describeSchedule(a.schedule) ?? a.schedule) : null,
             // A helper answers to its boss, by name (agents-under-agents.md); else the person.
             answersTo: a.reports_to_agent
-              ? (((agents ?? []) as Array<{ id: string; name: string }>).find((b) => b.id === a.reports_to_agent)?.name ?? null)
+              ? (agentRows.find((b) => b.id === a.reports_to_agent)?.name ?? null)
               : a.reports_to
                 ? (names.get(a.reports_to) ?? null)
                 : null,
@@ -733,7 +733,7 @@ export function supabaseTeamStore(admin: SupabaseClient): TeamStore {
             widgetsNeed: need === 'unstyled' || (need === 'out_of_date' && !ran.length && a.runner !== 'chat' && !a.is_main) ? null : need,
           };
         });
-      const accountRows = (accounts ?? []) as Array<{ id: string; provider: string; hint: string; label: string | null; status: string; status_reason: string | null; limits: unknown }>;
+      const accountRows = accounts ?? [];
       const shape = duty === 'team_shape' ? await shapeOf(admin, orgId, now, seen, names) : undefined;
       const accountName = (c: { provider: string; hint: string; label: string | null }) => c.label ?? `${c.provider} (${c.hint})`;
       return {
@@ -750,8 +750,8 @@ export function supabaseTeamStore(admin: SupabaseClient): TeamStore {
         })),
         proposals,
         knowledge: {
-          listed: ((keyList ?? []) as unknown[]).length > 0,
-          unanswered: ((asked ?? []) as Array<{ agent_id: string; missing: string; created_at: string }>)
+          listed: (keyList ?? []).length > 0,
+          unanswered: (asked ?? [])
             .filter((q) => seen.has(q.agent_id))
             .slice(0, UNANSWERED_MAX)
             .map((q) => ({ at: q.created_at, agent: agentNames.get(q.agent_id) ?? '', missing: q.missing })),
@@ -766,15 +766,15 @@ export function supabaseTeamStore(admin: SupabaseClient): TeamStore {
       };
     },
     async proposals(orgId, since) {
-      const rows = check(await admin.rpc('team_review_proposals', { target_org: orgId, since: since.toISOString() })) as Array<{
+      const rows = rowsAs<{
         tool: string;
         input: Record<string, unknown>;
         label: string;
         status: PastProposal['status'];
         created_at: string;
         decided_at: string | null;
-      }> | null;
-      return (rows ?? []).map((p) => ({ tool: p.tool, input: p.input, label: p.label, status: p.status, createdAt: p.created_at, decidedAt: p.decided_at }));
+      }>()(check(await admin.rpc('team_review_proposals', { target_org: orgId, since: since.toISOString() })));
+      return rows.map((p) => ({ tool: p.tool, input: p.input, label: p.label, status: p.status, createdAt: p.created_at, decidedAt: p.decided_at }));
     },
   };
   return store;
